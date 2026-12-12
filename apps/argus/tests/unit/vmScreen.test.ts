@@ -1337,7 +1337,29 @@ describe('the VM controller', () => {
     }
   });
 
-  it('a pane chosen on the rail while another machine is being read does not stop that machine from opening', async () => {
+  it('the door opened while vm status reads shows READING, never the script library, then the door', async () => {
+    let answered: () => void = (): void => undefined;
+    rosterGate = new Promise((resolve: () => void): void => { answered = resolve; });
+    try {
+      const { screen } = screen_make();
+      const opening: Promise<void> = screen.vm_open('');
+      await settle(12);
+      expect(screen.view_get()).toBe('reading');
+      expect(screen.root.querySelector('.vm-reading [role="status"]')?.textContent).toContain('READING THE TENANCY');
+      expect(screen.root.textContent).not.toContain('IN THE LIBRARY');
+      answered();
+      await opening;
+      await settle(12);
+      expect(screen.view_get()).not.toBe('reading');
+      expect(screen.root.querySelector('.vm-reading')).toBeNull();
+      screen.dispose();
+      screen.root.remove();
+    } finally {
+      rosterGate = null;
+    }
+  });
+
+  it('while a machine is being read the controller shows READING with nothing to press, then opens that machine', async () => {
     const { screen } = screen_make();
     await screen.vm_open('lone');
     await settle(12);
@@ -1346,14 +1368,11 @@ describe('the VM controller', () => {
     try {
       const second: Promise<void> = screen.vm_open('store');
       await settle(12);
-      // A pane of the rail, pressed while the store's script is still being looked for.
-      const before: string = screen.view_get();
-      const pane: HTMLButtonElement | undefined = [...screen.root.querySelectorAll<HTMLButtonElement>('.takeover-gutter button[data-view]')].find((button: HTMLButtonElement): boolean => !button.disabled && button.dataset['view'] !== before);
-      expect(pane).toBeDefined();
-      pane?.click();
-      await settle(12);
-      // The press was taken: another pane is showing.
-      expect(screen.view_get()).not.toBe(before);
+      // While the store's script is still being looked for: the transient, no pane on the rail, no pill to press.
+      expect(screen.view_get()).toBe('reading');
+      expect(screen.root.querySelector('.vm-reading')?.textContent).toContain('READING THE TENANCY');
+      expect(screen.root.querySelectorAll('.takeover-gutter button[data-view]').length).toBe(0);
+      expect([...screen.root.querySelectorAll<HTMLButtonElement>('.takeover-seat-pill')].every((pill: HTMLButtonElement): boolean => pill.disabled)).toBe(true);
       found();
       await second;
       await settle(12);

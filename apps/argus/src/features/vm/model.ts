@@ -284,6 +284,9 @@ export const NEW_KEY: string = 'new';
 /** The seat a new Trusted Domain starts on: what kind it is (the operator, 2026-12-12). */
 export const TYPE_KEY: string = 'type';
 
+/** What the controller shows while the tenancy is being read: a transient, nothing to press (the operator, 2026-12-12). */
+export const READING_KEY: string = 'reading';
+
 /**
  * The lines of a script that belong to one VM: its `vm` lines, its `chris
  * deploy`, and the user lines added on it (`--on <name>`, or every user line
