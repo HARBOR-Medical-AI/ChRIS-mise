@@ -270,12 +270,13 @@ export class TdController {
   }
 
   /**
-   * Opens on a cluster: its name, or the first (NEW when there are none).
+   * Opens on a cluster: its name, or the first (NEW when there are none); on NEW when asked, as TYPE's OPENSHIFT does.
    *
    * @param name - The cluster, or `''` for the first.
+   * @param onNew - Whether it opens on NEW whatever clusters there are.
    */
-  public cluster_choose(name: string): void {
-    this.current = name !== '' && this.clusters.has(name) ? name : this.clusters.keys().next().value ?? NEW_KEY;
+  public cluster_choose(name: string, onNew: boolean = false): void {
+    this.current = onNew ? NEW_KEY : name !== '' && this.clusters.has(name) ? name : this.clusters.keys().next().value ?? NEW_KEY;
     // NEW opens on SIZE, which needs what a cluster is sized against: ask for it here, as a press on SIZE does.
     if (this.current === NEW_KEY) { this.view = 'size'; void this.sizing.size_need(); }
     this.draw();

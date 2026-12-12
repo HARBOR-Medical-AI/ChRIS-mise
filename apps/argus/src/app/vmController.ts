@@ -43,7 +43,7 @@ export { askOwner_find } from './lineRun.js';
  *
  * @param context - The client and the door's answer, read when needed.
  * @param names_seen - Told the VMs each open finds, so the language can claim `vm <name>`.
- * @param clusterOpen - Opens the cluster controller, for a cluster row of the Trusted Domains listing.
+ * @param clusterOpen - Opens the cluster controller, for a cluster row of the Trusted Domains listing (a cluster's name), or on its NEW for TYPE's OPENSHIFT (`onNew`).
  * @returns The controller's verbs.
  *
  * @example
@@ -51,7 +51,7 @@ export { askOwner_find } from './lineRun.js';
  * const vmController: VmControllerModule = vmController_wire(context, (names: string[]): void => vmNames_seen(names));
  * ```
  */
-export function vmController_wire(context: ScreenHostContext, names_seen: (names: string[]) => void, clusterOpen: ((name: string) => void) | null = null): VmControllerModule {
+export function vmController_wire(context: ScreenHostContext, names_seen: (names: string[]) => void, clusterOpen: ((name: string, onNew: boolean) => void) | null = null): VmControllerModule {
   const host: ScreenHost<VmScreen> = new ScreenHost<VmScreen>(context, 'vm');
   (window as unknown as { __argusVm?: unknown }).__argusVm = {
     view: (): string | null => host.screen?.view_get() ?? null,

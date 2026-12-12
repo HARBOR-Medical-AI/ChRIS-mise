@@ -1081,7 +1081,8 @@ describe('VM owners and screen branch pins', () => {
       envelopes: [{ rendered: '', status: 'ok', model: { kind: 'stratus.vm.status', data: { vms: [] } } }],
     });
     await screen.vm_open('');
-    expect(screen.view_get()).toBe('new');
+    // An empty tenancy opens on TYPE, the new Trusted Domain's first decision.
+    expect(screen.view_get()).toBe('type');
     await screen.vm_open('unknown');
     expect(screen.path_get()).toBe('/scripts/mine/unknown.mise');
 

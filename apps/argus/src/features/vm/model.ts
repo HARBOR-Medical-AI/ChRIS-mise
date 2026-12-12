@@ -278,8 +278,11 @@ export function vmKeyless_is(row: VmStatusRow | null): boolean {
   return row !== null && (row.state === 'found' || row.keyless === true);
 }
 
-/** The seat a machine not yet named starts on. */
+/** The seat a machine not yet named starts on, once TYPE chose a VM. */
 export const NEW_KEY: string = 'new';
+
+/** The seat a new Trusted Domain starts on: what kind it is (the operator, 2026-12-12). */
+export const TYPE_KEY: string = 'type';
 
 /**
  * The lines of a script that belong to one VM: its `vm` lines, its `chris

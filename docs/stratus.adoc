@@ -581,6 +581,8 @@ Settled with the operator 2026-11-18. The VM controller was redone from the oper
 * *New is one act, NEW CHRIS* ("to build a new FOUNDATION means a new ChRIS (why else)"): the surface never offers a foundation on its own. The command line still may: building a foundation and deploying its ChRIS stay separate lines, as a script plays them.
 * *Policy is surfaced at the ChRIS level,* wherever it is enforced.
 
+*A new Trusted Domain starts with its type* (the operator, 2026-12-12). TYPE is the first decision, a seat of its own on the controller: + NEW TRUSTED DOMAIN, and the door of a tenancy that holds none, open it. It lists the types this surface can build, each with what it is and what runs ChRIS on it: VM (Compose), whose NEW · SPEC sizes a machine, and OPENSHIFT (Kubernetes), which opens the cluster controller on its NEW. The types are one declaration list in ARGUS (`DOMAIN_TYPES`, `features/vm/machines.ts`); a type that cannot be built here yet (METAL, k8s, slurm) is not drawn, and joins the list as one more entry once it can.
+
 *The live gates without a cluster* (settled 2026-12-11, with the operator). No OpenShift cluster stands on OCI since harbor was removed (2026-11-03, read 2026-12-07). What is shared between kinds (the target contract, the ChRIS record, the controller's lifted pieces) is walked read-only on the store, the one live foundation. What is a cluster's alone is proven on the fake cloud until `chris deploy <cluster>` runs there; its live gate is then one fresh cluster built, its ChRIS deployed, walked read-only and torn down, once, on the operator's word and day. Nothing bills while the work cannot use it. `harbor.mise` is retired; the cluster's record stays, read GONE (#1633).
 
 *Order,* replacing D18's:

@@ -43,8 +43,8 @@ export const CONTROLLER_MIN_WIDTH: number = 1250;
 
 /** The controller verbs a wired host has. */
 export interface TdControllerModule {
-  /** Opens the controller on a cluster (`''` for the first); answers what happened, for the console (on a narrow screen, the line's own answer as text). */
-  open: (name: string) => Promise<string>;
+  /** Opens the controller on a cluster (`''` for the first), or on NEW when `onNew`; answers what happened, for the console (on a narrow screen, the line's own answer as text). */
+  open: (name: string, onNew?: boolean) => Promise<string>;
   /** Whether the controller is on the screen. */
   active_is: () => boolean;
   /** Whether a line of the controller's own is running (its output and questions are the controller's). */
@@ -190,7 +190,7 @@ export function tdController_wire(context: TdHostContext, names_seen: (names: st
 
   host.escape_install();
 
-  const open = async (name: string): Promise<string> => {
+  const open = async (name: string, onNew: boolean = false): Promise<string> => {
     if (window.innerWidth < CONTROLLER_MIN_WIDTH) {
       // The controller does not take a narrow screen; the line runs as text, as in chell.
       const said: string = narrowSaid_compose('cluster', 'the controller', 'screen', CONTROLLER_MIN_WIDTH, window.innerWidth);
@@ -202,7 +202,7 @@ export function tdController_wire(context: TdHostContext, names_seen: (names: st
       }
     }
     if (host.controller !== null) {
-      host.controller.cluster_choose(name);
+      host.controller.cluster_choose(name, onNew);
       return `cluster: the controller is up${name === '' ? '' : `, on ${name}`}`;
     }
     host.titleBefore = document.title;
@@ -212,7 +212,7 @@ export function tdController_wire(context: TdHostContext, names_seen: (names: st
     document.body.dataset['takeover'] = 'controller';
     synthVoice.preload();
     synthVoice.cue_play('open');
-    void host.status_read().then((): void => opened.cluster_choose(name));
+    void host.status_read().then((): void => opened.cluster_choose(name, onNew));
     return `cluster: the TD controller takes the screen${name === '' ? '' : ` on ${name}`} (Esc or LEAVE gives it back)`;
   };
 

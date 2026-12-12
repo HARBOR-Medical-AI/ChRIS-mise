@@ -218,6 +218,18 @@ describe('the TD controller screen', () => {
     controller.root.remove();
   });
 
+  it('opens on NEW when asked, whatever clusters it holds, as TYPE\'s OPENSHIFT asks it to', () => {
+    const { controller } = controller_make();
+    controller.clusters_take([cluster_make('quay')]);
+    controller.cluster_choose('', true);
+    expect(controller.cluster_get()).toBeNull();
+    expect(controller.view_get()).toBe('size');
+    controller.cluster_choose('');
+    expect(controller.cluster_get()?.name).toBe('quay');
+    controller.dispose();
+    controller.root.remove();
+  });
+
   it('the three questions of a cluster build, as stratus asks them: making free things is YES, resuming and starting billing are YES · BILL', async () => {
     const { controller } = controller_make();
     controller.clusters_take([cluster_make('quay', { protected: false, refused: {} })]);

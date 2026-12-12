@@ -3574,8 +3574,11 @@ try {
     type('vm');
     await settle(() => document.body.dataset.takeover === 'vm' || /needs a display/.test(console_text()), 40);
     if (document.body.dataset.takeover !== 'vm') return { composition: 'stratus', opened: false, narrow: innerWidth < 1250, said: (console_text().match(/vm: the controller needs[^\\n]*/) ?? [''])[0] };
-    await settle(() => ['new', 'machines'].includes(window.__argusVm?.view()), 40);
-    if (window.__argusVm?.view() === 'machines') { pill('+ NEW TRUSTED DOMAIN')?.click(); await settle(() => window.__argusVm?.view() === 'new', 40); }
+    await settle(() => ['type', 'machines'].includes(window.__argusVm?.view()), 40);
+    if (window.__argusVm?.view() === 'machines') { pill('+ NEW TRUSTED DOMAIN')?.click(); await settle(() => window.__argusVm?.view() === 'type', 40); }
+    // TYPE, the new Trusted Domain's first decision: VM opens its NEW · SPEC.
+    [...root().querySelectorAll('.vm-types-listing .vm-row')].find((row) => row.textContent.includes('Compose'))?.click();
+    await settle(() => window.__argusVm?.view() === 'new', 40);
     // + NEW: the levers and the price before anything is sent.
     const name = 'smoke' + String(Date.now() % 100000);
     const field = document.querySelector('#vm-new-name'); field.value = name; field.dispatchEvent(new Event('input'));

@@ -135,4 +135,8 @@ export interface VmFace {
   readonly clusters: ClusterSummary[];
   /** Opens the cluster controller on a cluster, leaving this one. */
   readonly cluster_open: (name: string) => void;
+  /** TYPE chose a VM: the new machine's NEW · SPEC. */
+  readonly vmNew_open: () => void;
+  /** TYPE chose OpenShift: the cluster controller on its NEW, leaving this one. */
+  readonly clusterNew_open: () => void;
 }

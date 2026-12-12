@@ -297,7 +297,7 @@ export function surfaceModules_wire(s: Pick<SurfaceState, 'birth_record' | 'capa
   s.tdController = tdController_wire(s.context, (names: string[]): void => s.clusterNames_seen(names));
   // `scripts` in a stratus session takes the screen as the script screen, over the library or one script (app/scriptScreen.ts, D17).
   s.scriptScreen = scriptScreen_wire(s.context);
-  s.vmController = vmController_wire(s.context, (names: string[]): void => s.vmNames_seen(names), (name: string): void => { void s.tdController.open(name); });
+  s.vmController = vmController_wire(s.context, (names: string[]): void => s.vmNames_seen(names), (name: string, onNew: boolean): void => { void s.tdController.open(name, onNew); });
   s.notesPane = notesPane_wire(s.context, { ...s.paneHooks, ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true }) });
   // CAPACITY: what the region has free, as a pane (app/capacityPane.ts, #1284).
   s.capacityPane = capacityPane_wire(s.context, { ...s.paneHooks, ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true }) });

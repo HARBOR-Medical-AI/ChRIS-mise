@@ -16,6 +16,7 @@
 import { afterEach, describe, it, expect, jest } from '@jest/globals';
 import type { QuietAnswer, ScriptHooks } from '../../src/features/script/hooks.js';
 import { VmScreen } from '../../src/features/vm/screen.js';
+import { DOMAIN_TYPES } from '../../src/features/vm/machines.js';
 import { leverFloor_derive, serviceDraft_why, vmServices_change, vmServices_read } from '../../src/features/vm/model.js';
 import { chrisQuestion_plain } from '../../src/features/vm/run.js';
 import type { AskAbout } from '../../src/features/script/model.js';
@@ -511,9 +512,9 @@ describe('the VM controller', () => {
     const { screen, sent, asked } = screen_make();
     await screen.vm_open('');
     await settle();
-    // The door lists what is there, as a folder does; + NEW TRUSTED DOMAIN opens the new one.
+    // The door lists what is there, as a folder does; + NEW TRUSTED DOMAIN opens the new one's TYPE.
     expect(screen.view_get()).toBe('machines');
-    expect([...screen.root.querySelectorAll('.takeover-gutter button')].map((seat) => seat.textContent?.trim())).toEqual(['TRUSTED DOMAINS', 'NEW · SPEC', 'LEAVE']);
+    expect([...screen.root.querySelectorAll('.takeover-gutter button')].map((seat) => seat.textContent?.trim())).toEqual(['TRUSTED DOMAINS', 'TYPE', 'LEAVE']);
     // The machines are an ARGUS listing: a row a machine, its columns read from the tenancy; no legend beside it.
     const listed: string[] = [...screen.root.querySelectorAll('.vm-row')].map((row) => row.textContent ?? '');
     expect(listed).toHaveLength(3);
@@ -526,7 +527,12 @@ describe('the VM controller', () => {
     expect(screen.root.querySelector('.tdc-condition-label')?.textContent).toBe('TRUSTED DOMAINS IN THE TENANCY');
     button_named(screen.root, '+ NEW TRUSTED DOMAIN')?.click();
     await settle();
+    expect(screen.view_get()).toBe('type');
+    // VM on TYPE opens its NEW · SPEC, which then stands in the gutter.
+    ([...screen.root.querySelectorAll<HTMLElement>('.vm-types-listing .vm-row')].find((row) => (row.textContent ?? '').includes('Compose')))?.click();
+    await settle();
     expect(screen.view_get()).toBe('new');
+    expect([...screen.root.querySelectorAll('.takeover-gutter button')].map((seat) => seat.textContent?.trim())).toEqual(['TRUSTED DOMAINS', 'TYPE', 'NEW · SPEC', 'LEAVE']);
     expect(screen.root.querySelector('.tdc-condition-name')?.textContent).toBe('NEW');
     const commit: HTMLButtonElement | undefined = button_named(screen.root, 'BUILD · NAME IT');
     expect(commit?.disabled).toBe(true);
@@ -1639,5 +1645,72 @@ describe('the VM controller', () => {
       screen.dispose();
       screen.root.remove();
     });
+  });
+});
+
+describe('TYPE, a new Trusted Domain\'s first decision', () => {
+  /** A screen over an empty tenancy: no machine, no cluster. */
+  const emptyScreen_make = (opened: Array<[string, boolean]> = []): { screen: VmScreen; sent: string[] } => {
+    const made = screen_make([], (hooks: ScriptHooks): VmScreen => {
+      const answered: ScriptHooks['ask'] = hooks.ask;
+      hooks.ask = async (line: string): Promise<QuietAnswer> => (line === 'vm status' ? { envelopes: [{ rendered: '', status: 'ok', model: { kind: 'stratus.vm.status', data: { vms: [] } } }] } : answered(line));
+      return new VmScreen(hooks, (name: string, onNew: boolean): void => { opened.push([name, onNew]); });
+    });
+    return { screen: made.screen, sent: made.sent };
+  };
+  const typeRows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('.vm-types-listing .vm-row')];
+  const typeRow = (root: HTMLElement, label: string): HTMLElement | undefined => typeRows(root).find((row: HTMLElement): boolean => row.querySelector('.vm-cell-name')?.textContent === label);
+
+  it('an empty tenancy opens on TYPE, named for what it asks', async () => {
+    const { screen } = emptyScreen_make();
+    await screen.vm_open('');
+    await settle();
+    expect(screen.view_get()).toBe('type');
+    expect([...screen.root.querySelectorAll('.takeover-gutter button')].map((seat) => seat.textContent?.trim())).toEqual(['TYPE', 'LEAVE']);
+    expect(screen.root.querySelector('.tdc-condition-label')?.textContent).toBe('A NEW TRUSTED DOMAIN');
+    expect(screen.root.textContent).toContain('WHAT KIND OF TRUSTED DOMAIN');
+    screen.dispose();
+    screen.root.remove();
+  });
+
+  it('lists exactly the declared types, each with what it is and what runs ChRIS on it', async () => {
+    const { screen } = emptyScreen_make();
+    await screen.vm_open('');
+    await settle();
+    const rows: HTMLElement[] = typeRows(screen.root);
+    expect(rows.map((row: HTMLElement): string => row.querySelector('.vm-cell-name')?.textContent ?? '')).toEqual(DOMAIN_TYPES.map((type) => type.label));
+    expect(rows.map((row: HTMLElement): string => row.querySelector('.vm-cell-runs')?.textContent ?? '')).toEqual(['Compose', 'Kubernetes']);
+    expect(rows.map((row: HTMLElement): string => row.querySelector('.vm-cell-what')?.textContent ?? '')).toEqual(DOMAIN_TYPES.map((type) => type.what));
+    // Only what can be built is drawn.
+    expect(screen.root.querySelector('.vm-types-listing')?.textContent).not.toContain('METAL');
+    screen.dispose();
+    screen.root.remove();
+  });
+
+  it('VM opens the new machine\'s NEW · SPEC', async () => {
+    const { screen, sent } = emptyScreen_make();
+    await screen.vm_open('');
+    await settle();
+    typeRow(screen.root, 'VM')?.click();
+    await settle();
+    expect(screen.view_get()).toBe('new');
+    expect(screen.root.querySelector('#vm-new-name')).not.toBeNull();
+    expect([...screen.root.querySelectorAll('.takeover-gutter button')].map((seat) => seat.textContent?.trim())).toEqual(['TYPE', 'NEW · SPEC', 'LEAVE']);
+    expect(sent).not.toContain('<leave>');
+    screen.dispose();
+    screen.root.remove();
+  });
+
+  it('OPENSHIFT leaves this controller and opens the cluster controller on its NEW', async () => {
+    const opened: Array<[string, boolean]> = [];
+    const { screen, sent } = emptyScreen_make(opened);
+    await screen.vm_open('');
+    await settle();
+    typeRow(screen.root, 'OPENSHIFT')?.click();
+    await settle();
+    expect(sent).toEqual(['<leave>']);
+    expect(opened).toEqual([['', true]]);
+    screen.dispose();
+    screen.root.remove();
   });
 });

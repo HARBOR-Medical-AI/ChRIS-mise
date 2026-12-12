@@ -1,9 +1,11 @@
 /**
- * @file The door of the controller (docs/stratus.adoc, D17 revised, and the D18 amendment): TRUSTED DOMAINS, every Trusted Domain the tenancy holds as an ARGUS listing (its mount kept across draws, so its caps, widths and order are), each naming the kind it stands on (VM, OPENSHIFT, METAL), with + NEW TRUSTED DOMAIN; and MACHINE, the facts of a machine this session can only see. Built and held by the controller; reached through its face.
+ * @file The door of the controller (docs/stratus.adoc, D17 revised, and the D18 amendment): TRUSTED DOMAINS, every Trusted Domain the tenancy holds as an ARGUS listing (its mount kept across draws, so its caps, widths and order are), each naming the kind it stands on (VM, OPENSHIFT, METAL), with + NEW TRUSTED DOMAIN; TYPE, the first decision of a new Trusted Domain (the operator, 2026-12-12), the types it can be as a listing over the same markup, each one entry of `DOMAIN_TYPES` so a type added later (k8s, slurm) is one more entry, and only a type this surface can build listed (METAL, k8s and slurm are not drawn: a control offers only what can be done); and MACHINE, the facts of a machine this session can only see. Built and held by the controller; reached through its face.
  *
  * Key components:
  * `VmMachines`: TRUSTED DOMAINS as a listing, MACHINE's facts.
  * `DomainRow`, `domainRows_make`: one Trusted Domain as the listing reads it.
+ * `DomainType`, `DOMAIN_TYPES`: the types a new Trusted Domain can be, declared.
+ * `VmTypes`: TYPE as a listing, a press on a row opening that type's NEW.
  *
  * Typical usage:
  * ```ts
@@ -17,7 +19,7 @@
 import type { ClusterSummary, VmCostRate, VmStatusRow } from '@fnndsc/menu';
 
 import type { VmFace } from './face.js';
-import { NEW_KEY, vmCondition_derive } from './model.js';
+import { TYPE_KEY, vmCondition_derive } from './model.js';
 import { indexTrack_fold } from './parts.js';
 import { HOURS_PER_MONTH, money_text } from '../controller/model.js';
 import { Listing } from '../roster/listing.js';
@@ -93,7 +95,7 @@ export class VmMachines {
    * TRUSTED DOMAINS: every Trusted Domain the tenancy holds as an ARGUS
    * listing, a row each (its name, the kind it stands on, its condition,
    * address, size, data, ChRIS, cost and read time), a press on the row
-   * opening its controller; + NEW TRUSTED DOMAIN under it.
+   * opening its controller; + NEW TRUSTED DOMAIN under it, which opens TYPE.
    *
    * @returns The door's section.
    *
@@ -123,7 +125,7 @@ export class VmMachines {
     const add: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-plain vm-new-open', '+ NEW TRUSTED DOMAIN');
     add.type = 'button';
     add.disabled = this.face.busy !== null;
-    add.addEventListener('click', (): void => { this.face.view_press(NEW_KEY); });
+    add.addEventListener('click', (): void => { this.face.view_press(TYPE_KEY); });
     commands.append(add);
     list.append(commands);
     return [list];
@@ -257,5 +259,195 @@ export class VmMachines {
         : 'Made outside stratus: seen here, changed in the cloud\'s own console. TEARDOWN removes it.';
     }
     return 'Read from the tenancy, which keeps no SSH key for it (built before stratus kept keys there): vm build, on the host that holds the key, keeps it. Its size, build and ChRIS need that key; TEARDOWN removes it.';
+  }
+}
+
+/** What a type's row opens through: a new machine here, or a new cluster in the cluster controller. */
+export type DomainTypeFace = Pick<VmFace, 'vmNew_open' | 'clusterNew_open'>;
+
+/**
+ * One type a new Trusted Domain can be: the kind it stands on, its name on
+ * the row, what it is in one plain line, what runs ChRIS on it, and what a
+ * press on its row opens.
+ *
+ * @example
+ * ```ts
+ * const vm: DomainType = { kind: 'VM', label: 'VM', what: 'One cloud machine.', runtime: 'Compose', seat_open(face: DomainTypeFace): void { face.vmNew_open(); } };
+ * ```
+ */
+export interface DomainType {
+  /** The kind it stands on, as TRUSTED DOMAINS names it. */
+  kind: DomainKind;
+  /** Its name on the row. */
+  label: string;
+  /** What it is, in one plain line. */
+  what: string;
+  /** What runs ChRIS on it. */
+  runtime: string;
+  /** Opens its NEW. */
+  seat_open(face: DomainTypeFace): void;
+}
+
+/** The types a new Trusted Domain can be, in the order TYPE lists them. Only what can be built is here. */
+export const DOMAIN_TYPES: ReadonlyArray<DomainType> = [
+  {
+    kind: 'VM',
+    label: 'VM',
+    what: 'One cloud machine, sized and built here, with ChRIS and its services on it.',
+    runtime: 'Compose',
+    seat_open(face: DomainTypeFace): void { face.vmNew_open(); },
+  },
+  {
+    kind: 'OPENSHIFT',
+    label: 'OPENSHIFT',
+    what: 'An OpenShift cluster sized in the tenancy, ChRIS deployed onto it.',
+    runtime: 'Kubernetes',
+    seat_open(face: DomainTypeFace): void { face.clusterNew_open(); },
+  },
+];
+
+/**
+ * A type's key in the listing: its kind.
+ *
+ * @param type - The type.
+ * @returns Its key.
+ */
+function typeKey_read(type: DomainType): string {
+  return type.kind;
+}
+
+/**
+ * A type's name on its row.
+ *
+ * @param type - The type.
+ * @returns Its label.
+ */
+function typeLabel_read(type: DomainType): string {
+  return type.label;
+}
+
+/**
+ * What a type is, in one plain line.
+ *
+ * @param type - The type.
+ * @returns Its line.
+ */
+function typeWhat_read(type: DomainType): string {
+  return type.what;
+}
+
+/**
+ * What runs ChRIS on a type.
+ *
+ * @param type - The type.
+ * @returns Its runtime.
+ */
+function typeRuntime_read(type: DomainType): string {
+  return type.runtime;
+}
+
+/**
+ * A type's row classes, in the door's markup.
+ *
+ * @param type - The type.
+ * @returns The classes.
+ */
+function typeRow_class(type: DomainType): string {
+  return `vm-row vm-row-type vm-row-kind-${type.kind.toLowerCase()}`;
+}
+
+/**
+ * A type's row title: what a press makes.
+ *
+ * @param element - The row.
+ * @param type - The type.
+ */
+function typeRow_decorate(element: HTMLElement, type: DomainType): void {
+  element.title = `a new ${type.label} Trusted Domain`;
+}
+
+/**
+ * What the listing says with no type to list.
+ *
+ * @returns The line.
+ */
+function typesNone_make(): HTMLElement {
+  return el('p', 'tdc-prose tdc-quiet', 'No type of Trusted Domain can be built here.');
+}
+
+/**
+ * TYPE: the types a new Trusted Domain can be, as an ARGUS listing in the door's markup.
+ *
+ * @example
+ * ```ts
+ * private readonly types: VmTypes = new VmTypes(this.vmFace);
+ * ```
+ */
+export class VmTypes {
+  /**
+   * Makes the owner over its screen.
+   *
+   * @param face - What it reads of the screen and does on it.
+   */
+  constructor(private readonly face: VmFace) {}
+
+  /** The types as an ARGUS listing; its mount stays across redraws, so its caps and widths do. */
+  public typeListing: Listing<DomainType> | null = null;
+
+  private typeListingMount: HTMLElement | null = null;
+
+  /**
+   * TYPE: a row per type a new Trusted Domain can be, a press on the row opening that type's NEW.
+   *
+   * @returns The seat's section.
+   *
+   * @example
+   * ```ts
+   * [TYPE_KEY]: (): HTMLElement[] => this.types.types_make(),
+   * ```
+   */
+  public types_make(): HTMLElement[] {
+    const list: HTMLElement = el('section', 'ss-col-wide vm-machines vm-types');
+    if (this.typeListingMount === null) {
+      this.typeListingMount = el('section', 'vm-listing vm-types-listing');
+      this.typeListingMount.setAttribute('aria-label', 'The types a new Trusted Domain can be');
+      this.typeListing = new Listing<DomainType>({
+        mount: this.typeListingMount,
+        traits: VmTypes.typeTraits_declare(),
+        key: typeKey_read,
+        caps: 'root',
+        activate: this.type_open.bind(this),
+        row: { className: typeRow_class, decorate: typeRow_decorate },
+        empty: typesNone_make,
+      });
+    }
+    list.append(this.typeListingMount);
+    this.typeListing?.rows_set([{ key: 'types', rows: [...DOMAIN_TYPES] }], { field: 'types' });
+    indexTrack_fold(this.typeListingMount);
+    return [list];
+  }
+
+  /**
+   * Opens a type's NEW; nothing while a line runs.
+   *
+   * @param type - The row pressed.
+   */
+  private type_open(type: DomainType): void {
+    if (this.face.busy !== null) return;
+    this.face.hooks.voice.pill(type.label);
+    type.seat_open(this.face);
+  }
+
+  /**
+   * The listing's columns: the type, what it is, what runs ChRIS on it.
+   *
+   * @returns The columns.
+   */
+  private static typeTraits_declare(): ReadonlyArray<ListingTrait<DomainType>> {
+    return [
+      { key: 'type', label: 'TYPE', className: 'vm-cell-name', width: 'minmax(7em, 9em)', cell: typeLabel_read },
+      { key: 'what', label: 'WHAT IT IS', className: 'vm-cell-what', width: 'minmax(16em, 1fr)', cell: typeWhat_read },
+      { key: 'runs', label: 'RUNS', className: 'vm-cell-runs', width: 'minmax(7em, 9em)', shed: 1, cell: typeRuntime_read },
+    ];
   }
 }

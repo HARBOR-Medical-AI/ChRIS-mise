@@ -25,8 +25,8 @@ import { VmAccounts } from './accounts.js';
 import { VmBuild } from './build.js';
 import { ChrisDeploy } from './deploy.js';
 import type { VmFace } from './face.js';
-import { VmMachines } from './machines.js';
-import { FACTS_KEY, MACHINES_KEY, NEW_KEY, SERVICES_KEY, TEARDOWN_KEY, VM_SEAT_LABELS, vmCondition_derive, vmKeyless_is, vmLines_filter, vmNewLine_compose, vmScript_append, vmScript_complete, vmScript_synthesize } from './model.js';
+import { VmMachines, VmTypes } from './machines.js';
+import { FACTS_KEY, MACHINES_KEY, NEW_KEY, SERVICES_KEY, TEARDOWN_KEY, TYPE_KEY, VM_SEAT_LABELS, vmCondition_derive, vmKeyless_is, vmLines_filter, vmNewLine_compose, vmScript_append, vmScript_complete, vmScript_synthesize } from './model.js';
 import { VmNew } from './newMachine.js';
 import { NET_DEFAULT, duration_text } from './parts.js';
 import { VmPasswords } from './passwords.js';
@@ -57,6 +57,8 @@ export class VmScreen extends ScriptScreen {
   private readonly vmFace: VmFace = VmScreen.vmFace_make(this);
   /** MACHINES, and MACHINE for a machine this session can only see. */
   private readonly machines: VmMachines = new VmMachines(this.vmFace);
+  /** TYPE: what kind a new Trusted Domain is, its first decision. */
+  private readonly types: VmTypes = new VmTypes(this.vmFace);
   /** NEW · SPEC: a new machine's name, network and line. */
   private readonly newMachine: VmNew = new VmNew(this.vmFace);
   /** SERVICES. */
@@ -128,7 +130,9 @@ export class VmScreen extends ScriptScreen {
       vm_open: (name: string): Promise<void> => screen.vm_open(name),
       get vms(): VmFace['vms'] { return screen.vms; },
       get clusters(): VmFace['clusters'] { return screen.clusters; },
-      cluster_open: (name: string): void => { screen.cluster_open(name); },
+      cluster_open: (name: string): void => { screen.cluster_open(name, false); },
+      vmNew_open: (): void => { screen.vmNew_open(); },
+      clusterNew_open: (): void => { screen.cluster_open('', true); },
     };
   }
 
@@ -144,12 +148,14 @@ export class VmScreen extends ScriptScreen {
   private chrisRow: ChrisStatusRow | null = null;
   /** Whether the operator stopped following a task: then the screen does not follow it again by itself. */
   private followDeclined: boolean = false;
+  /** Whether TYPE chose a VM for the new Trusted Domain: then its NEW · SPEC stands in the gutter. */
+  private vmChosen: boolean = false;
 
   /**
    * @param hooks - What the screen reaches of the session.
-   * @param clusterOpen - Opens the cluster controller on a cluster; absent, a cluster row opens nothing.
+   * @param clusterOpen - Opens the cluster controller on a cluster, or on its NEW when `onNew`; absent, a cluster row opens nothing.
    */
-  constructor(hooks: ScriptHooks, private readonly clusterOpen: ((name: string) => void) | null = null) {
+  constructor(hooks: ScriptHooks, private readonly clusterOpen: ((name: string, onNew: boolean) => void) | null = null) {
     super(hooks, {
       id: 'vm-controller',
       className: 'td-controller script-screen vm-controller',
@@ -317,7 +323,7 @@ export class VmScreen extends ScriptScreen {
   }
 
   /**
-   * Resets the controller to the MACHINES listing (or NEW · SPEC when no machines exist) when opening `''`.
+   * Resets the controller to the TRUSTED DOMAINS listing (or TYPE when the tenancy holds none) when opening `''`.
    */
   private emptyOpen_apply(): void {
     this.path = '';
@@ -328,8 +334,9 @@ export class VmScreen extends ScriptScreen {
     // The price shown is the new machine's, never the last machine's.
     this.pricing.step_forget();
     this.steps = this.steps_derive(this.lines);
-    // The door shows what is there first, as a folder does; + NEW is beside it. With nothing there, the new one.
-    this.view = this.domains_any() ? MACHINES_KEY : NEW_KEY;
+    this.vmChosen = false;
+    // The door shows what is there first, as a folder does; + NEW is beside it. With nothing there, the new one's TYPE.
+    this.view = this.domains_any() ? MACHINES_KEY : TYPE_KEY;
     this.draw();
     void this.clusters_read();
     void this.pricing.limits_need();
@@ -469,20 +476,28 @@ export class VmScreen extends ScriptScreen {
       return;
     }
     if (this.vm !== '') return;
-    // With no machine, the door opened on NEW; the clusters landing make it the listing, unless a new one is being typed.
-    if (this.view === NEW_KEY && this.vms.length === 0 && this.clusters.length > 0 && !this.edited) this.view = MACHINES_KEY;
+    // With no machine, the door opened on TYPE; the clusters landing make it the listing.
+    if (this.view === TYPE_KEY && this.vms.length === 0 && this.clusters.length > 0) this.view = MACHINES_KEY;
     this.draw();
   }
 
   /**
-   * Opens the cluster controller on a cluster: this controller is left first, so one takes the display at a time.
+   * Opens the cluster controller on a cluster, or on its NEW: this controller is left first, so one takes the display at a time.
    *
-   * @param name - The cluster.
+   * @param name - The cluster; `''` with `onNew`.
+   * @param onNew - Whether it opens on NEW, a cluster not yet sized.
    */
-  private cluster_open(name: string): void {
+  private cluster_open(name: string, onNew: boolean): void {
     if (this.clusterOpen === null) return;
     this.hooks.leave();
-    this.clusterOpen(name);
+    this.clusterOpen(name, onNew);
+  }
+
+  /** TYPE chose a VM: NEW · SPEC, which stands in the gutter from now on. */
+  private vmNew_open(): void {
+    this.vmChosen = true;
+    this.view = NEW_KEY;
+    this.draw();
   }
 
   /**
@@ -600,7 +615,7 @@ export class VmScreen extends ScriptScreen {
 
   /** The stage strip names the machine; before it is named, the new one. */
   protected override stageTitle_get(): string {
-    if (this.vm === '') return this.view === MACHINES_KEY ? 'THE TRUSTED DOMAINS' : 'A NEW TRUSTED DOMAIN';
+    if (this.vm === '') return this.view === MACHINES_KEY ? 'THE TRUSTED DOMAINS' : this.view === TYPE_KEY ? 'WHAT KIND OF TRUSTED DOMAIN' : 'A NEW TRUSTED DOMAIN';
     return this.vm.toUpperCase();
   }
 
@@ -735,7 +750,8 @@ export class VmScreen extends ScriptScreen {
       .filter((step: ScriptStep): boolean => !SEATS_UNSHOWN.includes(step.label))
       .map((step: ScriptStep): TakeoverView => ({ key: step.key, label: step.label }));
     if (this.vm === '') {
-      views.unshift({ key: NEW_KEY, label: 'NEW · SPEC' });
+      if (this.vmChosen) views.unshift({ key: NEW_KEY, label: 'NEW · SPEC' });
+      views.unshift({ key: TYPE_KEY, label: 'TYPE' });
       if (this.domains_any()) views.unshift({ key: MACHINES_KEY, label: 'TRUSTED DOMAINS' });
     }
     const shown: string[] = [...this.frame.views.keys()];
@@ -914,6 +930,7 @@ export class VmScreen extends ScriptScreen {
     const own: Record<string, () => HTMLElement[]> = {
       [MACHINES_KEY]: (): HTMLElement[] => this.machines.machines_make(),
       [FACTS_KEY]: (): HTMLElement[] => this.machines.facts_make(),
+      [TYPE_KEY]: (): HTMLElement[] => this.types.types_make(),
       [NEW_KEY]: (): HTMLElement[] => this.newMachine.new_make(),
       [TEARDOWN_KEY]: (): HTMLElement[] => this.teardown.teardown_make(),
     };
