@@ -11,6 +11,9 @@
  * identity. They are set as properties of an element and never written
  * into markup, so no value can end its attribute and begin another.
  *
+ * The context's other fact a surface takes is the session's home
+ * (`promptHome_take`), named by the backend and never made up here.
+ *
  * @module
  */
 import { procPromptState_get, type ProcPromptState, type PromptContext, type PromptSegment, type PromptSegmentTone } from '@fnndsc/menu';
@@ -195,4 +198,21 @@ export function procProgress_format(loaded: number, total: number): string {
   if (total <= 0) return `${loaded}/?`;
   const percent: number = Math.min(99, Math.floor((loaded / total) * 100));
   return `${loaded}/${total} ${percent}%`;
+}
+
+/**
+ * The session's home, as the backend names it in the prompt context: none
+ * named, no home (never `/home/<user>` assumed from the user).
+ *
+ * @param context - The prompt context the session sent.
+ * @returns The home's path, or null when the backend names none.
+ *
+ * @example
+ * ```ts
+ * promptHome_take({ ...context, home: '/home/rudolph' }); // '/home/rudolph'
+ * promptHome_take({ ...context, home: undefined });       // null
+ * ```
+ */
+export function promptHome_take(context: PromptContext): string | null {
+  return context.home === undefined || context.home === '' ? null : context.home;
 }

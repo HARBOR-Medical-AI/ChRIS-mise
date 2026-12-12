@@ -240,10 +240,10 @@ function vmDeclared_line(record: VmRecord, spec: VmSpec | null): string {
  * @returns The runs line.
  */
 function vmStands_line(stands: NonNullable<VmRecord['stands']>): string {
-  const size = (value: number | null, unit: string): string => (value === null ? '?' : `${value}${unit}`);
-  const word = (value: string | null | undefined): string => value ?? '?';
+  const size_say = (value: number | null, unit: string): string => (value === null ? '?' : `${value}${unit}`);
+  const word_say = (value: string | null | undefined): string => value ?? '?';
   const ports: string = stands.open === undefined || stands.open === null ? '?' : stands.open.length === 0 ? 'none' : stands.open.join(',');
-  return `  runs      ${size(stands.vcpu, ' vCPU')} · ${size(stands.memory, ' GiB')} · disk ${size(stands.disk, ' GB')} · data ${size(stands.data, ' GB')} · open ${ports} · backups ${word(stands.backup)} · ${word(stands.os)}${chalk.gray(`  (read from the tenancy ${stands.at.slice(11, 16)} UTC)`)}`;
+  return `  runs      ${size_say(stands.vcpu, ' vCPU')} · ${size_say(stands.memory, ' GiB')} · disk ${size_say(stands.disk, ' GB')} · data ${size_say(stands.data, ' GB')} · open ${ports} · backups ${word_say(stands.backup)} · ${word_say(stands.os)}${chalk.gray(`  (read from the tenancy ${stands.at.slice(11, 16)} UTC)`)}`;
 }
 
 /**
@@ -278,10 +278,10 @@ function vmNotes_lines(store: VmStore, record: VmRecord): string[] {
  */
 export function vmStatus_lines(store: VmStore, record: VmRecord, spec: VmSpec | null): string[] {
   const state: string = vmState_word(record);
-  const tone = state === 'built' ? chalk.cyan : state === 'gone' ? chalk.gray : chalk.yellow;
+  const state_tone = state === 'built' ? chalk.cyan : state === 'gone' ? chalk.gray : chalk.yellow;
   const guard: string = `${record.protected === true ? chalk.gray('  protected') : chalk.yellow('  unprotected')} ${chalk.gray(lock_where(record, false))}`;
   // What runs, read from the tenancy, beside what is declared: the two are said apart, never one for the other.
-  const lines: string[] = [`${chalk.bold(record.name)}  ${tone(state)}${guard}  ${record.region}`, vmDeclared_line(record, spec)];
+  const lines: string[] = [`${chalk.bold(record.name)}  ${state_tone(state)}${guard}  ${record.region}`, vmDeclared_line(record, spec)];
   if (record.stands !== undefined) lines.push(vmStands_line(record.stands));
   if (record.dataOutputs !== undefined) lines.push(`  address  ${record.dataOutputs['public_ip'] ?? '?'}${record.built === undefined ? chalk.gray(' (reserved, kept)') : ''}`);
   if (record.machineOutputs !== undefined) lines.push(`  inside   ${record.machineOutputs['private_ip'] ?? '?'}, instance ${record.machineOutputs['instance_id'] ?? '?'}`);
@@ -894,9 +894,9 @@ interface BuildQuestion {
  * @returns The deduplicated change phrases.
  */
 function buildChanged_words(nowOpen: ReadonlyArray<number> | null | undefined, spec: VmSpec, judged: ReadonlyArray<[VmPart, VmPlanJudged]>): string[] {
-  const portsWord = (list: ReadonlyArray<number>): string => (list.length === 0 ? 'none' : [...list].sort((a: number, b: number): number => a - b).join(','));
-  const mapWord = (word: string): string => (/^a port (opened|closed)$/.test(word) && nowOpen != null ? `ports ${portsWord(nowOpen)} → ${portsWord(vmPorts_openOf(spec))}` : word);
-  return [...new Set(judged.flatMap(([, judge]): string[] => judge.words).map(mapWord))];
+  const ports_word = (list: ReadonlyArray<number>): string => (list.length === 0 ? 'none' : [...list].sort((a: number, b: number): number => a - b).join(','));
+  const word_map = (word: string): string => (/^a port (opened|closed)$/.test(word) && nowOpen != null ? `ports ${ports_word(nowOpen)} → ${ports_word(vmPorts_openOf(spec))}` : word);
+  return [...new Set(judged.flatMap(([, judge]): string[] => judge.words).map(word_map))];
 }
 
 /**
