@@ -1692,6 +1692,36 @@ describe('TYPE, a new Trusted Domain\'s first decision', () => {
     screen.root.remove();
   });
 
+  it('with no machine, the door holds READING until cluster status answers: a tenancy of clusters alone never shows TYPE', async () => {
+    let answered: () => void = (): void => undefined;
+    const clustersGate: Promise<void> = new Promise((resolve: () => void): void => { answered = resolve; });
+    const made = screen_make([], (hooks: ScriptHooks): VmScreen => {
+      const asked: ScriptHooks['ask'] = hooks.ask;
+      hooks.ask = async (line: string): Promise<QuietAnswer> => {
+        if (line === 'vm status') return { envelopes: [{ rendered: '', status: 'ok', model: { kind: 'stratus.vm.status', data: { vms: [] } } }] };
+        if (line === 'cluster status') {
+          await clustersGate;
+          return { envelopes: [{ rendered: '', status: 'ok', model: { kind: 'stratus.clusters', data: { clusters: [{ name: 'td', path: '/net/oci/t/clusters/td', cluster: 'td.oci.example.org', lastDone: '15-smoke', steps: [], resources: null, condition: 'UP' }] } } }] };
+        }
+        return asked(line);
+      };
+      return new VmScreen(hooks, (): void => undefined);
+    });
+    const screen: VmScreen = made.screen;
+    const views: string[] = [];
+    const opening: Promise<void> = screen.vm_open('');
+    for (let tick: number = 0; tick < 12; tick++) { await settle(1); views.push(screen.view_get()); }
+    expect(screen.view_get()).toBe('reading');
+    answered();
+    await opening;
+    await settle(12);
+    views.push(screen.view_get());
+    expect(views).not.toContain('type');
+    expect(screen.view_get()).toBe('machines');
+    screen.dispose();
+    screen.root.remove();
+  });
+
   it('lists exactly the declared types, each with what it is and what runs ChRIS on it', async () => {
     const { screen } = emptyScreen_make();
     await screen.vm_open('');

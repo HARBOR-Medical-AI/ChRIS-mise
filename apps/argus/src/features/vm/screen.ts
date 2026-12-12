@@ -280,7 +280,9 @@ export class VmScreen extends ScriptScreen {
    * const latest: boolean = await this.vm_openHeld('store', mine);
    */
   private async vm_openHeld(name: string, mine: number): Promise<boolean> {
-    await this.vms_read();
+    // Machines and clusters asked together; with no machine, READING holds for the clusters too (never TYPE over clusters).
+    const clusters: Promise<void> | null = name === '' ? this.clusters_read() : null;
+    await this.vms_read(); if (clusters !== null && this.vms.length === 0) await clusters;
     // Another machine was opened while the roster was being read: this one selects nothing.
     if (mine !== this.opening) return false;
     this.vm = name;
@@ -342,7 +344,6 @@ export class VmScreen extends ScriptScreen {
     // The door shows what is there first, as a folder does; + NEW is beside it. With nothing there, the new one's TYPE.
     this.view = this.domains_any() ? MACHINES_KEY : TYPE_KEY;
     this.draw();
-    void this.clusters_read();
     void this.pricing.limits_need();
     void this.standing_read();
   }

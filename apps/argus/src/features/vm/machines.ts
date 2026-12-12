@@ -385,7 +385,7 @@ export function readingTransient_make(): HTMLElement[] {
   note.setAttribute('aria-live', 'polite');
   note.append(
     el('span', 'tdc-note-title tdc-reading', 'READING THE TENANCY'),
-    el('span', 'tdc-prose tdc-quiet', 'vm status: the machines this host keeps and what runs of them. The Trusted Domains show when it answers.'),
+    el('span', 'tdc-prose tdc-quiet', 'vm status and cluster status: the machines and clusters this host keeps. The Trusted Domains show when they answer.'),
   );
   pane.append(note);
   return [pane];
