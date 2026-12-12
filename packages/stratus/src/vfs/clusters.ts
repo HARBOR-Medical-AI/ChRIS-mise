@@ -1,6 +1,6 @@
 /**
- * @file The tenancy's `clusters/`: the OpenShift clusters built in it, the
- * session's home (docs/stratus.adoc, D4).
+ * @file The tenancy's `clusters/`: the OpenShift clusters built in it
+ * (docs/stratus.adoc, D4).
  *
  * A cluster is a folder: `spec.yaml` as written, `settings` (the cluster's
  * name, base domain, region, compartment and pinned versions, never a
@@ -10,9 +10,6 @@
  * read them, saying where they are on the host (D8). The clusters are those
  * this daemon builds or adopted; each is read from the host when it is
  * asked for, so what is listed is what is there.
- * Beside them stand the manifests the engine ships (`tenant.mise`), files
- * whose names a cluster's DNS label can never take, so `play ~/tenant.mise`
- * finds one in the home.
  *
  * @module
  */
@@ -20,7 +17,6 @@ import type { VFSItem } from '@fnndsc/fond';
 import type { ResourceNode } from './resources.js';
 import type { ClusterStore } from '../cluster/state.js';
 import { builtCluster_read, lastDone_find, type ClusterSecret, type ShownCluster, type StepState } from '../cluster/view.js';
-import type { ShippedManifest } from '../cluster/manifests.js';
 
 /** What a cluster folder holds, in listing order. */
 export const CLUSTER_ENTRIES: ReadonlyArray<string> = ['spec.yaml', 'settings', 'state.json', 'steps', 'auth'];
@@ -33,8 +29,6 @@ export interface ClusterTreeOptions {
   readonly now: () => Date;
   /** The clusters this daemon builds, kept on its host. */
   readonly store?: ClusterStore;
-  /** The manifests shown beside the clusters. */
-  readonly manifests?: ReadonlyArray<ShippedManifest>;
 }
 
 /** The clusters a tenancy holds, as folders. */
@@ -66,16 +60,10 @@ export class ClusterTree {
    * @returns The node.
    */
   node_resolve(segments: ReadonlyArray<string>): ResourceNode {
-    const manifests: ReadonlyArray<ShippedManifest> = this.options.manifests ?? [];
     if (segments.length === 0) {
-      return { kind: 'listing', list: async (): Promise<VFSItem[]> => [
-        ...this.clusters_read().map((cluster: ShownCluster): VFSItem => this.cluster_item(cluster)),
-        ...manifests.map((manifest: ShippedManifest): VFSItem => this.file_item(manifest.name, manifest.text)),
-      ] };
+      return { kind: 'listing', list: async (): Promise<VFSItem[]> => this.clusters_read().map((cluster: ShownCluster): VFSItem => this.cluster_item(cluster)) };
     }
     const [name, entry, ...rest] = segments;
-    const manifest: ShippedManifest | undefined = manifests.find((shipped: ShippedManifest): boolean => shipped.name === name);
-    if (manifest !== undefined) return rest.length > 0 || entry !== undefined ? { kind: 'missing' } : { kind: 'file', text: manifest.text };
     const cluster: ShownCluster | null = this.cluster_read(name as string);
     if (cluster === null) return { kind: 'missing' };
     if (entry === undefined) return { kind: 'listing', list: async (): Promise<VFSItem[]> => this.clusterEntries_items(cluster) };

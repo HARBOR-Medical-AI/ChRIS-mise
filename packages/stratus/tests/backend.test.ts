@@ -34,18 +34,21 @@ describe('stratusBackend_make', () => {
     const configDir = mkdtempSync(path.join(tmpdir(), 'stratus-backend-'));
     const made = stratusBackend_make({ ...keptRoots_isolate(), driver: new FakeDriver(fakeCloud_sample()), configDir, cacheLifeMs: 1000, store: new ClusterStore(path.join(configDir, 'clusters')) });
     expect(made.backend.id).toBe('stratus');
-    expect(made.backend.vfs?.structural).toEqual(['/', '/net', '/net/oci', '/scripts']);
+    const homeName: string = made.session.homeName;
+    expect(made.backend.vfs?.structural).toEqual(['/', '/net', '/net/oci', '/scripts', '/home', `/home/${homeName}`, `/home/${homeName}/scripts`]);
     expect(made.backend.completion?.rootWords).toEqual(['net']);
     expect(made.backend.listingLook?.kinds.find((kind) => kind.type === 'compartment')).toMatchObject({ container: true });
     const net = await made.backend.vfs!.dispatcher.list('/net');
     expect(net.ok && net.value.map((item) => item.name)).toEqual(['oci']);
+    const root = await made.backend.vfs!.dispatcher.list('/');
+    expect(root.ok && root.value.map((item) => item.name).sort()).toEqual(['home', 'net', 'scripts']);
     await made.backend.session.init();
     expect(await made.backend.session.identity_get()).toEqual({ user: 'rudolph', where: 'fnndsc', connected: true });
     const tenancy = await made.backend.vfs!.dispatcher.list('/net/oci/fnndsc');
     expect(tenancy.ok && tenancy.value.map((item) => item.name)).toContain('harbor-oci');
     // Once the tenancy is known, it and its fixed folders are entered without asking.
     expect(made.backend.vfs?.structural).toEqual([
-      '/', '/net', '/net/oci', '/scripts', '/net/oci/fnndsc', '/net/oci/fnndsc/regions', '/net/oci/fnndsc/clusters',
+      '/', '/net', '/net/oci', '/scripts', '/home', '/home/rudolph', '/home/rudolph/scripts', '/net/oci/fnndsc', '/net/oci/fnndsc/regions', '/net/oci/fnndsc/clusters',
       ...['instances', 'networks', 'loadbalancers', 'volumes', 'buckets', 'dns'].map((kind) => `/net/oci/fnndsc/${kind}`),
     ]);
   });
@@ -55,11 +58,12 @@ describe('stratusBackend_make', () => {
     const made = stratusBackend_make({ ...keptRoots_isolate(), driver: new FakeDriver(fakeCloud_sample()), configDir, store: new ClusterStore(path.join(configDir, 'clusters')) });
     await made.backend.session.init();
     expect(await made.backend.prompt!()).toEqual({
-      user: 'rudolph', uri: 'fnndsc', cwd: '/net/oci/fnndsc/clusters', pacsserver: null, physicalMode: false, lastExitCode: 0, lastCommandDurationMs: 0,
-      segments: expect.arrayContaining([expect.objectContaining({ key: 'cloud', value: 'OCI', tone: 'leader' }), expect.objectContaining({ key: 'cwd', value: '/net/oci/fnndsc/clusters' })]),
+      user: 'rudolph', uri: 'fnndsc', cwd: '/home/rudolph', home: '/home/rudolph', pacsserver: null, physicalMode: false, lastExitCode: 0, lastCommandDurationMs: 0,
+      segments: expect.arrayContaining([expect.objectContaining({ key: 'cloud', value: 'OCI', tone: 'leader' }), expect.objectContaining({ key: 'cwd', value: '/home/rudolph' })]),
     });
     await made.backend.session.cwd_save('/net/oci/fnndsc/harbor-oci');
-    expect(await made.backend.prompt!({ lastExitCode: 1, lastCommandDurationMs: 42 })).toMatchObject({ cwd: '/net/oci/fnndsc/harbor-oci', lastExitCode: 1, lastCommandDurationMs: 42 });
+    // The home stays the home wherever the working directory goes.
+    expect(await made.backend.prompt!({ lastExitCode: 1, lastCommandDurationMs: 42 })).toMatchObject({ cwd: '/net/oci/fnndsc/harbor-oci', home: '/home/rudolph', lastExitCode: 1, lastCommandDurationMs: 42 });
   });
 
   it('reads a file\'s bytes, refuses a missing one as 404 and any other failure as 403, and refuses a write in the mount\'s own words', async () => {
@@ -142,7 +146,9 @@ describe('stratusBackend_make', () => {
     })(fakeCloud_sample());
     const made = stratusBackend_make({ ...keptRoots_isolate(), driver: broken, configDir: mkdtempSync(path.join(tmpdir(), 'stratus-backend-')), store: new ClusterStore(mkdtempSync(path.join(tmpdir(), 'stratus-clusters-'))) });
     await made.backend.session.init();
-    expect(await made.backend.prompt!()).toMatchObject({ user: 'disconnected', uri: '', cwd: '/net/oci', segments: [{ key: 'cloud', value: 'OCI ✗', tone: 'alert' }, { key: 'cwd', value: '/net/oci' }] });
+    // The home is the host's: it stands with no cloud, named for the account the daemon runs as.
+    const home: string = `/home/${made.session.homeName}`;
+    expect(await made.backend.prompt!()).toMatchObject({ user: 'disconnected', uri: '', cwd: home, home, segments: [{ key: 'cloud', value: 'OCI ✗', tone: 'alert' }, { key: 'cwd', value: home }] });
   });
 });
 
@@ -151,9 +157,9 @@ describe('the backend\'s clusters', () => {
     const made = stratusBackend_make({ ...keptRoots_isolate(), driver: new FakeDriver(fakeCloud_sample()), configDir: mkdtempSync(path.join(tmpdir(), 'stratus-backend-')), store: builtClusters_make(['harbor']) });
     await made.backend.session.init();
     const listing = await made.backend.vfs!.dispatcher.list('/net/oci/fnndsc/clusters');
-    expect(listing.ok && listing.value.map((item) => [item.name, item.owner])).toEqual([['harbor', 'rudolph'], ['tenant.mise', 'rudolph']]);
-    // The shipped manifest reads as a file, so `play ~/tenant.mise` finds it; the tree refuses a write.
-    expect((await made.backend.files!.read('/net/oci/fnndsc/clusters/tenant.mise')).toString()).toContain('@param        NAME');
+    expect(listing.ok && listing.value.map((item) => [item.name, item.owner])).toEqual([['harbor', 'rudolph']]);
+    // The shipped manifest stands in the home, so `play ~/tenant.mise` finds it; the tree refuses a write.
+    expect((await made.backend.files!.read('/home/rudolph/tenant.mise')).toString()).toContain('@param        NAME');
     await expect(made.backend.files!.read('/net/oci/fnndsc/clusters/nothing.mise')).rejects.toThrow('cannot read');
     await expect(made.backend.files!.write('/net/oci/fnndsc/clusters/x', Buffer.from(''))).rejects.toThrow('read-only');
     expect(made.clusters.cluster_read('harbor')?.cluster).toBe('harbor.oci.chrisproject.org');

@@ -183,17 +183,21 @@ describe('serverMessage_parse', () => {
 
   it('carries a backend\'s prompt segments and refuses a tone it does not know', (): void => {
     const context = {
-      user: 'rudolph', uri: 'fnndsc', cwd: '/net/oci/fnndsc/clusters', pacsserver: null,
+      user: 'rudolph', uri: 'fnndsc', cwd: '/home/rudolph', home: '/home/rudolph', pacsserver: null,
       physicalMode: false, lastExitCode: 0, lastCommandDurationMs: 0,
     };
     const segments = [
       { key: 'cloud', label: 'cloud', value: 'OCI', tone: 'leader' },
-      { key: 'cwd', label: 'working directory', value: '/net/oci/fnndsc/clusters', tone: 'path' },
+      { key: 'cwd', label: 'working directory', value: '/home/rudolph', tone: 'path' },
     ];
     const parsed = serverMessage_parse({ type: 'promptline', context: { ...context, segments } });
     expect(parsed.ok).toBe(true);
     expect(parsed.value).toEqual({ type: 'promptline', context: { ...context, segments } });
     expect(serverMessage_parse({ type: 'promptline', context }).ok).toBe(true);
+    // The home is optional: a daemon that names none still parses.
+    const { home: _home, ...homeless } = context;
+    expect(serverMessage_parse({ type: 'promptline', context: homeless }).ok).toBe(true);
+    expect(serverMessage_parse({ type: 'promptline', context: { ...context, home: 7 } }).ok).toBe(false);
     expect(serverMessage_parse({ type: 'promptline', context: { ...context, segments: [{ key: 'x', label: 'x', value: 'x', tone: 'loud' }] } }).ok).toBe(false);
   });
 

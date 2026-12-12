@@ -26,8 +26,9 @@ Attach with `chell --remote`, or open the ARGUS address the daemon prints. A cre
 - `src/cloud/oci/` is the OCI driver over Oracle's TypeScript SDK (`api.ts` wraps the few calls made, `prices.ts` reads Oracle's public price list), and its build half over Resource Manager (`builder.ts`, `rmApi.ts`; `planRead.ts` reads a plan's JSON, drift apart). Only this folder may import an `oci-*` package: `npm run lint:stratus-deps` at the repository root keeps it so.
 - `src/cloud/fake/` is an in-memory cloud. It runs the same driver contract (`tests/support/driverContract.ts`) the OCI driver runs over recorded answers, and it is what the boot proof hosts.
 - `src/vfs/tenancy.ts` is the tree, a fond provider over the driver; `src/vfs/look.ts` is how its rows show.
+- `src/vfs/home.ts` is the session's home, `/home/<user>` on the daemon's host: `scripts/` (the library's own folder, also `/scripts/mine`), and `vms/`, `clusters/` and `chris/`, one read-only file per record this host keeps, each the record half of its status verb's block.
 - `src/cluster/` is a cluster built here: its spec (`spec.ts`, `harbor-oci`'s `spec.yaml` shape), its state on the host (`state.ts`, `$XDG_STATE_HOME/stratus/clusters/<name>/`), its fit and cost (`sizing.ts`), and its steps (`steps.ts`), written once over the cloud's build half (`src/cloud/builder.ts`) and the installer (`src/installer/`). `src/cloud/fake/builder.ts` is the fake of both.
-- `src/session.ts` is who the session is (`user@tenancy`), where it starts (`clusters/`) and where it left off; `src/backend.ts` is the descriptor `engine_create` takes.
+- `src/session.ts` is who the session is (`user@tenancy`), where it starts (its home, `/home/<user>`) and where it left off; `src/backend.ts` is the descriptor `engine_create` takes.
 
 ## Proving it
 

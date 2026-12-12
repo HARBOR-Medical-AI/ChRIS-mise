@@ -80,13 +80,19 @@ export interface ChrisCommandContext {
 }
 
 /**
- * Formats the header line for a VM's deployed ChRIS in `chris status`.
+ * Formats the header line for a VM's deployed ChRIS in `chris status`: what
+ * its deploy's record holds, before anything read from it live.
  *
  * @param name - The VM name.
  * @param chris - The deployed ChRIS record.
  * @returns The header line.
+ *
+ * @example
+ * ```ts
+ * chrisHeader_line('store', record.chris); // 'store  minimal  https://cube.example.org/api/v1/  compute store  deployed …'
+ * ```
  */
-function chrisHeader_line(name: string, chris: NonNullable<VmRecord['chris']>): string {
+export function chrisHeader_line(name: string, chris: NonNullable<VmRecord['chris']>): string {
   const porterPart: string = chris.porter !== undefined ? `  porter https://${chris.porter}/` : '';
   const dnsPart: string = chris.dns === 'waiting' ? chalk.yellow('  waiting on DNS') : '';
   const imagePart: string = chris.image !== undefined ? ` (${chris.image}${chris.porterVersion !== undefined ? `, porter ${chris.porterVersion}` : ''})` : '';

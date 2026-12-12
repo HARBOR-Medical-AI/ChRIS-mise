@@ -5,7 +5,8 @@
  * plain Node, with a resolve hook that refuses cumin, salsa and chili, and
  * walks the tenancy tree: the mount, the tenancy, its compartments, a nested
  * one, `info.json`, the regions with their zones, limits, shapes and prices,
- * and the duplicate-name rule. Exits 1 when any line answers otherwise, or
+ * and the duplicate-name rule; and the home, `/home/<user>`, where the
+ * session starts. Exits 1 when any line answers otherwise, or
  * when anything asked for a ChRIS package, caught or not.
  *
  * Run after the build: `npm run test:boot --workspace @fnndsc/stratus`.
@@ -38,8 +39,11 @@ engine.sink_install({ data_write: () => undefined, err_write: () => undefined, p
 
 /** Each line, the status it answers with, and what its output holds (and must not). */
 const CHECKS = [
-  { line: 'pwd', ok: true, has: ['/net/oci/fnndsc/clusters'] },
-  { line: 'ls /', ok: true, has: ['net'] },
+  { line: 'pwd', ok: true, has: ['/home/rudolph'] },
+  { line: 'ls', ok: true, has: ['chris', 'clusters', 'scripts', 'tenant.mise', 'vms'] },
+  { line: 'cat ~/tenant.mise', ok: true, has: ['@param'] },
+  { line: 'touch ~/vms/x', ok: false },
+  { line: 'ls /', ok: true, has: ['net', 'home', 'scripts'] },
   { line: 'ls /net', ok: true, has: ['oci'] },
   { line: 'ls /net/oci', ok: true, has: ['fnndsc'] },
   { line: 'cd /net/oci/fnndsc', ok: true },
@@ -52,7 +56,8 @@ const CHECKS = [
   { line: 'cd sandbox~andbox/scratch-a', ok: true },
   { line: 'pwd', ok: true, has: ['/net/oci/fnndsc/sandbox~andbox/scratch-a'] },
   { line: 'cd ~', ok: true },
-  { line: 'pwd', ok: true, has: ['/net/oci/fnndsc/clusters'] },
+  { line: 'pwd', ok: true, has: ['/home/rudolph'] },
+  { line: 'cd /net/oci/fnndsc/clusters', ok: true },
   { line: 'ls ../regions', ok: true, has: ['us-ashburn-1'] },
   { line: 'ls ../regions/us-ashburn-1', ok: true, has: ['zones', 'limits', 'shapes', 'prices'] },
   { line: 'ls ../regions/us-ashburn-1/zones', ok: true, has: ['Uocm:US-ASHBURN-AD-1', 'Uocm:US-ASHBURN-AD-3'] },
@@ -72,7 +77,8 @@ const CHECKS = [
   { line: 'cat ../regions', ok: false, has: ['Is a directory'] },
   { line: 'touch ../regions/x', ok: false },
   { line: 'cluster new trial --base-domain fake.example --workers 2x8/32', ok: true, has: ['spec written', 'workers 2 × 8 vCPU 32 GiB'] },
-  { line: 'ls ~/trial', ok: true, has: ['spec.yaml', 'state.json', 'steps', 'auth'] },
+  { line: 'ls /net/oci/fnndsc/clusters/trial', ok: true, has: ['spec.yaml', 'state.json', 'steps', 'auth'] },
+  { line: 'cat ~/clusters/trial', ok: true, has: ['trial', 'built here'] },
   { line: 'cluster plan trial', ok: true, has: ['8 of 9238 cores', 'an hour', 'entered as READ, so nothing outside this host changes'] },
   { line: 'cluster build trial', ok: false, has: ['build steps are not written yet'] },
   { line: 'kill trial-build', ok: false, has: ['no such task'] },

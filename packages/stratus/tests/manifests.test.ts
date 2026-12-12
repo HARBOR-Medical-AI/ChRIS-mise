@@ -1,17 +1,13 @@
 /**
- * @file The manifests stratus ships: `tenant.mise` read from the package,
- * shown in the home beside the clusters, and readable as a file there, so
- * `play ~/tenant.mise` finds it.
+ * @file The manifests stratus ships: `tenant.mise` read from the package
+ * (shown in the home, so `play ~/tenant.mise` finds it: tests/home.test.ts).
  */
 import { describe, it, expect } from '@jest/globals';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { VFSItem } from '@fnndsc/fond';
 import { shippedManifests_read, TENANT_MANIFEST, type ShippedManifest } from '../src/cluster/manifests.js';
-import { ClusterTree } from '../src/vfs/clusters.js';
-import type { ResourceNode } from '../src/vfs/resources.js';
 import { BUILD_STEPS } from '../src/cluster/steps.js';
 
 describe('the manifests stratus ships', () => {
@@ -45,16 +41,5 @@ describe('the manifests stratus ships', () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
-  });
-
-  it('shows a manifest in the home beside the clusters, as a file to read', async () => {
-    const tree: ClusterTree = new ClusterTree({ owner: (): string => 'rudolph', now: (): Date => new Date('2026-10-23T12:00:00Z'), manifests: [{ name: TENANT_MANIFEST, text: '@param NAME\n' }] });
-    const home: ResourceNode = tree.node_resolve([]);
-    expect(home.kind).toBe('listing');
-    const items: VFSItem[] = home.kind === 'listing' ? await home.list() : [];
-    expect(items.map((item: VFSItem): string => `${item.name} ${item.type} ${item.size}`)).toEqual(['tenant.mise file 12']);
-    expect(tree.node_resolve([TENANT_MANIFEST])).toEqual({ kind: 'file', text: '@param NAME\n' });
-    expect(tree.node_resolve([TENANT_MANIFEST, 'x']).kind).toBe('missing');
-    expect(tree.node_resolve(['quay']).kind).toBe('missing');
   });
 });

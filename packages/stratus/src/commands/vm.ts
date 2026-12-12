@@ -264,14 +264,19 @@ function vmNotes_lines(store: VmStore, record: VmRecord): string[] {
 }
 
 /**
- * One VM's lines.
+ * One kept VM's lines, as `vm status` shows it, from its records alone.
  *
  * @param store - The VMs.
  * @param record - Its state.
  * @param spec - Its spec, or null when it does not read.
  * @returns The lines.
+ *
+ * @example
+ * ```ts
+ * const lines: string[] = vmStatus_lines(vms, record, spec); // ['store  built  protected …', '  declared  2 vCPU · …']
+ * ```
  */
-function vmStatus_lines(store: VmStore, record: VmRecord, spec: VmSpec | null): string[] {
+export function vmStatus_lines(store: VmStore, record: VmRecord, spec: VmSpec | null): string[] {
   const state: string = vmState_word(record);
   const tone = state === 'built' ? chalk.cyan : state === 'gone' ? chalk.gray : chalk.yellow;
   const guard: string = `${record.protected === true ? chalk.gray('  protected') : chalk.yellow('  unprotected')} ${chalk.gray(lock_where(record, false))}`;

@@ -84,14 +84,17 @@ describe('the library of scripts', () => {
     }
   });
 
-  it('says where a path stands after a read of it failed: outside for a checkout, absent for a script proved missing, unknown for the tenancy', async () => {
+  it('says where a path stands after a read of it failed: outside or absent for a checkout, absent for a script proved missing, unknown for the tenancy', async () => {
     const configDir: string = join(root, 'config');
     mkdirSync(library.mine_derive(), { recursive: true });
     const made = stratusBackend_make({ driver: new FakeDriver(fakeCloud_sample()), configDir, store: new ClusterStore(join(configDir, 'clusters')), library });
     const files = made.backend.files!;
-    // A checkout on this host: no mount serves it, so it is none of the session's files.
+    // A checkout on this host: under /home, the home proves it holds nothing there, so the engine's disk is read.
     await expect(files.read('/home/someone/src/infra/store.mise')).rejects.toThrow();
-    expect(await files.standing!('/home/someone/src/infra/store.mise')).toBe('outside');
+    expect(await files.standing!('/home/someone/src/infra/store.mise')).toBe('absent');
+    expect(await files.standing!(`${made.session.homePath}/src/infra/store.mise`)).toBe('absent');
+    // Anywhere no mount serves, it is none of the session's files.
+    expect(await files.standing!('/srv/infra/store.mise')).toBe('outside');
     // The library looked at its own folder and the file system said no such file.
     await expect(files.read('/scripts/mine/gone.mise')).rejects.toThrow();
     expect(await files.standing!('/scripts/mine/gone.mise')).toBe('absent');
@@ -112,7 +115,8 @@ describe('the library of scripts', () => {
     await expect(down.backend.files!.read('/net/oci/fnndsc/clusters/tenant.mise')).rejects.toThrow();
     expect(await down.backend.files!.standing!('/net/oci/fnndsc/clusters/tenant.mise')).toBe('unknown');
     // And with the cloud down a checkout path is still simply not the session's.
-    expect(await down.backend.files!.standing!('/home/someone/src/infra/store.mise')).toBe('outside');
+    expect(await down.backend.files!.standing!('/home/someone/src/infra/store.mise')).toBe('absent');
+    expect(await down.backend.files!.standing!('/srv/infra/store.mise')).toBe('outside');
   });
 
   it('derives its root under the state directory', () => {
