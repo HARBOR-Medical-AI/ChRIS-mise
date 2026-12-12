@@ -367,6 +367,31 @@ function typeRow_decorate(element: HTMLElement, type: DomainType): void {
 }
 
 /**
+ * READING: what the controller shows while `vm status` reads the tenancy. A
+ * transient in the note's markup with nothing to press, so a slow tenancy is
+ * never a page that looks finished (the operator, 2026-12-12).
+ *
+ * @returns The one pane.
+ *
+ * @example
+ * ```ts
+ * [READING_KEY]: readingTransient_make,
+ * ```
+ */
+export function readingTransient_make(): HTMLElement[] {
+  const pane: HTMLElement = el('section', 'ss-col-wide vm-machines vm-reading');
+  const note: HTMLElement = el('div', 'tdc-note');
+  note.setAttribute('role', 'status');
+  note.setAttribute('aria-live', 'polite');
+  note.append(
+    el('span', 'tdc-note-title tdc-reading', 'READING THE TENANCY'),
+    el('span', 'tdc-prose tdc-quiet', 'vm status and cluster status: the machines and clusters this host keeps. The Trusted Domains show when they answer.'),
+  );
+  pane.append(note);
+  return [pane];
+}
+
+/**
  * What the listing says with no type to list.
  *
  * @returns The line.

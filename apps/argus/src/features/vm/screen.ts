@@ -25,8 +25,8 @@ import { VmAccounts } from './accounts.js';
 import { VmBuild } from './build.js';
 import { ChrisDeploy } from './deploy.js';
 import type { VmFace } from './face.js';
-import { VmMachines, VmTypes } from './machines.js';
-import { FACTS_KEY, MACHINES_KEY, NEW_KEY, SERVICES_KEY, TEARDOWN_KEY, TYPE_KEY, VM_SEAT_LABELS, vmCondition_derive, vmKeyless_is, vmLines_filter, vmNewLine_compose, vmScript_append, vmScript_complete, vmScript_synthesize } from './model.js';
+import { readingTransient_make, VmMachines, VmTypes } from './machines.js';
+import { FACTS_KEY, MACHINES_KEY, NEW_KEY, READING_KEY, SERVICES_KEY, TEARDOWN_KEY, TYPE_KEY, VM_SEAT_LABELS, vmCondition_derive, vmKeyless_is, vmLines_filter, vmNewLine_compose, vmScript_append, vmScript_complete, vmScript_synthesize } from './model.js';
 import { VmNew } from './newMachine.js';
 import { NET_DEFAULT, duration_text } from './parts.js';
 import { VmPasswords } from './passwords.js';
@@ -246,17 +246,21 @@ export class VmScreen extends ScriptScreen {
    * @param name - The VM, or `''` to start one.
    */
   public async vm_open(name: string): Promise<void> {
-    this.screen_show();
     // Held as being read until the machine's script is the screen's, by this open until a later one takes
-    // the hold: see `reading`.
+    // the hold: see `reading`. Meanwhile READING is the seat: nothing to press until the tenancy answers.
     const hold: object = {};
     this.reading = hold;
+    this.view = READING_KEY;
+    this.screen_show();
+    this.draw();
     const mine: number = ++this.opening;
     let latest: boolean = false;
     try {
       latest = await this.vm_openHeld(name, mine);
     } finally {
       if (this.reading === hold) this.reading = null;
+      // An open that threw leaves no seat chosen: the door, never READING with nothing coming.
+      if (mine === this.opening && this.view === READING_KEY) { this.view = this.domains_any() ? MACHINES_KEY : TYPE_KEY; this.draw(); }
     }
     // Drawn while it was being read, the fields were held; drawn again now, they are the machine's to edit.
     // (Not when another machine was opened meanwhile: the screen is that one's to draw.)
@@ -276,7 +280,9 @@ export class VmScreen extends ScriptScreen {
    * const latest: boolean = await this.vm_openHeld('store', mine);
    */
   private async vm_openHeld(name: string, mine: number): Promise<boolean> {
-    await this.vms_read();
+    // Machines and clusters asked together; with no machine, READING holds for the clusters too (never TYPE over clusters).
+    const clusters: Promise<void> | null = name === '' ? this.clusters_read() : null;
+    await this.vms_read(); if (clusters !== null && this.vms.length === 0) await clusters;
     // Another machine was opened while the roster was being read: this one selects nothing.
     if (mine !== this.opening) return false;
     this.vm = name;
@@ -338,7 +344,6 @@ export class VmScreen extends ScriptScreen {
     // The door shows what is there first, as a folder does; + NEW is beside it. With nothing there, the new one's TYPE.
     this.view = this.domains_any() ? MACHINES_KEY : TYPE_KEY;
     this.draw();
-    void this.clusters_read();
     void this.pricing.limits_need();
     void this.standing_read();
   }
@@ -615,6 +620,7 @@ export class VmScreen extends ScriptScreen {
 
   /** The stage strip names the machine; before it is named, the new one. */
   protected override stageTitle_get(): string {
+    if (this.view === READING_KEY) return 'READING THE TENANCY';
     if (this.vm === '') return this.view === MACHINES_KEY ? 'THE TRUSTED DOMAINS' : this.view === TYPE_KEY ? 'WHAT KIND OF TRUSTED DOMAIN' : 'A NEW TRUSTED DOMAIN';
     return this.vm.toUpperCase();
   }
@@ -749,7 +755,8 @@ export class VmScreen extends ScriptScreen {
     const views: TakeoverView[] = this.steps
       .filter((step: ScriptStep): boolean => !SEATS_UNSHOWN.includes(step.label))
       .map((step: ScriptStep): TakeoverView => ({ key: step.key, label: step.label }));
-    if (this.vm === '') {
+    if (this.view === READING_KEY) views.length = 0;
+    else if (this.vm === '') {
       if (this.vmChosen) views.unshift({ key: NEW_KEY, label: 'NEW · SPEC' });
       views.unshift({ key: TYPE_KEY, label: 'TYPE' });
       if (this.domains_any()) views.unshift({ key: MACHINES_KEY, label: 'TRUSTED DOMAINS' });
@@ -786,7 +793,7 @@ export class VmScreen extends ScriptScreen {
     pill.dataset['condition'] = row === undefined ? 'NEW' : row.state.toUpperCase();
     if (row?.state === 'found') pill.title = `found in the tenancy: ${row.found?.state ?? ''}`;
     pill.setAttribute('aria-current', (name === NEW_KEY ? this.vm === '' : this.vm === name) ? 'true' : 'false');
-    pill.disabled = this.busy !== null;
+    pill.disabled = this.busy !== null || this.view === READING_KEY;
     pill.addEventListener('click', (): void => { this.hooks.voice.pill(pill.textContent ?? ''); void this.vm_open(name === NEW_KEY ? '' : name); });
     return pill;
   }
@@ -928,6 +935,7 @@ export class VmScreen extends ScriptScreen {
 
   protected override body_draw(): void {
     const own: Record<string, () => HTMLElement[]> = {
+      [READING_KEY]: readingTransient_make,
       [MACHINES_KEY]: (): HTMLElement[] => this.machines.machines_make(),
       [FACTS_KEY]: (): HTMLElement[] => this.machines.facts_make(),
       [TYPE_KEY]: (): HTMLElement[] => this.types.types_make(),
