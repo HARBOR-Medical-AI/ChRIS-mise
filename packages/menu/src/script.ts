@@ -342,7 +342,7 @@ export const STRATUS_READ_FORMS: Readonly<Partial<Record<StratusActingVerb, Read
  * the declared grammars by stratus's tests.
  */
 export const STRATUS_VALUE_OPTIONS: Readonly<Partial<Record<StratusActingVerb, ReadonlyArray<string>>>> = {
-  'chris deploy': ['--on', '--profile', '--compute', '--host', '--porter', '--berths', '--berth-cpus', '--berth-memory', '--admin-password-file'],
+  'chris deploy': ['--on', '--profile', '--compute', '--host', '--porter', '--berths', '--berth-cpus', '--berth-memory', '--admin-password-file', '--cube-host', '--acme-email', '--issuer'],
   'play': ['--param', '--pace', '--text'],
 };
 

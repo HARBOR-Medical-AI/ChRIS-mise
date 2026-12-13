@@ -6,6 +6,16 @@
  * when it has aged out (docs/stratus.adoc, D4). The clock is injected so a
  * test can age an entry without waiting.
  *
+ * Key components:
+ * - AnswerCache: answers kept by key, each for a fixed life.
+ *
+ * Typical usage:
+ * ```ts
+ * const cache: AnswerCache = new AnswerCache(60_000);
+ * ```
+ *
+ * Dependencies: none; the clock is handed in.
+ *
  * @module
  */
 

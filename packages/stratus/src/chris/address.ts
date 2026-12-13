@@ -1,0 +1,348 @@
+/**
+ * @file CUBE's public address on a cluster (docs/stratus.adoc, "CUBE's
+ * public address"): the host the operator chose (`--cube-host`) or the
+ * cluster's own `cube.apps.<cluster>.<zone>`, the DNS record that points it
+ * at the cluster, and the trusted certificate it carries when `--acme-email`
+ * asked for one.
+ *
+ * Where the host lies decides who writes its record. Under the cluster's
+ * apps domain, one label deep, the cluster's own `*.apps` record answers it
+ * and nothing is written. Elsewhere in the cluster's zone, stratus writes an
+ * A record to the apps load balancer, as the build's dns step writes
+ * `*.apps`. Outside the zone (a name at GoDaddy, say), stratus writes
+ * nothing: it says the record the operator adds, then waits for public DNS
+ * to give the name the cluster's address before it asks for a certificate.
+ *
+ * Key components:
+ * - CubeAddress: what the deploy knows of the cluster's addresses and the certificate asked.
+ * - clusterAppsDomain_derive, clusterCubeHost_derive, cubeHostWord_resolve: the host, in one place.
+ * - cubeHostPlace_derive, cubeRecord_words: where a host lies, and the record an outside one needs.
+ * - cubeAddress_ensure: the record and the certificate, before the chart.
+ * - cubeAddress_check: the host resolves to the cluster and serves a certificate the router's CA did not sign.
+ *
+ * Typical usage:
+ * ```ts
+ * const host: string = cubeHostWord_resolve('blt.chrisproject.org', clusterAppsDomain_derive(record)) ?? clusterCubeHost_derive(record);
+ * const note: string = await cubeAddress_ensure(call);
+ * ```
+ *
+ * Dependencies: the cluster's API (`kube/certManager.ts`), a public
+ * resolver and a TLS handshake (from `VerifyReach` in tests), and the
+ * cloud's record writer.
+ */
+import { connect, type TLSSocket } from 'node:tls';
+
+import { HOST_NAME } from '@fnndsc/menu';
+
+import type { AcmeAsk } from './acme.js';
+import type { ClusterRecord } from '../cluster/state.js';
+import { certManager_ensure, cubeCertificate_ensure, type CertificateWaits } from '../kube/certManager.js';
+import type { ChrisCall } from '../kube/chris.js';
+import { pause_wait, project_ensure } from '../kube/objects.js';
+
+/** One DNS label: a host under the cluster's apps domain when `--cube-host` names no more. */
+const DNS_LABEL: RegExp = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** The router's own CA names itself so (`openshift-ingress-operator/router-ca`); a certificate it signed is not one a browser trusts. */
+const ROUTER_CA_ISSUER: RegExp = /CN=ingress-operator@/;
+
+/** How long a TLS handshake for the issuer is given. */
+const HANDSHAKE_MS: number = 15_000;
+
+/** Between two reads of public DNS, in polls: a person adds the record, so half a minute is soon enough. */
+const DNS_POLLS: number = 6;
+
+/**
+ * What a ChRIS deploy knows of the cluster's addresses and the certificate asked.
+ *
+ * @example
+ * ```ts
+ * const address: CubeAddress = { appsDomain: 'apps.harbor.oci.example.org', zone: 'oci.example.org', appsIp: '10.0.0.12', acme: null, addresses_resolve, issuer_read };
+ * ```
+ */
+export interface CubeAddress {
+  /** The cluster's apps domain, `apps.<cluster>.<zone>`: its `*.apps` record answers any one label under it. */
+  readonly appsDomain: string;
+  /** The cluster's DNS zone, where stratus writes records. */
+  readonly zone: string;
+  /** The apps load balancer's address, when the cluster's record keeps it. */
+  readonly appsIp: string | null;
+  /** The trusted certificate asked for, or null: the router's own. */
+  readonly acme: AcmeAsk | null;
+  /** IPv4 addresses a public resolver gives a name; none when it does not resolve. */
+  addresses_resolve(name: string): Promise<string[]>;
+  /** Writes an A record in the zone; absent when this cloud writes none. */
+  record_write?(name: string, address: string): Promise<void>;
+  /** The issuer of the certificate a host serves on 443, or null when nothing answers. */
+  issuer_read(host: string): Promise<string | null>;
+}
+
+/** Where a host lies, for its DNS record: under `*.apps`, elsewhere in the cluster's zone, or outside it. */
+export type CubeHostPlace = 'apps' | 'zone' | 'outside';
+
+/**
+ * What `cubeAddress_check` found.
+ *
+ * @example
+ * ```ts
+ * const found: CubeAddressCheck = { ok: true, detail: 'blt.chrisproject.org → 10.0.0.12 · issuer C=US, O=Let\'s Encrypt, CN=R11' };
+ * ```
+ */
+export interface CubeAddressCheck {
+  /** True when the host resolves to the cluster and serves a certificate the router's CA did not sign. */
+  readonly ok: boolean;
+  /** What was found, in a line. */
+  readonly detail: string;
+}
+
+/**
+ * A cluster's apps domain.
+ *
+ * @param cluster - The cluster's record.
+ * @returns `apps.<cluster>.<baseDomain>`.
+ *
+ * @example
+ * ```ts
+ * clusterAppsDomain_derive(record); // 'apps.harbor.oci.chrisproject.org'
+ * ```
+ */
+export function clusterAppsDomain_derive(cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>): string {
+  return `apps.${cluster.name}.${cluster.baseDomain}`;
+}
+
+/**
+ * CUBE's host on a cluster when none was chosen: its apps domain's `cube`.
+ *
+ * @param cluster - The cluster's record.
+ * @returns `cube.apps.<cluster>.<baseDomain>`.
+ *
+ * @example
+ * ```ts
+ * clusterCubeHost_derive(record); // 'cube.apps.harbor.oci.chrisproject.org'
+ * ```
+ */
+export function clusterCubeHost_derive(cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>): string {
+  return `cube.${clusterAppsDomain_derive(cluster)}`;
+}
+
+/**
+ * The host `--cube-host` names: a fully qualified name as it is, or one
+ * label, which names a host under the cluster's apps domain (`cube` is the
+ * default's).
+ *
+ * @param word - What `--cube-host` was given.
+ * @param appsDomain - The cluster's apps domain.
+ * @returns The host, or null when the word is neither a host name nor a label.
+ *
+ * @example
+ * ```ts
+ * cubeHostWord_resolve('blt.chrisproject.org', 'apps.harbor.oci.example.org'); // 'blt.chrisproject.org'
+ * cubeHostWord_resolve('cube', 'apps.harbor.oci.example.org'); // 'cube.apps.harbor.oci.example.org'
+ * ```
+ */
+export function cubeHostWord_resolve(word: string, appsDomain: string): string | null {
+  if (DNS_LABEL.test(word)) return `${word}.${appsDomain}`;
+  return HOST_NAME.test(word) ? word : null;
+}
+
+/**
+ * Where a host lies, for its record.
+ *
+ * @param host - CUBE's host.
+ * @param address - The cluster's apps domain and zone.
+ * @returns `apps` one label under the apps domain; `zone` elsewhere in the cluster's zone; `outside` beyond it.
+ *
+ * @example
+ * ```ts
+ * cubeHostPlace_derive('blt.chrisproject.org', { appsDomain: 'apps.harbor.oci.chrisproject.org', zone: 'oci.chrisproject.org' }); // 'outside'
+ * ```
+ */
+export function cubeHostPlace_derive(host: string, address: Pick<CubeAddress, 'appsDomain' | 'zone'>): CubeHostPlace {
+  const suffix: string = `.${address.appsDomain}`;
+  if (host.endsWith(suffix) && !host.slice(0, -suffix.length).includes('.')) return 'apps';
+  return host === address.zone || host.endsWith(`.${address.zone}`) ? 'zone' : 'outside';
+}
+
+/**
+ * The record a host outside the cluster's zone needs, as the operator adds
+ * it at that zone's DNS host. A name below a zone's apex takes a CNAME to
+ * the cluster's default CUBE host, which follows the apps load balancer
+ * should its address change; a zone's apex (two labels) cannot hold a CNAME,
+ * so there it is an A record to the load balancer's address.
+ *
+ * @param host - CUBE's host.
+ * @param address - The cluster's apps domain and the load balancer's address.
+ * @returns The lines to say.
+ *
+ * @example
+ * ```ts
+ * cubeRecord_words('blt.chrisproject.org', address)[1]; // '  blt.chrisproject.org.  CNAME  cube.apps.harbor.oci.chrisproject.org.'
+ * ```
+ */
+export function cubeRecord_words(host: string, address: Pick<CubeAddress, 'appsDomain' | 'zone' | 'appsIp'>): string[] {
+  const ip: string = address.appsIp ?? '<the apps load balancer\'s address>';
+  const apex: boolean = host.split('.').length === 2;
+  const said: string = `${host} lies outside the cluster's zone ${address.zone}: stratus writes no record there. Add this one where ${apex ? host : host.slice(host.indexOf('.') + 1)} is served:`;
+  if (apex) return [said, `  ${host}.  A  ${ip}`, `(${host} is a zone's apex, which cannot hold a CNAME; this A record must change should the apps load balancer's address change)`];
+  return [said, `  ${host}.  CNAME  cube.${address.appsDomain}.`, `(a CNAME, since ${host} lies below its zone's apex; at an apex it would be A ${ip} instead)`];
+}
+
+/**
+ * The cluster's addresses, as public DNS gives them: the apps load
+ * balancer's when the record keeps it, else what the default host resolves to.
+ *
+ * @param address - The cluster's addresses.
+ * @returns The addresses.
+ */
+async function appsAddresses_read(address: CubeAddress): Promise<string[]> {
+  return address.appsIp !== null ? [address.appsIp] : await address.addresses_resolve(`cube.${address.appsDomain}`).catch((): string[] => []);
+}
+
+/**
+ * Whether public DNS gives a host one of the cluster's addresses.
+ *
+ * @param host - CUBE's host.
+ * @param address - The cluster's addresses.
+ * @returns What the host resolves to, and whether that is the cluster.
+ */
+async function hostResolution_read(host: string, address: CubeAddress): Promise<{ /** What the host resolves to. */ found: string[]; /** Whether it is the cluster. */ ok: boolean }> {
+  const found: string[] = await address.addresses_resolve(host).catch((): string[] => []);
+  const apps: string[] = await appsAddresses_read(address);
+  return { found, ok: found.some((one: string): boolean => apps.includes(one)) };
+}
+
+/**
+ * Writes or says the host's record, as where it lies decides.
+ *
+ * @param call - The deploy's call.
+ * @param place - Where the host lies.
+ * @returns What was done, in a few words.
+ */
+async function cubeRecord_place(call: Pick<ChrisCall, 'cubeHost' | 'address' | 'log'>, place: CubeHostPlace): Promise<string> {
+  const { cubeHost: host, address } = call;
+  if (place === 'apps') {
+    call.log(`${host} lies under *.${address.appsDomain}: the cluster's own record answers it`);
+    return `${host} under *.${address.appsDomain}`;
+  }
+  if (place === 'outside') {
+    for (const line of cubeRecord_words(host, address)) call.log(line);
+    return `${host} outside ${address.zone}, its record the operator's`;
+  }
+  if (address.record_write === undefined || address.appsIp === null) {
+    call.log(`${host} lies in ${address.zone}, but this cloud writes no record there: add ${host}. A ${address.appsIp ?? '<the apps load balancer>'}`);
+    return `${host} in ${address.zone}, unwritten`;
+  }
+  await address.record_write(host, address.appsIp);
+  call.log(`${host} -> ${address.appsIp} (A, in ${address.zone})`);
+  return `${host} A ${address.appsIp}`;
+}
+
+/**
+ * The host's record written or said, then, when a certificate is asked,
+ * public DNS waited on until it gives the host the cluster's address: Let's
+ * Encrypt reaches the host by its name. Without a certificate the record is
+ * read once and said, and the deploy goes on.
+ *
+ * @param call - The deploy's call.
+ * @returns A note.
+ * @throws {Error} When a certificate is asked and the host does not resolve to the cluster within `dnsWaitMs`.
+ *
+ * @example
+ * ```ts
+ * const note: string = await cubeDns_ensure(call);
+ * ```
+ */
+export async function cubeDns_ensure(call: Pick<ChrisCall, 'cubeHost' | 'address' | 'waits' | 'log' | 'signal'>): Promise<string> {
+  const { cubeHost: host, address } = call;
+  const note: string = await cubeRecord_place(call, cubeHostPlace_derive(host, address));
+  const deadline: number = Date.now() + (address.acme === null ? 0 : call.waits.dnsWaitMs);
+  let said: boolean = false;
+  while (!call.signal.aborted) {
+    const resolution = await hostResolution_read(host, address);
+    if (resolution.ok) {
+      call.log(`${host} resolves to the cluster (${resolution.found.join(', ')})`);
+      return note;
+    }
+    const now: string = resolution.found.length === 0 ? `${host} does not resolve yet` : `${host} resolves to ${resolution.found.join(', ')}, not the cluster's ${(await appsAddresses_read(address)).join(', ') || 'address'}`;
+    if (address.acme === null) {
+      call.log(`${now}: CUBE answers there once it does`);
+      return `${note}; not resolving yet`;
+    }
+    if (Date.now() >= deadline) throw new Error(`${now} after ${String(Math.round(call.waits.dnsWaitMs / 60_000))} minutes; Let's Encrypt needs it to: add the record, then deploy again`);
+    if (!said) { call.log(`${now}: waiting, up to ${String(Math.round(call.waits.dnsWaitMs / 60_000))} minutes, before asking Let's Encrypt`); said = true; }
+    await pause_wait(call.waits.pollMs * DNS_POLLS, call.signal);
+  }
+  return note;
+}
+
+/**
+ * CUBE's address made ready before the chart goes on: its record, then,
+ * when asked, cert-manager, the issuers and CUBE's certificate, which the
+ * chart's Route then serves.
+ *
+ * @param call - The deploy's call.
+ * @returns A note.
+ * @throws {Error} When the host does not resolve in time, or the certificate is not issued.
+ *
+ * @example
+ * ```ts
+ * const note: string = await cubeAddress_ensure(call);
+ * ```
+ */
+export async function cubeAddress_ensure(call: ChrisCall): Promise<string> {
+  const dns: string = await cubeDns_ensure(call);
+  const acme: AcmeAsk | null = call.address.acme;
+  if (acme === null) return `${dns}; the router's own certificate`;
+  const waits: CertificateWaits = call.waits;
+  await project_ensure(call.kube, call.release.namespace, call.log);
+  await certManager_ensure(call.kube, waits, call.log, call.signal);
+  const certificate: string = await cubeCertificate_ensure(call.kube, { namespace: call.release.namespace, host: call.cubeHost, acme }, waits, call.log, call.signal);
+  return `${dns}; ${certificate}`;
+}
+
+/**
+ * Whether CUBE's host resolves to the cluster and serves a certificate
+ * whose issuer is not the router's own CA.
+ *
+ * @param host - CUBE's host.
+ * @param address - The cluster's addresses, a resolver and a handshake.
+ * @returns What was found.
+ *
+ * @example
+ * ```ts
+ * const found: CubeAddressCheck = await cubeAddress_check('blt.chrisproject.org', address);
+ * ```
+ */
+export async function cubeAddress_check(host: string, address: CubeAddress): Promise<CubeAddressCheck> {
+  const resolution = await hostResolution_read(host, address);
+  if (!resolution.ok) return { ok: false, detail: `${host} ${resolution.found.length === 0 ? 'does not resolve' : `resolves to ${resolution.found.join(', ')}, not the cluster`}` };
+  const issuer: string | null = await address.issuer_read(host).catch((): null => null);
+  const where: string = `${host} → ${resolution.found.join(', ')}`;
+  if (issuer === null) return { ok: false, detail: `${where}, but nothing answers TLS on 443` };
+  if (ROUTER_CA_ISSUER.test(issuer)) return { ok: false, detail: `${where}, but it serves the router's own certificate (${issuer})` };
+  return { ok: true, detail: `${where} · issuer ${issuer}` };
+}
+
+/**
+ * The issuer of the certificate a host serves on 443, by a TLS handshake
+ * that names the host and trusts nothing: the issuer is read, not judged.
+ *
+ * @param host - The host.
+ * @returns The issuer's distinguished name, its parts comma-separated, or null when nothing answers.
+ *
+ * @example
+ * ```ts
+ * await tlsIssuer_read('blt.chrisproject.org'); // "C=US, O=Let's Encrypt, CN=R11"
+ * ```
+ */
+export function tlsIssuer_read(host: string): Promise<string | null> {
+  return new Promise((resolve: (issuer: string | null) => void): void => {
+    const socket: TLSSocket = connect({ host, port: 443, servername: host, rejectUnauthorized: false, timeout: HANDSHAKE_MS }, (): void => {
+      const issuer: string | undefined = socket.getPeerX509Certificate()?.issuer;
+      socket.end();
+      resolve(issuer === undefined ? null : issuer.split('\n').join(', '));
+    });
+    socket.on('error', (): void => { resolve(null); });
+    socket.on('timeout', (): void => { socket.destroy(); resolve(null); });
+  });
+}

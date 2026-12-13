@@ -157,6 +157,27 @@ export interface InfraOutputs {
   manifests: PlatformManifest[];
 }
 
+/**
+ * One A record a cluster's zone is asked to hold.
+ *
+ * @example
+ * ```ts
+ * const request: RecordUpsertRequest = { baseDomain: 'oci.example.org', name: 'blt.oci.example.org', address: '203.0.113.12', compartmentId, region: 'us-ashburn-1' };
+ * ```
+ */
+export interface RecordUpsertRequest {
+  /** The cluster's zone. */
+  readonly baseDomain: string;
+  /** The record's fully qualified name, in the zone. */
+  readonly name: string;
+  /** The IPv4 address it answers. */
+  readonly address: string;
+  /** The cluster's compartment, where the zone is looked for when it is not found elsewhere. */
+  readonly compartmentId: string;
+  /** The cluster's region. */
+  readonly region: string;
+}
+
 /** What a cluster's teardown removes, beside its stack. */
 export interface TeardownRequest {
   readonly cluster: string;
@@ -493,6 +514,8 @@ export interface CloudBuilder {
   infra_apply(request: { cluster: string; plan: InfraPlan; region: string; stackRef?: string }, call: BuildCall): Promise<InfraOutputs>;
   /** Writes the cluster's records in its zone. */
   dns_upsert(request: { cluster: string; baseDomain: string; outputs: InfraOutputs; compartmentId: string; region: string }, call: BuildCall): Promise<string[]>;
+  /** Writes one A record in a cluster's zone (CUBE's public host, when it lies there and outside `*.apps`); absent, this cloud writes none. */
+  record_upsert?(request: RecordUpsertRequest, call: BuildCall): Promise<void>;
   /** Takes in infrastructure built elsewhere: a stack with its variables and its Terraform state; returns the stack's handle. */
   /** How many resources a stack's state holds: what a destroy job removes. */
   stackResources_count?(request: { region: string; stackRef: string }): Promise<number>;

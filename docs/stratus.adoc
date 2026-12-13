@@ -653,6 +653,32 @@ Each stack's ids land on the cluster's record as it is applied, so a rerun repea
 
 *What it costs.* File Storage bills by the GB it holds (list part B89057, "File Storage - Storage", a GB of storage capacity a month); a standard mount target is free. A store starts near empty, so its rate is said and never a guess at a sum: `cluster status` says it beside the cluster's cost, and the cost a build asks before billing leaves ChRIS's data volume out and says the file store's rate in its place.
 
+[[d20]]
+=== D20. CUBE's public address on a cluster: a name the operator chooses, with a certificate browsers trust
+
+A cluster's name is its identity (its compartment, its tags, `api.<name>.<zone>`) and stays so. The name people reach CUBE by is the ChRIS's, chosen apart from it.
+
+*The host.* CUBE on a cluster answers at `cube.apps.<cluster>.<zone>` unless `chris deploy <name> --on <cluster> --cube-host <fqdn>` names another (`blt.chrisproject.org`); one label (`--cube-host cube`) names a host under the cluster's apps domain. The ChRIS's record keeps a chosen host (`cubeHost`), so a redeploy keeps it, and a redeploy with another `--cube-host` changes it: the plan says the change, asks, and every phase runs again (a `helm upgrade`). `chrisCubeHost_resolve` (`chris/clusterRun.ts`) is the one place the host is read; the chart takes it as `route.host` and nowhere else, since CUBE allows any host and any origin (`DJANGO_ALLOWED_HOSTS: "*"`, `DJANGO_CORS_ALLOW_ALL_ORIGINS`) and makes its URLs from the forwarded host (`DJANGO_USE_X_FORWARDED_HOST`, `values-openshift.yaml`). Nothing else in fnndsc/chris 1.0.8 names CUBE's public URL: pfcon and the seed reach CUBE by its service, and pfdcm and oxidicom are off in the profiles a cluster takes.
+
+*Its DNS record.* Where the host lies decides who writes it (`chris/address.ts`):
+
+* *Under `*.apps.<cluster>.<zone>`, one label deep:* the cluster's own wildcard record, which the build's `dns` step writes, answers it. Nothing is written.
+* *Elsewhere in the cluster's zone* (an OCI DNS zone, `oci.chrisproject.org`): stratus writes an A record to the apps load balancer, as the `dns` step writes `*.apps` (`CloudBuilder.record_upsert`).
+* *Outside the zone* (`chrisproject.org` is served at GoDaddy, not in OCI): stratus writes nothing. The deploy's log says the record the operator adds there, `blt.chrisproject.org. CNAME cube.apps.<cluster>.<zone>.`, a CNAME because the name lies below its zone's apex and so follows the load balancer should its address change; a zone's apex cannot hold a CNAME, so for an apex it says `A <the apps load balancer's address>` instead. Writing a GoDaddy record through its API is a later step, each write on the operator's word.
+
+The deploy then reads public DNS (8.8.8.8) for the host. With a certificate asked, it waits, up to 30 minutes, until the host resolves to the cluster, saying plainly while it does not (`does not resolve yet`, or what it resolves to instead), and stops with the same words when it never does, so `chris deploy` again resumes at DEPLOY once the record is in. Without a certificate it reads once, says what it found and goes on.
+
+*The certificate.* `--acme-email <address>` asks for a Let's Encrypt certificate for the host, for that ACME account; stratus never guesses one, and the record keeps it (`acme`) for redeploys. `--issuer staging` takes it from Let's Encrypt's staging directory, for a trial (its roots are trusted by no browser, and the smoke journey checks no certificate under it); `production` is the default. Without `--acme-email`, CUBE carries the router's own certificate, signed by the router's CA (`openshift-ingress-operator/router-ca`), which no browser trusts and which names only `*.apps.<cluster>.<zone>`. DEPLOY makes the certificate before the chart, by Red Hat's documented way (`kube/certManager.ts`):
+
+. *The cert-manager Operator for Red Hat OpenShift,* from OperatorHub: the `cert-manager-operator` namespace, an OperatorGroup over all namespaces (recommended from operator 1.15) and a Subscription to `openshift-cert-manager-operator`, channel `stable-v1`, catalog `redhat-operators`, approval Automatic (OpenShift Container Platform, Security and compliance, "cert-manager Operator for Red Hat OpenShift" > "Installing the cert-manager Operator for Red Hat OpenShift by using the CLI", https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/security_and_compliance/cert-manager-operator-for-red-hat-openshift). The deploy waits until cert-manager's kinds are served and its webhook is available.
+. *Two ClusterIssuers,* `letsencrypt-staging` and `letsencrypt-production`, for the account's email, each solving HTTP-01 through an Ingress of class `openshift-default`, which the router serves (same chapter, "Configuring an ACME issuer" > "Configuring an ACME issuer to solve HTTP-01 challenges"). Both are made, so moving between them needs no new account.
+. *CUBE's Certificate,* `cube` in CUBE's namespace, for the host, into the secret `cube-tls`, with a Role and RoleBinding that let the router's service account (`openshift-ingress/router`) read that secret alone; the deploy waits until it is Ready, saying cert-manager's reason while it is not.
+. *The Route serves it.* The router reads a cert-manager secret through the Route's `spec.tls.externalCertificate` (same chapter, "Securing routes with the cert-manager Operator for Red Hat OpenShift"; Networking, "Creating a route with externally managed certificates"). The Route is the chart's, which hands `route.tls` to it whole, so the deploy sets `route.tls.externalCertificate.name=cube-tls` beside `route.host` (`helmInstall_args`). cert-manager renews the certificate in the secret, and the router serves the renewed one; the Route never holds a key.
+
+Every manifest is made when missing, replaced when what it says differs, and left alone otherwise (`object_apply`, `kube/objects.ts`), so a replay changes nothing it need not.
+
+*The check.* After the rollouts, a deploy with a certificate checks that the host resolves to the cluster and serves, on 443, a certificate whose issuer is not the router's CA (`cubeAddress_check`), and fails DEPLOY with what it found when either does not hold. `chris deploy` runs under the tasks tier, as the verify probes do. The smoke journey then reaches CUBE by the host and trusts the system's CAs under a production certificate, the router's CA under the router's own.
+
 [[order]]
 == Order of work
 

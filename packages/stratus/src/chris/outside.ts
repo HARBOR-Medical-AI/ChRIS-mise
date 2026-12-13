@@ -3,6 +3,18 @@
  * resolvers give a name (not this host's own resolver, which may cache or
  * see a private view), and the status a URL answers this host with.
  *
+ * Key components:
+ * - publicAddresses_resolve: a name's IPv4 addresses, from 1.1.1.1 and 8.8.8.8.
+ * - urlStatus_get: the status a URL answers, redirects not followed.
+ * - publicNameservers_get: a zone's name servers, from the same resolvers.
+ *
+ * Typical usage:
+ * ```ts
+ * const found: string[] = await publicAddresses_resolve('cube.chrisproject.org');
+ * ```
+ *
+ * Dependencies: Node's resolver and fetch; the public resolvers reached over UDP 53.
+ *
  * @module
  */
 import { promises as dns } from 'dns';

@@ -25,9 +25,14 @@ export const PUBLIC_RESOLVER: string = '8.8.8.8';
 
 /** What `verify` reaches the cluster and the world with; a test hands in its own. */
 export interface VerifyReach {
+  /** The cluster's API, from its kubeconfig's text. */
   readonly kube_make: (kubeconfig: string) => KubeApi;
+  /** IPv4 addresses a public resolver gives a name. */
   readonly resolve: (name: string) => Promise<string[]>;
+  /** The status a URL answers over HTTPS, trusting the CA given or the system's. */
   readonly https_status: (url: string, ca: string | null) => Promise<number>;
+  /** The issuer of the certificate a host serves on 443, or null when nothing answers; a real handshake when absent (`chris/address.ts`). */
+  readonly tlsIssuer_read?: (host: string) => Promise<string | null>;
   readonly probeTimeoutMs: number;
   readonly pollMs: number;
 }
