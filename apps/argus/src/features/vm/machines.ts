@@ -1,5 +1,5 @@
 /**
- * @file The door of the controller (docs/stratus.adoc, D17 revised, and the D18 amendment): TRUSTED DOMAINS, every Trusted Domain the tenancy holds as an ARGUS listing (its mount kept across draws, so its caps, widths and order are), each naming the kind it stands on (VM, OPENSHIFT, METAL), with + NEW TRUSTED DOMAIN; TYPE, the first decision of a new Trusted Domain (the operator, 2026-12-12), the types it can be as a listing over the same markup, each one entry of `DOMAIN_TYPES` so a type added later (k8s, slurm) is one more entry, and only a type this surface can build listed (METAL, k8s and slurm are not drawn: a control offers only what can be done); and MACHINE, the facts of a machine this session can only see. Built and held by the controller; reached through its face.
+ * @file The door of the controller (docs/stratus.adoc, D17 revised, and the D18 amendment): TRUSTED DOMAINS, every Trusted Domain the tenancy holds as an ARGUS listing (its mount kept across draws, so its caps, widths and order are), each naming the kind it stands on (VM, OPENSHIFT, METAL with its engine: a declared host and the CUBEs found on it, read-only, `hosts.ts`), with + NEW TRUSTED DOMAIN; TYPE, the first decision of a new Trusted Domain (the operator, 2026-12-12), the types it can be as a listing over the same markup, each one entry of `DOMAIN_TYPES` so a type added later (k8s, slurm) is one more entry, and only a type this surface can build listed (METAL, k8s and slurm are not drawn: a control offers only what can be done; a host is declared with `host new` on the command line); and MACHINE, the facts of a machine this session can only see. Built and held by the controller; reached through its face.
  *
  * Key components:
  * `VmMachines`: TRUSTED DOMAINS as a listing, MACHINE's facts.
@@ -16,9 +16,10 @@
  *
  * @module
  */
-import type { ClusterSummary, VmCostRate, VmStatusRow } from '@fnndsc/menu';
+import type { ClusterSummary, HostSummary, VmCostRate, VmStatusRow } from '@fnndsc/menu';
 
 import type { VmFace } from './face.js';
+import { hostCubes_words, hostKind_words, hostRead_words, hostRow_title, hostState_words } from './hosts.js';
 import { TYPE_KEY, vmCondition_derive } from './model.js';
 import { indexTrack_fold } from './parts.js';
 import { HOURS_PER_MONTH, money_text } from '../controller/model.js';
@@ -33,11 +34,11 @@ export type DomainKind = 'VM' | 'OPENSHIFT' | 'METAL';
 /**
  * One Trusted Domain as the listing reads it: its name, the kind it stands
  * on, and the record that kind keeps (a machine's `vm status` row, a
- * cluster's `cluster status` summary).
+ * cluster's `cluster status` summary, a host's `host status` summary).
  *
  * @example
  * ```ts
- * const row: DomainRow = { kind: 'VM', name: 'store', vm: storeRow, cluster: null };
+ * const row: DomainRow = { kind: 'VM', name: 'store', vm: storeRow, cluster: null, host: null };
  * ```
  */
 export interface DomainRow {
@@ -49,24 +50,28 @@ export interface DomainRow {
   vm: VmStatusRow | null;
   /** The cluster's summary, for OpenShift. */
   cluster: ClusterSummary | null;
+  /** The host's summary, for metal: read-only, found and never built here. */
+  host: HostSummary | null;
 }
 
 /**
- * Every Trusted Domain as listing rows: the machines, then the clusters.
+ * Every Trusted Domain as listing rows: the machines, then the clusters, then the declared hosts.
  *
  * @param vms - The machines `vm status` read.
  * @param clusters - The clusters `cluster status` read.
+ * @param hosts - The hosts `host status` read.
  * @returns The rows.
  *
  * @example
  * ```ts
- * const rows: DomainRow[] = domainRows_make(this.face.vms, this.face.clusters);
+ * const rows: DomainRow[] = domainRows_make(this.face.vms, this.face.clusters, this.face.hosts);
  * ```
  */
-export function domainRows_make(vms: ReadonlyArray<VmStatusRow>, clusters: ReadonlyArray<ClusterSummary>): DomainRow[] {
+export function domainRows_make(vms: ReadonlyArray<VmStatusRow>, clusters: ReadonlyArray<ClusterSummary>, hosts: ReadonlyArray<HostSummary> = []): DomainRow[] {
   return [
-    ...vms.map((vm: VmStatusRow): DomainRow => ({ kind: 'VM', name: vm.name, vm, cluster: null })),
-    ...clusters.map((cluster: ClusterSummary): DomainRow => ({ kind: 'OPENSHIFT', name: cluster.name, vm: null, cluster })),
+    ...vms.map((vm: VmStatusRow): DomainRow => ({ kind: 'VM', name: vm.name, vm, cluster: null, host: null })),
+    ...clusters.map((cluster: ClusterSummary): DomainRow => ({ kind: 'OPENSHIFT', name: cluster.name, vm: null, cluster, host: null })),
+    ...hosts.map((host: HostSummary): DomainRow => ({ kind: 'METAL', name: host.name, vm: null, cluster: null, host })),
   ];
 }
 
@@ -115,7 +120,7 @@ export class VmMachines {
         key: (row: DomainRow): string => `${row.kind}:${row.name}`,
         caps: 'root',
         activate: (row: DomainRow): void => { this.domain_open(row); },
-        row: { className: (row: DomainRow): string => `vm-row vm-row-${(row.vm?.state ?? row.cluster?.condition ?? 'cluster').toLowerCase().replace(/\s+/g, '-')} vm-row-kind-${row.kind.toLowerCase()}`, decorate: (element: HTMLElement, row: DomainRow): void => { element.title = `opens ${row.name}`; } },
+        row: { className: (row: DomainRow): string => `vm-row vm-row-${(row.vm?.state ?? row.cluster?.condition ?? (row.host === null ? 'cluster' : 'found')).toLowerCase().replace(/\s+/g, '-')} vm-row-kind-${row.kind.toLowerCase()}`, decorate: (element: HTMLElement, row: DomainRow): void => { element.title = row.host === null ? `opens ${row.name}` : hostRow_title(row.host); } },
         empty: (): HTMLElement => el('p', 'tdc-prose tdc-quiet', 'The tenancy holds no Trusted Domain.'),
       });
     }
@@ -132,12 +137,12 @@ export class VmMachines {
   }
 
   /**
-   * Opens a row's controller: a machine's here, a cluster's in the cluster controller.
+   * Opens a row's controller: a machine's here, a cluster's in the cluster controller; a host's row is read-only and opens nothing.
    *
    * @param row - The row pressed.
    */
   private domain_open(row: DomainRow): void {
-    if (this.face.busy !== null) return;
+    if (this.face.busy !== null || row.host !== null) return;
     this.face.hooks.voice.pill(row.name.toUpperCase());
     if (row.vm !== null) void this.face.vm_open(row.name);
     else this.face.cluster_open(row.name);
@@ -153,7 +158,7 @@ export class VmMachines {
    */
   public machineRows_set(): void {
     const mount: HTMLElement | null = this.machineListingMount;
-    this.machineListing?.rows_set([{ key: 'machines', rows: domainRows_make(this.face.vms, this.face.clusters) }], { field: 'machines' });
+    this.machineListing?.rows_set([{ key: 'machines', rows: domainRows_make(this.face.vms, this.face.clusters, this.face.hosts) }], { field: 'machines' });
     if (mount !== null) indexTrack_fold(mount);
   }
 
@@ -178,17 +183,18 @@ export class VmMachines {
     const vmCost_read = (row: VmStatusRow): string => { const rate: VmCostRate | null | undefined = this.face.pricing.costRows.get(row.name)?.runs?.rate; return rate == null ? '—' : `${money_text((rate.machineHour + rate.dataHour) * HOURS_PER_MONTH, rate.currency)}/MO`; };
     const clusterCost_read = (cluster: ClusterSummary): string => (cluster.cost == null || cluster.billing === false ? '—' : `${money_text(cluster.cost.hourly * HOURS_PER_MONTH, cluster.cost.currency)}/MO`);
     const clusterState_read = (cluster: ClusterSummary): string => cluster.condition ?? cluster.lastDone ?? 'NOTHING DONE';
-    const cell_pick = (vm: (row: VmStatusRow) => string, cluster: (row: ClusterSummary) => string) => (row: DomainRow): string => (row.vm !== null ? vm(row.vm) : row.cluster !== null ? cluster(row.cluster) : '—');
+    // A host is read-only: found, never built or billed here, so its size, data and cost say nothing.
+    const cell_pick = (vm: (row: VmStatusRow) => string, cluster: (row: ClusterSummary) => string, host: (row: HostSummary) => string = (): string => '—') => (row: DomainRow): string => (row.vm !== null ? vm(row.vm) : row.cluster !== null ? cluster(row.cluster) : row.host !== null ? host(row.host) : '—');
     return [
       { key: 'name', label: 'NAME', className: 'vm-cell-name', width: 'minmax(6em, 1fr)', cell: (row: DomainRow): string => row.name },
-      { key: 'kind', label: 'KIND', className: 'vm-cell-kind', width: 'minmax(5em, 7em)', cell: (row: DomainRow): string => row.kind },
-      { key: 'state', label: 'STATE', className: 'vm-cell-state', width: 'minmax(6em, 9em)', cell: cell_pick((row: VmStatusRow): string => (row.running != null ? `${row.running.what} · since ${row.running.since.slice(11, 16)}` : vmCondition_derive(row, false)), clusterState_read) },
-      { key: 'address', label: 'ADDRESS', className: 'vm-cell-address', width: 'minmax(8em, 10em)', shed: 3, cell: cell_pick((row: VmStatusRow): string => row.address ?? '—', (cluster: ClusterSummary): string => cluster.cluster ?? '—') },
+      { key: 'kind', label: 'KIND', className: 'vm-cell-kind', width: 'minmax(5em, 7em)', cell: (row: DomainRow): string => (row.host === null ? row.kind : hostKind_words(row.host)) },
+      { key: 'state', label: 'STATE', className: 'vm-cell-state', width: 'minmax(6em, 9em)', cell: cell_pick((row: VmStatusRow): string => (row.running != null ? `${row.running.what} · since ${row.running.since.slice(11, 16)}` : vmCondition_derive(row, false)), clusterState_read, hostState_words) },
+      { key: 'address', label: 'ADDRESS', className: 'vm-cell-address', width: 'minmax(8em, 10em)', shed: 3, cell: cell_pick((row: VmStatusRow): string => row.address ?? '—', (cluster: ClusterSummary): string => cluster.cluster ?? '—', (host: HostSummary): string => host.address) },
       { key: 'size', label: 'SIZE', className: 'vm-cell-size', width: 'minmax(12em, 16em)', shed: 2, cell: cell_pick(size, (): string => '—') },
       { key: 'data', label: 'DATA', className: 'vm-cell-data', width: 'minmax(5em, 6em)', shed: 4, cell: cell_pick((row: VmStatusRow): string => (row.stands != null ? (row.stands.data === null ? 'none' : `${row.stands.data} GB`) : row.spec !== null ? `${row.spec.data} GB` : '—'), (): string => '—'), compare: (row: DomainRow): number => row.vm?.stands?.data ?? row.vm?.spec?.data ?? 0 },
-      { key: 'chris', label: 'CHRIS', className: 'vm-cell-chris', width: 'minmax(10em, 14em)', shed: 1, cell: cell_pick(vmChris_read, clusterChris_read) },
+      { key: 'chris', label: 'CHRIS', className: 'vm-cell-chris', width: 'minmax(10em, 14em)', shed: 1, cell: cell_pick(vmChris_read, clusterChris_read, hostCubes_words) },
       { key: 'cost', label: 'COST', className: 'vm-cell-cost', width: 'minmax(6em, 7em)', shed: 5, cell: cell_pick(vmCost_read, clusterCost_read) },
-      { key: 'read', label: 'READ', className: 'vm-cell-read', width: 'minmax(4em, 5em)', shed: 6, cell: cell_pick((row: VmStatusRow): string => row.stands?.at.slice(11, 16) ?? '—', (cluster: ClusterSummary): string => cluster.resourcesAt?.slice(11, 16) ?? '—') },
+      { key: 'read', label: 'READ', className: 'vm-cell-read', width: 'minmax(4em, 5em)', shed: 6, cell: cell_pick((row: VmStatusRow): string => row.stands?.at.slice(11, 16) ?? '—', (cluster: ClusterSummary): string => cluster.resourcesAt?.slice(11, 16) ?? '—', hostRead_words) },
     ];
   }
 
@@ -385,7 +391,7 @@ export function readingTransient_make(): HTMLElement[] {
   note.setAttribute('aria-live', 'polite');
   note.append(
     el('span', 'tdc-note-title tdc-reading', 'READING THE TENANCY'),
-    el('span', 'tdc-prose tdc-quiet', 'vm status and cluster status: the machines and clusters this host keeps. The Trusted Domains show when they answer.'),
+    el('span', 'tdc-prose tdc-quiet', 'vm status, cluster status and host status: the machines, clusters and hosts this host keeps. The Trusted Domains show when they answer.'),
   );
   pane.append(note);
   return [pane];
@@ -446,7 +452,8 @@ export class VmTypes {
         empty: typesNone_make,
       });
     }
-    list.append(this.typeListingMount);
+    // A host that runs Docker or Podman is not built here: it is declared, and its CUBEs then list as found.
+    list.append(this.typeListingMount, el('p', 'tdc-prose tdc-quiet', 'A host that already runs Docker or Podman is declared on the command line: host new.'));
     this.typeListing?.rows_set([{ key: 'types', rows: [...DOMAIN_TYPES] }], { field: 'types' });
     indexTrack_fold(this.typeListingMount);
     return [list];

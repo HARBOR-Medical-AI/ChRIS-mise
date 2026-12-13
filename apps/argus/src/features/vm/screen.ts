@@ -18,13 +18,27 @@
  *
  * Built on the script screen's bodies, which are the same forms over the
  * same lines; this file holds what differs.
+ *
+ * Key components:
+ * - `VmScreen`: the controller; its door is TRUSTED DOMAINS, the machines
+ *   with the clusters and hosts read beside them (`hosts.ts`).
+ *
+ * Typical usage:
+ * ```ts
+ * const screen: VmScreen = new VmScreen(hooks, clusterOpen);
+ * await screen.vm_open('');
+ * ```
+ *
+ * Dependencies: the script screen (`ScriptScreen`) and the session's hooks;
+ * the owners it holds take its face (`face.ts`).
  */
-import { type ChrisStatusRow, type ClusterSummary, clustersModelSchema, STRATUS_CLUSTERS_MODEL_KIND, type PromptKind, type VmStatusRow, type VmStepEvent, chrisStatusModelSchema, STRATUS_CHRIS_STATUS_MODEL_KIND, STRATUS_VM_STATUS_MODEL_KIND, vmStatusModelSchema, path_write, STRATUS_PROMPT_PURPOSES, VM_NAME } from '@fnndsc/menu';
+import { type ChrisStatusRow, type PromptKind, type VmStatusRow, type VmStepEvent, chrisStatusModelSchema, STRATUS_CHRIS_STATUS_MODEL_KIND, STRATUS_VM_STATUS_MODEL_KIND, vmStatusModelSchema, path_write, STRATUS_PROMPT_PURPOSES, VM_NAME } from '@fnndsc/menu';
 
 import { VmAccounts } from './accounts.js';
 import { VmBuild } from './build.js';
 import { ChrisDeploy } from './deploy.js';
 import type { VmFace } from './face.js';
+import { DomainReads } from './hosts.js';
 import { readingTransient_make, VmMachines, VmTypes } from './machines.js';
 import { FACTS_KEY, MACHINES_KEY, NEW_KEY, READING_KEY, SERVICES_KEY, TEARDOWN_KEY, TYPE_KEY, VM_SEAT_LABELS, vmCondition_derive, vmKeyless_is, vmLines_filter, vmNewLine_compose, vmScript_append, vmScript_complete, vmScript_synthesize } from './model.js';
 import { VmNew } from './newMachine.js';
@@ -55,6 +69,8 @@ const SEATS_UNSHOWN: ReadonlyArray<string> = ['USERS'];
 export class VmScreen extends ScriptScreen {
   /** What the controller's owners read of it and do on it: see face.ts. Built before them. */
   private readonly vmFace: VmFace = VmScreen.vmFace_make(this);
+  /** The clusters and hosts read beside the machines: the Trusted Domains not on a VM. */
+  private readonly domains: DomainReads = new DomainReads(this.vmFace, (text: string): void => { this.log_add(text, 'note'); }, (take: () => void): void => { this.domains_land(take); });
   /** MACHINES, and MACHINE for a machine this session can only see. */
   private readonly machines: VmMachines = new VmMachines(this.vmFace);
   /** TYPE: what kind a new Trusted Domain is, its first decision. */
@@ -129,7 +145,8 @@ export class VmScreen extends ScriptScreen {
       get vmSeat(): VmFace['vmSeat'] { return screen.vmSeat; },
       vm_open: (name: string): Promise<void> => screen.vm_open(name),
       get vms(): VmFace['vms'] { return screen.vms; },
-      get clusters(): VmFace['clusters'] { return screen.clusters; },
+      get clusters(): VmFace['clusters'] { return screen.domains.clusters; },
+      get hosts(): VmFace['hosts'] { return screen.domains.hosts; },
       cluster_open: (name: string): void => { screen.cluster_open(name, false); },
       vmNew_open: (): void => { screen.vmNew_open(); },
       clusterNew_open: (): void => { screen.cluster_open('', true); },
@@ -138,8 +155,6 @@ export class VmScreen extends ScriptScreen {
 
   /** The VMs the host keeps, as `vm status` reads them. */
   private vms: VmStatusRow[] = [];
-  /** The clusters `cluster status` read: Trusted Domains on OpenShift, listed beside the machines. */
-  private clusters: ClusterSummary[] = [];
   /** The VM shown; `''` for one not yet named. */
   private vm: string = '';
   /** Whether the script shown is not on the host yet (synthesized from the record, or composed here). */
@@ -280,9 +295,9 @@ export class VmScreen extends ScriptScreen {
    * const latest: boolean = await this.vm_openHeld('store', mine);
    */
   private async vm_openHeld(name: string, mine: number): Promise<boolean> {
-    // Machines and clusters asked together; with no machine, READING holds for the clusters too (never TYPE over clusters).
-    const clusters: Promise<void> | null = name === '' ? this.clusters_read() : null;
-    await this.vms_read(); if (clusters !== null && this.vms.length === 0) await clusters;
+    // Machines, clusters and hosts asked together; with no machine, READING holds until a Trusted Domain is read or every read answered (never TYPE over one).
+    const others: Promise<void> | null = name === '' ? this.domains.others_read((): boolean => this.domains_any()) : null;
+    await this.vms_read(); if (others !== null && this.vms.length === 0) await others;
     // Another machine was opened while the roster was being read: this one selects nothing.
     if (mine !== this.opening) return false;
     this.vm = name;
@@ -462,27 +477,16 @@ export class VmScreen extends ScriptScreen {
     }
   }
 
-  /** How many times the clusters have been asked for: an answer is taken only if it is to the latest ask. */
-  private clustersAsked: number = 0;
-
   /**
-   * `cluster status`, for the Trusted Domains listing: asked beside the machines and never waited on, since
-   * the tenancy can take seconds to answer it; the listing shows the machines first and the clusters when they land.
+   * Takes a cluster or host read into the door: with nothing listed, the door opened on TYPE, and a Trusted Domain landing makes it the listing.
+   *
+   * @param take - Puts the read in place.
    */
-  private async clusters_read(): Promise<void> {
-    const mine: number = ++this.clustersAsked;
-    try {
-      const answer: QuietAnswer = await this.hooks.ask('cluster status');
-      const model = this.model_take(answer, STRATUS_CLUSTERS_MODEL_KIND, (data: unknown) => clustersModelSchema.safeParse(data));
-      if (model === null || mine !== this.clustersAsked) return;
-      this.clusters = model.clusters;
-    } catch (error: unknown) {
-      this.log_add(`cluster status: ${error instanceof Error ? error.message : String(error)}`, 'note');
-      return;
-    }
+  private domains_land(take: () => void): void {
+    const before: boolean = this.domains_any();
+    take();
     if (this.vm !== '') return;
-    // With no machine, the door opened on TYPE; the clusters landing make it the listing.
-    if (this.view === TYPE_KEY && this.vms.length === 0 && this.clusters.length > 0) this.view = MACHINES_KEY;
+    if (this.view === TYPE_KEY && !before && this.domains_any()) this.view = MACHINES_KEY;
     this.draw();
   }
 
@@ -508,10 +512,10 @@ export class VmScreen extends ScriptScreen {
   /**
    * Whether the door has a Trusted Domain to list.
    *
-   * @returns True when a machine or a cluster is read.
+   * @returns True when a machine, a cluster or a declared host is read.
    */
   private domains_any(): boolean {
-    return this.vms.length > 0 || this.clusters.length > 0;
+    return this.vms.length > 0 || this.domains.clusters.length > 0 || this.domains.hosts.length > 0;
   }
 
   private vmRow_get(): VmStatusRow | null {
@@ -821,7 +825,7 @@ export class VmScreen extends ScriptScreen {
    */
   private conditionSection_make(row: VmStatusRow | null): HTMLElement {
     const listing: boolean = this.vm === '' && this.view === MACHINES_KEY;
-    const standing: number = this.vms.filter((one: VmStatusRow): boolean => one.state !== 'gone').length + this.clusters.filter((one: ClusterSummary): boolean => one.condition !== 'GONE').length;
+    const standing: number = this.vms.filter((one: VmStatusRow): boolean => one.state !== 'gone').length + this.domains.standing_count();
     const condition: HTMLElement = el('section', 'tdc-head-condition');
     const pill: HTMLElement = el('div', 'tdc-condition');
     const word: string = listing ? String(standing) : vmCondition_derive(row, this.busy !== null || this.build.run?.outcome === null);
