@@ -245,7 +245,7 @@ describe('building a cluster over the fakes', () => {
     const log: string = runner.log_read(STEPS_SOURCE, buildJob_id('solo'));
     expect(log).toContain('solo-cp-0 registered');
     expect(log).not.toContain('solo-cp-1');
-    expect(store.record_read('solo')?.steps['verify']).toMatchObject({ state: 'done', note: '10 of 10 pass' });
+    expect(store.record_read('solo')?.steps['verify']).toMatchObject({ state: 'done', note: '11 of 11 pass' });
   });
 
   it('verifies a new cluster until it settles, and fails it when it never does', async () => {
