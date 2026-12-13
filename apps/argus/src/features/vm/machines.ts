@@ -229,7 +229,7 @@ export class VmMachines {
     // A host is read-only: found, never built or billed here, so its size, data and cost say nothing.
     const cell_pick = (vm: (row: VmStatusRow) => string, cluster: (row: ClusterSummary) => string, host: (row: HostSummary) => string = (): string => '—') => (row: DomainRow): string => (row.vm !== null ? vm(row.vm) : row.cluster !== null ? cluster(row.cluster) : row.host !== null ? host(row.host) : '—');
     return [
-      { key: 'name', label: 'NAME', className: 'vm-cell-name', width: 'minmax(6em, 1fr)', cell: (row: DomainRow): string => row.name },
+      { key: 'name', label: 'NAME', className: 'vm-cell-name', width: 'minmax(6em, 1fr)', cell: (row: DomainRow): string => row.name, press: { row_opens: domain_opens } },
       { key: 'kind', label: 'KIND', className: 'vm-cell-kind', width: 'minmax(5em, 7em)', cell: (row: DomainRow): string => (row.host === null ? row.kind : hostKind_words(row.host)) },
       { key: 'state', label: 'STATE', className: 'vm-cell-state', width: 'minmax(6em, 9em)', cell: cell_pick((row: VmStatusRow): string => (row.running != null ? `${row.running.what} · since ${row.running.since.slice(11, 16)}` : vmCondition_derive(row, false)), clusterState_read, hostState_words) },
       { key: 'address', label: 'ADDRESS', className: 'vm-cell-address', width: 'minmax(8em, 10em)', shed: 3, cell: cell_pick((row: VmStatusRow): string => row.address ?? '—', (cluster: ClusterSummary): string => cluster.cluster ?? '—', (host: HostSummary): string => host.address) },

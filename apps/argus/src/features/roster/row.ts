@@ -60,6 +60,27 @@ export interface ListingTrait<T> {
    * never gives way. Nothing runs under the frame's rail.
    */
   shed?: number;
+  /**
+   * Whether the cell's contents are a pressable pill: where `row_opens`
+   * answers true the listing draws the cell's text in the control's
+   * capsule (`capsule_build`), focusable, and a press on it activates the
+   * row exactly as the control does; where it answers false the text is
+   * drawn plain. Only a text cell is drawn as a pill.
+   */
+  press?: ListingPress<T>;
+}
+
+/**
+ * A column whose contents a row can be pressed by.
+ *
+ * @example
+ * ```ts
+ * press: { row_opens: domain_opens },
+ * ```
+ */
+export interface ListingPress<T> {
+  /** Whether this row's cell is a pill: the row opens. */
+  row_opens: (row: T) => boolean;
 }
 
 /** The caps a set of traits declares, in order. */
@@ -201,25 +222,93 @@ export function control_opens<T>(control: ListingControl<T>, row: T): boolean {
  * ```
  */
 export function controlTrait_build<T>(control: ListingControl<T>): ListingTrait<T> {
-  return {
-    key: CONTROL_KEY,
-    label: '',
-    className: 'listing-control',
-    capped: false,
-    width: control.width,
-    cell: (row: T): HTMLElement => {
-      const cell: HTMLSpanElement = document.createElement('span');
-      const kind: string | undefined = control.kind_read?.(row);
-      cell.className = [
-        'listing-control',
-        `listing-control-${control.face}`,
-        ...(kind === undefined ? [] : [`listing-control-${kind}`]),
-        ...(control_opens(control, row) ? ['listing-capsule'] : []),
-      ].join(' ');
-      cell.textContent = control.text_read?.(row) ?? '';
-      return cell;
-    },
+  const cell_build = (row: T): HTMLElement => capsule_build({
+    tag: 'span',
+    classes: ['listing-control'],
+    face: control.face,
+    kind: control.kind_read?.(row),
+    opens: control_opens(control, row),
+    text: control.text_read?.(row) ?? '',
+  });
+  return { key: CONTROL_KEY, label: '', className: 'listing-control', capped: false, width: control.width, cell: cell_build };
+}
+
+/**
+ * What one capsule cell is: the element, its own classes, its face and
+ * kind, whether the row opens, and its text.
+ *
+ * @example
+ * ```ts
+ * const spec: CapsuleSpec = { tag: 'span', classes: ['listing-control'], face: 'glyph', kind: 'dir', opens: true, text: TYPE_GLYPHS.dir };
+ * ```
+ */
+export interface CapsuleSpec {
+  /** A span for the control (its cell is the target), a button for a pill (focusable). */
+  tag: 'span' | 'button';
+  /** The classes that say what it is (`listing-control`, `listing-press`). */
+  classes: ReadonlyArray<string>;
+  /** Its face: a Nerd Font glyph, a word, or a fold. */
+  face: ListingControl<unknown>['face'];
+  /** The row's kind, for the hue; undefined for the frame's. */
+  kind: string | undefined;
+  /** Whether the row opens: a capsule when it does, bare when it does not. */
+  opens: boolean;
+  /** What it reads. */
+  text: string;
+}
+
+/**
+ * Builds a capsule cell: the one place a listing draws a capsule, for the
+ * control and for a pressable column alike, with one class set —
+ * `listing-control-<face>`, `listing-control-<kind>`, and `listing-capsule`
+ * when the row opens.
+ *
+ * @param spec - What the capsule is.
+ * @returns The element.
+ *
+ * @example
+ * ```ts
+ * const pill: HTMLElement = capsule_build({ tag: 'button', classes: ['listing-press'], face: 'word', kind: undefined, opens: true, text: 'store' });
+ * ```
+ */
+export function capsule_build(spec: CapsuleSpec): HTMLElement {
+  const element: HTMLElement = document.createElement(spec.tag);
+  if (element instanceof HTMLButtonElement) element.type = 'button';
+  element.className = [
+    ...spec.classes,
+    `listing-control-${spec.face}`,
+    ...(spec.kind === undefined ? [] : [`listing-control-${spec.kind}`]),
+    ...(spec.opens ? ['listing-capsule'] : []),
+  ].join(' ');
+  element.textContent = spec.text;
+  return element;
+}
+
+/**
+ * The trait a listing draws for a column that declares `press`: its cell's
+ * text in a pill where the row opens, plain where it does not. A trait
+ * without `press` is returned as it is.
+ *
+ * @param trait - The declared column.
+ * @returns The column as the listing draws it.
+ *
+ * @example
+ * ```ts
+ * const traits: ListingTrait<T>[] = declaration.traits.map(pressTrait_build);
+ * ```
+ */
+export function pressTrait_build<T>(trait: ListingTrait<T>): ListingTrait<T> {
+  const press: ListingPress<T> | undefined = trait.press;
+  if (press === undefined) return trait;
+  const cell_build = (row: T): string | HTMLElement => {
+    const held: string | HTMLElement = trait.cell(row);
+    if (held instanceof Node || !press.row_opens(row)) return held;
+    const cell: HTMLSpanElement = document.createElement('span');
+    cell.className = trait.className;
+    cell.append(capsule_build({ tag: 'button', classes: ['listing-press'], face: 'word', kind: undefined, opens: true, text: held }));
+    return cell;
   };
+  return { ...trait, cell: cell_build };
 }
 
 /** What a row's work is doing, and how far along it is. */

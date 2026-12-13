@@ -1749,6 +1749,12 @@ describe('hosts, Trusted Domains on metal found and read-only', () => {
       const lab: HTMLElement | undefined = hostRows(screen.root)[0];
       expect([...(lab?.children ?? [])].slice(1, 3).map((cell: Element): string => cell.className)).toEqual(['listing-control listing-control-glyph', 'vm-cell-name']);
       expect(lab?.classList.contains('listing-activatable')).toBe(false);
+      // NAME is pressable: a pill on a machine and a cluster, plain on a host.
+      const name = (kind: string): string[] => [...screen.root.querySelectorAll<HTMLElement>(`.vm-machines-listing .vm-row-kind-${kind} .vm-cell-name`)]
+        .map((cell: HTMLElement): string => (cell.querySelector('.listing-press') === null ? `plain ${cell.textContent ?? ''}` : `pill ${cell.querySelector('.listing-press')?.className ?? ''}`));
+      expect(new Set(name('vm'))).toEqual(new Set(['pill listing-press listing-control-word listing-capsule']));
+      expect(name('openshift')).toEqual(['pill listing-press listing-control-word listing-capsule']);
+      expect(name('metal')).toEqual(['plain lab']);
       screen.dispose();
       screen.root.remove();
     } finally {

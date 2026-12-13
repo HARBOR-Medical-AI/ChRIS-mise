@@ -18,7 +18,7 @@ import { track_isExpanse } from './columns.js';
 import type { ListingActions, ListingChild, ListingLevel } from './declaration.js';
 import { handle_render, numberedHandle_find, type NumberedHandle } from './numbering.js';
 import { RosterOrder } from './order.js';
-import { actionCell_build, control_opens, controlTrait_build, expansion_isOpen, expansion_toggle, leadingCells_count, listingRow_build, track_isFixed, traitColumns_map, traitValue_make, type Expansion, type ListingAction, type ListingTrait } from './row.js';
+import { actionCell_build, control_opens, controlTrait_build, pressTrait_build, expansion_isOpen, expansion_toggle, leadingCells_count, listingRow_build, track_isFixed, traitColumns_map, traitValue_make, type Expansion, type ListingAction, type ListingTrait } from './row.js';
 
 /**
  * What a parent level asks of the level beneath it, with the child's row
@@ -184,7 +184,7 @@ export class Level<T> {
     }
     declaration = {
       ...declaration,
-      traits: [indexTrait_build(declaration.address), ...(declaration.control === undefined ? [] : [controlTrait_build(declaration.control)]), ...declaration.traits],
+      traits: [indexTrait_build(declaration.address), ...(declaration.control === undefined ? [] : [controlTrait_build(declaration.control)]), ...declaration.traits.map(pressTrait_build)],
     };
     this.declaration = declaration;
     this.host = host;
@@ -639,7 +639,7 @@ export class Level<T> {
     const controlCell: HTMLElement | null = this.controlCell_find(element);
     element.addEventListener('click', (event: Event): void => {
       if (!lead && this.select !== null && this.select(key, row)) return;
-      if (controlCell !== null && event.target instanceof Node && controlCell.contains(event.target)) {
+      if (activator_isHit(event.target, controlCell)) {
         // Entering or opening moves on, so whatever was indicated stands
         // down first (as it does on a double-click) and the frame it held
         // open retracts; a fold stays on stage and keeps its indication.
@@ -905,6 +905,25 @@ export function listingTemplate_build<T>(
     tracks.push(actionsTrack_format(actions));
   }
   return tracks.join(' ');
+}
+
+/**
+ * Whether a press landed on what activates a row: its control cell, or a
+ * pill a pressable column drew (`.listing-press`).
+ *
+ * @param target - What was pressed.
+ * @param controlCell - The row's control cell, or null.
+ * @returns True when the press activates.
+ *
+ * @example
+ * ```ts
+ * if (activator_isHit(event.target, controlCell)) this.row_activate(row, key, lead);
+ * ```
+ */
+export function activator_isHit(target: EventTarget | null, controlCell: HTMLElement | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (controlCell?.contains(target) === true) return true;
+  return target.closest('.listing-press') !== null;
 }
 
 /**

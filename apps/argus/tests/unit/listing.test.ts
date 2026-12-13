@@ -1200,3 +1200,39 @@ describe('the listing\'s control', () => {
     expect(fold.mount.querySelector('.listing-control')?.textContent).toBe('');
   });
 });
+
+describe('a pressable column', () => {
+  /** The entries' traits, the name column pressable on a directory. */
+  const pressTraits: ReadonlyArray<ListingTrait<Entry>> = ENTRY_TRAITS.map((trait: ListingTrait<Entry>): ListingTrait<Entry> => (trait.key === 'name' ? { ...trait, press: { row_opens: (entry: Entry): boolean => entry.kind === 'dir' } } : trait));
+
+  it('draws the cell\'s text as a focusable pill in the control\'s capsule where the row opens, and plain where it does not', () => {
+    const { listing } = framed_build({ traits: pressTraits });
+    listing.rows_set([{ key: '/x', rows: ENTRIES }], { field: '/x' });
+    const alpha: HTMLElement | null = (listing.row_element('alpha') as HTMLElement).querySelector('.name');
+    expect(alpha?.innerHTML).toBe('<button type="button" class="listing-press listing-control-word listing-capsule">alpha</button>');
+    const beta: HTMLElement | null = (listing.row_element('beta') as HTMLElement).querySelector('.name');
+    expect(beta?.innerHTML).toBe('beta');
+    const pill: HTMLButtonElement = alpha?.querySelector('button') as HTMLButtonElement;
+    pill.focus();
+    expect(document.activeElement).toBe(pill);
+  });
+
+  it('activates the row from the pill as the control does, while the rest of the row indicates', () => {
+    const activate = jest.fn();
+    const { listing } = framed_build({ traits: pressTraits, activate, actions: { of: (): ReadonlyArray<{ label: string; run: () => void }> => [{ label: 'RM', run: (): void => {} }] } });
+    listing.rows_set([{ key: '/x', rows: ENTRIES }], { field: '/x' });
+    const alpha: HTMLElement = listing.row_element('alpha') as HTMLElement;
+    (alpha.querySelector('.listing-press') as HTMLElement).click();
+    expect(activate).toHaveBeenCalledWith(ENTRIES[1]);
+    expect(listing.indicated_get()).toBeNull();
+    (alpha.querySelector('.size') as HTMLElement).click();
+    expect(activate).toHaveBeenCalledTimes(1);
+    expect(listing.indicated_get()).toBe('alpha');
+  });
+
+  it('sorts by the text, pill or not', () => {
+    const { listing, mount } = framed_build({ traits: pressTraits });
+    listing.rows_set([{ key: '/x', rows: ENTRIES }], { field: '/x' });
+    expect(rows_onStage(mount).map((row: HTMLElement): string => row.querySelector('.name')?.textContent ?? '')).toEqual([...ENTRIES].map((entry: Entry): string => entry.name).sort());
+  });
+});

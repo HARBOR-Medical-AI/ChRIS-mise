@@ -3751,43 +3751,95 @@ button.files-crumb:focus-visible {
   background: var(--harvestgold);
 }
 
-/* A glyph control is the console's icon in the console's face: bare in
- * its kind's colour when the row opens nothing, a capsule of that colour
- * when it opens (the glyph goes black on it). A glyph with no kind of its
- * own (TRUSTED DOMAINS) is a capsule in the frame's hue, lit: a black
- * glyph on the dim rest of a word capsule would not read. */
+/* A glyph control is the console's icon in the console's face, at a size
+ * the eye picks up at row height, in its kind's hue (`--control-hue`; the
+ * frame's when it has no kind): bare when the row opens nothing; when the
+ * row opens, a capsule ringed in the hue on a dark fill, the glyph keeping
+ * its colour, and on hover the capsule fills with the hue and the glyph
+ * goes black. A black glyph on a lit fill at rest read as a small dark
+ * mark; the glyph in its own hue on dark reads at rest, on hover and on the
+ * indicated row alike. */
 .listing-control-glyph {
+  --control-hue: var(--console-white, var(--butter));
   font-family: 'MesloLGS NF', 'Inconsolata', monospace;
-  font-size: 0.95rem;
+  font-size: 1.1rem;
   line-height: 1;
-  color: var(--console-white, var(--butter));
+  color: var(--control-hue);
 }
 
-.listing-control-dir { color: var(--console-yellow, var(--harvestgold)); font-weight: bold; }
-.listing-control-file { color: var(--console-white, var(--butter)); }
-.listing-control-link { color: var(--console-cyan, var(--daybreak)); }
-.listing-control-plugin { color: var(--console-green, var(--honey)); font-weight: bold; }
-.listing-control-pipeline { color: var(--console-magenta, var(--honey)); font-weight: bold; }
-.listing-control-vfs { color: var(--console-magenta, var(--harvestgold)); font-weight: bold; }
-.listing-control-job { color: var(--console-cyan, var(--harvestgold)); font-weight: bold; }
+.listing-control-dir { --control-hue: var(--console-yellow, var(--harvestgold)); font-weight: bold; }
+.listing-control-file { --control-hue: var(--console-white, var(--butter)); }
+.listing-control-link { --control-hue: var(--console-cyan, var(--daybreak)); }
+.listing-control-plugin { --control-hue: var(--console-green, var(--honey)); font-weight: bold; }
+.listing-control-pipeline { --control-hue: var(--console-magenta, var(--honey)); font-weight: bold; }
+.listing-control-vfs { --control-hue: var(--console-magenta, var(--harvestgold)); font-weight: bold; }
+.listing-control-job { --control-hue: var(--console-cyan, var(--harvestgold)); font-weight: bold; }
 
 .listing-control-glyph.listing-capsule {
+  --control-hue: var(--harvestgold);
   letter-spacing: 0;
   padding: 0.1rem 0.5rem;
-  background: var(--harvestgold);
+  background: color-mix(in srgb, var(--control-hue) 16%, #000);
+  box-shadow: inset 0 0 0 1.5px var(--control-hue);
+  color: var(--control-hue);
+}
+
+.listing-control-glyph.listing-capsule.listing-control-dir { --control-hue: var(--console-yellow, var(--harvestgold)); }
+.listing-control-glyph.listing-capsule.listing-control-file,
+.listing-control-glyph.listing-capsule.listing-control-job { --control-hue: var(--console-white, var(--butter)); }
+.listing-control-glyph.listing-capsule.listing-control-link { --control-hue: var(--console-cyan, var(--daybreak)); }
+.listing-control-glyph.listing-capsule.listing-control-plugin { --control-hue: var(--console-green, var(--honey)); }
+.listing-control-glyph.listing-capsule.listing-control-pipeline,
+.listing-control-glyph.listing-capsule.listing-control-vfs { --control-hue: var(--console-magenta, var(--honey)); }
+
+.listing-control-glyph.listing-capsule:hover,
+.listing-framed .listing-indicated .listing-control-glyph.listing-capsule:hover {
+  background: var(--control-hue);
   color: #000;
 }
 
-.listing-control-glyph.listing-capsule.listing-control-dir { background: var(--console-yellow, var(--harvestgold)); }
-.listing-control-glyph.listing-capsule.listing-control-file,
-.listing-control-glyph.listing-capsule.listing-control-job { background: var(--console-white, var(--butter)); }
-.listing-control-glyph.listing-capsule.listing-control-link { background: var(--console-cyan, var(--daybreak)); }
-.listing-control-glyph.listing-capsule.listing-control-plugin { background: var(--console-green, var(--honey)); }
-.listing-control-glyph.listing-capsule.listing-control-pipeline,
-.listing-control-glyph.listing-capsule.listing-control-vfs { background: var(--console-magenta, var(--honey)); }
+/* A control stands apart from the column after it: a listing whose grid
+ * has no gap of its own (the browser, TRUSTED DOMAINS) gets one here, so a
+ * capsule never sits flush against the name beside it. */
+.listing-row > .listing-control {
+  margin-inline-end: max(0px, calc(0.5rem - var(--roster-gap, 0px)));
+}
+
+/* A pressable column (a trait's `press`): its text in the control's word
+ * capsule, at the column's own size and face so the name still reads as
+ * the name and the row keeps its height; the text stays light on the
+ * capsule's dim rest (black on it would not read) and goes black when the
+ * capsule lights on hover. Focusable, as a button. */
+.listing-capsule.listing-press {
+  justify-content: flex-start;
+  max-width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--butter);
+}
+
+.listing-capsule.listing-press:hover {
+  color: #000;
+}
+
+.listing-press:focus-visible {
+  outline: 2px solid var(--butter);
+  outline-offset: 1px;
+}
 
 .listing-framed .listing-indicated .listing-capsule {
   background: rgb(0 0 0 / 28%);
+}
+
+.listing-framed .listing-indicated .listing-control-glyph.listing-capsule {
+  background: #000;
 }
 
 .listing-framed .listing-indicated .listing-capsule:hover {
