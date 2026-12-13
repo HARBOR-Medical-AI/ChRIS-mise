@@ -32,6 +32,28 @@ export const FAKE_INDEX_COMMIT: string = '8c9a1f6e2d4b7a0c1e3f5a7b9d1c3e5f7a9b1d
 import type { HttpGet } from '../../chris/live.js';
 import type { ChrisCommandContext } from '../../commands/chris.js';
 
+/**
+ * What a fake CUBE account owns, as Django's deletion collector would count it.
+ *
+ * @example
+ * ```ts
+ * vm.holdings.set('jorge', { feeds: ['knee'], counts: { 'core.ChrisFile': 4 }, uploads: 1, pacs: 0 });
+ * ```
+ */
+export interface FakeHoldings {
+  /** Its feeds' names. */
+  feeds: string[];
+  /** The other rows a delete takes with it, by model label. */
+  counts: Record<string, number>;
+  /** The files in its uploads folder. */
+  uploads: number;
+  /** The PACS files it owns. */
+  pacs: number;
+}
+
+/** CUBE's admin group in the fake, as CUBE's settings default it. */
+const FAKE_ADMIN_GROUP: string = 'chris_admin';
+
 /** A VM that answers the deploy's lines, recording them and the files written. */
 export class FakeChrisVm implements VmRemote {
   lines: string[] = [];
@@ -41,6 +63,14 @@ export class FakeChrisVm implements VmRemote {
   users: Map<string, string> = new Map([['chris', 'dev@babymri.org']]);
   /** CUBE's groups, by name: their members, as a fresh CUBE holds them (the admin's home program puts chris in both). */
   groups: Map<string, Set<string>> = new Map([['all_users', new Set(['chris'])], ['pacs_users', new Set(['chris'])]]);
+  /** The superusers: chris is one, as CUBE's `create_superuser` makes it, and staff too. */
+  superusers: Set<string> = new Set(['chris']);
+  /** The staff accounts. */
+  staff: Set<string> = new Set(['chris']);
+  /** What each account owns, by name; an account not here owns nothing. */
+  holdings: Map<string, FakeHoldings> = new Map();
+  /** Each account deleted. */
+  removed: string[] = [];
   /** Each account made, as CUBE was given it. */
   made: Array<{ username: string; email: string; password: string }> = [];
   /** Each account's password, as CUBE holds it: chris's set from cube.env each time the services start, as CUBE's migrations do. */
@@ -147,6 +177,7 @@ export class FakeChrisVm implements VmRemote {
       this.adminHome = true;
       return { code: 0, stdout: `stratus-home ${made ? 'home/chris/uploads, home/chris/feeds, home/chris/public, home/chris/shared' : 'there'}\n`, stderr: '' };
     }
+    if (input.includes('stratus-user-rm')) return this.accountRm_answer(input);
     const ask = JSON.parse(Buffer.from((/b64decode\('([^']+)'\)/.exec(input) as RegExpMatchArray)[1] as string, 'base64').toString('utf-8')) as {
       /** Account username. */
       username: string;
@@ -167,6 +198,36 @@ export class FakeChrisVm implements VmRemote {
     const missing: string[] = (ask.groups ?? []).filter((name: string): boolean => !this.groups.has(name));
     if (ask.password === undefined) return this.account_modify(ask, same, other, missing);
     return this.account_create({ username: ask.username, email: ask.email, password: ask.password, groups: ask.groups }, same, other, missing);
+  }
+
+  /**
+   * Answers `chris user rm`'s program: what an account holds, read; or the
+   * account deleted, the admin, a superuser, staff and the admin group's
+   * members refused again.
+   *
+   * @param input - The program.
+   * @returns The answer.
+   */
+  private accountRm_answer(input: string): RemoteAnswer {
+    const ask = JSON.parse(Buffer.from(/b64decode\('([^']+)'\)/.exec(input)?.[1] ?? '', 'base64').toString('utf-8')) as { /** The account. */ username: string; /** Read or delete. */ mode: string };
+    const name: string = ask.username;
+    const answer_say = (words: string): RemoteAnswer => ({ code: 0, stdout: `stratus-user-rm ${words}\n`, stderr: '' });
+    if (!this.users.has(name)) return answer_say('absent');
+    const groups: string[] = [...this.groups].filter(([, members]): boolean => members.has(name)).map(([group]): string => group).sort();
+    const holding: FakeHoldings = this.holdings.get(name) ?? { feeds: [], counts: {}, uploads: 0, pacs: 0 };
+    const counts: Record<string, number> = { 'auth.User': 1, 'auth.User_groups': groups.length, ...holding.counts, ...(holding.feeds.length > 0 ? { 'feeds.Feed': holding.feeds.length } : {}) };
+    if (ask.mode === 'read') {
+      const held = { superuser: this.superusers.has(name), staff: this.staff.has(name), groups, adminGroup: FAKE_ADMIN_GROUP, feeds: [...holding.feeds].sort().slice(0, 10), counts, uploads: holding.uploads, pacs: holding.pacs };
+      return answer_say(`held ${JSON.stringify(held)}`);
+    }
+    const why: string | null = name === 'chris' ? 'the admin' : this.superusers.has(name) ? 'a superuser' : this.staff.has(name) ? 'staff' : groups.includes(FAKE_ADMIN_GROUP) ? `in ${FAKE_ADMIN_GROUP}` : null;
+    if (why !== null) return answer_say(`refused ${JSON.stringify(why)}`);
+    this.users.delete(name);
+    this.passwords.delete(name);
+    this.holdings.delete(name);
+    for (const members of this.groups.values()) members.delete(name);
+    this.removed.push(name);
+    return answer_say(`deleted ${JSON.stringify(counts)}`);
   }
 
   /**
