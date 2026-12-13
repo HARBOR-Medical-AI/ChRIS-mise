@@ -601,7 +601,7 @@ Settled with the operator 2026-11-18. The VM controller was redone from the oper
 . *The ChRIS controller,* proven on the store, on `local` and on a cluster on the fake cloud.
 . *The foundation controller* lifted from the VM controller without its CHRIS seat; the gate is D18's, every VM seat photographed before and after and nothing seen to change but CHRIS gone.
 . *A cluster's declaration and the OPENSHIFT seat;* then D18's live walks and the script screen.
-. *Declared hosts* (#1423) on the same contract: `local` reached over ssh, with the key kept as the cloud's are.
+. *`chris deploy` onto a declared host* (#1423) on the same contract: a host `host new` declares (read today by `host status`) gets what `chris deploy local` does, over ssh for a lab box, with the key kept as the cloud's are.
 
 [[order]]
 == Order of work
