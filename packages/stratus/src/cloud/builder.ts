@@ -248,14 +248,13 @@ export interface ModulePlanRequest {
 /**
  * A place stratus keeps a network in, under the tenancy's root (OCI: a
  * compartment named as the network).
- *
- * @property id - Its id.
- * @property made - Whether this call made it.
- * @property tagged - Whether it carries the owner's tag already: made by stratus, or adopted before.
  */
 export interface PlaceAnswer {
+  /** Its id. */
   readonly id: string;
+  /** Whether this call made it. */
   readonly made: boolean;
+  /** Whether it carries the owner's tag already: made by stratus, or adopted before. */
   readonly tagged: boolean;
 }
 

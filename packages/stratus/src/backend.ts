@@ -4,7 +4,8 @@
  * One backend for every cloud (docs/stratus.adoc, D1): its id is `stratus`,
  * its filesystem is the tenancy tree over whichever driver it was given, its
  * identity the cloud user at the tenancy, its home `/home/<user>` on the
- * daemon's host (the person's scripts and the host's records). Every row is a
+ * daemon's host (the person's scripts and the host's records: its VMs,
+ * clusters, ChRIS and the hosts it did not build). Every row is a
  * folder or a file (D5). Its prompt is the
  * wire's ChRIS-shaped context filled with what a substrate session has, plus
  * the backend-neutral segments of D9 (`prompt.ts`) a surface draws in order.
@@ -35,9 +36,12 @@ import type { ChrisCommandContext } from './commands/chris.js';
 import { chrisKept_lines } from './commands/chrisCluster.js';
 import { clusterRecord_lines, stratusCommands_make } from './commands/cluster.js';
 import { stratusKinds_make } from './commands/declared.js';
+import { hostCubes_read, hostRecord_lines, type HostCommandContext } from './commands/host.js';
 import { lineStatusProviders_make } from './commands/lineStatus.js';
 import { verifyReach_default, type VerifyReach } from './commands/verify.js';
 import { vmStatus_lines } from './commands/vm.js';
+import { hostReach_default, hostRecordSummary_make, type HostReach } from './host/probe.js';
+import { hostStore_beside, type DeclaredHost, type HostStore } from './host/state.js';
 import type { InstallerAccountKeeper } from './installer/account.js';
 import type { Installer } from './installer/installer.js';
 import { keptFolders_settle, type KeptFolders, type NamedRecord, type SettleReport } from './kept/specStore.js';
@@ -92,6 +96,10 @@ export interface StratusBackendOptions {
   readonly chris?: ChrisWork;
   /** How ChRIS on a VM is reached: the VM, its API, public DNS and the registrar; the network's when absent. */
   readonly chrisReach?: Pick<ChrisCommandContext, 'remote_open' | 'http_get' | 'resolve' | 'nameservers_get' | 'registrar' | 'status_get' | 'tickMs'>;
+  /** Where the hosts declared here are kept; `stratus/hosts` beside the clusters when absent. */
+  readonly hosts?: HostStore;
+  /** How declared hosts are reached; ssh, the local engine's socket and HTTP when absent. */
+  readonly hostReach?: HostReach;
 }
 
 /** The backend and the pieces a host may reach into. */
@@ -102,7 +110,10 @@ export interface StratusBackend {
   readonly clusters: ClusterTree;
   readonly store: ClusterStore;
   readonly nets: NetStore;
+  /** Where the VMs this daemon builds are kept. */
   readonly vms: VmStore;
+  /** Where the hosts declared here are kept. */
+  readonly hosts: HostStore;
 }
 
 /**
@@ -241,16 +252,17 @@ function vmChris_list(vms: VmStore): string[] {
 }
 
 /**
- * The home's folders of the host's records: `vms/`, `clusters/` and
- * `chris/`, each record's file the record half of its status verb's block,
- * drawn by the verb's own renderer.
+ * The home's folders of the host's records: `vms/`, `clusters/`, `chris/`
+ * and `hosts/`, each record's file the record half of its status verb's
+ * block, drawn by the verb's own renderer.
  *
  * @param vms - The VMs kept.
  * @param clusters - The clusters kept.
  * @param chris - The ChRIS kept by name (those on a cluster); a VM's ChRIS is in its record.
+ * @param hosts - The hosts declared here.
  * @returns The folders, in listing order.
  */
-function homeShelves_make(vms: VmStore, clusters: ClusterTree, chris: ChrisStore): HomeShelf[] {
+function homeShelves_make(vms: VmStore, clusters: ClusterTree, chris: ChrisStore, hosts: HostStore): HomeShelf[] {
   const vmLines_read = (name: string): string[] | null => {
     const record: VmRecord | null = vms.record_read(name);
     if (record === null) return null;
@@ -267,9 +279,14 @@ function homeShelves_make(vms: VmStore, clusters: ClusterTree, chris: ChrisStore
     const cluster: ShownCluster | null = clusters.cluster_read(name);
     return cluster === null ? null : clusterRecord_lines(cluster);
   };
+  const hostLines_read = (name: string): string[] | null => {
+    const host: DeclaredHost | null = hosts.host_read(name);
+    return host === null ? null : hostRecord_lines(hostRecordSummary_make(host));
+  };
   return [
     { name: 'chris', verb: 'chris deploy', names_list: (): string[] => [...new Set([...chris.names_list(), ...vmChris_list(vms)])], text_read: (name: string): string | null => recordText_read((): string[] | null => chrisLines_read(name)) },
     { name: 'clusters', verb: 'cluster', names_list: (): string[] => clusters.clusters_read().map((cluster: ShownCluster): string => cluster.name), text_read: (name: string): string | null => recordText_read((): string[] | null => clusterLines_read(name)) },
+    { name: 'hosts', verb: 'host', names_list: (): string[] => hosts.names_list(), text_read: (name: string): string | null => recordText_read((): string[] | null => hostLines_read(name)) },
     { name: 'vms', verb: 'vm', names_list: (): string[] => vms.names_list(), text_read: (name: string): string | null => recordText_read((): string[] | null => vmLines_read(name)) },
   ];
 }
@@ -327,6 +344,7 @@ export function keptStores_settle(stores: ReadonlyArray<KeptFolders<NamedRecord>
  * @param vms - Where the VMs are kept.
  * @param library - The script library.
  * @param deps - The cluster build's deps, or null.
+ * @param host - The hosts declared here and how they are reached.
  * @returns The command context.
  */
 function commandContext_make(
@@ -338,6 +356,7 @@ function commandContext_make(
   vms: VmStore,
   library: ScriptLibrary,
   deps: BuildDeps | null,
+  host: HostCommandContext,
 ): Parameters<typeof stratusCommands_make>[0] {
   const region = (): string | null => session.region;
   const clustersPath = (): string => `${session.tenancyPath}/clusters`;
@@ -351,9 +370,11 @@ function commandContext_make(
       vms, nets, builder,
       // The ChRIS kept by name stand beside the clusters (`stratus/chris` by `stratus/clusters`).
       clusters: { clusters: store, chris: chrisStore_beside(store.root), deps },
+      hostCubes_read: (): ReturnType<typeof hostCubes_read> => hostCubes_read(host),
       ...(options.chrisReach ?? { resolve: publicAddresses_resolve, nameservers_get: publicNameservers_get, registrar: goDaddy_make(), status_get: urlStatus_get, http_get: httpGet_default }),
     },
     scripts: { library },
+    host,
     build: {
       clusters, store, driver: options.driver, region, deps, clustersPath, builder, baseDomain: options.baseDomain ?? null,
       ...(options.account !== undefined ? { account: options.account } : {}),
@@ -383,7 +404,10 @@ export function stratusBackend_make(options: StratusBackendOptions): StratusBack
   const nets: NetStore = options.nets ?? new NetStore(netsRoot_derive());
   const vms: VmStore = options.vms ?? new VmStore(vmsRoot_derive());
   const library: ScriptLibrary = options.library ?? new ScriptLibrary(options.configDir ?? configDir_default());
-  commands_register(stratusCommands_make(commandContext_make(options, session, clusters, store, nets, vms, library, deps)), 'backend');
+  // The hosts stratus did not build stand beside the clusters (`stratus/hosts` by `stratus/clusters`).
+  const hosts: HostStore = options.hosts ?? hostStore_beside(store.root);
+  const host: HostCommandContext = { hosts, reach: options.hostReach ?? hostReach_default(hosts) };
+  commands_register(stratusCommands_make(commandContext_make(options, session, clusters, store, nets, vms, library, deps, host)), 'backend');
   const dispatcher: VFSDispatcher = new VFSDispatcher();
   dispatcher.provider_register(tenancy);
   // The library of scripts, beside the tenancy: `play` and the script screen read one path.
@@ -393,7 +417,7 @@ export function stratusBackend_make(options: StratusBackendOptions): StratusBack
   dispatcher.provider_register(new HomeProvider({
     home_get: (): string => session.homeName,
     scripts,
-    shelves: homeShelves_make(vms, clusters, chrisStore_beside(store.root)),
+    shelves: homeShelves_make(vms, clusters, chrisStore_beside(store.root), hosts),
     manifests: shippedManifests_read(),
     owner_get: (): string => session.homeName,
     clock_read: (): Date => new Date(),
@@ -407,6 +431,7 @@ export function stratusBackend_make(options: StratusBackendOptions): StratusBack
       vms: (): string[] => vms.names_list(),
       nets: (): string[] => nets.names_list(),
       profiles: (): string[] => Object.keys(CHRIS_PROFILES),
+      hostNames_list: (): string[] => hosts.names_list(),
     }),
     vfs: {
       dispatcher,
@@ -434,5 +459,5 @@ export function stratusBackend_make(options: StratusBackendOptions): StratusBack
     lineStatuses: lineStatusProviders_make({ nets, vms, clusters: store }),
     prompt: backendPrompt_make(session),
   };
-  return { backend, session, tenancy, clusters, store, nets, vms };
+  return { backend, session, tenancy, clusters, store, nets, vms, hosts };
 }

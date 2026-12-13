@@ -28,6 +28,7 @@ import type { CloudDriver } from './cloud/driver.js';
 import { FakeBuildWorld, FakeCloudBuilder, FakeInstaller } from './cloud/fake/builder.js';
 import { FakeChrisFleet, chrisReach_fake } from './cloud/fake/chris.js';
 import { FakeDriver, fakeCloud_foundAdd, fakeCloud_sample } from './cloud/fake/driver.js';
+import { hostReach_fake } from './cloud/fake/host.js';
 import { ociApi_make } from './cloud/oci/api.js';
 import { ociBuildApi_make } from './cloud/oci/buildApi.js';
 import { OciBuilder } from './cloud/oci/builder.js';
@@ -125,6 +126,8 @@ async function stratus_start(): Promise<void> {
         chris: fakeChrisWork,
         // ChRIS on a fake VM: the VM answers the deploy's lines, CUBE's API its accounts; no DNS is written.
         chrisReach: chrisReach_fake(new FakeChrisFleet(tickMs), tickMs),
+        // Declared hosts answer as lab boxes running miniChRIS would; one whose address names it unreachable does not.
+        hostReach: hostReach_fake(),
         // The fake cluster a fake build made answers verify: its hosts, healthy.
         verifyReach: fakeVerifyReach((kubeconfig: string) => world.hosts_now(/cluster-([a-z0-9-]+)/.exec(kubeconfig)?.[1] ?? '').map((host) => ({ name: host.name, zone: host.zone, shape: 'VM.Standard.E5.Flex' }))),
       }

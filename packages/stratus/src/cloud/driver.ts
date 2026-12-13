@@ -117,16 +117,15 @@ export interface CloudPrice {
 
 /**
  * What storage and load balancing cost, per the price list.
- *
- * @property volumeGibMonth - A GiB of block or boot volume, a month.
- * @property vpuGibMonth - A volume performance unit on a GiB, a month.
- * @property balancerHour - A flexible load balancer, an hour, before bandwidth.
- * @property balancerMbpsHour - A megabit per second of its minimum bandwidth, an hour.
  */
 export interface ServicePrices {
+  /** A GiB of block or boot volume, a month. */
   readonly volumeGibMonth: number;
+  /** A volume performance unit on a GiB, a month. */
   readonly vpuGibMonth: number;
+  /** A flexible load balancer, an hour, before bandwidth. */
   readonly balancerHour: number;
+  /** A megabit per second of its minimum bandwidth, an hour. */
   readonly balancerMbpsHour: number;
   readonly currency: string;
 }

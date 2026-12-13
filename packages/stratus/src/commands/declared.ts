@@ -1,6 +1,6 @@
 /**
  * @file What stratus's command declarations share: the argument kinds its
- * commands name (a cluster, a VM, a network, a ChRIS profile), registered
+ * commands name (a cluster, a VM, a network, a ChRIS profile, a host), registered
  * through the backend seam, and the bag of `--flag value` pairs the spec
  * readers take, made from a parsed line's options.
  *
@@ -22,6 +22,8 @@ export interface StratusKindSources {
   readonly nets: () => ReadonlyArray<string>;
   /** The ChRIS profiles a deploy takes. */
   readonly profiles: () => ReadonlyArray<string>;
+  /** The hosts declared here; absent, none. */
+  readonly hostNames_list?: () => ReadonlyArray<string>;
 }
 
 /**
@@ -43,6 +45,7 @@ export function stratusKinds_make(sources: StratusKindSources): ReadonlyArray<Ar
     namedKind_make('vm', 'a VM declared here, or one the tenancy runs', sources.vms),
     namedKind_make('network', 'a network declared here', sources.nets),
     namedKind_make('chrisProfile', 'a ChRIS profile a deploy puts on a VM', sources.profiles),
+    namedKind_make('host', 'a host declared here, one stratus did not build', sources.hostNames_list ?? ((): ReadonlyArray<string> => [])),
   ];
 }
 
