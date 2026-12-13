@@ -11,6 +11,8 @@
  * @module
  */
 
+import { CLUSTER_NODE_MINIMUMS, type NodeMinimum } from '@fnndsc/menu';
+
 /** One pool of nodes. */
 export interface NodePool {
   count: number;
@@ -249,6 +251,22 @@ const CHRIS_SIZE_OPTIONS: ReadonlyMap<string, keyof ChrisSizing> = new Map<strin
 ]);
 
 /**
+ * Whether a pool's nodes are at least what OpenShift needs of them: the one
+ * minimum ARGUS marks on SIZE (`CLUSTER_NODE_MINIMUMS`, Red Hat's documented
+ * requirements). A pool of no workers has no nodes to hold to it.
+ *
+ * @param name - `--plane` or `--workers`.
+ * @param pool - The pool as written.
+ * @returns Why it is too small, or null when it is not.
+ */
+function poolMinimum_check(name: string, pool: Pick<NodePool, 'count' | 'vcpu' | 'ramGib'>): string | null {
+  if (pool.count === 0) return null;
+  const least: NodeMinimum = name === '--plane' ? CLUSTER_NODE_MINIMUMS.controlPlane : CLUSTER_NODE_MINIMUMS.workers;
+  if (pool.vcpu >= least.vcpu && pool.ramGib >= least.ramGib) return null;
+  return `${name}: each ${name === '--plane' ? 'control-plane' : 'worker'} node needs at least ${String(least.vcpu)} vCPU and ${String(least.ramGib)} GiB (Red Hat's minimum), not ${String(pool.vcpu)} vCPU and ${String(pool.ramGib)} GiB`;
+}
+
+/**
  * Applies one sizing option from `cluster new` to a spec in place.
  *
  * @param spec - The spec to update.
@@ -261,6 +279,8 @@ function specOption_apply(spec: ClusterSpec, name: string, value: string): strin
   if (name === '--plane' || name === '--workers') {
     const pool = poolArg_parse(value);
     if (pool === null) return `${name} takes <count>x<vCPU>/<GiB>, as 3x8/24, not '${value}'`;
+    const least: string | null = poolMinimum_check(name, pool);
+    if (least !== null) return least;
     Object.assign(name === '--plane' ? spec.controlPlane : spec.workers, pool);
     return null;
   }

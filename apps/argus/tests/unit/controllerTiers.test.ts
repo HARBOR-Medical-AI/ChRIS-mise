@@ -1,0 +1,158 @@
+/**
+ * @jest-environment jsdom
+ */
+/**
+ * @file SIZE's tiers: a pill per tier that sets the levers, CUSTOM once a
+ * lever moves off one, the tiers stratus cannot build greyed and pressing
+ * nothing; each block's plain line; Red Hat's least and the suggested value
+ * marked on the levers, from the one minimum stratus refuses below.
+ */
+import { describe, it, expect } from '@jest/globals';
+import { CLUSTER_NODE_MINIMUMS, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
+import type { ControllerHooks } from '../../src/features/controller/hooks.js';
+import { CLUSTER_TIERS, tier_apply, TIER_CUSTOM, tierKey_derive, tierShape_render, TIER_START, spec_copy, type ClusterTier } from '../../src/features/controller/model.js';
+import { TdController } from '../../src/features/controller/screen.js';
+
+const START: ClusterSpecModel = {
+  family: 'E5',
+  controlPlane: { count: 3, vcpu: 8, ramGib: 24, bootGib: 200, bootTier: 'ultra' },
+  workers: { count: 0, vcpu: 8, ramGib: 32, bootGib: 120, bootTier: 'balanced' },
+  chris: { dataGib: 20, databaseGib: 5, queueGib: 1 },
+};
+
+const SIZE: ClusterSizeModel = {
+  region: 'us-ashburn-1', family: 'E5', families: ['E5'], vcpuPerCore: 2, cores: null, memoryGib: null,
+  zones: [{ zone: 'AD-1', coresFree: 400, memoryFree: 4000 }], price: { vcpuHour: 0.015, gibHour: 0.002, currency: 'USD' },
+  services: { volumeGibMonth: 0.0255, vpuGibMonth: 0.0017, balancerHour: 0.0113, balancerMbpsHour: 0.0001 }, start: START, baseDomain: 'oci.example.org',
+};
+
+const tier_get = (key: string): ClusterTier => CLUSTER_TIERS.find((tier: ClusterTier): boolean => tier.key === key) as ClusterTier;
+
+const flush = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+/**
+ * A controller on NEW · SIZE, `cluster size` answered.
+ *
+ * @returns The controller and its body.
+ */
+async function sizeNew_open(): Promise<{ controller: TdController; body: HTMLElement }> {
+  const hooks: ControllerHooks = {
+    run: async (): Promise<boolean> => true,
+    refresh: async (): Promise<void> => undefined,
+    size_read: async (): Promise<ClusterSizeModel> => SIZE,
+    stop: (): void => undefined,
+    leave: (): void => undefined,
+    manage_is: (): boolean | null => true,
+    elevate_ask: null,
+    voice: { pill: (): void => undefined, cue: (): void => undefined },
+  };
+  const controller: TdController = new TdController(hooks);
+  document.body.append(controller.root);
+  controller.cluster_choose('', true);
+  await flush();
+  return { controller, body: controller.root.querySelector('.tdc-body') as HTMLElement };
+}
+
+/** The lit tier pill's word. */
+const lit = (body: HTMLElement): string | null => body.querySelector('.tdc-tier.tdc-family-on')?.textContent ?? null;
+
+/** A lever's value as shown. */
+const value = (body: HTMLElement, id: string): string | null => body.querySelector(`#tdc-${id}`)?.closest('.tdc-slider')?.querySelector('.tdc-slider-value')?.textContent ?? null;
+
+/** A tier's pill. */
+const pill = (body: HTMLElement, word: string): HTMLElement | undefined => [...body.querySelectorAll<HTMLElement>('.tdc-tier')].find((one: HTMLElement): boolean => one.textContent === word);
+
+describe('the tiers, as declared', () => {
+  it('offers STANDARD; COMPACT and BASIC wait on a one-node control plane; every worker is 4 vCPU and 40 GiB', () => {
+    expect(CLUSTER_TIERS.map((tier: ClusterTier): string => tier.label)).toEqual(['COMPACT', 'BASIC', 'STANDARD']);
+    expect(tier_get('compact').unbuilt).toBe('one control-plane node: not built yet');
+    expect(tier_get('basic').unbuilt).toBe('one control-plane node: not built yet');
+    expect(tier_get(TIER_START).unbuilt).toBeNull();
+    expect(CLUSTER_TIERS.every((tier: ClusterTier): boolean => tier.workers.vcpu === 4 && tier.workers.ramGib === 40)).toBe(true);
+    expect(tierShape_render(tier_get('standard'))).toBe('3 × 8 vCPU / 24 GiB · 3 WORKERS × 4 vCPU / 40 GiB');
+    expect(tierShape_render(tier_get('compact'))).toBe('1 × 8 vCPU / 24 GiB · 1 WORKER × 4 vCPU / 40 GiB');
+  });
+
+  it('sets a spec\'s pools to a tier, keeping its family and volumes, and reads a spec back as its tier or CUSTOM', () => {
+    const spec: ClusterSpecModel = spec_copy(START);
+    expect(tierKey_derive(spec)).toBe(TIER_CUSTOM);
+    tier_apply(spec, tier_get('standard'));
+    expect(spec).toMatchObject({ family: 'E5', controlPlane: { count: 3, vcpu: 8, ramGib: 24, bootGib: 200 }, workers: { count: 3, vcpu: 4, ramGib: 40, bootGib: 120 }, chris: START.chris });
+    expect(tierKey_derive(spec)).toBe('standard');
+    spec.workers.count = 4;
+    expect(tierKey_derive(spec)).toBe(TIER_CUSTOM);
+  });
+});
+
+describe('SIZE with tiers', () => {
+  it('opens NEW on STANDARD, its values in the levers, every lever editable', async () => {
+    const { controller, body } = await sizeNew_open();
+    expect(lit(body)).toBe('STANDARD');
+    expect([['pv', '8'], ['pr', '24'], ['wc', '3'], ['wv', '4'], ['wr', '40']].map(([id]) => [id, value(body, id as string)])).toEqual([['pv', '8'], ['pr', '24'], ['wc', '3'], ['wv', '4'], ['wr', '40']]);
+    for (const id of ['pv', 'pr', 'wc', 'wv', 'wr', 'cd', 'cb']) expect((body.querySelector(`#tdc-${id}`) as HTMLInputElement).disabled).toBe(false);
+    expect([...body.querySelectorAll('.tdc-tier')].map((one: Element): string => one.textContent ?? '')).toEqual(['COMPACT', 'BASIC', 'STANDARD', 'CUSTOM']);
+    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --workers 3x4/40');
+    controller.dispose(); controller.root.remove();
+  });
+
+  it('a lever moved turns the tier to CUSTOM; a tier pressed sets the levers again, and fit and cost follow', async () => {
+    const { controller, body } = await sizeNew_open();
+    const rate = (): string => body.querySelector('.tdc-cost-rows .tdc-cost-rate.tdc-bill')?.textContent ?? '';
+    const standardRate: string = rate();
+    const workers: HTMLInputElement = body.querySelector('#tdc-wc') as HTMLInputElement;
+    workers.value = '6';
+    workers.dispatchEvent(new Event('input'));
+    expect(lit(body)).toBe('CUSTOM');
+    expect(rate()).not.toBe(standardRate);
+    expect(body.querySelector('.tdc-zone-nodes')?.textContent).toContain('new-w-5');
+    pill(body, 'STANDARD')?.click();
+    expect(lit(body)).toBe('STANDARD');
+    expect(value(body, 'wc')).toBe('3');
+    expect(rate()).toBe(standardRate);
+    controller.dispose(); controller.root.remove();
+  });
+
+  it('an unoffered tier is greyed, says why, and pressing it does nothing', async () => {
+    const { controller, body } = await sizeNew_open();
+    const compact: HTMLElement | undefined = pill(body, 'COMPACT');
+    expect(compact?.classList.contains('vm-row-unoffered')).toBe(true);
+    expect(compact?.title).toBe('not offered: one control-plane node: not built yet');
+    compact?.click();
+    expect(lit(body)).toBe('STANDARD');
+    expect(value(body, 'wc')).toBe('3');
+    expect(body.querySelector('.tdc-tier-lines')?.textContent).toContain('ONE CONTROL-PLANE NODE: NOT BUILT YET');
+    controller.dispose(); controller.root.remove();
+  });
+
+  it('prices every tier from the price list on its line, says what each block sizes, and marks Red Hat\'s least and the suggestion', async () => {
+    const { controller, body } = await sizeNew_open();
+    const lines: string[] = [...body.querySelectorAll('.tdc-tier-lines .tdc-pair-value')].map((one: Element): string => one.textContent ?? '');
+    expect(lines).toHaveLength(3);
+    for (const line of lines) expect(line).toMatch(/ · \$\d+\.\d+ AN HOUR · /);
+    expect([...body.querySelectorAll('.tdc-lever-what')].map((one: Element): string => one.textContent ?? '')).toEqual([
+      expect.stringContaining('OpenShift\'s control plane is 1 or 3 nodes, never 2'),
+      expect.stringContaining('FreeSurfer-class plugins need 16 GiB each, so size memory first'),
+      expect.stringContaining('DATA holds its files and feeds'),
+    ]);
+    const plane: HTMLElement = (body.querySelector('#tdc-pv') as HTMLElement).closest('.tdc-slider') as HTMLElement;
+    expect(plane.querySelector('.tdc-slider-ends span')?.textContent).toBe(`${CLUSTER_NODE_MINIMUMS.controlPlane.vcpu} · RED HAT MIN`);
+    expect(plane.querySelector('.tdc-slider-mark-suggested')?.textContent).toBe('SUGGESTED 8');
+    const memory: HTMLInputElement = body.querySelector('#tdc-wr') as HTMLInputElement;
+    expect(Number(memory.min)).toBe(CLUSTER_NODE_MINIMUMS.workers.ramGib);
+    expect(Number(memory.max)).toBeGreaterThanOrEqual(128);
+    controller.dispose(); controller.root.remove();
+  });
+
+  it('a standing cluster\'s tier is shown, never pressed', async () => {
+    const { controller, body } = await sizeNew_open();
+    const spec: ClusterSpecModel = spec_copy(START);
+    tier_apply(spec, tier_get('standard'));
+    const cluster = { name: 'quay', path: '/net/oci/t/clusters/quay', cluster: null, lastDone: null, steps: [], resources: null, cost: null, condition: 'UP', billing: true, origin: 'built', protected: true, refused: {}, region: 'us-ashburn-1', compartment: null, gone: null, spec, next: null, billingStep: 'infra-apply', running: null, plan: null, verify: null, asking: null } as unknown as ClusterSummary;
+    controller.clusters_take([cluster]);
+    controller.cluster_choose('quay');
+    controller.view_show('size');
+    expect(lit(body)).toBe('STANDARD');
+    expect((pill(body, 'STANDARD') as HTMLButtonElement).disabled).toBe(true);
+    controller.dispose(); controller.root.remove();
+  });
+});

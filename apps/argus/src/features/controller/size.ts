@@ -13,13 +13,117 @@
  *
  * @module
  */
-import type { ClusterSizeModel, ClusterSpecModel, ClusterSummary } from '@fnndsc/menu';
+import { CLUSTER_NODE_MINIMUMS, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary, type NodeMinimum } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
 import { NEW_KEY } from './hooks.js';
-import { HOURS_PER_MONTH, LINES, money_text, nameRefusal_derive, newLine_build, sizeCost_compute, spec_copy, sizeFit_compute, zoneShort_format, type ZoneFitLook } from './model.js';
+import { CLUSTER_TIERS, HOURS_PER_MONTH, LINES, money_text, nameRefusal_derive, newLine_build, sizeCost_compute, spec_copy, sizeFit_compute, tier_apply, TIER_CUSTOM, tierKey_derive, tierShape_render, TIER_START, zoneShort_format, type ClusterTier, type ZoneFitLook } from './model.js';
 import { el } from '../takeover/el.js';
-import { readingNote_make, section_make } from '../takeover/sections.js';
+import { pairs_make, readingNote_make, section_make } from '../takeover/sections.js';
+
+/** One lever on SIZE: a slider over a number of the spec. */
+interface Lever {
+  /** The slider's id, under `tdc-`. */
+  readonly id: string;
+  /** Its label. */
+  readonly name: string;
+  /** Its least. */
+  readonly min: number;
+  /** Its most. */
+  readonly max: number;
+  /** Its step. */
+  readonly step: number;
+  /** Reads its value off the spec. */
+  readonly value_read: () => number;
+  /** Writes a value to the spec. */
+  readonly value_write: (value: number) => void;
+  /** What its ends say between them. */
+  readonly note?: string;
+  /** Red Hat's least for it, marked on the track; absent where Red Hat says none. */
+  readonly least?: number;
+  /** The value the tier a new cluster opens on gives it, marked on the track. */
+  readonly suggested?: number;
+}
+
+/** What each block of levers sizes, one plain line under its title. */
+interface LeverWhat {
+  /** CONTROL PLANE's line. */
+  readonly controlPlane: string;
+  /** WORKERS' line. */
+  readonly workers: string;
+  /** CHRIS's line. */
+  readonly chris: string;
+}
+
+/** Each block's line. */
+const LEVER_WHAT: LeverWhat = {
+  controlPlane: 'Runs OpenShift itself: the API, scheduling, etcd. OpenShift\'s control plane is 1 or 3 nodes, never 2; stratus builds 3, one per zone.',
+  workers: 'Run CUBE, its services and the plugins; FreeSurfer-class plugins need 16 GiB each, so size memory first. None means the control plane runs them too.',
+  chris: 'The volumes ChRIS keeps on the cluster: DATA holds its files and feeds, DATABASE holds CUBE\'s Postgres.',
+};
+
+/** How near an end of the track, in percent, a mark's word hangs inward rather than centred. */
+const MARK_EDGE: number = 12;
+
+/**
+ * A lever's marks: Red Hat's least and the suggested value, each a tick and
+ * a word at its place on the track.
+ *
+ * @param lever - The lever.
+ * @returns The marks' row, or nothing when the lever has no mark.
+ */
+function leverMarks_make(lever: Lever): HTMLElement[] {
+  const marks: LeverMark[] = [];
+  // A least at the lever's own floor is said at its end (`4 · RED HAT MIN`); only one above it takes a tick of its own.
+  if (lever.least !== undefined && lever.least !== lever.min) marks.push({ className: 'tdc-slider-mark-least', words: `RED HAT MIN ${String(lever.least)}`, value: lever.least });
+  if (lever.suggested !== undefined) marks.push({ className: 'tdc-slider-mark-suggested', words: `SUGGESTED ${String(lever.suggested)}`, value: lever.suggested });
+  if (marks.length === 0 || lever.max === lever.min) return [];
+  const row: HTMLElement = el('div', 'tdc-slider-marks');
+  for (const one of marks) {
+    const mark: HTMLElement = el('span', `tdc-slider-mark ${one.className}`, one.words);
+    mark_place(mark, Math.min(100, Math.max(0, ((one.value - lever.min) / (lever.max - lever.min)) * 100)));
+    row.append(mark);
+  }
+  return [row];
+}
+
+/** One mark on a lever's track. */
+interface LeverMark {
+  /** Its class beside `tdc-slider-mark`. */
+  readonly className: string;
+  /** What it says. */
+  readonly words: string;
+  /** The value it stands at. */
+  readonly value: number;
+}
+
+/** How a mark's word hangs from its tick. */
+interface MarkHang {
+  /** The word's shift from its place. */
+  readonly translate: string;
+  /** The tick's place along the word. */
+  readonly tick: string;
+}
+
+/** Where a mark's word hangs from its tick, by where on the track it stands. */
+const MARK_HANGS: Readonly<Record<'start' | 'centre' | 'end', MarkHang>> = {
+  start: { translate: '0 0', tick: '0' },
+  centre: { translate: '-50% 0', tick: '50%' },
+  end: { translate: '-100% 0', tick: 'calc(100% - 2px)' },
+};
+
+/**
+ * Places a mark at its value on the track: centred on its tick, or near an end hanging inward, never past the track.
+ *
+ * @param mark - The mark.
+ * @param at - Its place along the track, in percent.
+ */
+function mark_place(mark: HTMLElement, at: number): void {
+  const hang: MarkHang = MARK_HANGS[at < MARK_EDGE ? 'start' : at > 100 - MARK_EDGE ? 'end' : 'centre'];
+  mark.style.left = `${String(at)}%`;
+  mark.style.translate = hang.translate;
+  mark.style.setProperty('--tick', hang.tick);
+}
 
 /**
  * The TD controller's SIZE: the family, zone and levers of a cluster's spec, sized against each zone's free room and the price list.
@@ -69,6 +173,88 @@ export class TdSizing {
   /** The `cluster size` line that last answered nothing, or null: said, and asked again when SIZE is pressed. */
   private unread: string | null = null;
 
+  /** The tier the levers stand at on a new cluster, or `custom` once a lever has moved off it. */
+  public tier: string = TIER_START;
+
+  /**
+   * The levers a new cluster opens on: the session's start spec (its family, boot and ChRIS volumes), at the tier it opens on.
+   *
+   * @param size - What `cluster size` read.
+   * @returns The levers.
+   */
+  private leversStart_make(size: ClusterSizeModel): ClusterSpecModel {
+    const levers: ClusterSpecModel = spec_copy(size.start);
+    const start: ClusterTier | undefined = CLUSTER_TIERS.find((tier: ClusterTier): boolean => tier.key === TIER_START);
+    if (start !== undefined) tier_apply(levers, start);
+    this.tier = tierKey_derive(levers);
+    return levers;
+  }
+
+  /**
+   * The tier the levers stand at, its pill lit in place: a lever moved makes it CUSTOM without drawing SIZE again under the hand.
+   *
+   * @param key - The tier's key, or `custom`.
+   */
+  private tier_set(key: string): void {
+    this.tier = key;
+    this.face.parts.body.querySelectorAll<HTMLElement>('.tdc-tier').forEach((pill: HTMLElement): void => {
+      pill.classList.toggle('tdc-family-on', pill.dataset['tier'] === key);
+    });
+  }
+
+  /**
+   * TIER: a pill per tier and CUSTOM, the tier the levers stand at lit; a tier pressed sets the levers to it. A tier
+   * stratus cannot build is drawn greyed with why, pressing nothing; CUSTOM is where the levers stand once moved, never
+   * pressed. Under the pills, each tier's shape, its rate from the price list and what it holds.
+   *
+   * @param spec - The spec on the levers.
+   * @param size - What it is sized against.
+   * @param existing - Whether the cluster stands (its spec is written; the pills only say which tier it is).
+   * @returns The row and the tiers' lines.
+   */
+  private tiers_make(spec: ClusterSpecModel, size: ClusterSizeModel, existing: boolean): HTMLElement[] {
+    const shown: string = existing ? tierKey_derive(spec) : this.tier;
+    const row: HTMLElement = el('div', 'tdc-families tdc-tiers');
+    row.append(el('span', 'tdc-pair-label', 'TIER'));
+    for (const tier of CLUSTER_TIERS) {
+      const pill: HTMLButtonElement = el('button', `tdc-family tdc-tier${tier.key === shown ? ' tdc-family-on' : ''}${tier.unbuilt !== null ? ' vm-row-unoffered' : ''}`, tier.label);
+      pill.type = 'button';
+      pill.dataset['tier'] = tier.key;
+      pill.disabled = existing;
+      pill.title = tier.unbuilt !== null ? `not offered: ${tier.unbuilt}` : `sets the levers to ${tierShape_render(tier)}`;
+      pill.addEventListener('click', (): void => {
+        if (tier.unbuilt !== null || this.levers === null) return;
+        this.face.hooks.voice.pill(tier.label);
+        tier_apply(this.levers, tier);
+        this.tier = tier.key;
+        this.face.screen_draw();
+      });
+      row.append(pill);
+    }
+    const custom: HTMLElement = el('span', `tdc-family tdc-tier${shown === TIER_CUSTOM ? ' tdc-family-on' : ''}`, 'CUSTOM');
+    custom.dataset['tier'] = TIER_CUSTOM;
+    custom.title = 'the levers as moved: any lever moved off a tier';
+    row.append(custom);
+    const lines: Array<[string, string]> = CLUSTER_TIERS.map((tier: ClusterTier): [string, string] => [tier.label, this.tierLine_text(tier, spec, size)]);
+    return [row, pairs_make(lines, 'tdc-tier-lines')];
+  }
+
+  /**
+   * One tier's line under the pills: its shape, its rate from the price list as the spec would stand at it, what it holds, and why not when it is not offered.
+   *
+   * @param tier - The tier.
+   * @param spec - The spec on the levers (its family and volumes price the tier).
+   * @param size - What it is sized against.
+   * @returns The line.
+   */
+  private tierLine_text(tier: ClusterTier, spec: ClusterSpecModel, size: ClusterSizeModel): string {
+    const at: ClusterSpecModel = spec_copy(spec);
+    tier_apply(at, tier);
+    const cost = sizeCost_compute(size, at);
+    const rate: string = cost.hourly === null ? 'NOT PRICED' : `${money_text(cost.hourly, cost.currency)} AN HOUR`;
+    return `${tierShape_render(tier)} · ${rate} · ${tier.holds}${tier.unbuilt !== null ? ` · ${tier.unbuilt.toUpperCase()}` : ''}`;
+  }
+
   public async size_need(family?: string): Promise<void> {
     if (this.sizeAsked && family === undefined) return;
     this.sizeAsked = true;
@@ -91,7 +277,7 @@ export class TdSizing {
     this.sizeReadAt = new Date().toISOString();
     if (this.zone === null || !(read.dnsZones ?? [this.zone]).includes(this.zone)) this.zone = read.baseDomain;
     const keep: ClusterSpecModel | null = this.levers;
-    this.levers = keep === null ? spec_copy(read.start) : { ...keep, family: read.family };
+    this.levers = keep === null ? this.leversStart_make(read) : { ...keep, family: read.family };
     this.face.screen_draw();
   }
 
@@ -111,38 +297,37 @@ export class TdSizing {
   }
 
   /**
-   * A lever: its label, the slider over its range with the range's ends and a note, and its value; moving it redraws the fit and cost.
+   * A lever: its label, the slider over its range with the range's ends and a note, Red Hat's least and the suggested value marked on its track, and its value; moving it redraws the fit and cost, and the tier becomes CUSTOM.
    *
    * @param existing - Whether the cluster stands (its spec is then shown, not moved).
-   * @param id - The slider's id, under `tdc-`.
-   * @param name - Its label.
-   * @param min - Its least.
-   * @param max - Its most.
-   * @param step - Its step.
-   * @param read - Reads its value off the spec.
-   * @param write - Writes a value to the spec.
-   * @param note - What its ends say between them.
-   * @returns The lever.
+   * @param lever - The lever.
+   * @returns The lever's row.
    */
-  private slider_make(existing: boolean, id: string, name: string, min: number, max: number, step: number, read: () => number, write: (value: number) => void, note?: string): HTMLElement {
+  private slider_make(existing: boolean, lever: Lever): HTMLElement {
     const row: HTMLElement = el('div', 'tdc-slider');
-    const label: HTMLElement = el('label', 'tdc-slider-label', name);
+    const label: HTMLElement = el('label', 'tdc-slider-label', lever.name);
     const input: HTMLInputElement = el('input', 'tdc-slider-input');
     input.type = 'range';
-    input.id = `tdc-${id}`;
+    input.id = `tdc-${lever.id}`;
     label.setAttribute('for', input.id);
-    input.min = String(min);
-    input.max = String(max);
-    input.step = String(step);
-    input.value = String(read());
-    input.disabled = existing || min === max;
-    const shown: HTMLElement = el('span', 'tdc-slider-value', String(read()));
-    input.addEventListener('input', (): void => { write(Number(input.value)); shown.textContent = input.value; this.sized_redraw(); });
+    input.min = String(lever.min);
+    input.max = String(lever.max);
+    input.step = String(lever.step);
+    input.value = String(lever.value_read());
+    input.disabled = existing || lever.min === lever.max;
+    const shown: HTMLElement = el('span', 'tdc-slider-value', String(lever.value_read()));
+    input.addEventListener('input', (): void => {
+      lever.value_write(Number(input.value));
+      shown.textContent = input.value;
+      this.tier_set(TIER_CUSTOM);
+      this.sized_redraw();
+    });
     const track: HTMLElement = el('div', 'tdc-slider-track');
     const ends: HTMLElement = el('div', 'tdc-slider-ends');
     // The ends have always worn an empty class attribute: kept, so the markup is unchanged.
-    ends.append(Object.assign(el('span', '', String(min)), { className: '' }), el('span', 'tdc-slider-note', note ?? ''), Object.assign(el('span', '', String(max)), { className: '' }));
-    track.append(input, ends);
+    const floor: string = lever.least === lever.min ? `${String(lever.min)} · RED HAT MIN` : String(lever.min);
+    ends.append(Object.assign(el('span', '', floor), { className: '' }), el('span', 'tdc-slider-note', lever.note ?? ''), Object.assign(el('span', '', String(lever.max)), { className: '' }));
+    track.append(input, ...leverMarks_make(lever), ends);
     row.append(label, track, shown);
     return row;
   }
@@ -184,7 +369,7 @@ export class TdSizing {
       this.families_make(spec, size, existing),
     );
     if (!existing) levers.append(this.zones_make(size));
-    levers.append(...this.leverGroups_make(spec, size, existing));
+    levers.append(...this.tiers_make(spec, size, existing), ...this.leverGroups_make(spec, size, existing));
     const fit: HTMLElement = section_make(`FIT · ${spec.family} PER ZONE, AS SIZED`, 'tdc-col-fit', `FROM ${size.region} · ${this.reading !== null ? 'READING' : `READ ${this.sizeReadAt?.slice(11, 16) ?? '…'} UTC`}`);
     const cost: HTMLElement = section_make('COST · PER HOUR, FROM THE PRICE LIST', 'tdc-col-cost');
     this.fit_fill(fit);
@@ -230,29 +415,32 @@ export class TdSizing {
    * @returns The three group boxes.
    */
   private leverGroups_make(spec: ClusterSpecModel, size: ClusterSizeModel, existing: boolean): HTMLElement[] {
-    const slider_build = (id: string, name: string, min: number, max: number, step: number, read: () => number, write: (value: number) => void, note?: string): HTMLElement =>
-      this.slider_make(existing, id, name, min, max, step, read, write, note);
+    const lever_make = (one: Lever): HTMLElement => this.slider_make(existing, one);
     const maxVcpu: number = size.cores === null ? 64 : Math.min(size.cores.max * size.vcpuPerCore, 128);
     const maxGib: number = size.memoryGib === null ? 512 : Math.min(size.memoryGib.max, 1024);
-    const group_make = (title: string, rows: HTMLElement[]): HTMLElement => {
+    // Each lever marks Red Hat's least (the one minimum stratus refuses below) and what the tier a new cluster opens on suggests.
+    const plane: NodeMinimum = CLUSTER_NODE_MINIMUMS.controlPlane;
+    const worker: NodeMinimum = CLUSTER_NODE_MINIMUMS.workers;
+    const suggested: ClusterTier = CLUSTER_TIERS.find((tier: ClusterTier): boolean => tier.key === TIER_START) as ClusterTier;
+    const group_make = (title: string, what: string, rows: HTMLElement[]): HTMLElement => {
       const box: HTMLElement = el('div', 'tdc-lever-group');
-      box.append(el('span', 'tdc-section-title', title), ...rows);
+      box.append(el('span', 'tdc-section-title', title), el('p', 'tdc-prose tdc-quiet tdc-lever-what', what), ...rows);
       return box;
     };
     return [
-      group_make('CONTROL PLANE', [
-        slider_build('pc', 'NODES', 3, 3, 1, (): number => spec.controlPlane.count, (): void => {}, 'ONE PER ZONE · FIXED'),
-        slider_build('pv', 'vCPU EACH', 4, maxVcpu, 2, (): number => spec.controlPlane.vcpu, (value: number): void => { spec.controlPlane.vcpu = value; }),
-        slider_build('pr', 'GiB EACH', 16, maxGib, 4, (): number => spec.controlPlane.ramGib, (value: number): void => { spec.controlPlane.ramGib = value; }),
+      group_make('CONTROL PLANE', LEVER_WHAT.controlPlane, [
+        lever_make({ id: 'pc', name: 'NODES', min: 3, max: 3, step: 1, value_read: (): number => spec.controlPlane.count, value_write: (): void => {}, note: 'ONE PER ZONE · FIXED' }),
+        lever_make({ id: 'pv', name: 'vCPU EACH', min: plane.vcpu, max: maxVcpu, step: 2, value_read: (): number => spec.controlPlane.vcpu, value_write: (value: number): void => { spec.controlPlane.vcpu = value; }, least: plane.vcpu, suggested: suggested.controlPlane.vcpu }),
+        lever_make({ id: 'pr', name: 'GiB EACH', min: plane.ramGib, max: maxGib, step: 4, value_read: (): number => spec.controlPlane.ramGib, value_write: (value: number): void => { spec.controlPlane.ramGib = value; }, least: plane.ramGib, suggested: suggested.controlPlane.ramGib }),
       ]),
-      group_make('WORKERS', [
-        slider_build('wc', 'NODES', 0, 12, 1, (): number => spec.workers.count, (value: number): void => { spec.workers.count = value; }, '0 · COMPACT'),
-        slider_build('wv', 'vCPU EACH', 4, maxVcpu, 2, (): number => spec.workers.vcpu, (value: number): void => { spec.workers.vcpu = value; }),
-        slider_build('wr', 'GiB EACH', 16, maxGib, 8, (): number => spec.workers.ramGib, (value: number): void => { spec.workers.ramGib = value; }),
+      group_make('WORKERS', LEVER_WHAT.workers, [
+        lever_make({ id: 'wc', name: 'NODES', min: 0, max: 12, step: 1, value_read: (): number => spec.workers.count, value_write: (value: number): void => { spec.workers.count = value; }, note: '0 · THE PLANE RUNS THEM', suggested: suggested.workers.count }),
+        lever_make({ id: 'wv', name: 'vCPU EACH', min: worker.vcpu, max: maxVcpu, step: 2, value_read: (): number => spec.workers.vcpu, value_write: (value: number): void => { spec.workers.vcpu = value; }, least: worker.vcpu, suggested: suggested.workers.vcpu }),
+        lever_make({ id: 'wr', name: 'GiB EACH', min: worker.ramGib, max: maxGib, step: 8, value_read: (): number => spec.workers.ramGib, value_write: (value: number): void => { spec.workers.ramGib = value; }, least: worker.ramGib, suggested: suggested.workers.ramGib }),
       ]),
-      group_make('CHRIS', [
-        slider_build('cd', 'DATA GiB', 20, 2000, 10, (): number => spec.chris.dataGib, (value: number): void => { spec.chris.dataGib = value; }, 'GROWS LATER · NEVER SHRINKS'),
-        slider_build('cb', 'DATABASE GiB', 5, 200, 5, (): number => spec.chris.databaseGib, (value: number): void => { spec.chris.databaseGib = value; }, 'FIXED AFTER THE FIRST DEPLOY'),
+      group_make('CHRIS', LEVER_WHAT.chris, [
+        lever_make({ id: 'cd', name: 'DATA GiB', min: 20, max: 2000, step: 10, value_read: (): number => spec.chris.dataGib, value_write: (value: number): void => { spec.chris.dataGib = value; }, note: 'GROWS LATER · NEVER SHRINKS', suggested: size.start.chris.dataGib }),
+        lever_make({ id: 'cb', name: 'DATABASE GiB', min: 5, max: 200, step: 5, value_read: (): number => spec.chris.databaseGib, value_write: (value: number): void => { spec.chris.databaseGib = value; }, note: 'FIXED AFTER THE FIRST DEPLOY', suggested: size.start.chris.databaseGib }),
       ]),
     ];
   }
@@ -286,6 +474,11 @@ export class TdSizing {
     return note;
   }
 
+  /**
+   * FIT's zones, as the levers stand: a box per zone; the reading note instead while what they are sized against is read.
+   *
+   * @param section - FIT's section.
+   */
   private fit_fill(section: HTMLElement): void {
     section.querySelectorAll('.tdc-zone, .tdc-note').forEach((node: Element): void => node.remove());
     if (this.size === null || this.levers === null) return;
@@ -334,6 +527,12 @@ export class TdSizing {
     return row;
   }
 
+  /**
+   * COST's rows, as the levers stand, and on NEW the lines BUILD sends; the reading note instead of the rows while the price is read.
+   *
+   * @param section - COST's section.
+   * @param committing - Whether the cluster is new, so BUILD stands under the rows.
+   */
   private cost_fill(section: HTMLElement, committing: boolean): void {
     section.querySelectorAll('.tdc-cost-rows, .tdc-commit, .tdc-note').forEach((node: Element): void => node.remove());
     if (this.size === null || this.levers === null) return;
@@ -384,7 +583,7 @@ export class TdSizing {
     });
     const reset: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', 'RESET');
     reset.type = 'button';
-    reset.addEventListener('click', (): void => { this.face.hooks.voice.pill('RESET'); if (this.size !== null) this.levers = spec_copy(this.size.start); this.face.screen_draw(); });
+    reset.addEventListener('click', (): void => { this.face.hooks.voice.pill('RESET'); if (this.size !== null) this.levers = this.leversStart_make(this.size); this.face.screen_draw(); });
     pills.append(button, el('span', 'tdc-flex'), reset);
     commit.append(pills);
   }

@@ -80,6 +80,14 @@ describe('the spec', () => {
     expect(specNodes_build('solo', joined, 3).map((node) => `${node.name}@${node.zoneIndex}`)).toEqual(['solo-cp-0@0', 'solo-w-0@0', 'solo-w-1@1']);
   });
 
+  it('refuses a node smaller than Red Hat\'s minimum, the one ARGUS marks; no workers is no node to hold to it', () => {
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--plane', '3x2/16']]))).toEqual({ error: '--plane: each control-plane node needs at least 4 vCPU and 16 GiB (Red Hat\'s minimum), not 2 vCPU and 16 GiB' });
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--plane', '3x4/12']]))).toHaveProperty('error');
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--workers', '2x2/4']]))).toEqual({ error: '--workers: each worker node needs at least 2 vCPU and 8 GiB (Red Hat\'s minimum), not 2 vCPU and 4 GiB' });
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--workers', '2x2/8'], ['--plane', '3x4/16']]))).toHaveProperty('spec');
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--workers', '0x0/0']]))).toHaveProperty('spec');
+  });
+
   it('places the nodes one per zone in turn', () => {
     const spec: ClusterSpec = (specOptions_apply(SPEC_DEFAULT, new Map([['--workers', '2x8/32']])) as { spec: ClusterSpec }).spec;
     expect(specNodes_build('trial', spec, 3).map((node) => `${node.name}@${node.zoneIndex}`)).toEqual(['trial-cp-0@0', 'trial-cp-1@1', 'trial-cp-2@2', 'trial-w-0@0', 'trial-w-1@1']);
