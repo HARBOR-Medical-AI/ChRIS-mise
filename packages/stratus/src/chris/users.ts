@@ -10,6 +10,18 @@
  * the smoke journey signs in as). The program and the password go to the
  * container's Python on stdin, never on a command line.
  *
+ * Key components:
+ * - CUBE_PYTHON_PROGRAM, CUBE_PYTHON_LINE: the shared Django runner, on a VM and in a cluster's pod.
+ * - userAddProgram_render, userModProgram_render, userPasswdProgram_render, userAnswer_parse: the programs and their answers.
+ * - chrisUserAddRun_make, chrisUserModRun_make, USER_JOBS: the jobs, and their ids (`chris user rm`'s among them).
+ *
+ * Typical usage:
+ * ```ts
+ * const answer: RemoteAnswer = await remote.run(CUBE_PYTHON_LINE, userAddProgram_render(ask));
+ * ```
+ *
+ * Dependencies: a VM's remote (`vm/remote.ts`) and the deploy's stores.
+ *
  * @module
  */
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
@@ -215,7 +227,7 @@ export function userAnswer_parse(stdout: string): UserAnswer | null {
 }
 
 /** The user jobs' ids. */
-export const USER_JOBS = { add: (vm: string): string => `chris-${vm}-user-add`, mod: (vm: string): string => `chris-${vm}-user-mod` } as const;
+export const USER_JOBS = { add: (vm: string): string => `chris-${vm}-user-add`, mod: (vm: string): string => `chris-${vm}-user-mod`, rm: (chris: string): string => `chris-${chris}-user-rm` } as const;
 
 /** Where the job leaves CUBE's answer for the command. */
 export interface UserAddResult {

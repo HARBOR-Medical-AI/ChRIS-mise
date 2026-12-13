@@ -5,13 +5,16 @@
  *
  * @module
  */
+import { TEST_PASSWORD_FILE, type ChrisCall, type ChrisWork, type HostResult } from './chris.js';
 import type { KubeApi } from './kube.js';
 import { KubeError } from './kube.js';
+import { CUBE_PYTHON_LINE } from '../chris/users.js';
 import type { FakeBuildWorld } from '../cloud/fake/builder.js';
+import { FakeChrisVm } from '../cloud/fake/chris.js';
 import { OCI_FILES_DRIVER } from '../cluster/files.js';
 import { FILES_STORAGE_CLASS } from '../cluster/verify.js';
 import type { VerifyReach } from '../commands/verify.js';
-import { TEST_PASSWORD_FILE, type ChrisCall, type ChrisWork } from './chris.js';
+import type { VmRemote } from '../vm/remote.js';
 
 /** Where a cluster's certificate signing requests are listed. */
 const CSR_PATH: string = '/apis/certificates.k8s.io/v1/certificatesigningrequests';
@@ -207,22 +210,40 @@ export function worldReach_make(world: FakeBuildWorld): VerifyReach {
 
 /**
  * ChRIS in the fake world: each step says what the real one would have done
- * and keeps what the next reads, so a fake deploy runs through its smoke.
+ * and keeps what the next reads, so a fake deploy runs through its smoke; a
+ * program for CUBE's server pod is answered by a fake CUBE, as a fake VM's
+ * container answers it.
+ *
+ * @param cube - The fake CUBE that answers programs.
+ * @returns The work.
+ *
+ * @example
+ * ```ts
+ * const work: ChrisWork = fakeChrisWork_make(new FakeChrisVm());
+ * ```
  */
-export const fakeChrisWork: ChrisWork = {
-  async deploy(call: ChrisCall): Promise<string> {
-    call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion} (fake)`);
-    return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/ (fake)`;
-  },
-  async seed(call: ChrisCall): Promise<string> {
-    if (call.secret_read(TEST_PASSWORD_FILE) === null) call.secret_write(TEST_PASSWORD_FILE, 'fake\n');
-    return `test user ${call.release.testUser} (fake)`;
-  },
-  async smoke(call: ChrisCall): Promise<string> {
-    if (call.secret_read(TEST_PASSWORD_FILE) === null) throw new Error('no test user yet: seed has not been done');
-    return `the smoke journey passes as ${call.release.testUser} (fake)`;
-  },
-  adminPassword_read(): Promise<string> {
-    return Promise.resolve('fake-admin-password');
-  },
-};
+export function fakeChrisWork_make(cube: VmRemote): ChrisWork {
+  return {
+    deploy(call: ChrisCall): Promise<string> {
+      call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion} (fake)`);
+      return Promise.resolve(`fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/ (fake)`);
+    },
+    seed(call: ChrisCall): Promise<string> {
+      if (call.secret_read(TEST_PASSWORD_FILE) === null) call.secret_write(TEST_PASSWORD_FILE, 'fake\n');
+      return Promise.resolve(`test user ${call.release.testUser} (fake)`);
+    },
+    smoke(call: ChrisCall): Promise<string> {
+      if (call.secret_read(TEST_PASSWORD_FILE) === null) return Promise.reject(new Error('no test user yet: seed has not been done'));
+      return Promise.resolve(`the smoke journey passes as ${call.release.testUser} (fake)`);
+    },
+    adminPassword_read(): Promise<string> {
+      return Promise.resolve('fake-admin-password');
+    },
+    cubePython_run(_call: ChrisCall, program: string): Promise<HostResult> {
+      return cube.run(CUBE_PYTHON_LINE, program);
+    },
+  };
+}
+
+/** ChRIS in the fake world, over a fake CUBE of its own. */
+export const fakeChrisWork: ChrisWork = fakeChrisWork_make(new FakeChrisVm());

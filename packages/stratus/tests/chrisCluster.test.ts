@@ -24,7 +24,7 @@ import { STEPS_SOURCE, type BuildDeps } from '../src/cluster/steps.js';
 import { builtCluster_read, type ShownCluster } from '../src/cluster/view.js';
 import type { ChrisCommandContext } from '../src/commands/chris.js';
 import { fakeChrisWork, verifyReach_fake } from '../src/kube/fakeKube.js';
-import type { ChrisCall, ChrisWork } from '../src/kube/chris.js';
+import type { ChrisCall, ChrisWork, HostResult } from '../src/kube/chris.js';
 import { NetStore } from '../src/net/state.js';
 import { VmStore } from '../src/vm/state.js';
 import { builtClusters_make } from './support/builtCluster.js';
@@ -45,6 +45,7 @@ class CountedWork implements ChrisWork {
   }
   async smoke(call: ChrisCall): Promise<string> { this.calls.push('smoke'); return fakeChrisWork.smoke(call); }
   async adminPassword_read(call: ChrisCall): Promise<string> { return fakeChrisWork.adminPassword_read(call); }
+  async cubePython_run(call: ChrisCall, program: string): Promise<HostResult> { return fakeChrisWork.cubePython_run(call, program); }
 }
 
 describe('chris deploy <name> --on <cluster>', () => {

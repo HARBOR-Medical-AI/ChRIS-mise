@@ -213,6 +213,8 @@ export const STRATUS_PROMPT_PURPOSES = {
   chrisPasswordNew: 'stratus.chris.password.new',
   /** `chris passwd` for the admin: CUBE restarts to take it. Subject: `vm`, `account`. */
   chrisPasswordRestart: 'stratus.chris.password.restart',
+  /** `chris user rm`: an account deleted from CUBE, and what it owns with it. Subject: `chris`, `account`. */
+  chrisUserRemove: 'stratus.chris.user.remove',
   /** `vm teardown --all`: the VM whole, its data with it; its name typed back. Subject: `vm`. */
   vmTeardown: 'stratus.vm.teardown',
   /** `vm teardown`: the machine and boot disk, its data kept. Subject: `vm`. */
@@ -261,6 +263,7 @@ export const STRATUS_PROMPTS: Readonly<Record<StratusPromptPurpose, StratusPromp
   [STRATUS_PROMPT_PURPOSES.chrisDeploy]: { effect: 'acts' },
   [STRATUS_PROMPT_PURPOSES.chrisPasswordNew]: { effect: 'acts' },
   [STRATUS_PROMPT_PURPOSES.chrisPasswordRestart]: { effect: 'acts' },
+  [STRATUS_PROMPT_PURPOSES.chrisUserRemove]: { effect: 'destroys' },
   [STRATUS_PROMPT_PURPOSES.vmTeardown]: { effect: 'destroys', typed: 'vm' },
   [STRATUS_PROMPT_PURPOSES.vmTeardownMachine]: { effect: 'destroys' },
   [STRATUS_PROMPT_PURPOSES.netBuild]: { effect: 'acts' },
@@ -317,7 +320,7 @@ export const STRATUS_ACTING_VERBS = [
   'cluster build', 'cluster grow', 'cluster adopt', 'cluster teardown', 'cluster protect',
   'net build', 'net teardown',
   'vm build', 'vm teardown', 'vm new', 'vm protect',
-  'chris deploy', 'chris user add', 'chris user mod', 'chris passwd', 'chris plugin sync',
+  'chris deploy', 'chris user add', 'chris user mod', 'chris user rm', 'chris passwd', 'chris plugin sync',
   'play',
 ] as const;
 

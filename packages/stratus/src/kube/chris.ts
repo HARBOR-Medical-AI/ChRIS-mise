@@ -185,6 +185,8 @@ export interface ChrisWork {
   smoke(call: ChrisCall): Promise<string>;
   /** The chart's superuser password, read from its secret after a deploy; never logged. */
   adminPassword_read(call: ChrisCall): Promise<string>;
+  /** Runs a program in CUBE's server pod with Django set up, the program on stdin (`cubePython_args`). */
+  cubePython_run(call: ChrisCall, program: string): Promise<HostResult>;
 }
 
 /**
@@ -431,6 +433,11 @@ async function secretValue_read(kube: KubeApi, namespace: string, name: string, 
  *
  * @param values - The addresses and credentials.
  * @returns The config's text.
+ *
+ * @example
+ * ```ts
+ * chrisomaticConfig_render({ cubeUrl, superuserPassword, pfconUrl, pfconUser, pfconPassword }); // 'version: 1.2\n…'
+ * ```
  */
 export function chrisomaticConfig_render(values: { cubeUrl: string; superuserPassword: string; pfconUrl: string; pfconUser: string; pfconPassword: string }): string {
   const q = (text: string): string => JSON.stringify(text);
@@ -794,5 +801,9 @@ export const chrisWork_cluster: ChrisWork = {
 
   async adminPassword_read(call: ChrisCall): Promise<string> {
     return secretValue_read(call.kube, call.release.namespace, `${call.release.release}-chris-backend`, 'CHRIS_SUPERUSER_PASSWORD');
+  },
+
+  cubePython_run(call: ChrisCall, program: string): Promise<HostResult> {
+    return call.host('kubectl', cubePython_args(call), { signal: call.signal, stdin: program });
   },
 };
