@@ -181,10 +181,10 @@ describe('a cluster file store over the fakes', () => {
     const lines: string[] = [];
     const kube: MapKube = new MapKube();
     const base = { kube, namespace: 'chris', claim: 'chris-storebase', gib: 20, log: (line: string): void => { lines.push(line); } };
-    expect(await storebaseStorage_ensure(base)).toEqual([]);
+    expect(await storebaseStorage_ensure(base)).toEqual({ shared: false, args: [] });
     const files = filesHandle_read({ ids: { fileSystemId: 'ocid1.filesystem.oc1..f', mountTargetIp: '10.0.16.20', exportPath: '/trial-files' } } as unknown as ClusterRecord);
     expect(files).toEqual({ volumeHandle: 'ocid1.filesystem.oc1..f:10.0.16.20:/trial-files' });
-    expect(await storebaseStorage_ensure({ ...base, ...(files !== undefined ? { files } : {}) })).toEqual(['--set-string', 'pfcon.storage.storageClass=oci-fss', '--set', 'pfcon.storage.accessModes={ReadWriteMany}']);
+    expect(await storebaseStorage_ensure({ ...base, ...(files !== undefined ? { files } : {}) })).toEqual({ shared: true, args: ['--set-string', 'pfcon.storage.storageClass=oci-fss', '--set', 'pfcon.storage.accessModes={ReadWriteMany}'] });
     expect(kube.made).toEqual([{
       path: '/api/v1/persistentvolumes',
       body: {
@@ -196,7 +196,7 @@ describe('a cluster file store over the fakes', () => {
       },
     }]);
     kube.objects.set('/api/v1/namespaces/chris/persistentvolumeclaims/chris-storebase', { spec: { storageClassName: 'oci-bv' } });
-    expect(await storebaseStorage_ensure({ ...base, ...(files !== undefined ? { files } : {}) })).toEqual([]);
+    expect(await storebaseStorage_ensure({ ...base, ...(files !== undefined ? { files } : {}) })).toEqual({ shared: false, args: [] });
     expect(lines.at(-1)).toBe('the file-store claim chris-storebase stays on oci-bv: it holds this ChRIS\'s files');
     expect(filesHandle_read({ ids: {} } as unknown as ClusterRecord)).toBeUndefined();
   });

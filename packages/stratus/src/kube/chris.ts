@@ -22,11 +22,13 @@
  *
  * On a cluster with a file store the shared storebase claim is ReadWriteMany
  * on `oci-fss`, bound to a volume over the cluster's kept file system
- * (`cluster/files.ts`); elsewhere it is a block volume. Every pod that mounts
- * it, and every plugin job, is pinned to one node either way: OCI block
- * volumes are ReadWriteOnce and bound to one availability domain, and each
- * node sits in its own. The pin goes to the node with the most unrequested
- * CPU on the first deploy and never moves.
+ * (`cluster/files.ts`), and every pod that mounts it, and every plugin job,
+ * runs on any node. Elsewhere, and where a claim made before the file store
+ * keeps its block volume, the claim is ReadWriteOnce: OCI block volumes are
+ * bound to one availability domain, and each node sits in its own, so every
+ * such pod is pinned to one node. The pin goes to the node with the most
+ * unrequested CPU on the first deploy and never moves. Which of the two
+ * follows the claim alone (`StorebaseStorage.shared`).
  *
  * @module
  */
@@ -39,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import { KubeError, type KubeApi } from './kube.js';
-import { storebaseStorage_ensure, type FilesHandle } from '../cluster/files.js';
+import { storebaseStorage_ensure, type FilesHandle, type StorebaseStorage } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
 import { cpuFree_read } from '../cluster/verify.js';
 
@@ -322,15 +324,40 @@ async function pinNode_choose(call: ChrisCall): Promise<string> {
 }
 
 /**
+ * The chart's values that place ChRIS's pods. Pinned to a node: the chart's
+ * RWO workaround (fnndsc/chris 1.0.8 `values.yaml`, "Use inter-pod affinity
+ * as a workaround for using a ReadWriteOnce PersistentVolumeClaim";
+ * `_cube_snippets.tpl` `cube.podAffinityWorkaround` gives CUBE's pods a
+ * required pod affinity to pfcon on `kubernetes.io/hostname`; chrisproject.org
+ * `run/helm.md`, "RWO Volume Workarounds"), pfcon's node selector, and pman's
+ * for plugin jobs. Free: the workaround off and no selector, so every pod and
+ * plugin job lands on any worker.
+ *
+ * @param node - The pinned node, or null when the storebase claim is shared.
+ * @returns The `helm` arguments.
+ *
+ * @example
+ * placement_args(null); // ['--set', 'cube.enablePodAffinityWorkaround=false']
+ */
+export function placement_args(node: string | null): string[] {
+  if (node === null) return ['--set', 'cube.enablePodAffinityWorkaround=false'];
+  return [
+    '--set', 'cube.enablePodAffinityWorkaround=true',
+    '--set-string', `pfcon.nodeSelector.kubernetes\\.io/hostname=${node}`,
+    '--set-string', `pfcon.pman.extraEnv.NODE_SELECTOR=${HOSTNAME_LABEL}=${node}`,
+  ];
+}
+
+/**
  * The `helm upgrade --install` arguments: the pinned chart, the OpenShift
- * values, the cluster's host, node and the spec's sizes.
+ * values, the cluster's host, the placement and the spec's sizes.
  *
  * @param call - The step.
- * @param node - The pinned node.
+ * @param node - The pinned node, or null when the storebase claim is shared.
  * @param storage - The storebase claim's class and access, when it goes on the file store.
  * @returns The arguments after `helm`.
  */
-export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release' | 'cubeHost' | 'spec'>, node: string, storage: ReadonlyArray<string> = []): string[] {
+export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release' | 'cubeHost' | 'spec'>, node: string | null, storage: ReadonlyArray<string> = []): string[] {
   const sizes: Array<[string, number]> = [
     ['pfcon.storage.size', call.spec.chris.dataGib],
     ['postgresql.primary.persistence.size', call.spec.chris.databaseGib],
@@ -340,8 +367,7 @@ export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'relea
     `--kubeconfig=${call.kubeconfigPath}`, 'upgrade', '--install', call.release.release, `${CHART_REPO.name}/chris`,
     '--version', call.release.chartVersion, '--namespace', call.release.namespace, '--values', CHRIS_VALUES,
     '--set-string', `route.host=${call.cubeHost}`,
-    '--set-string', `pfcon.nodeSelector.kubernetes\\.io/hostname=${node}`,
-    '--set-string', `pfcon.pman.extraEnv.NODE_SELECTOR=${HOSTNAME_LABEL}=${node}`,
+    ...placement_args(node),
     ...sizes.flatMap(([key, gib]): string[] => ['--set-string', `${key}=${gib}Gi`]),
     ...storage,
   ];
@@ -649,16 +675,17 @@ export const chrisWork_cluster: ChrisWork = {
   async deploy(call: ChrisCall): Promise<string> {
     await mirror_ensure(call);
     await project_ensure(call);
-    const node: string = await pinNode_choose(call);
-    const storage: string[] = await storebaseStorage_ensure({
+    const storage: StorebaseStorage = await storebaseStorage_ensure({
       kube: call.kube, namespace: call.release.namespace, claim: `${call.release.release}-storebase`, gib: call.spec.chris.dataGib, log: call.log,
       ...(call.files !== undefined ? { files: call.files } : {}),
     });
+    const node: string | null = storage.shared ? null : await pinNode_choose(call);
+    if (node === null) call.log('no pin: the storebase claim is ReadWriteMany, so its pods and plugin jobs run on any node');
     await host_need(call, 'helm', ['repo', 'add', CHART_REPO.name, CHART_REPO.url, '--force-update']);
-    await host_need(call, 'helm', helmInstall_args(call, node, storage), { line: (text: string): void => call.log(`helm: ${text}`) });
+    await host_need(call, 'helm', helmInstall_args(call, node, storage.args), { line: (text: string): void => call.log(`helm: ${text}`) });
     call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion}; waiting for the rollouts (the first pulls images and migrates the database)`);
     await rollouts_wait(call);
-    return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/, pinned to ${node}`;
+    return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/, ${node === null ? 'on any node' : `pinned to ${node}`}`;
   },
 
   async seed(call: ChrisCall): Promise<string> {

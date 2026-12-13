@@ -19,7 +19,7 @@
  * Key components:
  * - clusterFiles_build: the `files` build step.
  * - filesClass_ensure: the `oci-fss` StorageClass, after the install.
- * - storebaseStorage_ensure: ChRIS's file-store claim on the kept file system.
+ * - StorebaseStorage, storebaseStorage_ensure: ChRIS's file-store claim on the kept file system, and whether it is shared.
  * - mountStack_drop, filesStack_drop: the teardown's `mount` step, and `--all`.
  *
  * Typical usage:
@@ -376,26 +376,44 @@ export interface StorebaseCall extends Pick<BuildCall, 'log'> {
 }
 
 /**
+ * Where ChRIS's file-store claim lives, and the chart's values that put it
+ * there: the one answer every placement of ChRIS's pods follows.
+ *
+ * @example
+ * const storage: StorebaseStorage = { shared: true, args: ['--set-string', 'pfcon.storage.storageClass=oci-fss', …] };
+ */
+export interface StorebaseStorage {
+  /** True when the claim is ReadWriteMany on `oci-fss`: every pod that mounts it, and every plugin job, may run on any node. */
+  readonly shared: boolean;
+  /** The `helm` arguments to add. */
+  readonly args: ReadonlyArray<string>;
+}
+
+/** A claim that stays ReadWriteOnce: a block volume, on the chart's own storage values. */
+const STOREBASE_BLOCK: StorebaseStorage = { shared: false, args: [] };
+
+/**
  * ChRIS's file-store claim on the kept file system: the volume over it made
  * and bound to the claim the chart makes, and the chart's values that make
  * that claim ReadWriteMany on `oci-fss`. A claim already made on another class
  * keeps it (a claim's class cannot change, and it holds that ChRIS's files);
  * a cluster with no file store answers nothing, its claim a block volume.
+ * Either of those is ReadWriteOnce, so not shared.
  *
  * @param call - The cluster, the file store, the claim.
- * @returns The `helm` arguments to add.
+ * @returns Whether the claim is shared, and the `helm` arguments to add.
  *
  * @example
- * const storage: string[] = await storebaseStorage_ensure(call); // ['--set-string', 'pfcon.storage.storageClass=oci-fss', …]
+ * const storage: StorebaseStorage = await storebaseStorage_ensure(call); // { shared: true, args: ['--set-string', 'pfcon.storage.storageClass=oci-fss', …] }
  */
-export async function storebaseStorage_ensure(call: StorebaseCall): Promise<string[]> {
-  if (call.files === undefined) return [];
+export async function storebaseStorage_ensure(call: StorebaseCall): Promise<StorebaseStorage> {
+  if (call.files === undefined) return STOREBASE_BLOCK;
   const claim: unknown = await object_find(call.kube, `/api/v1/namespaces/${call.namespace}/persistentvolumeclaims/${call.claim}`);
   if (claim !== null) {
     const held: unknown = field_read(claim, 'spec', 'storageClassName');
     if (held !== FILES_STORAGE_CLASS) {
       call.log(`the file-store claim ${call.claim} stays on ${typeof held === 'string' ? held : 'its class'}: it holds this ChRIS's files`);
-      return [];
+      return STOREBASE_BLOCK;
     }
   }
   const named: string = `${call.namespace}-${call.claim}`;
@@ -403,7 +421,7 @@ export async function storebaseStorage_ensure(call: StorebaseCall): Promise<stri
     await call.kube.json_post('/api/v1/persistentvolumes', filesVolume_manifest(call.files, { namespace: call.namespace, name: call.claim }, call.gib));
     call.log(`volume ${named} made over the kept file system, bound to ${call.claim}`);
   }
-  return ['--set-string', `pfcon.storage.storageClass=${FILES_STORAGE_CLASS}`, '--set', 'pfcon.storage.accessModes={ReadWriteMany}'];
+  return { shared: true, args: ['--set-string', `pfcon.storage.storageClass=${FILES_STORAGE_CLASS}`, '--set', 'pfcon.storage.accessModes={ReadWriteMany}'] };
 }
 
 /**

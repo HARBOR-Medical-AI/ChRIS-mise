@@ -5,8 +5,14 @@
 # Host-agnostic on purpose: what belongs to one cluster is set by the
 # chris-deploy step at install time:
 #   route.host                        cube.apps.<cluster cluster>
+#   pfcon.storage.storageClass,
+#   pfcon.storage.accessModes         oci-fss, ReadWriteMany, on a cluster
+#                                     with a file store (a storebase claim
+#                                     made before it keeps its block volume)
+#   cube.enablePodAffinityWorkaround  true only when the storebase claim is
+#                                     ReadWriteOnce, with the pin below
 #   pfcon.nodeSelector                kubernetes.io/hostname=<the pinned node>
-#   pfcon.pman.extraEnv.NODE_SELECTOR (the same node: the volume is ReadWriteOnce)
+#   pfcon.pman.extraEnv.NODE_SELECTOR (the same node, for plugin jobs)
 #   pfcon.storage.size, postgresql.primary.persistence.size,
 #   rabbitmq.persistence.size         the spec's chris sizes
 #
@@ -39,10 +45,6 @@ cube:
     # chrisomatic makes the smoke user through the public registration
     # endpoint, which this switch would remove (405 even for the superuser).
     DISABLE_USER_ACCOUNT_CREATION: "false"
-
-  # Block volumes are ReadWriteOnce: every pod that mounts the shared
-  # storebase volume stays on the node that holds it.
-  enablePodAffinityWorkaround: true
 
 postgresql:
   primary:
