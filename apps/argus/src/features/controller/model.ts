@@ -589,3 +589,124 @@ export function readingSaid_derive(state: ReadingState): ReadingSaid | null {
   const word: string = LINE_READS.test(state.busy) ? 'READING' : 'WAITING';
   return { title: `${word} · ${state.busy}`, what: 'Its answer stands here when it comes; the log shows what it prints meanwhile.', word, line: state.busy };
 }
+
+/**
+ * A node pool's shape as a tier sets it: how many nodes, and each one's vCPUs and GiB.
+ *
+ * @example
+ * ```ts
+ * const workers: TierPool = { count: 3, vcpu: 4, ramGib: 40 };
+ * ```
+ */
+export interface TierPool {
+  /** How many nodes. */
+  readonly count: number;
+  /** vCPUs each. */
+  readonly vcpu: number;
+  /** GiB of memory each. */
+  readonly ramGib: number;
+}
+
+/**
+ * A size a new cluster may start from, as SIZE offers it on a pill: pressed,
+ * it sets the control plane and the workers on the levers.
+ *
+ * @example
+ * ```ts
+ * const tier: ClusterTier | undefined = CLUSTER_TIERS.find((one: ClusterTier): boolean => one.key === 'standard');
+ * ```
+ */
+export interface ClusterTier {
+  /** Its key. */
+  readonly key: string;
+  /** Its pill's word. */
+  readonly label: string;
+  /** What it holds, in the operator's words. */
+  readonly holds: string;
+  /** The control plane. */
+  readonly controlPlane: TierPool;
+  /** The workers. */
+  readonly workers: TierPool;
+  /** Why it is not offered, or null when it is. */
+  readonly unbuilt: string | null;
+}
+
+/**
+ * Why a tier of one control-plane node is not offered: stratus builds three,
+ * one per availability domain, so COMPACT and BASIC stand greyed. The day it
+ * builds one, this becomes null: the one line that offers them.
+ */
+const SINGLE_PLANE_UNBUILT: string | null = 'one control-plane node: not built yet';
+
+/**
+ * A worker as every tier sizes it: the smallest node that runs one
+ * FreeSurfer (16 GiB) beside CUBE's services (the operator, 2026-12-13).
+ * A tier grows by adding workers, never by growing them.
+ */
+const TIER_WORKER: Pick<TierPool, 'vcpu' | 'ramGib'> = { vcpu: 4, ramGib: 40 };
+
+/** A control-plane node as every tier sizes it. */
+const TIER_PLANE: Pick<TierPool, 'vcpu' | 'ramGib'> = { vcpu: 8, ramGib: 24 };
+
+/** The tiers SIZE offers, in the order of its pills (the operator, 2026-12-13): the one declaration. CUSTOM is not a tier; it is the levers moved. */
+export const CLUSTER_TIERS: ReadonlyArray<ClusterTier> = [
+  { key: 'compact', label: 'COMPACT', holds: 'CUBE and one FreeSurfer; no HA', controlPlane: { count: 1, ...TIER_PLANE }, workers: { count: 1, ...TIER_WORKER }, unbuilt: SINGLE_PLANE_UNBUILT },
+  { key: 'basic', label: 'BASIC', holds: 'CUBE and three FreeSurfers; no HA', controlPlane: { count: 1, ...TIER_PLANE }, workers: { count: 2, ...TIER_WORKER }, unbuilt: SINGLE_PLANE_UNBUILT },
+  { key: 'standard', label: 'STANDARD', holds: 'CUBE and five FreeSurfers; full HA', controlPlane: { count: 3, ...TIER_PLANE }, workers: { count: 3, ...TIER_WORKER }, unbuilt: null },
+];
+
+/** The tier a new cluster opens on: the one stratus builds. */
+export const TIER_START: string = 'standard';
+
+/** The key SIZE wears when the levers match no tier. */
+export const TIER_CUSTOM: string = 'custom';
+
+/**
+ * A tier set on a spec: its control plane's and its workers' counts and
+ * sizes; the family, the boot volumes and ChRIS's volumes kept.
+ *
+ * @param spec - The spec on the levers, changed in place.
+ * @param tier - The tier.
+ *
+ * @example
+ * ```ts
+ * tier_apply(levers, CLUSTER_TIERS[2] as ClusterTier);
+ * ```
+ */
+export function tier_apply(spec: ClusterSpecModel, tier: ClusterTier): void {
+  Object.assign(spec.controlPlane, tier.controlPlane);
+  Object.assign(spec.workers, tier.workers);
+}
+
+/**
+ * The tier a spec is, when its pools are exactly one's; CUSTOM otherwise.
+ *
+ * @param spec - The spec.
+ * @returns The tier's key, or `custom`.
+ *
+ * @example
+ * ```ts
+ * tierKey_derive(cluster.spec); // 'standard'
+ * ```
+ */
+export function tierKey_derive(spec: ClusterSpecModel): string {
+  const pool_match = (pool: ClusterSpecModel['controlPlane'], shape: TierPool): boolean => pool.count === shape.count && pool.vcpu === shape.vcpu && pool.ramGib === shape.ramGib;
+  return CLUSTER_TIERS.find((tier: ClusterTier): boolean => pool_match(spec.controlPlane, tier.controlPlane) && pool_match(spec.workers, tier.workers))?.key ?? TIER_CUSTOM;
+}
+
+/**
+ * A tier's shape in words, for its row under the pills.
+ *
+ * @param tier - The tier.
+ * @returns `3 × 8 vCPU / 24 GiB · 3 WORKERS × 4 vCPU / 40 GiB`.
+ *
+ * @example
+ * ```ts
+ * tierShape_render(tier); // '3 × 8 vCPU / 24 GiB · 3 WORKERS × 4 vCPU / 40 GiB'
+ * ```
+ */
+export function tierShape_render(tier: ClusterTier): string {
+  const pool_words = (pool: TierPool): string => `${String(pool.vcpu)} vCPU / ${String(pool.ramGib)} GiB`;
+  const workers: string = `${String(tier.workers.count)} WORKER${tier.workers.count === 1 ? '' : 'S'}`;
+  return `${String(tier.controlPlane.count)} × ${pool_words(tier.controlPlane)} · ${workers} × ${pool_words(tier.workers)}`;
+}

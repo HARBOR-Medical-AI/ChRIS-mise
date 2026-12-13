@@ -79,6 +79,50 @@ export const clusterSpecSchema = z.object({
   chris: z.object({ dataGib: z.number(), databaseGib: z.number(), queueGib: z.number() }),
 });
 
+/**
+ * The least a node of one pool may be: its vCPUs and its memory in GiB.
+ *
+ * @example
+ * ```ts
+ * const plane: NodeMinimum = CLUSTER_NODE_MINIMUMS.controlPlane; // { vcpu: 4, ramGib: 16 }
+ * ```
+ */
+export interface NodeMinimum {
+  /** The fewest vCPUs. */
+  readonly vcpu: number;
+  /** The least memory, in GiB. */
+  readonly ramGib: number;
+}
+
+/**
+ * The least a node of each pool of a cluster may be.
+ *
+ * @example
+ * ```ts
+ * const least: NodeMinimums = CLUSTER_NODE_MINIMUMS;
+ * ```
+ */
+export interface NodeMinimums {
+  /** A control-plane node's least. */
+  readonly controlPlane: NodeMinimum;
+  /** A worker's least. */
+  readonly workers: NodeMinimum;
+}
+
+/**
+ * The least each node of a cluster may be, one source for the engine that
+ * refuses a smaller one (`cluster new`) and the screens that size one
+ * (ARGUS's SIZE marks it on each lever). The numbers are Red Hat's
+ * documented minimum resource requirements for an OpenShift Container
+ * Platform cluster (docs.redhat.com, the installation guides' "Minimum
+ * resource requirements for cluster installation"): a control-plane node
+ * 4 vCPU and 16 GB of RAM, a compute (worker) node 2 vCPU and 8 GB.
+ */
+export const CLUSTER_NODE_MINIMUMS: Readonly<NodeMinimums> = {
+  controlPlane: { vcpu: 4, ramGib: 16 },
+  workers: { vcpu: 2, ramGib: 8 },
+};
+
 /** One kind of resource a plan touches, and how. */
 export const planGroupSchema = z.object({
   /** `create`, `replace`, `change`, `drift` or `destroy`. */

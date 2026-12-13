@@ -369,11 +369,11 @@ describe('the TD controller screen', () => {
     name.value = 'quay';
     name.dispatchEvent(new Event('input'));
     expect(commit()?.disabled).toBe(false);
-    expect([...controller.root.querySelectorAll('.tdc-commit-line')].map((line) => line.textContent)).toEqual(['cluster new quay', 'play ~/tenant.mise --param NAME=quay']);
+    expect([...controller.root.querySelectorAll('.tdc-commit-line')].map((line) => line.textContent)).toEqual(['cluster new quay --workers 3x4/40', 'play ~/tenant.mise --param NAME=quay']);
     commit()?.click();
     await flush();
     await flush();
-    expect(sent).toEqual(['cluster new quay', 'play ~/tenant.mise --param NAME=quay']);
+    expect(sent).toEqual(['cluster new quay --workers 3x4/40', 'play ~/tenant.mise --param NAME=quay']);
     expect(controller.cluster_get()?.name).toBe('quay');
     // The build's first question stands over what was sized: the view stays on SIZE until it is answered.
     expect(controller.view_get()).toBe('size');
@@ -393,11 +393,11 @@ describe('the TD controller screen', () => {
     expect(commit()?.textContent).toBe('BUILD · NO ZONE');
     expect(commit()?.disabled).toBe(true);
     button_named(controller.root, 'oci.example.org')?.click();
-    expect(controller.root.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new quay --base-domain oci.example.org');
+    expect(controller.root.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new quay --base-domain oci.example.org --workers 3x4/40');
     expect(commit()?.disabled).toBe(false);
     commit()?.click();
     await flush();
-    expect(sent[0]).toBe('cluster new quay --base-domain oci.example.org');
+    expect(sent[0]).toBe('cluster new quay --base-domain oci.example.org --workers 3x4/40');
     controller.dispose();
     controller.root.remove();
   });

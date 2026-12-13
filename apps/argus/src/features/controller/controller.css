@@ -191,6 +191,17 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 .tdc-slider-input { margin: 0.15rem 0; height: 0.9rem; }
 .tdc-slider-note { color: var(--tdc-bill); }
 .tdc-slider-value { font-family: var(--face-data); color: var(--butter); text-align: right; }
+/* Red Hat's least and the suggested value, each a tick and a word at its place on the track */
+.tdc-slider-marks { position: relative; height: 0.85rem; margin: 0 0.45rem; }
+.tdc-slider-mark { position: absolute; top: 0.15rem; font-size: 0.5rem; letter-spacing: 0.06em; white-space: nowrap; line-height: 1; }
+.tdc-slider-mark::before { content: ''; position: absolute; top: -0.45rem; left: var(--tick, 50%); width: 2px; height: 0.45rem; background: currentColor; }
+.tdc-slider-mark-least { color: var(--tdc-destroy); }
+.tdc-slider-mark-suggested { color: var(--butter); }
+/* TIER: a pill per tier, the one the levers stand at lit; each tier's line under them */
+.tdc-tiers .tdc-tier.vm-row-unoffered { cursor: default; }
+.tdc-tier-lines { grid-template-columns: 6.6rem minmax(0, 1fr); font-size: 0.75rem; }
+.tdc-tier-lines .tdc-pair-value { font-size: 0.72rem; color: var(--honey); }
+.tdc-lever-what { font-size: 0.75rem; margin: 0.1rem 0 0.2rem; }
 .tdc-zone { border-radius: 1.2rem; border: 2px solid color-mix(in srgb, var(--harvestgold) 40%, transparent); padding: 0.6rem 0.9rem; display: flex; flex-direction: column; gap: 0.35rem; }
 .tdc-zone-tight { border-color: var(--tdc-bill); }
 .tdc-zone-bad { border-color: var(--tdc-destroy); }

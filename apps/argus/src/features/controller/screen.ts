@@ -567,12 +567,22 @@ export class TdController {
     return [['LAST DONE', last], ['RUNNING', running], ['LAST PLAN', plan]];
   }
 
+  /**
+   * The header's COST · AS SIZED on NEW: the rate the levers would bill, or … while what they are priced by is read.
+   *
+   * @returns Its rows.
+   */
   private sizedCost_rows(): Array<[string, string]> {
     if (this.sizing.size === null || this.sizing.levers === null || this.sizing.reading !== null) return [['PER HOUR', '…'], ['A MONTH', '…'], ['SO FAR', '0']];
     const cost = sizeCost_compute(this.sizing.size, this.sizing.levers);
     return [['PER HOUR', cost.hourly === null ? 'NOT PRICED' : `${money_text(cost.hourly, cost.currency)} · EST`], ['A MONTH', cost.hourly === null ? '—' : `${money_text(cost.hourly * HOURS_PER_MONTH, cost.currency, 0)} · EST`], ['SO FAR', '0']];
   }
 
+  /**
+   * The header's FIT on NEW: how many zones the levers fit, the tightest, the family; … while what they are sized against is read.
+   *
+   * @returns Its rows.
+   */
   private fit_rows(): Array<[string, string]> {
     if (this.sizing.size === null || this.sizing.levers === null || this.sizing.reading !== null) return [['ZONES', '…']];
     const fits: ZoneFitLook[] = sizeFit_compute(this.sizing.size, this.sizing.levers, this.sizing.newName || 'new');
