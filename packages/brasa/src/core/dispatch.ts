@@ -288,6 +288,22 @@ async function helpEnvelope_maybe(command: string, args: string[]): Promise<Comm
 }
 
 /**
+ * Expands a line's words, the command word first: `${X:+verb} …` that
+ * leaves no verb would run one line or another by a value, a branch, which
+ * the language has none of.
+ *
+ * @param words - The line's tokenized words.
+ * @returns The expansion, or null when the command word expands to nothing.
+ */
+async function lineWords_expand(words: readonly ShellWord[]): Promise<ReferenceExpansion | null> {
+  const head: ReferenceExpansion = await shellWords_referencesExpand(words.slice(0, 1), reference_resolve, unresolvedStands_get());
+  if (!head.ok) return head;
+  if (head.words.length === 0) return null;
+  const tail: ReferenceExpansion = await shellWords_referencesExpand(words.slice(1), reference_resolve, unresolvedStands_get());
+  return tail.ok ? { ok: true, words: [...head.words, ...tail.words] } : tail;
+}
+
+/**
  * Resolves the references in a whole command line, the command word included.
  *
  * A shell runs `$CMD arg`, and a manifest names its plugin as a parameter
@@ -307,12 +323,12 @@ async function commandLine_referencesExpand(words: readonly ShellWord[]): Promis
   // `sudo` line's verb is the one after it.
   const verb: string | undefined = words[0]?.value === 'sudo' ? words[1]?.value : words[0]?.value;
   verbInHand_set(verb ?? null);
-  const expanded: ReferenceExpansion = await shellWords_referencesExpand(
-    words,
-    reference_resolve,
-    unresolvedStands_get(),
-  );
+  const expanded: ReferenceExpansion | null = await lineWords_expand(words);
   verbInHand_set(null);
+  if (expanded === null) {
+    errorStack.stack_push('error', `${words[0]?.value ?? ''}: the command word expands to nothing; a line names its command`);
+    return Err();
+  }
   if (!expanded.ok) {
     errorStack.stack_push('error', reference_refusal(expanded.missing));
     return Err();

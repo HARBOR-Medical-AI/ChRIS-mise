@@ -82,26 +82,6 @@ const VM_ONLY_FLAGS: ReadonlyArray<string> = ['--compute', '--host', '--porter',
 /** The options a cluster's deploy has and a VM's does not: on a VM, `--host` names CUBE and Caddy obtains its certificate. */
 export const CLUSTER_ONLY_FLAGS: ReadonlyArray<string> = ['--cube-host', '--acme-email', '--issuer'];
 
-/**
- * The value that keeps what the ChRIS's record holds for CUBE's address and
- * certificate, as leaving the option out does: a script's parameter not
- * given (`tenant.mise`'s `CUBE_HOST`, `ACME_EMAIL`, `ISSUER`) defaults to
- * it, since a script cannot leave an option out. Never read as a label.
- */
-export const ADDRESS_KEPT: string = 'kept';
-
-/**
- * The options as given: a cluster option whose value is `kept` dropped, so
- * it reads as not given and the record's host and certificate are kept (the
- * defaults on a first deploy).
- *
- * @param options - The options on the line, by flag.
- * @returns The options given.
- */
-function addressOptions_given(options: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
-  return new Map([...options].filter(([flag, value]: [string, string]): boolean => value !== ADDRESS_KEPT || !CLUSTER_ONLY_FLAGS.includes(flag)));
-}
-
 /** A checked cluster deploy: what it runs over, and what it puts up. */
 interface ClusterDeployChecked {
   /** What the run runs over. */
@@ -356,7 +336,7 @@ async function clusterDeploy_follow(checked: ClusterDeployChecked, name: string,
 export async function chrisClusterDeploy_try(context: ChrisClusterCommandContext, name: string, options: ReadonlyMap<string, string>, planOnly: boolean): Promise<CommandEnvelope | null> {
   const cluster: string | null = clusterTarget_pick(context, name, options.get('--on'));
   if (cluster === null) return null;
-  const checked = clusterDeploy_check(context, name, cluster, addressOptions_given(options));
+  const checked = clusterDeploy_check(context, name, cluster, options);
   if ('envelope' in checked) return checked.envelope;
   const line: string = `chris deploy ${name} --on ${cluster}`;
   const kept: ChrisRecord | null = checked.deps.chris.record_read(name);

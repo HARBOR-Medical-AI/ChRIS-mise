@@ -136,7 +136,8 @@ ChELL implements a deliberately small shell language:
 * sequential commands separated by unquoted `;`;
 * pipes separated by unquoted `|`;
 * overwrite and append redirection with unquoted `>` and `>>`;
-* `$NAME` and `${NAME}` references, answered by the session's built-ins (`${cwd}`, `${listing}`, `${gather}`), then its variables, then the engine's environment; a name nothing answers refuses the line rather than expanding to nothing;
+* `$NAME` and `${NAME}` references, answered by the session's built-ins (`${cwd}`, `${listing}`, `${gather}`), then its variables, then the engine's environment; a name nothing answers, or one that holds nothing, refuses the line rather than expanding to nothing;
+* `${NAME:-word}` (NAME when set and not empty, else `word`) and `${NAME:+word}` (`word` when NAME is set and not empty, else nothing), the only expansions that may come to nothing: bare, an expansion of nothing leaves no operand and `word` splits at its own unquoted spaces; in double quotes it is one operand, empty when nothing is there; `word` may hold references of its own. No other POSIX parameter expansion is read (docs/manifest.adoc);
 * variables: `NAME=$(command)` holds what the command answered (its typed model, or its printed text, one operand per line, when it has none), `NAME=word` holds one word; `${NAME.field}` reads a field of a model; `set` lists them and `unset` removes them;
 * shell-wide CFS/VFS wildcard expansion of unquoted words before command dispatch.
 

@@ -228,10 +228,9 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(chris.record_read('blt')).toMatchObject({ cubeHost: 'blt.chrisproject.org', acme: { email: 'ops@example.org', issuer: 'staging' }, url: 'https://blt.chrisproject.org/api/v1/' });
     expect(work.seen[0]?.cubeHost).toBe('blt.chrisproject.org');
     expect(work.seen[0]?.address).toMatchObject({ appsDomain: 'apps.harbor.oci.chrisproject.org', zone: 'oci.chrisproject.org', acme: { email: 'ops@example.org', issuer: 'staging' } });
-    // A replay without the options keeps both and changes nothing.
+    // A replay without the options keeps both and changes nothing: tenant.mise's replay without CUBE_HOST, ACME_EMAIL
+    // or ISSUER is this line, each empty and its ${X:+…} leaving its option off.
     expect(plain((await chris_run(context, line)).rendered)).toBe('chris deploy blt --on harbor: as deployed, deploy, seed, smoke done; nothing changed\n');
-    // So does tenant.mise's replay without CUBE_HOST, ACME_EMAIL or ISSUER: each is `kept`, the option left out.
-    expect(plain((await chris_run(context, [...line, '--cube-host', 'kept', '--acme-email', 'kept', '--issuer', 'kept'])).rendered)).toBe('chris deploy blt --on harbor: as deployed, deploy, seed, smoke done; nothing changed\n');
     expect(chris.record_read('blt')).toMatchObject({ cubeHost: 'blt.chrisproject.org', acme: { email: 'ops@example.org', issuer: 'staging' } });
     // The production issuer for the same account, and the cluster's own host again, are a change: asked, then every phase runs.
     surface.answers = ['y'];

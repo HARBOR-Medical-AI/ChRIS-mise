@@ -75,9 +75,10 @@ export interface ReferenceSource {
   /** The name (`feed`); a dotted name under it (`feed.x`) is asked of it too. */
   readonly name: string;
   /**
-   * What a name refers to now: its value, null when the session has none
-   * yet, or undefined when it is a dotted name this source does not answer
-   * (the manifest's parameters and the environment are asked next).
+   * What a name refers to now: its value, no values when nothing is there,
+   * null when it is refused for a reason of its own, or undefined when it is
+   * a dotted name this source does not answer (the manifest's parameters and
+   * the environment are asked next).
    */
   readonly resolve: (name: string) => Promise<ReferenceValue | undefined>;
   /**

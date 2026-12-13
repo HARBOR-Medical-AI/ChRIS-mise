@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { shippedManifests_read, TENANT_MANIFEST, type ShippedManifest } from '../src/cluster/manifests.js';
 import { BUILD_STEPS } from '../src/cluster/steps.js';
-import { ADDRESS_KEPT } from '../src/commands/chrisCluster.js';
 
 describe('the manifests stratus ships', () => {
   it('reads tenant.mise from the package: its name and CUBE\'s host, the procedure, and what it answers', () => {
@@ -18,14 +17,15 @@ describe('the manifests stratus ships', () => {
     const text: string = shipped[0]?.text ?? '';
     const directives: string[] = text.split('\n').filter((line: string): boolean => line.startsWith('@'));
     expect(directives.filter((line: string): boolean => line.startsWith('@param')).map((line: string): string => line.split(/\s+/)[1] ?? '')).toEqual(['NAME', 'CUBE_HOST', 'ACME_EMAIL', 'ISSUER']);
-    // CUBE's address, not given, is the word chris deploy reads as left out: a replay keeps the record's, a first deploy the cluster's own.
-    for (const param of ['CUBE_HOST', 'ACME_EMAIL', 'ISSUER']) expect(directives).toContain(`@param        ${param} = ${ADDRESS_KEPT}`);
+    // CUBE's address is empty unless given, and an empty one leaves its option off the line: a replay keeps the record's, a first deploy the cluster's own.
+    for (const param of ['CUBE_HOST', 'ACME_EMAIL', 'ISSUER']) expect(directives).toContain(`@param        ${param} =`);
     expect(directives).toContain('@answers      TENANT');
     const lines: string[] = text.split('\n').map((line: string): string => line.trim()).filter((line: string): boolean => line !== '' && !line.startsWith('#') && !line.startsWith('@'));
     // The size is the spec's: the procedure never writes one.
     expect(lines.some((line: string): boolean => line.startsWith('cluster new'))).toBe(false);
     expect(lines).toContain('cluster build ${NAME}');
-    expect(lines).toContain('chris deploy ${NAME} --on ${NAME} --profile minimal --cube-host ${CUBE_HOST} --acme-email ${ACME_EMAIL} --issuer ${ISSUER}');
+    expect(lines).toContain('chris deploy ${NAME} --on ${NAME} --profile minimal ${CUBE_HOST:+--cube-host ${CUBE_HOST}} ${ACME_EMAIL:+--acme-email ${ACME_EMAIL}} ${ISSUER:+--issuer ${ISSUER}}');
+    expect(text).not.toMatch(/\bkept\b/);
     expect(lines.at(-1)).toBe('TENANT=$(cluster ${NAME})');
     // Every claim is one the cluster subject reads, of a step the build has.
     for (const claim of lines.filter((line: string): boolean => line.startsWith('expect '))) {
