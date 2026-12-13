@@ -36,7 +36,7 @@ describe('a cluster built here', () => {
     expect(steps.map((step) => step.folder)).toEqual(BUILD_STEPS.map((name, index) => `${String(index + 1).padStart(2, '0')}-${name}`));
     expect(steps[2]).toMatchObject({ folder: '03-cluster', state: 'done', evidence: 'Assisted Installer cluster cluster-1' });
     expect(steps.find((step) => step.name === 'dns')?.state).toBe('not done');
-    expect(cluster !== null && lastDone_find(cluster)?.folder).toBe('10-run');
+    expect(cluster !== null && lastDone_find(cluster)?.folder).toBe('11-run');
     expect(builtCluster_read(builtClusters_make(), 'nope')).toBeNull();
   });
 
@@ -61,8 +61,8 @@ describe('the clusters tree', () => {
   it('lists each cluster with its last step and its cluster, and a cluster\'s files, steps and auth', async () => {
     const tree = tree_make(builtClusters_make(['harbor', 'lab']));
     expect(await listed(tree, [])).toEqual([
-      { name: 'harbor', type: 'cluster', size: 0, owner: 'rudolph', date: NOW.toISOString(), status: '10-run', title: 'harbor.oci.chrisproject.org' },
-      { name: 'lab', type: 'cluster', size: 0, owner: 'rudolph', date: NOW.toISOString(), status: '10-run', title: 'lab.oci.chrisproject.org' },
+      { name: 'harbor', type: 'cluster', size: 0, owner: 'rudolph', date: NOW.toISOString(), status: '11-run', title: 'harbor.oci.chrisproject.org' },
+      { name: 'lab', type: 'cluster', size: 0, owner: 'rudolph', date: NOW.toISOString(), status: '11-run', title: 'lab.oci.chrisproject.org' },
     ]);
     expect((await listed(tree, ['harbor'])).map((item) => [item.name, item.type])).toEqual([
       ['spec.yaml', 'file'], ['settings', 'file'], ['state.json', 'file'], ['steps', 'kind'], ['auth', 'kind'],
@@ -100,7 +100,7 @@ describe('the clusters tree', () => {
     const tenancy = new TenancyProvider({ driver: new FakeDriver(fakeCloud_sample()), clusters: tree_make(store) });
     const listing = await tenancy.list('/net/oci/fnndsc/clusters');
     expect(listing.ok && listing.value.map((item) => item.name)).toEqual(['harbor']);
-    expect(await tenancy.read('/net/oci/fnndsc/clusters/harbor/steps/10-run/state')).toEqual({ ok: true, value: 'done\n' });
+    expect(await tenancy.read('/net/oci/fnndsc/clusters/harbor/steps/11-run/state')).toEqual({ ok: true, value: 'done\n' });
     expect(await tenancy.read('/net/oci/fnndsc/clusters/harbor/auth/kubeadmin-password')).toEqual({ ok: false, errno: 'EACCES', reason: `a secret stays on the daemon's host: ${store.folder_derive('harbor')}/auth/kubeadmin-password` });
   });
 });
@@ -121,14 +121,14 @@ describe('cluster status', () => {
     expect(text.split('\n')[0]).toBe('harbor  harbor.oci.chrisproject.org');
     expect(text.split('\n')[1]).toMatch(/^built here {3}\/.*\/clusters\/harbor$/);
     expect(text).toContain('  03-cluster      done      Assisted Installer cluster cluster-1');
-    expect(text).toContain('  11-postinstall  failed    the console did not answer');
+    expect(text).toContain('  12-postinstall  failed    the console did not answer');
     expect(text).toContain('compartment  3 instances, 1 networks, 3 subnets, 2 securitygroups, 2 loadbalancers, 5 volumes, 1 buckets, 1 dns (us-ashburn-1)');
     expect((await cluster_run(context, ['status', 'harbor'])).rendered).toBe(answer.rendered);
     expect(answer.model).toMatchObject({
       kind: 'stratus.clusters',
       data: { clusters: [{
-        name: 'harbor', path: '/net/oci/fnndsc/clusters/harbor', cluster: 'harbor.oci.chrisproject.org', lastDone: '10-run',
-        steps: expect.arrayContaining([expect.objectContaining({ folder: '03-cluster', name: 'cluster', state: 'done' }), expect.objectContaining({ folder: '07-dns', state: 'not done' })]),
+        name: 'harbor', path: '/net/oci/fnndsc/clusters/harbor', cluster: 'harbor.oci.chrisproject.org', lastDone: '11-run',
+        steps: expect.arrayContaining([expect.objectContaining({ folder: '03-cluster', name: 'cluster', state: 'done' }), expect.objectContaining({ folder: '08-dns', state: 'not done' })]),
         resources: { instances: 3, networks: 1, subnets: 3, securitygroups: 2, loadbalancers: 2, volumes: 5, buckets: 1, dns: 1 },
         origin: 'built', protected: true, region: 'us-ashburn-1', compartment: 'ocid1.compartment.oc1..harbor',
       }] },
@@ -156,7 +156,7 @@ describe('cluster status', () => {
     const context = context_make(['harbor'], quiet);
     const answer = await cluster_run(context, []);
     expect(ansi_strip(answer.rendered)).toContain('gone         no machine, volume or network of it is live in the tenancy: this record missed its teardown');
-    expect(answer.model).toMatchObject({ data: { clusters: [{ name: 'harbor', condition: 'GONE', billing: false, lastDone: '10-run' }] } });
+    expect(answer.model).toMatchObject({ data: { clusters: [{ name: 'harbor', condition: 'GONE', billing: false, lastDone: '11-run' }] } });
     // The record still reads as it was: the read wrote nothing.
     expect(builtCluster_read(builtClusters_make(['harbor']), 'harbor')?.state?.['gone']).toBeUndefined();
     // Not counted, or something of it live: the record's word stands.

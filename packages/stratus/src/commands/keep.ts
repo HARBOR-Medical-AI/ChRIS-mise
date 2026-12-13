@@ -28,11 +28,12 @@ import { envelope_error, envelope_ok, type CommandEnvelope } from '@fnndsc/menu'
 import type { BuildCommandContext } from './build.js';
 import { clusterKeep_persist } from './protect.js';
 import type { ResourceKind } from '../cloud/driver.js';
+import type { FILES_KIND } from '../cluster/files.js';
 import { clusterLock_refresh } from '../cluster/keep.js';
 import type { ClusterRecord } from '../cluster/state.js';
 
-/** The kinds a teardown can leave on purpose: what its compartment can still hold after it. */
-export const KEEPABLE_KINDS: ReadonlyArray<ResourceKind> = ['dns', 'buckets', 'networks', 'subnets', 'securitygroups', 'loadbalancers', 'volumes', 'instances'];
+/** The kinds a teardown can leave on purpose: what its compartment can still hold after it, and its file system (kept by every teardown but `--all`, outside the compartment). */
+export const KEEPABLE_KINDS: ReadonlyArray<ResourceKind | typeof FILES_KIND> = ['dns', 'buckets', 'networks', 'subnets', 'securitygroups', 'loadbalancers', 'volumes', 'instances', 'filesystems'];
 
 /**
  * `cluster keep <name> [kinds...]`.

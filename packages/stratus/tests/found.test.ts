@@ -93,7 +93,7 @@ describe('finding clusters by their tag', () => {
     expect(stopped.cluster).toBe('quay.oci.example.org');
     expect(stopped.settings['BASE_DOMAIN']).toBe('oci.example.org');
     expect(stopped.found).toMatchObject({ baseDomain: 'oci.example.org', spec, stackResources: 17, condition: 'PARTLY BUILT' });
-    expect(stopped.steps.map((step) => [step.name, step.state])).toEqual([['compartment', 'done'], ...['preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'dns', 'manifests', 'hosts', 'run', 'postinstall', 'verify'].map((name) => [name, 'unknown'])]);
+    expect(stopped.steps.map((step) => [step.name, step.state])).toEqual([['compartment', 'done'], ...['preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'files', 'dns', 'manifests', 'hosts', 'run', 'postinstall', 'verify'].map((name) => [name, 'unknown'])]);
     // The stack emptied by an earlier teardown: GONE, every step not done.
     world.stackResources.set(QUAY_STACK, 0);
     const gone = await foundCluster_describe(found, new FakeDriver(cloud_make()), builder);
@@ -182,7 +182,7 @@ describe('a session over a tenancy holding a cluster it keeps nothing of', () =>
     const model = answer.model?.data as { clusters: Array<{ name: string; origin?: string; condition?: string; cluster?: string | null; spec?: unknown; refused?: Record<string, string>; steps: unknown[] }> };
     expect(model.clusters.map((cluster) => [cluster.name, cluster.origin, cluster.condition, cluster.cluster])).toEqual([['quay', 'found', 'PARTLY BUILT', 'quay.oci.example.org']]);
     expect(model.clusters[0]?.spec).toEqual(SPEC_DEFAULT);
-    expect(model.clusters[0]?.steps).toHaveLength(12);
+    expect(model.clusters[0]?.steps).toHaveLength(13);
     expect(model.clusters[0]?.refused?.['build']).toBe('found in the tenancy, not adopted: cluster adopt quay first');
     // The session's mode is never a refusal here: READ asks the password on the surface, which draws it.
     expect(model.clusters[0]?.refused?.['adopt']).toBeUndefined();

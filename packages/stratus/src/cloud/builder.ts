@@ -172,8 +172,12 @@ export interface TeardownRequest {
   readonly volumeIds: ReadonlyArray<string>;
 }
 
-/** The teardown's steps, in the order they run; each lands on the record as it begins and ends. The installer's is the kernel's, after the cloud's. */
-export const TEARDOWN_STEPS = ['destroy', 'dns', 'image', 'volumes', 'stack', 'compartment', 'installer'] as const;
+/**
+ * The teardown's steps, in the order they run; each lands on the record as it begins and ends. The kernel's
+ * are `mount` (the file store's mount stack, before the cluster's stack, whose subnet it stands in), the
+ * installer's, after the cloud's, and `files` last: the file system kept, or with `--all` destroyed.
+ */
+export const TEARDOWN_STEPS = ['mount', 'destroy', 'dns', 'image', 'volumes', 'stack', 'compartment', 'installer', 'files'] as const;
 export type TeardownStep = typeof TEARDOWN_STEPS[number];
 
 /** What a teardown step is reported as: `skipped` when there was nothing of it to remove. */
@@ -213,36 +217,69 @@ export async function teardownStep_run(call: TeardownCall, name: TeardownStep, w
   }
 }
 
-/** A Terraform module the driver keeps, each made into a stack of its own (docs/stratus.adoc, D16): `net` is a network's; a VM has two, its data's (kept by a default teardown) and its machine's. */
-export type StackModule = 'net' | 'vmData' | 'vmMachine';
-
 /**
- * A module's stack, planned: made in the place when it has no stack yet,
- * its variables set again when it has one.
- *
- * @property module - Which module.
- * @property owner - What the stack belongs to, as the tag it carries (`mise-net=<name>`).
- * @property region - Where its calls go.
- * @property placeId - The place it is made in (OCI: a compartment).
- * @property inputs - What the module is given, in neutral words (`net`: `cidr`, `clientCidr`); the driver lowers them to its own.
- * @property stackRef - Its stack, when one was made already.
+ * A Terraform module the driver keeps, each made into a stack of its own (docs/stratus.adoc, D16, D19): `net` is a
+ * network's; a VM has two, its data's (kept by a default teardown) and its machine's; a cluster's file store has two,
+ * its file system's (kept by a default teardown) and its mount's.
  */
+export type StackModule = 'net' | 'vmData' | 'vmMachine' | 'clusterFiles' | 'clusterMount';
+
 /** A module's stack read back from the cloud: which module, its handle, and the inputs it was last given. */
 export interface ModuleStackRead {
+  /** Which module. */
   readonly module: StackModule;
+  /** Its stack. */
   readonly stackRef: string;
+  /** The inputs it was last given, in neutral words. */
   readonly inputs: Readonly<Record<string, string>>;
   /** What its last apply left (its Terraform state's outputs); empty when nothing was applied. */
   readonly outputs: Readonly<Record<string, string>>;
 }
 
+/**
+ * What a module's stack belongs to, as the tag it carries (`mise-net=<name>`).
+ *
+ * @example
+ * const owner: ModuleOwner = { tag: 'mise-net', name: 'lab' };
+ */
+export interface ModuleOwner {
+  /** The tag's key. */
+  readonly tag: string;
+  /** The owner's name, the tag's value. */
+  readonly name: string;
+}
+
+/**
+ * A module's stack, planned: made in the place when it has no stack yet,
+ * its variables set again when it has one.
+ *
+ * @example
+ * const request: ModulePlanRequest = { module: 'net', owner: { tag: 'mise-net', name: 'lab' }, region: 'us-ashburn-1', placeId, inputs: { cidr: '10.40.0.0/16' } };
+ */
 export interface ModulePlanRequest {
+  /** Which module. */
   readonly module: StackModule;
-  readonly owner: { readonly tag: string; readonly name: string };
+  /** What the stack belongs to. */
+  readonly owner: ModuleOwner;
+  /** Where its calls go. */
   readonly region: string;
+  /** The place it is made in (OCI: a compartment). */
   readonly placeId: string;
+  /** What the module is given, in neutral words (`net`: `cidr`, `clientCidr`); the driver lowers them to its own. */
   readonly inputs: Readonly<Record<string, string>>;
+  /** Its stack, when one was made already. */
   readonly stackRef?: string;
+}
+
+/**
+ * Where a cluster's kept file system is placed: its region.
+ *
+ * @example
+ * const request: FilesPlaceRequest = { region: 'us-ashburn-1' };
+ */
+export interface FilesPlaceRequest {
+  /** The region its calls go through. */
+  readonly region: string;
 }
 
 /**
@@ -261,18 +298,19 @@ export interface PlaceAnswer {
 /**
  * A shell session asked of a network's managed bastion: a port forward to a
  * VM's SSH, admitting one public key, for a while.
- *
- * @property bastionId - The bastion.
- * @property privateIp - The VM's address inside the network.
- * @property publicKey - The key the session admits (OpenSSH's line).
- * @property ttlSeconds - How long it lasts.
  */
 export interface ShellSessionRequest {
+  /** Where its calls go. */
   readonly region: string;
+  /** The bastion. */
   readonly bastionId: string;
+  /** The VM's address inside the network. */
   readonly privateIp: string;
+  /** The key the session admits (OpenSSH's line). */
   readonly publicKey: string;
+  /** How long it lasts. */
   readonly ttlSeconds: number;
+  /** What the session is named after. */
   readonly label: string;
 }
 
@@ -315,6 +353,11 @@ export interface CloudBuilder {
   keep_write?(request: { region: string; name: string; content: string }, call: BuildCall): Promise<void>;
   /** Drops what the tenancy keeps by name (OCI: scheduled for deletion a day on); answers whether it was kept. */
   keep_drop?(request: { region: string; name: string }, call: BuildCall): Promise<boolean>;
+  /**
+   * The place a cluster's kept file system lives (OCI: the `clusters` compartment, beside the cluster's own, which
+   * its teardown removes), made when missing; its id.
+   */
+  filesPlace_resolve?(request: FilesPlaceRequest, call: BuildCall): Promise<string>;
   /** The shape a VM is made of (D16: the driver chooses the family), for its price. */
   readonly vmShape?: string;
   /** Points a reserved public address at a machine's private one. */

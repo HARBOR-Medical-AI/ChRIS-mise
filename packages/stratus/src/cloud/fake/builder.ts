@@ -9,7 +9,27 @@
 import type { ClusterSpec } from '../../cluster/spec.js';
 import { specNodes_build, type SpecNode } from '../../cluster/spec.js';
 import type { Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from '../../installer/installer.js';
-import { teardownStep_run, type BuildCall, type CloudBuilder, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep } from '../builder.js';
+import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep } from '../builder.js';
+
+/**
+ * What a fake file-system stack's apply leaves, named as the OCI module's outputs are.
+ *
+ * @param owner - The cluster.
+ * @returns The outputs.
+ */
+function filesOutputs_make(owner: string): Record<string, string> {
+  return Object.fromEntries([['file_system_id', `ocid1.filesystem.oc1..fake-${owner}`], ['availability_domain', 'fake:AD-1']]);
+}
+
+/**
+ * What a fake mount stack's apply leaves, named as the OCI module's outputs are.
+ *
+ * @param owner - The cluster.
+ * @returns The outputs.
+ */
+function mountOutputs_make(owner: string): Record<string, string> {
+  return Object.fromEntries([['mount_target_id', `ocid1.mounttarget.oc1..fake-${owner}`], ['mount_target_ip', '10.0.16.20'], ['export_path', `/${owner}-files`], ['vcn_cidr', '10.0.0.0/16']]);
+}
 
 /** What the fake network module makes, by kind, as the OCI module does. */
 const NET_KINDS: ReadonlyArray<string> = ['networks', 'gateways', 'routetables', 'securitylists', 'subnets', 'bastions'];
@@ -19,6 +39,8 @@ const FAKE_MODULES: Readonly<Record<StackModule, { kinds: ReadonlyArray<string>;
   net: { kinds: NET_KINDS, outputs: (owner: string): Record<string, string> => ({ vcn_id: `ocid1.vcn.oc1..fake-${owner}`, subnet_id: `ocid1.subnet.oc1..fake-${owner}`, bastion_id: `ocid1.bastion.oc1..fake-${owner}` }) },
   vmData: { kinds: ['volumes', 'backuppolicies', 'addresses'], outputs: (owner: string): Record<string, string> => ({ volume_id: `ocid1.volume.oc1..fake-${owner}`, availability_domain: 'fake:AD-1', public_ip_id: `ocid1.publicip.oc1..fake-${owner}`, public_ip: '203.0.113.10' }) },
   vmMachine: { kinds: ['securitygroups', 'instances', 'attachments'], outputs: (owner: string): Record<string, string> => ({ instance_id: `ocid1.instance.oc1..fake-${owner}`, image_id: 'ocid1.image.oc1..fake-ubuntu', private_ip: '10.40.0.10', private_ip_id: `ocid1.privateip.oc1..fake-${owner}` }) },
+  clusterFiles: { kinds: ['filesystems'], outputs: filesOutputs_make },
+  clusterMount: { kinds: ['securitygroups', 'mounttargets', 'exports', 'policies'], outputs: mountOutputs_make },
 };
 
 /**
@@ -220,6 +242,21 @@ export class FakeCloudBuilder implements CloudBuilder {
     this.world.compartments.set(request.cluster, id);
     call.log(`made the compartment clusters/${request.cluster}`);
     return { id, made: true };
+  }
+
+  /**
+   * The fake tenancy's `clusters` compartment, where a cluster's kept file system lives.
+   *
+   * @param _request - The region, which the fake world has one of.
+   * @param call - The step's log and stop.
+   * @returns The compartment's id.
+   *
+   * @example
+   * await builder.filesPlace_resolve({ region: 'us-ashburn-1' }, call); // 'ocid1.compartment.oc1..fake-clusters'
+   */
+  async filesPlace_resolve(_request: FilesPlaceRequest, call: BuildCall): Promise<string> {
+    await this.world.tick(1, call.signal);
+    return 'ocid1.compartment.oc1..fake-clusters';
   }
 
   async place_ensure(request: { name: string; region: string; tag: string }, call: BuildCall): Promise<PlaceAnswer> {

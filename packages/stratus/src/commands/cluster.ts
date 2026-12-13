@@ -32,13 +32,14 @@ import { hostCommand_make, type HostCommandContext } from './host.js';
 import { clusterKeep_run, KEEPABLE_KINDS } from './keep.js';
 import type { CloudDriver, ResourceCounts } from '../cloud/driver.js';
 import { TEARDOWN_STEPS, type TeardownStep } from '../cloud/builder.js';
-import type { TeardownRecord } from '../cluster/state.js';
+import { recordId_read } from '../cluster/files.js';
+import type { ClusterRecord, TeardownRecord } from '../cluster/state.js';
 import { foundCluster_make, foundClusters_describe } from '../cluster/found.js';
 import { lastDone_find, type ShownCluster, type StepState } from '../cluster/view.js';
 import type { ClusterTree } from '../vfs/clusters.js';
 import { stateTone_paint } from '../vfs/look.js';
 import { capacityCommand_make } from './capacity.js';
-import { spend_line, spend_read, type Spend } from '../cluster/spend.js';
+import { filesRate_words, spend_line, spend_read, type Spend } from '../cluster/spend.js';
 import { spendCommand_make } from './spend.js';
 import { clusterAdopt_run, clusterBuild_run, clusterNew_run, clusterPlan_run, type BuildCommandContext } from './build.js';
 import { flags_map } from './declared.js';
@@ -120,7 +121,10 @@ async function clusterCost_read(context: ClusterCommandContext, cluster: ShownCl
   if (compartmentId === undefined || region === null) return { spend: null, line: 'cost         not priced: no compartment known' };
   try {
     const spend: Spend = await spend_read(context.driver, compartmentId, region, new Date());
-    return { spend, line: `cost         ${spend_line(spend)}` };
+    // A file store lives outside the compartment and bills by what it holds: its rate, said beside the sum.
+    const record: ClusterRecord | null = context.build?.store.record_read(cluster.name) ?? null;
+    const files: boolean = record !== null && recordId_read(record, 'fileSystemId') !== undefined;
+    return { spend, line: `cost         ${spend_line(spend)}${files ? `; ${filesRate_words(spend.fileGbMonth, spend.currency)}` : ''}` };
   } catch (error: unknown) {
     return { spend: null, line: `cost         not priced: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -477,7 +481,11 @@ const CLUSTER_GRAMMAR = {
       summary: 'Say whether teardown is refused, or set it',
       operands: [CLUSTER_OPERAND, { name: 'setting', kind: 'enum', values: ['on', 'off'], optional: true, summary: 'on refuses teardown; off lets it ask for the name' }],
     },
-    teardown: { summary: 'Remove a cluster not protected, its name typed back first', operands: [CLUSTER_OPERAND] },
+    teardown: {
+      summary: 'Remove a cluster not protected, its name typed back first; its file system is kept',
+      operands: [CLUSTER_OPERAND],
+      options: { all: { long: 'all', summary: 'Its file system too (on one torn down, the file system its teardown kept), its name typed back first' } },
+    },
     keep: {
       summary: 'Say what is kept on purpose after a teardown, or set it',
       operands: [CLUSTER_OPERAND, { name: 'kinds', kind: 'enum', values: [...KEEPABLE_KINDS, 'none'], optional: true, repeat: true, summary: 'The kinds kept (dns, buckets, ...); none keeps nothing' }],
@@ -515,7 +523,7 @@ async function buildLine_run(context: ClusterCommandContext, build: BuildCommand
     case 'adopt': return clusterAdopt_run(build, args.operands.name);
     case 'verify': return clusterVerify_run(build, build.verifyReach ?? verifyReach_default(), args.operands.name);
     case 'protect': return clusterProtect_run(build, args.operands.name, args.operands.setting);
-    case 'teardown': return clusterTeardown_run(build, args.operands.name);
+    case 'teardown': return clusterTeardown_run(build, args.operands.name, args.options.all);
     case 'keep': return clusterKeep_run(build, args.operands.name, args.operands.kinds);
   }
 }
@@ -564,7 +572,7 @@ export function clusterCommand_make(context: ClusterCommandContext): CommandDecl
     help: {
       summary: 'Make, plan, build, and see where each OpenShift cluster stands',
       category: 'Resources',
-      description: 'cluster status prints each cluster: those this daemon builds, and those found in the tenancy by their tag, with its address, each build step with its state and the evidence for it, and its compartment\'s live resources in the session\'s region. A bare cluster is cluster status for every cluster, and cluster <name> is that one\'s. cluster new writes a cluster\'s spec and nothing else (--family E5, --plane 3x8/24, --workers 2x8/32 as count x vCPU / GiB, --data, --database, --queue in GiB, --base-domain zone). cluster size reads what a new cluster is sized against in the region: each availability domain\'s free cores and memory for the family, its price, and the spec a new cluster starts from. cluster plan reads only: whether the spec fits each availability domain, what it costs an hour, where the steps stand; the infrastructure plan needs MANAGE at the door (the tasks tier). cluster build runs the steps from the first not done as a task (/proc/steps/<name>-build) and follows it; before the first step that bills it asks, with the plan\'s counts and the cost. Ctrl-C stops following, not the build: wait <name>-build follows it again, kill <name>-build asks it to stop. cluster adopt keeps a cluster found in the tenancy by its tag, from what the cloud says of it; an adopted cluster is planned against, never built on. A cluster is born protected: cluster teardown refuses it until cluster protect <name> off, a line of its own, and then still asks for its name typed back. cluster keep names what is left in a torn-down cluster\'s compartment on purpose (a DNS zone the next cluster takes, a bucket kept for its contents), on this host\'s record: a cluster GONE with nothing left but what is kept is retired, and one with more left reads its leftovers. cluster verify runs ten checks against the cluster through its kubeconfig, which stays on the host: nine read, and the block-volume probe, which makes a claim and a pod, runs only with the tasks tier. The cluster\'s files are under ~ (clusters/<name>/); its credentials stay on the host.',
+      description: 'cluster status prints each cluster: those this daemon builds, and those found in the tenancy by their tag, with its address, each build step with its state and the evidence for it, and its compartment\'s live resources in the session\'s region. A bare cluster is cluster status for every cluster, and cluster <name> is that one\'s. cluster new writes a cluster\'s spec and nothing else (--family E5, --plane 3x8/24, --workers 2x8/32 as count x vCPU / GiB, --data, --database, --queue in GiB, --base-domain zone). cluster size reads what a new cluster is sized against in the region: each availability domain\'s free cores and memory for the family, its price, and the spec a new cluster starts from. cluster plan reads only: whether the spec fits each availability domain, what it costs an hour, where the steps stand; the infrastructure plan needs MANAGE at the door (the tasks tier). cluster build runs the steps from the first not done as a task (/proc/steps/<name>-build) and follows it; before the first step that bills it asks, with the plan\'s counts and the cost. Ctrl-C stops following, not the build: wait <name>-build follows it again, kill <name>-build asks it to stop. cluster adopt keeps a cluster found in the tenancy by its tag, from what the cloud says of it; an adopted cluster is planned against, never built on. A cluster is born protected: cluster teardown refuses it until cluster protect <name> off, a line of its own, and then still asks for its name typed back. A teardown keeps the cluster\'s file system (its ChRIS file store), which a rebuild of the same name mounts again; cluster teardown <name> --all takes it too, and on a cluster already torn down deletes the file system its teardown kept. cluster keep names what is left in a torn-down cluster\'s compartment on purpose (a DNS zone the next cluster takes, a bucket kept for its contents), on this host\'s record: a cluster GONE with nothing left but what is kept is retired, and one with more left reads its leftovers. cluster verify runs ten checks against the cluster through its kubeconfig, which stays on the host: nine read, and the block-volume probe, which makes a claim and a pod, runs only with the tasks tier, as does the file-store probe (a ReadWriteMany oci-fss claim) on a cluster with a file store. The cluster\'s files are under ~ (clusters/<name>/); its credentials stay on the host.',
       examples: ['cluster', 'cluster size', 'cluster new trial --workers 2x8/32 --data 100', 'cluster plan trial', 'cluster build trial --through infra-plan', 'cluster build trial', 'cluster adopt harbor', 'cluster verify harbor', 'cluster protect quay off', 'cluster keep harbor dns buckets', 'cat ~/harbor/steps/05-infra-apply/evidence'],
     },
     handler: (args): Promise<CommandEnvelope> => clusterLine_run(context, args),

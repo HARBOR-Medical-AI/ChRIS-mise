@@ -20,10 +20,13 @@
  * and runs it unchanged. Both read the cluster's kubeconfig or passwords from
  * the host; nothing secret leaves it.
  *
- * Every pod that mounts the shared storebase volume, and every plugin job,
- * is pinned to one node: OCI block volumes are ReadWriteOnce and bound to one
- * availability domain, and each node sits in its own. The pin goes to the
- * node with the most unrequested CPU on the first deploy and never moves.
+ * On a cluster with a file store the shared storebase claim is ReadWriteMany
+ * on `oci-fss`, bound to a volume over the cluster's kept file system
+ * (`cluster/files.ts`); elsewhere it is a block volume. Every pod that mounts
+ * it, and every plugin job, is pinned to one node either way: OCI block
+ * volumes are ReadWriteOnce and bound to one availability domain, and each
+ * node sits in its own. The pin goes to the node with the most unrequested
+ * CPU on the first deploy and never moves.
  *
  * @module
  */
@@ -36,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import { KubeError, type KubeApi } from './kube.js';
+import { storebaseStorage_ensure, type FilesHandle } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
 import { cpuFree_read } from '../cluster/verify.js';
 
@@ -133,6 +137,8 @@ export interface ChrisCall {
   readonly cubeHost: string;
   readonly spec: ClusterSpec;
   readonly release: ChrisRelease;
+  /** The cluster's kept file system, when its build mounted one: the storebase claim goes on it. */
+  readonly files?: FilesHandle;
   readonly waits: ChrisWaits;
   readonly secret_read: (file: string) => string | null;
   readonly secret_write: (file: string, text: string) => void;
@@ -321,9 +327,10 @@ async function pinNode_choose(call: ChrisCall): Promise<string> {
  *
  * @param call - The step.
  * @param node - The pinned node.
+ * @param storage - The storebase claim's class and access, when it goes on the file store.
  * @returns The arguments after `helm`.
  */
-export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release' | 'cubeHost' | 'spec'>, node: string): string[] {
+export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release' | 'cubeHost' | 'spec'>, node: string, storage: ReadonlyArray<string> = []): string[] {
   const sizes: Array<[string, number]> = [
     ['pfcon.storage.size', call.spec.chris.dataGib],
     ['postgresql.primary.persistence.size', call.spec.chris.databaseGib],
@@ -336,6 +343,7 @@ export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'relea
     '--set-string', `pfcon.nodeSelector.kubernetes\\.io/hostname=${node}`,
     '--set-string', `pfcon.pman.extraEnv.NODE_SELECTOR=${HOSTNAME_LABEL}=${node}`,
     ...sizes.flatMap(([key, gib]): string[] => ['--set-string', `${key}=${gib}Gi`]),
+    ...storage,
   ];
 }
 
@@ -642,8 +650,12 @@ export const chrisWork_cluster: ChrisWork = {
     await mirror_ensure(call);
     await project_ensure(call);
     const node: string = await pinNode_choose(call);
+    const storage: string[] = await storebaseStorage_ensure({
+      kube: call.kube, namespace: call.release.namespace, claim: `${call.release.release}-storebase`, gib: call.spec.chris.dataGib, log: call.log,
+      ...(call.files !== undefined ? { files: call.files } : {}),
+    });
     await host_need(call, 'helm', ['repo', 'add', CHART_REPO.name, CHART_REPO.url, '--force-update']);
-    await host_need(call, 'helm', helmInstall_args(call, node), { line: (text: string): void => call.log(`helm: ${text}`) });
+    await host_need(call, 'helm', helmInstall_args(call, node, storage), { line: (text: string): void => call.log(`helm: ${text}`) });
     call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion}; waiting for the rollouts (the first pulls images and migrates the database)`);
     await rollouts_wait(call);
     return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/, pinned to ${node}`;
