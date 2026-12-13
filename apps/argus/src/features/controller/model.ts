@@ -11,7 +11,7 @@
  *
  * @module
  */
-import { CLUSTER_NAME, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
+import { CLUSTER_NAME, HOST_NAME, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
 
 /** The views the gutter offers, in its order. */
 export type ControllerView = 'overview' | 'size' | 'build' | 'cluster' | 'chris' | 'teardown';
@@ -518,8 +518,26 @@ export const LINES = {
   protect: (name: string, on: boolean): string => `cluster protect ${name} ${on ? 'on' : 'off'}`,
   teardown: (name: string): string => `cluster teardown ${name}`,
   size: (family?: string): string => family === undefined ? 'cluster size' : `cluster size --family ${family}`,
-  tenant: (name: string): string => `play ~/tenant.mise --param NAME=${name}`,
+  // CUBE's public host goes on the tenant's play only when one was given: else `tenant.mise` takes the cluster's own.
+  tenant: (name: string, cubeHost: string = ''): string => `play ~/tenant.mise --param NAME=${name}${cubeHost === '' ? '' : ` --param CUBE_HOST=${cubeHost}`}`,
 } as const;
+
+/**
+ * Why a new Trusted Domain's CUBE ADDRESS holds BUILD back, or null: empty
+ * is the cluster's own `cube.apps.<name>.<zone>`; anything else is a host name.
+ *
+ * @param host - What CUBE ADDRESS holds, trimmed.
+ * @returns The refusal in BUILD's words, or null.
+ *
+ * @example
+ * ```ts
+ * cubeHostRefusal_derive('blt.chrisproject.org'); // null
+ * cubeHostRefusal_derive('blt'); // 'CUBE ADDRESS: A HOST NAME, AS blt.chrisproject.org'
+ * ```
+ */
+export function cubeHostRefusal_derive(host: string): string | null {
+  return host === '' || HOST_NAME.test(host) ? null : 'CUBE ADDRESS: A HOST NAME, AS blt.chrisproject.org';
+}
 
 /**
  * What the TD controller says it waits on while a read is in flight: the body's note and the header's row.

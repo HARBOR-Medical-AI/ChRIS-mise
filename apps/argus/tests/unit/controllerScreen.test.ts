@@ -381,6 +381,37 @@ describe('the TD controller screen', () => {
     controller.root.remove();
   });
 
+  it('offers CUBE ADDRESS beside NAME, the cluster\'s own host its placeholder, and plays the tenant with the host given', async () => {
+    const { controller, sent, hooks } = controller_make();
+    controller.clusters_take([cluster_make('harbor')]);
+    const run = hooks.run;
+    hooks.run = async (line: string): Promise<void> => {
+      await run(line);
+      if (line.startsWith('cluster new ')) controller.clusters_take([cluster_make('harbor'), cluster_make('blt')]);
+    };
+    button_named(controller.root, '+ NEW')?.click();
+    await flush();
+    const name: HTMLInputElement = controller.root.querySelector('#tdc-new-name') as HTMLInputElement;
+    const cubeHost: HTMLInputElement = controller.root.querySelector('#tdc-new-cube-host') as HTMLInputElement;
+    expect(cubeHost.closest('.tdc-name-row')?.querySelector('label')?.textContent).toBe('CUBE ADDRESS');
+    name.value = 'blt';
+    name.dispatchEvent(new Event('input'));
+    expect(cubeHost.placeholder).toMatch(/^cube\.apps\.blt\./);
+    const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.tdc-commit button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
+    cubeHost.value = 'blt';
+    cubeHost.dispatchEvent(new Event('input'));
+    expect(commit()?.textContent).toBe('BUILD · CUBE ADDRESS: A HOST NAME, AS blt.chrisproject.org');
+    cubeHost.value = 'blt.chrisproject.org';
+    cubeHost.dispatchEvent(new Event('input'));
+    expect([...controller.root.querySelectorAll('.tdc-commit-line')].map((line) => line.textContent)).toEqual(['cluster new blt --workers 3x4/40', 'play ~/tenant.mise --param NAME=blt --param CUBE_HOST=blt.chrisproject.org']);
+    commit()?.click();
+    await flush();
+    await flush();
+    expect(sent).toEqual(['cluster new blt --workers 3x4/40', 'play ~/tenant.mise --param NAME=blt --param CUBE_HOST=blt.chrisproject.org']);
+    controller.dispose();
+    controller.root.remove();
+  });
+
   it('holds BUILD until a zone is chosen when the tenancy holds several, and names the one chosen', async () => {
     const { controller, sent } = controller_make({ ...SIZE, baseDomain: null, dnsZones: ['lab.example.org', 'oci.example.org'] });
     controller.clusters_take([cluster_make('harbor')]);
