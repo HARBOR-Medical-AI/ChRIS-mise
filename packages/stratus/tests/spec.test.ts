@@ -41,10 +41,43 @@ describe('the spec', () => {
     const sized = specOptions_apply(SPEC_DEFAULT, new Map([['--family', 'A2'], ['--workers', '2x16/64'], ['--plane', '3x4/16'], ['--data', '100'], ['--database', '10'], ['--queue', '2']])) as { spec: ClusterSpec };
     expect(sized.spec).toMatchObject({ family: 'A2', workers: { count: 2, vcpu: 16, ramGib: 64 }, controlPlane: { count: 3, vcpu: 4, ramGib: 16 }, chris: { dataGib: 100, databaseGib: 10, queueGib: 2 } });
     expect(SPEC_DEFAULT.workers.count).toBe(0);
-    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--plane', '1x8/24']]))).toEqual({ error: '--plane: the control plane is three nodes, one per availability domain' });
+    const solo = specOptions_apply(SPEC_DEFAULT, new Map([['--plane', '1x8/24']])) as { spec: ClusterSpec };
+    expect(solo.spec.controlPlane).toMatchObject({ count: 1, vcpu: 8, ramGib: 24 });
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--plane', '3x8/24']]))).toHaveProperty('spec');
+    for (const count of ['2', '4', '0']) {
+      const refused = specOptions_apply(SPEC_DEFAULT, new Map([['--plane', `${count}x8/24`]])) as { error: string };
+      expect(refused.error).toBe(`--plane: the control plane is 1 or 3 nodes, not ${count}: etcd keeps going only while most of its members are up, so 3 ride out losing one, and 2 stop when either fails`);
+    }
     expect(specOptions_apply(SPEC_DEFAULT, new Map([['--workers', 'lots']]))).toEqual({ error: "--workers takes <count>x<vCPU>/<GiB>, as 3x8/24, not 'lots'" });
     expect(specOptions_apply(SPEC_DEFAULT, new Map([['--data', '-1']]))).toEqual({ error: "--data wants a whole number of GiB, not '-1'" });
     expect(specOptions_apply(SPEC_DEFAULT, new Map([['--colour', 'red']]))).toEqual({ error: '--colour: unknown option' });
+  });
+
+  it('refuses workers beside a single node, in either order, since the installer installs it alone', () => {
+    const words: string = "--plane: a single-node control plane installs alone: Red Hat's installer refuses workers beside it, and workers join a single-node cluster only after it is installed, which stratus does not do yet (2 declared)";
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--plane', '1x8/24'], ['--workers', '2x4/40']]))).toEqual({ error: words });
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--workers', '2x4/40'], ['--plane', '1x8/24']]))).toEqual({ error: words });
+    // A three-node plane keeps its workers, and setting workers to 0 lets a single node stand.
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--plane', '3x8/24'], ['--workers', '3x4/40']]))).toHaveProperty('spec');
+    const base: ClusterSpec = { ...SPEC_DEFAULT, workers: { ...SPEC_DEFAULT.workers, count: 2 } };
+    expect(specOptions_apply(base, new Map([['--plane', '1x8/24'], ['--workers', '0x4/40']]))).toHaveProperty('spec');
+  });
+
+  it('writes and reads a single-node spec, and refuses a spec.yaml of two', () => {
+    const solo: ClusterSpec = { ...SPEC_DEFAULT, controlPlane: { ...SPEC_DEFAULT.controlPlane, count: 1 } };
+    const text: string = specYaml_render(solo);
+    expect(text).toContain('count: 1                # single-node OpenShift, in one availability domain');
+    expect(text).toContain('# 0: the one node runs everything');
+    expect(specYaml_parse(text)).toEqual({ spec: solo });
+    expect((specYaml_parse(text.replace('count: 1', 'count: 2')) as { error: string }).error).toMatch(/^controlPlane: the control plane is 1 or 3 nodes, not 2: etcd/);
+  });
+
+  it('places a single control-plane node in the first zone, and its workers over the zones', () => {
+    const solo: ClusterSpec = { ...SPEC_DEFAULT, controlPlane: { ...SPEC_DEFAULT.controlPlane, count: 1 } };
+    expect(specNodes_build('solo', solo, 3).map((node) => `${node.name}@${node.zoneIndex}`)).toEqual(['solo-cp-0@0']);
+    // Where workers would stand beside a single node, once they can join it: from the first zone on.
+    const joined: ClusterSpec = { ...solo, workers: { ...SPEC_DEFAULT.workers, count: 2 } };
+    expect(specNodes_build('solo', joined, 3).map((node) => `${node.name}@${node.zoneIndex}`)).toEqual(['solo-cp-0@0', 'solo-w-0@0', 'solo-w-1@1']);
   });
 
   it('places the nodes one per zone in turn', () => {

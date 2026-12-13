@@ -65,7 +65,12 @@ export function specCost_compute(spec: ClusterSpec, shape: CloudShape | undefine
 /** The volume performance units each boot tier buys per GiB, as the OCI driver's modules make them. */
 const TIER_VPUS: Readonly<Record<string, number>> = { balanced: 10, higher: 20, ultra: 30 };
 
-/** The load balancers a cluster makes (api-int, api, apps), each at its minimum bandwidth in Mbps. */
+/**
+ * The load balancers a cluster makes (api-int, api, apps), each at its
+ * minimum bandwidth in Mbps. Oracle's `create-cluster` stack makes all three
+ * whatever the control plane's size, and the dns step points the cluster's
+ * names at them, so a single-node cluster pays for three as well.
+ */
 const BALANCERS: number = 3;
 const BALANCER_MBPS: number = 10;
 

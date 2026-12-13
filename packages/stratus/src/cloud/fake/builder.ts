@@ -494,11 +494,14 @@ export class FakeInstaller implements Installer {
   readonly id: string = 'fake';
   private readonly roles: Map<string, 'master' | 'worker'> = new Map();
   readonly deleted: string[] = [];
+  /** Each cluster asked for, by name, and the control-plane count it was asked with. */
+  readonly created: Map<string, number> = new Map();
 
   constructor(private readonly world: FakeBuildWorld, private readonly installTicks: number = 6) {}
 
   async cluster_create(request: { name: string; baseDomain: string; version: string; controlPlaneCount: number }): Promise<InstallerIds> {
     await this.world.tick(1);
+    this.created.set(request.name, request.controlPlaneCount);
     this.world.cluster_resolve(request.name);
     return { clusterId: `cluster-${request.name}`, infraEnvId: `infraenv-${request.name}` };
   }

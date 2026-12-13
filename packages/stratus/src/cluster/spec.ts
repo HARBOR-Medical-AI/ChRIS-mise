@@ -43,6 +43,14 @@ export const SPEC_DEFAULT: ClusterSpec = {
   chris: { dataGib: 20, databaseGib: 5, queueGib: 1 },
 };
 
+/**
+ * The control-plane sizes a spec takes: one node (single-node OpenShift) or
+ * three. etcd, the control plane's store, keeps going only while a majority
+ * of its members are up: three ride out the loss of one, while two stop when
+ * either fails, which is no safer than one at twice the cost.
+ */
+export const PLANE_COUNTS: ReadonlyArray<number> = [1, 3];
+
 /** The sections a spec holds, and the numbers each takes. */
 const SECTIONS: Readonly<Record<string, ReadonlyArray<string>>> = {
   controlPlane: ['count', 'vcpu', 'ramGib', 'bootGib', 'bootTier'],
@@ -80,6 +88,42 @@ function specField_set(spec: ClusterSpec, section: string, key: string, value: n
   else if (key === 'count' || key === 'vcpu' || key === 'ramGib' || key === 'bootGib') pool[key] = Number(value);
 }
 
+/** The note `spec.yaml` writes beside each control-plane size. */
+const PLANE_NOTES: ReadonlyMap<number, string> = new Map<number, string>([
+  [1, '                # single-node OpenShift, in one availability domain'],
+  [3, '                # one per availability domain'],
+]);
+
+/**
+ * Whether a spec's control plane is one OpenShift installs: one node or
+ * three ({@link PLANE_COUNTS}), and a single node with no workers beside it.
+ *
+ * Red Hat's Assisted Installer refuses workers in a single-node cluster at
+ * install time (its `sufficient-masters-count` validation: "Single-node
+ * clusters must have a single control plane node and no workers"); workers
+ * join a single-node cluster only once it is installed, on OpenShift 4.11 and
+ * later, as a day-2 addition stratus does not make. See
+ * https://docs.redhat.com/en/documentation/openshift_container_platform/4.13/html/nodes/worker-nodes-for-single-node-openshift-clusters
+ *
+ * @param spec - The spec.
+ * @returns Why the control plane cannot be built, or null when it can.
+ *
+ * @example
+ * ```ts
+ * specPlane_check({ ...SPEC_DEFAULT, controlPlane: { ...SPEC_DEFAULT.controlPlane, count: 2 } }); // 'the control plane is 1 or 3 nodes, …'
+ * ```
+ */
+export function specPlane_check(spec: ClusterSpec): string | null {
+  const count: number = spec.controlPlane.count;
+  if (!PLANE_COUNTS.includes(count)) {
+    return `the control plane is 1 or 3 nodes, not ${String(count)}: etcd keeps going only while most of its members are up, so 3 ride out losing one, and 2 stop when either fails`;
+  }
+  if (count === 1 && spec.workers.count > 0) {
+    return `a single-node control plane installs alone: Red Hat's installer refuses workers beside it, and workers join a single-node cluster only after it is installed, which stratus does not do yet (${String(spec.workers.count)} declared)`;
+  }
+  return null;
+}
+
 /**
  * Writes a spec as `spec.yaml`.
  *
@@ -102,8 +146,8 @@ export function specYaml_render(spec: ClusterSpec): string {
     '',
     `family: ${spec.family}`,
     '',
-    ...pool('controlPlane', spec.controlPlane, spec.controlPlane.count === 3 ? '                # one per availability domain' : ''),
-    ...pool('workers', spec.workers, spec.workers.count === 0 ? '                # 0: compact cluster, schedulable control plane' : ''),
+    ...pool('controlPlane', spec.controlPlane, PLANE_NOTES.get(spec.controlPlane.count) ?? ''),
+    ...pool('workers', spec.workers, spec.workers.count === 0 ? `                # 0: ${spec.controlPlane.count === 1 ? 'the one node runs everything' : 'compact cluster, schedulable control plane'}` : ''),
     'chris:',
     `  dataGib: ${spec.chris.dataGib}                # grows, never shrinks`,
     `  databaseGib: ${spec.chris.databaseGib}             # fixed after the first deploy`,
@@ -181,7 +225,8 @@ export function specYaml_parse(text: string): { spec: ClusterSpec } | { error: s
     if ('error' in step) return step;
     section = step.section;
   }
-  return { spec };
+  const plane: string | null = specPlane_check(spec);
+  return plane === null ? { spec } : { error: `controlPlane: ${plane}` };
 }
 
 /**
@@ -216,7 +261,6 @@ function specOption_apply(spec: ClusterSpec, name: string, value: string): strin
   if (name === '--plane' || name === '--workers') {
     const pool = poolArg_parse(value);
     if (pool === null) return `${name} takes <count>x<vCPU>/<GiB>, as 3x8/24, not '${value}'`;
-    if (name === '--plane' && pool.count !== 3) return '--plane: the control plane is three nodes, one per availability domain';
     Object.assign(name === '--plane' ? spec.controlPlane : spec.workers, pool);
     return null;
   }
@@ -241,7 +285,9 @@ export function specOptions_apply(base: ClusterSpec, options: ReadonlyMap<string
     const error: string | null = specOption_apply(spec, name, value);
     if (error !== null) return { error };
   }
-  return { spec };
+  // Checked once every option is in: `--plane 1x…` and `--workers` are judged together, in any order.
+  const plane: string | null = specPlane_check(spec);
+  return plane === null ? { spec } : { error: `--plane: ${plane}` };
 }
 
 /**
@@ -273,12 +319,19 @@ export interface SpecNode {
 }
 
 /**
- * The nodes a spec asks for, placed one per zone in turn.
+ * The nodes a spec asks for, placed one per zone in turn, as Oracle's stack
+ * places them: three control-plane nodes take one zone each, a single one
+ * takes the first zone, and workers spread over the zones from the first.
  *
  * @param cluster - The cluster's name, for the nodes' names.
  * @param spec - The spec.
  * @param zones - How many zones the region has.
  * @returns The nodes.
+ *
+ * @example
+ * ```ts
+ * specNodes_build('solo', { ...SPEC_DEFAULT, controlPlane: { ...SPEC_DEFAULT.controlPlane, count: 1 } }, 3); // [solo-cp-0 in zone 0]
+ * ```
  */
 export function specNodes_build(cluster: string, spec: ClusterSpec, zones: number): SpecNode[] {
   const nodes: SpecNode[] = [];
