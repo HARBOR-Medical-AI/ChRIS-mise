@@ -5,9 +5,11 @@
  *
  * Nine checks only read. The block-volume probe writes (a namespace with a
  * 50 GiB claim and a pod, deleted again), so it runs only under the `tasks`
- * tier and, without it, says so by name instead (decided 2026-10-22). Each
- * check is independent: a failure is a failed check, never the end of the
- * rest.
+ * tier and, without it, says so by name instead (decided 2026-10-22). A
+ * cluster with a file store has an eleventh, the file-store probe: a
+ * ReadWriteMany claim on `oci-fss` bound and deleted again, under the same
+ * tier. Each check is independent: a failure is a failed check, never the end
+ * of the rest.
  *
  * @module
  */
@@ -64,8 +66,11 @@ export function verifyKept_read(text: string, what: string): VerifyKept {
   return { at: kept.at, checks: [...read.kept, ...unread] };
 }
 
-/** The storage class ChRIS's claims use. */
+/** The storage class ChRIS's claims use: the default, a block volume each (Postgres, the queue). */
 export const STORAGE_CLASS: string = 'oci-bv';
+
+/** The ReadWriteMany storage class a cluster with a file store has: OCI File Storage over NFS, ChRIS's file store (`cluster/files.ts`). */
+export const FILES_STORAGE_CLASS: string = 'oci-fss';
 
 /** The annotation that makes a storage class the default. */
 const DEFAULT_CLASS_ANNOTATION: string = 'storageclass.kubernetes.io/is-default-class';
@@ -75,6 +80,12 @@ export const PLUGIN_CPU_CORES: number = 2;
 
 /** The namespace the volume probe makes and deletes. */
 export const PROBE_NAMESPACE: string = 'stratus-verify';
+
+/** The file-store probe's name: it runs on a cluster with a file store only. */
+const FILES_CHECK: string = 'file store';
+
+/** The namespace the file-store probe makes and deletes. */
+export const FILES_PROBE_NAMESPACE: string = 'stratus-verify-files';
 
 /** What the probe writes and reads back. */
 const PROBE_TEXT: string = 'stratus';
@@ -106,6 +117,8 @@ export interface VerifyContext {
   readonly addresses: { readonly api?: string; readonly apiInt?: string; readonly apps?: string };
   /** Whether the probe may write (the `tasks` tier). */
   readonly probe: boolean;
+  /** Whether the cluster has a file store (its build mounted one): the file-store probe runs only then. */
+  readonly fileStore?: boolean;
   readonly probeTimeoutMs: number;
   readonly pollMs: number;
   readonly signal?: AbortSignal;
@@ -201,7 +214,61 @@ export async function cpuFree_read(kube: KubeApi): Promise<NodeCpu[]> {
   }));
 }
 
-/** The checks, in `harbor-oci`'s order. */
+/** A check's answer: passed, failed or not run, and why. */
+interface CheckAnswer {
+  /** True passed, false failed, null not run. */
+  readonly ok: boolean | null;
+  /** What it rests on. */
+  readonly detail: string;
+}
+
+/**
+ * A claim's phase (`Pending`, `Bound`), or empty when it says none.
+ *
+ * @param kube - The cluster.
+ * @param path - The claim.
+ * @returns Its phase.
+ */
+async function claimPhase_read(kube: KubeApi, path: string): Promise<string> {
+  const status: unknown = Reflect.get(Object(await kube.json_get(path)), 'status');
+  const phase: unknown = typeof status === 'object' && status !== null ? Reflect.get(status, 'phase') : undefined;
+  return typeof phase === 'string' ? phase : '';
+}
+
+/**
+ * The file-store probe: a ReadWriteMany claim on `oci-fss`, in a namespace of
+ * its own, waited on until it binds (the CSI driver makes a file system for
+ * it on the cluster's mount target), then deleted with the namespace, which
+ * deletes that file system.
+ *
+ * @param context - What the checks read.
+ * @returns The check's answer.
+ */
+async function filesProbe_run(context: VerifyContext): Promise<CheckAnswer> {
+  if (!context.probe) return { ok: null, detail: `not run: it makes a ReadWriteMany ${FILES_STORAGE_CLASS} claim, which needs MANAGE at the door` };
+  const ns: string = `/api/v1/namespaces/${FILES_PROBE_NAMESPACE}`;
+  await context.kube.delete(ns).catch((): void => undefined);
+  await context.kube.json_post('/api/v1/namespaces', { apiVersion: 'v1', kind: 'Namespace', metadata: { name: FILES_PROBE_NAMESPACE } });
+  const started: number = Date.now();
+  let phase: string = '';
+  try {
+    await context.kube.json_post(`${ns}/persistentvolumeclaims`, {
+      apiVersion: 'v1', kind: 'PersistentVolumeClaim', metadata: { name: 'probe' },
+      spec: { accessModes: ['ReadWriteMany'], storageClassName: FILES_STORAGE_CLASS, resources: { requests: { storage: '1Gi' } } },
+    });
+    while (Date.now() - started < context.probeTimeoutMs && context.signal?.aborted !== true) {
+      phase = await claimPhase_read(context.kube, `${ns}/persistentvolumeclaims/probe`);
+      if (phase === 'Bound') break;
+      await wait(context.pollMs, context.signal);
+    }
+  } finally {
+    await context.kube.delete(ns).catch((): void => undefined);
+  }
+  const seconds: string = String(Math.round((Date.now() - started) / 1000));
+  return { ok: phase === 'Bound', detail: `ReadWriteMany ${FILES_STORAGE_CLASS} claim ${phase === '' ? 'timed out' : phase}, ${seconds}s` };
+}
+
+/** The checks, in `harbor-oci`'s order, the file-store probe last (on a cluster with a file store only). */
 const CHECKS: ReadonlyArray<{ name: string; how: 'reads' | 'writes'; run: (context: VerifyContext) => Promise<{ ok: boolean | null; detail: string }> }> = [
   {
     name: 'API', how: 'reads',
@@ -332,6 +399,7 @@ const CHECKS: ReadonlyArray<{ name: string; how: 'reads' | 'writes'; run: (conte
       return { ok: phase === 'Succeeded' && output === PROBE_TEXT, detail: `50Gi ${STORAGE_CLASS} pod ${phase || 'timed out'}, read back '${output}', ${Math.round((Date.now() - started) / 1000)}s` };
     },
   },
+  { name: FILES_CHECK, how: 'writes', run: filesProbe_run },
 ];
 
 /**
@@ -342,7 +410,7 @@ const CHECKS: ReadonlyArray<{ name: string; how: 'reads' | 'writes'; run: (conte
  */
 export async function verify_run(context: VerifyContext): Promise<VerifyCheck[]> {
   const results: VerifyCheck[] = [];
-  for (const check of CHECKS) {
+  for (const check of CHECKS.filter((entry): boolean => entry.name !== FILES_CHECK || context.fileStore === true)) {
     try {
       const answer = await check.run(context);
       results.push({ name: check.name, how: check.how, ...answer });

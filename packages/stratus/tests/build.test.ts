@@ -187,7 +187,7 @@ describe('building a cluster over the fakes', () => {
     expect(partly.condition).toBe('PARTLY TORN');
     expect(partly.billing).toBe(false);
     expect(partly.refused['build']).toBe('torn down part way: cluster teardown trial finishes it');
-    expect(partly.teardown?.steps.map((step): string => `${step.name}:${step.state}`)).toEqual(['destroy:done', 'dns:failed', 'image:not done', 'volumes:not done', 'stack:not done', 'compartment:not done', 'installer:not done']);
+    expect(partly.teardown?.steps.map((step): string => `${step.name}:${step.state}`)).toEqual(['mount:skipped', 'destroy:done', 'dns:failed', 'image:not done', 'volumes:not done', 'stack:not done', 'compartment:not done', 'installer:not done', 'files:not done']);
     // The second pass passes over what is done and runs the rest to GONE.
     const done: Set<TeardownStep> = new Set(['destroy']);
     const second: JobRecord = await runner.job_start(STEPS_SOURCE, teardownJob_id('trial'), 'teardown trial', teardownRun_make(store, deps.builder, deps.installer, 'trial', [], done)).finished;
@@ -226,7 +226,7 @@ describe('building a cluster over the fakes', () => {
     expect(second.data['stoppedBefore']).toBeUndefined();
     const record: ClusterRecord = store.record_read('trial') as ClusterRecord;
     expect(stepNext_find(record)).toBeNull();
-    expect(record.steps['verify']).toMatchObject({ state: 'done', note: '10 of 10 pass' });
+    expect(record.steps['verify']).toMatchObject({ state: 'done', note: '11 of 11 pass' });
     // The build ends at verify: ChRIS on it is chris deploy's, and the build touches none of it.
     expect(Object.keys(record.steps)).not.toContain('chris-deploy');
     expect(record.ids['cubeUrl']).toBeUndefined();
@@ -256,14 +256,14 @@ describe('building a cluster over the fakes', () => {
     const settles: BuildDeps = { ...deps, verifyWaitMs: 60_000, reach: { ...reach, kube_make: settling } };
     const job: JobRecord = await runner.job_start(STEPS_SOURCE, buildJob_id('trial'), 'build trial', buildRun_make('trial', 'verify', settles)).finished;
     expect(job.state).toBe('done');
-    expect(store.record_read('trial')?.steps['verify']).toMatchObject({ state: 'done', note: '10 of 10 pass' });
-    expect(runner.log_read(STEPS_SOURCE, buildJob_id('trial'))).toContain('verify: 9 of 10 pass, 1 fail; the cluster may still be settling, asking again: operators: 5 operators, not settled: kube-apiserver');
+    expect(store.record_read('trial')?.steps['verify']).toMatchObject({ state: 'done', note: '11 of 11 pass' });
+    expect(runner.log_read(STEPS_SOURCE, buildJob_id('trial'))).toContain('verify: 10 of 11 pass, 1 fail; the cluster may still be settling, asking again: operators: 5 operators, not settled: kube-apiserver');
     // A cluster that never settles fails the step when its time is up.
     store.record_update('trial', (record: ClusterRecord): void => { record.steps['verify'] = { state: 'not done' }; });
     const never: BuildDeps = { ...deps, verifyWaitMs: 0, reach: { ...reach, kube_make: (): KubeApi => new FakeKube({ nodes, degraded: ['etcd'] }) } };
     const failed: JobRecord = await runner.job_start(STEPS_SOURCE, buildJob_id('trial'), 'build trial', buildRun_make('trial', 'verify', never)).finished;
     expect(failed.state).toBe('failed');
-    expect(store.record_read('trial')?.steps['verify']).toMatchObject({ state: 'failed', note: '9 of 10 pass, 1 fail after 0 minutes: operators: 5 operators, not settled: etcd' });
+    expect(store.record_read('trial')?.steps['verify']).toMatchObject({ state: 'failed', note: '10 of 11 pass, 1 fail after 0 minutes: operators: 5 operators, not settled: etcd' });
   });
 
   it('stops where it was asked to, and a step already done repeats nothing', async () => {
@@ -323,7 +323,7 @@ describe('building a cluster over the fakes', () => {
   it('times a host wait and an install out', async () => {
     record_new('stuck');
     store.record_update('stuck', (record: ClusterRecord): void => {
-      for (const step of ['preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'dns', 'manifests']) record.steps[step] = { state: 'done' };
+      for (const step of ['preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'files', 'dns', 'manifests']) record.steps[step] = { state: 'done' };
       record.ids['clusterId'] = 'cluster-stuck';
       record.ids['infraEnvId'] = 'infraenv-stuck';
     });
@@ -333,7 +333,7 @@ describe('building a cluster over the fakes', () => {
     const workerSpec: ClusterSpec = { ...SPEC_DEFAULT, workers: { ...SPEC_DEFAULT.workers, count: 1 } };
     record_new('worked', workerSpec);
     store.record_update('worked', (record: ClusterRecord): void => {
-      for (const step of ['compartment', 'preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'dns', 'manifests']) record.steps[step] = { state: 'done' };
+      for (const step of ['compartment', 'preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'files', 'dns', 'manifests']) record.steps[step] = { state: 'done' };
       record.ids['clusterId'] = 'cluster-worked';
       record.ids['infraEnvId'] = 'infraenv-worked';
       record.billingAccepted = 'now';
@@ -544,7 +544,7 @@ describe('building a cluster over the fakes', () => {
     const untouched: CommandEnvelope = await cluster_run(context, ['build', 'trial']);
     expect(plain(untouched.rendered)).toBe('stopped before anything was made; its spec stays written on this host (cluster build trial asks again)\n');
     expect(surface.about[0]).toEqual({ purpose: 'stratus.cluster.build.prepare', subject: { cluster: 'trial' } });
-    expect(surface.asked[0]).toMatch(/^cluster build trial: before anything bills it makes the compartment clusters\/trial, the cluster and its infra-env at Red Hat, a discovery ISO with a public link valid seven days, and the infra plan; then it asks again before infra-apply, which starts billing at \$0\.6\d an hour \(compute and memory \(24 vCPU, 72 GiB\), the boot and ChRIS volumes, and 3 load balancers\)\. Already written: its spec, on this host \(cluster new\); a NO keeps it and makes nothing else\. Continue\? \[y\/N\]$/);
+    expect(surface.asked[0]).toMatch(/^cluster build trial: before anything bills it makes the compartment clusters\/trial, the cluster and its infra-env at Red Hat, a discovery ISO with a public link valid seven days, and the infra plan; then it asks again before infra-apply, which starts billing at \$0\.6\d an hour \(compute and memory \(24 vCPU, 72 GiB\), the boot and ChRIS volumes, and 3 load balancers; ChRIS's files on the file store at \$0\.30 a GB-month as they fill\)\. Already written: its spec, on this host \(cluster new\); a NO keeps it and makes nothing else\. Continue\? \[y\/N\]$/);
     expect(sink.text_get()).not.toContain('compartment: started');
     expect(store.record_read('trial')?.buildAccepted).toBeUndefined();
     // Yes, then no at billing: what is free is made, nothing bills; the billing question prices what SIZE priced.
@@ -552,7 +552,7 @@ describe('building a cluster over the fakes', () => {
     const declined: CommandEnvelope = await cluster_run(context, ['build', 'trial']);
     expect(plain(declined.rendered)).toBe('stopped before infra-apply; nothing bills (cluster build trial asks again)\n');
     expect(surface.about.at(-1)).toEqual({ purpose: 'stratus.cluster.build.bill', subject: { cluster: 'trial' } });
-    expect(surface.asked.at(-1)).toMatch(/^infra-apply creates 17 resources\. Billing starts at \$0\.6\d an hour \(compute and memory \(24 vCPU, 72 GiB\), the boot and ChRIS volumes, and 3 load balancers\)\. Continue\? \[y\/N\]$/);
+    expect(surface.asked.at(-1)).toMatch(/^infra-apply creates 17 resources\. Billing starts at \$0\.6\d an hour \(compute and memory \(24 vCPU, 72 GiB\), the boot and ChRIS volumes, and 3 load balancers; ChRIS's files on the file store at \$0\.30 a GB-month as they fill\)\. Continue\? \[y\/N\]$/);
     expect(sink.text_get()).toContain('infra-plan: done');
     // Asked once: the build goes on to billing's question alone.
     surface.answers = ['y'];

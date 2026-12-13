@@ -7,6 +7,8 @@
  */
 import type { KubeApi } from './kube.js';
 import { KubeError } from './kube.js';
+import { OCI_FILES_DRIVER } from '../cluster/files.js';
+import { FILES_STORAGE_CLASS } from '../cluster/verify.js';
 import type { VerifyReach } from '../commands/verify.js';
 import { TEST_PASSWORD_FILE, type ChrisCall, type ChrisWork } from './chris.js';
 
@@ -59,7 +61,7 @@ export class FakeKube implements KubeApi {
       };
     }
     if (path === '/apis/storage.k8s.io/v1/storageclasses') {
-      return { items: [{ metadata: { name: 'oci-bv', annotations: { 'storageclass.kubernetes.io/is-default-class': 'true' } } }, { metadata: { name: 'oci-bv-encrypted' } }] };
+      return { items: [{ metadata: { name: 'oci-bv', annotations: { 'storageclass.kubernetes.io/is-default-class': 'true' } } }, { metadata: { name: 'oci-bv-encrypted' } }, { metadata: { name: FILES_STORAGE_CLASS }, provisioner: OCI_FILES_DRIVER }] };
     }
     // The fake cluster's volumes: none made by its CSI driver (the fake keeps ChRIS's data in no block volume), so a teardown has none to remove.
     if (path === '/api/v1/persistentvolumes') return { items: [] };
@@ -71,7 +73,22 @@ export class FakeKube implements KubeApi {
     }
     const pod: RegExpMatchArray | null = /^\/api\/v1\/namespaces\/([^/]+)\/pods\/probe$/.exec(path);
     if (pod !== null && this.namespaces.has(pod[1] as string)) return { status: { phase: this.options.probeSucceeds === false ? 'Failed' : 'Succeeded' } };
+    const files: unknown = this.filesObject_find(path);
+    if (files !== null) return files;
     throw new KubeError(404, `GET ${path}: HTTP 404 not found`);
+  }
+
+  /**
+   * What the file store answers: its class, as the build's postinstall made it, and the file-store probe's claim, bound.
+   *
+   * @param path - The path asked.
+   * @returns The object, or null when the path is not the file store's.
+   */
+  private filesObject_find(path: string): unknown {
+    if (path === `/apis/storage.k8s.io/v1/storageclasses/${FILES_STORAGE_CLASS}`) return { metadata: { name: FILES_STORAGE_CLASS }, provisioner: OCI_FILES_DRIVER };
+    const claim: RegExpMatchArray | null = /^\/api\/v1\/namespaces\/([^/]+)\/persistentvolumeclaims\/probe$/.exec(path);
+    if (claim === null || !this.namespaces.has(claim[1])) return null;
+    return { status: { phase: this.options.probeSucceeds === false ? 'Pending' : 'Bound' } };
   }
 
   async text_get(path: string): Promise<string> {

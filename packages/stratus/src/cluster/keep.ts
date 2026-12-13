@@ -12,6 +12,7 @@
  */
 import { z } from 'zod';
 
+import { FILES_KIND, recordId_read } from './files.js';
 import type { ClusterRecord, ClusterStore } from './state.js';
 import type { BuildCall, CloudBuilder } from '../cloud/builder.js';
 import { keptLockSchema, lock_adopt, lock_newer, lock_read, type KeptLock } from '../kept/lock.js';
@@ -23,6 +24,21 @@ export interface ClusterKept {
   readonly lock?: KeptLock;
   /** What its teardown left on purpose, by kind, with when that was said. */
   readonly kept?: KeptParts;
+  /** Its kept file system (`cluster/files.ts`): what `cluster teardown <name> --all` destroys, from any host. */
+  readonly files?: KeptFiles;
+}
+
+/**
+ * A cluster's file system kept on purpose, as the vault holds it.
+ *
+ * @example
+ * const files: KeptFiles = { fileSystemId: 'ocid1.filesystem.oc1..x', stackRef: 'ocid1.ormstack.oc1..y' };
+ */
+export interface KeptFiles {
+  /** The file system. */
+  readonly fileSystemId: string;
+  /** The stack that holds it. */
+  readonly stackRef: string;
 }
 
 /**
@@ -39,7 +55,21 @@ export interface KeptParts {
 }
 
 /** A cluster's keep as the vault holds it, read back by its shape: whose it is, its lock, and what is kept on purpose. */
-const clusterKeptSchema = z.looseObject({ cluster: z.string(), lock: keptLockSchema.optional(), kept: z.object({ kinds: z.array(z.string()), at: z.string() }).optional() });
+const clusterKeptSchema = z.looseObject({
+  cluster: z.string(), lock: keptLockSchema.optional(), kept: z.object({ kinds: z.array(z.string()), at: z.string() }).optional(),
+  files: z.object({ fileSystemId: z.string(), stackRef: z.string() }).optional(),
+});
+
+/**
+ * The kept file system the record names, for the vault.
+ *
+ * @param record - The cluster's record.
+ * @returns It, or undefined when the record names none.
+ */
+function keptFiles_read(record: ClusterRecord): KeptFiles | undefined {
+  const [fileSystemId, stackRef] = [recordId_read(record, 'fileSystemId'), recordId_read(record, 'filesStackRef')];
+  return fileSystemId === undefined || stackRef === undefined ? undefined : { fileSystemId, stackRef };
+}
 
 /**
  * The newer of the record's and the vault's word on what is kept on purpose.
@@ -97,6 +127,8 @@ export function clusterLock_adopt(store: ClusterStore, name: string, kept: Clust
     const parts: KeptParts | undefined = keptParts_newer(current, kept?.kept);
     if (parts !== undefined) { current.kept = [...parts.kinds]; current.keptAt = parts.at; }
     current.keptHeld = kept?.kept?.at;
+    // A file system kept by a teardown on another host: its ids, so --all here destroys it.
+    if (kept?.files !== undefined && recordId_read(current, 'filesStackRef') === undefined && current.kept?.includes(FILES_KIND) === true) Object.assign(current.ids, { fileSystemId: kept.files.fileSystemId, filesStackRef: kept.files.stackRef });
   });
 }
 
@@ -116,7 +148,8 @@ export async function clusterLock_write(builder: CloudBuilder, store: ClusterSto
   const vault: ClusterKept | null = await clusterKept_read(builder, name, record.region);
   const lock: KeptLock = lock_newer(lock_read(record, true), vault?.lock) as KeptLock;
   const parts: KeptParts | undefined = keptParts_newer(record, vault?.kept);
-  const kept: ClusterKept = { cluster: name, lock, ...(parts === undefined ? {} : { kept: parts }) };
+  const files: KeptFiles | undefined = keptFiles_read(record);
+  const kept: ClusterKept = { cluster: name, lock, ...(parts === undefined ? {} : { kept: parts }), ...(files === undefined ? {} : { files }) };
   await builder.keep_write({ region: record.region, name: clusterKeepName_derive(name), content: JSON.stringify(kept) }, call);
   clusterLock_adopt(store, name, kept);
 }

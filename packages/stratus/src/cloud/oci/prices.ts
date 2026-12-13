@@ -132,6 +132,8 @@ export const SERVICE_PARTS = {
   vpuGibMonth: 'B91962',
   balancerHour: 'B93030',
   balancerMbpsHour: 'B93031',
+  /** "File Storage - Storage", a GB of storage capacity a month. */
+  fileGbMonth: 'B89057',
 } as const;
 
 /**
@@ -146,7 +148,8 @@ export function servicePrices_map(parts: ReadonlyMap<string, number>): ServicePr
   const balancerHour: number | undefined = parts.get(SERVICE_PARTS.balancerHour);
   const balancerMbpsHour: number | undefined = parts.get(SERVICE_PARTS.balancerMbpsHour);
   if (volumeGibMonth === undefined || vpuGibMonth === undefined || balancerHour === undefined || balancerMbpsHour === undefined) return null;
-  return { volumeGibMonth, vpuGibMonth, balancerHour, balancerMbpsHour, currency: PRICE_CURRENCY };
+  const fileGbMonth: number | undefined = parts.get(SERVICE_PARTS.fileGbMonth);
+  return { volumeGibMonth, vpuGibMonth, balancerHour, balancerMbpsHour, ...(fileGbMonth !== undefined ? { fileGbMonth } : {}), currency: PRICE_CURRENCY };
 }
 
 /**

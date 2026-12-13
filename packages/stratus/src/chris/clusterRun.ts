@@ -33,6 +33,7 @@ import { chrisKept_write } from './keep.js';
 import type { ChrisPlan } from './plan.js';
 import { CHRIS_PHASES, chrisPhaseNext_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from './store.js';
 import type { BuildCall, CloudBuilder } from '../cloud/builder.js';
+import { filesHandle_read, type FilesHandle } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
 import type { ClusterRecord, ClusterStore, StepRecord } from '../cluster/state.js';
 import type { VerifyReach } from '../commands/verify.js';
@@ -105,6 +106,7 @@ export function clusterChrisCall_make(deps: ClusterChrisDeps, name: string, clus
   const kubeconfig: string | null = deps.clusters.secret_read(cluster, 'kubeconfig');
   if (record === null || spec === null) throw new Error(`${cluster}: no such cluster, or its spec does not read`);
   if (kubeconfig === null) throw new Error(`${cluster}: no kubeconfig kept: its build has not run`);
+  const files: FilesHandle | undefined = filesHandle_read(record);
   return {
     kube: deps.reach.kube_make(kubeconfig),
     host: deps.host ?? hostRun_spawn,
@@ -113,6 +115,7 @@ export function clusterChrisCall_make(deps: ClusterChrisDeps, name: string, clus
     cubeHost: clusterCubeHost_derive(record),
     spec,
     release: CHRIS_RELEASE,
+    ...(files !== undefined ? { files } : {}),
     waits: deps.waits ?? CHRIS_WAITS,
     secret_read: (file: string): string | null => deps.chris.secret_read(name, file) ?? deps.clusters.secret_read(cluster, file),
     secret_write: (file: string, text: string): void => { deps.chris.secret_write(name, file, text); },

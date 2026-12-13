@@ -31,6 +31,7 @@
  */
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 
+import { clusterFiles_build, filesClass_ensure, filesHandle_read } from './files.js';
 import { specNodes_build, type ClusterSpec, type SpecNode } from './spec.js';
 import type { ClusterRecord, ClusterStore, StepRecord } from './state.js';
 import { verify_run, verifyChecks_keep, type VerifyCheck } from './verify.js';
@@ -45,7 +46,7 @@ import type { ChrisWaits, ChrisWork, HostRun } from '../kube/chris.js';
  * d18-split); a record that still carries the steps a build once ran after
  * `verify` keeps them, and they are never read.
  */
-export const BUILD_STEPS: ReadonlyArray<string> = ['compartment', 'preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'dns', 'manifests', 'hosts', 'run', 'postinstall', 'verify'];
+export const BUILD_STEPS: ReadonlyArray<string> = ['compartment', 'preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'files', 'dns', 'manifests', 'hosts', 'run', 'postinstall', 'verify'];
 
 /** The first step that bills: the run stops before it until the cost is accepted. */
 export const FIRST_BILLING_STEP: string = 'infra-apply';
@@ -204,6 +205,30 @@ function hostRegistered_record(call: StepCall, assigned: Set<string>, host: Inst
   assigned.add(host.id);
   call.log(`${host.name} registered${host.zone !== '' ? ` in ${host.zone}` : ''} · role ${role}`);
 }
+/**
+ * The `files` step: the cluster's file store, its file system kept outside the cluster's stack (`files.ts`).
+ *
+ * @param call - The step.
+ * @returns The step's note.
+ */
+function filesStep_run(call: StepCall): Promise<string> {
+  return clusterFiles_build({ name: call.name, log: call.log, signal: call.signal, builder: call.deps.builder, store: call.deps.store });
+}
+
+/**
+ * The `postinstall` step: the file store's StorageClass, when the build mounted one.
+ *
+ * @param call - The step.
+ * @returns The step's note.
+ * @throws {Error} When the session cannot reach the cluster.
+ */
+async function postinstallStep_run(call: StepCall): Promise<string> {
+  const record: ClusterRecord = call.record();
+  if (filesHandle_read(record) === undefined) return 'nothing to do after the install on this cloud';
+  if (call.deps.reach === undefined) throw new Error('this session cannot reach a cluster');
+  return filesClass_ensure(call.deps.reach.kube_make(kubeconfig_need(call)), record);
+}
+
 /** Each step's work. */
 const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> = {
   compartment: async (call: StepCall): Promise<string> => {
@@ -264,6 +289,8 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
     call.deps.store.file_write(call.name, 'manifests.json', `${JSON.stringify(outputs.manifests, null, 2)}\n`);
     return `${plan_count(plan).create} created; billing since ${new Date().toISOString().slice(0, 16)}`;
   },
+  // The file store: its file system kept outside the cluster's stack, its mount in the cluster's network (files.ts).
+  files: filesStep_run,
   dns: async (call: StepCall): Promise<string> => {
     const record: ClusterRecord = call.record();
     const outputs: InfraOutputs = { stackRef: id_need(record, 'stackRef', 'infra-apply'), apiIp: id_need(record, 'apiIp', 'infra-apply'), apiIntIp: id_need(record, 'apiIntIp', 'infra-apply'), appsIp: id_need(record, 'appsIp', 'infra-apply'), manifests: [] };
@@ -326,7 +353,7 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
     }
     return 'stopped while installing';
   },
-  postinstall: async (): Promise<string> => 'nothing to do after the install on this cloud',
+  postinstall: postinstallStep_run,
   verify: async (call: StepCall): Promise<string> => {
     if (call.deps.reach === undefined) throw new Error('this session cannot reach a cluster');
     const reach: VerifyReach = call.deps.reach;
@@ -341,6 +368,7 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
         addresses: { api: record.ids['apiIp'], apiInt: record.ids['apiIntIp'], apps: record.ids['appsIp'] },
         // The build runs under the tasks tier, so the volume probe may write.
         probe: true, probeTimeoutMs: reach.probeTimeoutMs, pollMs: reach.pollMs, signal: call.signal,
+        fileStore: filesHandle_read(record) !== undefined,
       });
       const summary: string = verifyChecks_keep(call.deps.store, call.name, checks);
       const failed: VerifyCheck[] = checks.filter((check: VerifyCheck): boolean => check.ok === false);

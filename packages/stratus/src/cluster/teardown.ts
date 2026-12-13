@@ -9,13 +9,20 @@
  * from its PersistentVolumes before the destroy: OCI's attribution tag on them
  * is the same for every cluster, so it cannot say whose they are.
  *
+ * The file store's mount goes first (the cluster's subnet cannot go while a
+ * mount target stands in it); its file system is kept on purpose last, and
+ * recorded so in the tenancy's keep, unless the teardown was asked `--all`.
+ *
  * @module
  */
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
-import type { KubeApi } from '../kube/kube.js';
-import { EARLIER_PASS, teardownStep_run, type CloudBuilder, type TeardownCall, type TeardownStep, type TeardownStepState } from '../cloud/builder.js';
-import type { Installer } from '../installer/installer.js';
+
+import { filesKept_record, filesStack_drop, mountStack_drop } from './files.js';
+import { clusterLock_write } from './keep.js';
 import type { ClusterRecord, ClusterStore, TeardownStepRecord } from './state.js';
+import { EARLIER_PASS, teardownStep_run, type BuildCall, type CloudBuilder, type TeardownCall, type TeardownStep, type TeardownStepState } from '../cloud/builder.js';
+import type { Installer } from '../installer/installer.js';
+import type { KubeApi } from '../kube/kube.js';
 
 /** The CSI driver whose volumes are the cloud's block volumes. */
 export const OCI_BLOCK_DRIVER: string = 'blockvolume.csi.oraclecloud.com';
@@ -34,6 +41,66 @@ export async function clusterVolumes_read(kube: KubeApi): Promise<string[]> {
 }
 
 /**
+ * A task's call, as a cloud's builder is handed one: its log and its stop.
+ *
+ * @param context - The task.
+ * @returns The call.
+ *
+ * @example
+ * const call: BuildCall = jobCall_make(context);
+ */
+export function jobCall_make(context: Pick<JobContext, 'log_write' | 'signal'>): BuildCall {
+  return { log: (line: string): void => { context.log_write(line); }, signal: context.signal };
+}
+
+/**
+ * Writes what the record keeps on purpose (its file system among it) to the
+ * tenancy's keep; a refusal leaves it on this host and is logged.
+ *
+ * @param call - The step's log and stop.
+ * @param store - The clusters.
+ * @param builder - The cloud.
+ * @param name - The cluster.
+ *
+ * @example
+ * await clusterKeep_sync(call, store, builder, 'trial');
+ */
+export async function clusterKeep_sync(call: BuildCall, store: ClusterStore, builder: CloudBuilder, name: string): Promise<void> {
+  if (builder.keep_write === undefined) return;
+  try {
+    await clusterLock_write(builder, store, name, call);
+  } catch (error: unknown) {
+    call.log(`the keep stays on this host only: the tenancy did not take it (${error instanceof Error ? error.message : String(error)})`);
+  }
+}
+
+/**
+ * The teardown's last step: the cluster's file system destroyed when asked
+ * (`--all`), else kept on purpose, said on the record and in the tenancy's
+ * keep so every session reads it.
+ *
+ * @param call - The teardown's call.
+ * @param store - The clusters.
+ * @param builder - The cloud.
+ * @param name - The cluster.
+ * @param all - Whether the file system goes too.
+ * @returns What went, or null when the file system was kept or there was none.
+ */
+async function filesStep_run(call: TeardownCall, store: ClusterStore, builder: CloudBuilder, name: string, all: boolean): Promise<string | null> {
+  if (all) {
+    const went: string | null = await teardownStep_run(call, 'files', (): Promise<string | null> => filesStack_drop(store, builder, name, call));
+    if (went !== null) await clusterKeep_sync(call, store, builder, name);
+    return went;
+  }
+  if (call.done.has('files')) { call.step('files', 'done', EARLIER_PASS); return null; }
+  const id: string | null = filesKept_record(store, name);
+  if (id === null) { call.step('files', 'skipped', 'no file system'); return null; }
+  call.step('files', 'skipped', `kept on purpose: the file system ${id} (cluster teardown ${name} --all removes it)`);
+  await clusterKeep_sync(call, store, builder, name);
+  return null;
+}
+
+/**
  * The job that tears a cluster down.
  *
  * @param store - The clusters.
@@ -43,9 +110,10 @@ export async function clusterVolumes_read(kube: KubeApi): Promise<string[]> {
  * @param volumeIds - The cluster's own volumes, read before.
  * @param done - The steps an earlier pass finished: passed over, not asked for again.
  * @param shown - Called as each step begins and ends, the record written: a surface watching redraws.
+ * @param all - Whether the kept file system goes too (`cluster teardown --all`).
  * @returns The job's work.
  */
-export function teardownRun_make(store: ClusterStore, builder: CloudBuilder, installer: Installer | null, name: string, volumeIds: ReadonlyArray<string>, done: ReadonlySet<TeardownStep> = new Set(), shown: () => void = (): void => undefined): JobRun {
+export function teardownRun_make(store: ClusterStore, builder: CloudBuilder, installer: Installer | null, name: string, volumeIds: ReadonlyArray<string>, done: ReadonlySet<TeardownStep> = new Set(), shown: () => void = (): void => undefined, all: boolean = false): JobRun {
   return async (context: JobContext): Promise<void> => {
     const record: ClusterRecord | null = store.record_read(name);
     if (record === null) throw new Error(`${name}: no such cluster`);
@@ -68,13 +136,15 @@ export function teardownRun_make(store: ClusterStore, builder: CloudBuilder, ins
       if (state !== 'running') context.log_write(`${stepName}: ${state}${note !== undefined ? ` (${note})` : ''}`);
       shown();
     };
-    const call: TeardownCall = { log: (line: string): void => context.log_write(line), signal: context.signal, step, done };
-    const gone: string[] = await builder.teardown_run({
+    const call: TeardownCall = { ...jobCall_make(context), step, done };
+    const mount: string | null = await teardownStep_run(call, 'mount', (): Promise<string | null> => mountStack_drop(store, builder, name, call));
+    const gone: string[] = mount === null ? [] : [mount];
+    gone.push(...await builder.teardown_run({
       cluster: name, region: record.region, compartmentId: record.compartmentId ?? '', baseDomain: record.baseDomain, volumeIds,
       ...(record.ids['stackRef'] !== undefined ? { stackRef: record.ids['stackRef'] } : {}),
       ...(record.ids['isoObject'] !== undefined ? { isoObject: record.ids['isoObject'] } : {}),
       ...(record.ids['isoLinkId'] !== undefined ? { isoLinkId: record.ids['isoLinkId'] } : {}),
-    }, call);
+    }, call));
     if (context.signal.aborted) return;
     const installed: string | null = await teardownStep_run(call, 'installer', async (): Promise<string | null> => {
       if (installer === null || record.ids['clusterId'] === undefined || record.ids['infraEnvId'] === undefined) return null;
@@ -82,6 +152,8 @@ export function teardownRun_make(store: ClusterStore, builder: CloudBuilder, ins
       return 'the installer\'s cluster and infra-env';
     });
     if (installed !== null) gone.push(installed);
+    const files: string | null = await filesStep_run(call, store, builder, name, all);
+    if (files !== null) gone.push(files);
     store.record_update(name, (current: ClusterRecord): void => { current.gone = now(); });
     context.log_write(`gone: ${gone.join('; ')}`);
   };

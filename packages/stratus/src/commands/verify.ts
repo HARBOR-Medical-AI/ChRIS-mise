@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import chalk from 'chalk';
 import { envelope_error, envelope_ok, type CommandEnvelope } from '@fnndsc/menu';
 import { commandCancellation_enable, commandCancellation_signalGet, surface_get } from '@fnndsc/brasa/core';
+import { filesHandle_read } from '../cluster/files.js';
 import { kubeconfig_read, type KubeApi } from '../kube/kube.js';
 import { httpsStatus_get, kubeApi_make } from '../kube/kubeHttp.js';
 import type { ShownCluster } from '../cluster/view.js';
@@ -104,6 +105,7 @@ export async function clusterVerify_run(context: BuildCommandContext, reach: Ver
     expectedNodes: spec === null ? 0 : spec.controlPlane.count + spec.workers.count,
     addresses: { api: record.ids['apiIp'], apiInt: record.ids['apiIntIp'], apps: record.ids['appsIp'] },
     probe: surface_get().capabilities.tasks === true,
+    fileStore: filesHandle_read(record) !== undefined,
     probeTimeoutMs: reach.probeTimeoutMs,
     pollMs: reach.pollMs,
     ...(commandCancellation_signalGet() !== undefined ? { signal: commandCancellation_signalGet() } : {}),

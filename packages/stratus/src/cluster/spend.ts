@@ -6,6 +6,8 @@
  * Machines bill by vCPU and memory while running; volumes by size and
  * performance whatever the machine does; load balancers by the hour and their
  * minimum bandwidth. Buckets, networks and DNS zones are free at this scale.
+ * A cluster's file store bills by the GB it holds (OCI File Storage, list
+ * part B89057; its mount target is free): its rate is said beside the sum.
  * The figures are estimates at list price, not the bill: discounts, free
  * tiers and traffic are not in them, and the lines say so.
  *
@@ -41,6 +43,8 @@ export interface Spend {
   readonly currency: string;
   /** How many items could not be priced. */
   readonly unpriced: number;
+  /** A GB of file storage a month, when the list prices it: a file store bills as it fills, so its rate is said, not a sum. */
+  readonly fileGbMonth?: number;
 }
 
 /**
@@ -125,7 +129,23 @@ export async function spend_read(driver: CloudDriver, compartmentId: string, reg
     soFar: items.reduce((sum: number, entry: SpendItem): number => sum + (entry.soFar ?? 0), 0),
     currency: service?.currency ?? prices[0]?.currency ?? 'USD',
     unpriced: items.filter((entry: SpendItem): boolean => entry.hourly === null).length,
+    ...(service?.fileGbMonth !== undefined ? { fileGbMonth: service.fileGbMonth } : {}),
   };
+}
+
+/**
+ * A file store's rate in words: it bills by the GB it holds, which starts
+ * near nothing, so the rate is said rather than a guess at a sum.
+ *
+ * @param fileGbMonth - A GB a month, or undefined when not priced.
+ * @param currency - Its currency.
+ * @returns `file store $0.30 a GB-month as it fills`, or the words for a rate not priced.
+ *
+ * @example
+ * filesRate_words(0.3, 'USD'); // 'file store $0.30 a GB-month as it fills'
+ */
+export function filesRate_words(fileGbMonth: number | undefined, currency: string): string {
+  return fileGbMonth === undefined ? 'file store not priced (billed by the GB it holds)' : `file store ${money_words(fileGbMonth, currency)} a GB-month as it fills`;
 }
 
 /**

@@ -21,7 +21,8 @@
 import { createHash } from 'node:crypto';
 import { jobLogLine_keep } from './jobLog.js';
 import type { ClusterSpec } from '../../cluster/spec.js';
-import { teardownStep_run, type BuildCall, type CloudBuilder, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest } from '../builder.js';
+import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest } from '../builder.js';
+import { filesModule_digest, filesModule_zip, filesVariables_build, mountVariables_build } from './modules/files.js';
 import { netModule_digest, netModule_zip, netVariables_build } from './modules/net.js';
 import { moduleInputs_raise, VM_SHAPE, vmDataVariables_build, vmMachineVariables_build, vmModule_digest, vmModule_zip } from './modules/vm.js';
 import { Readable } from 'node:stream';
@@ -45,8 +46,39 @@ export const STACK_RELEASE = {
 /** The freeform tag a cluster's stack carries, so a fresh bastion finds it (D4). */
 export { CLUSTER_TAG };
 
+/** A module stratus keeps as Terraform of its own: its stack's zip, and how its stack is called and described. */
+interface ModuleEntry {
+  /** The module's zip. */
+  readonly zip: () => Buffer;
+  /** Which release of it a stack runs. */
+  readonly digest: () => string;
+  /** What its stack is called after its owner (`<owner> · its data`). */
+  readonly called: string;
+  /** Its stack's description. */
+  readonly description: (owner: string) => string;
+  /** Its stack's variables, from the plan's request. */
+  readonly variables: (request: ModulePlanRequest) => Record<string, string>;
+}
+
+/**
+ * A cluster's file-store module as the table holds it: the kept file system's, or its mount's.
+ *
+ * @param which - The file system's module or the mount's.
+ * @returns Its entry.
+ */
+function filesModule_entry(which: 'files' | 'mount'): ModuleEntry {
+  const variables_build: typeof filesVariables_build = which === 'files' ? filesVariables_build : mountVariables_build;
+  const zip_make = (): Buffer => filesModule_zip(which);
+  const digest_make = (): string => filesModule_digest(which);
+  const description_make = (owner: string): string => (which === 'files'
+    ? `The cluster ${owner}'s file system, its ChRIS file store: kept when the cluster goes.`
+    : `The cluster ${owner}'s mount target, NFS rules, export and file-storage policy.`);
+  const request_lower = (request: ModulePlanRequest): Record<string, string> => variables_build({ name: request.owner.name, region: request.region, compartmentId: request.placeId, inputs: request.inputs });
+  return { zip: zip_make, digest: digest_make, called: which === 'files' ? 'its file system' : 'its file mount', description: description_make, variables: request_lower };
+}
+
 /** The modules stratus keeps as Terraform of its own, each its stack's zip and how its stack is called. */
-const MODULES: Readonly<Record<StackModule, { zip: () => Buffer; digest: () => string; called: string; description: (owner: string) => string; variables: (request: ModulePlanRequest) => Record<string, string> }>> = {
+const MODULES: Readonly<Record<StackModule, ModuleEntry>> = {
   net: {
     zip: netModule_zip, digest: netModule_digest, called: 'a network',
     description: (owner: string): string => `The network ${owner}: its VCN, gateway, subnet and bastion.`,
@@ -62,6 +94,8 @@ const MODULES: Readonly<Record<StackModule, { zip: () => Buffer; digest: () => s
     description: (owner: string): string => `The VM ${owner}'s machine: its instance, boot disk, security group and the data volume's attachment.`,
     variables: (request: ModulePlanRequest): Record<string, string> => vmMachineVariables_build({ name: request.owner.name, region: request.region, compartmentId: request.placeId, inputs: request.inputs }),
   },
+  clusterFiles: filesModule_entry('files'),
+  clusterMount: filesModule_entry('mount'),
 };
 
 /** How long a discovery image's link lasts, in days. */
@@ -280,6 +314,26 @@ export class OciBuilder implements CloudBuilder {
     call.log(own.made ? `made the compartment ${CLUSTERS_COMPARTMENT}/${request.cluster}` : `${CLUSTERS_COMPARTMENT}/${request.cluster} is there`);
     await this.compartment_awaitActive(api, own.id, call);
     return own;
+  }
+
+  /**
+   * The `clusters` compartment under the tenancy root, where a cluster's kept
+   * file system lives: beside the cluster's own compartment, which its
+   * teardown removes.
+   *
+   * @param request - The region its calls go through.
+   * @param call - The step's log and stop.
+   * @returns The compartment's id.
+   *
+   * @example
+   * const placeId: string = await builder.filesPlace_resolve({ region: 'us-ashburn-1' }, call);
+   */
+  async filesPlace_resolve(request: FilesPlaceRequest, call: BuildCall): Promise<string> {
+    const api: OciBuildApi = this.api_resolve(request.region);
+    const tenancy = await api.tenancy_get();
+    const parent = await api.compartmentChild_ensure(tenancy.id, CLUSTERS_COMPARTMENT, 'The OpenShift clusters stratus builds, one compartment each', { 'mise-role': 'clusters' });
+    await this.compartment_awaitActive(api, parent.id, call);
+    return parent.id;
   }
 
   /**

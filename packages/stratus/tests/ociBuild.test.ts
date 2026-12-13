@@ -364,7 +364,7 @@ describe('cluster teardown', () => {
     expect(store.record_read('harbor')?.gone).toBeDefined();
     surface.answer = 'trial';
     expect((await cluster_run(context, ['teardown', 'nope'])).renderedErr).toBe('cluster teardown: nope: no such cluster\n');
-    expect((await cluster_run(context, ['teardown'])).renderedErr).toBe('cluster: teardown: missing operand <name>; usage: cluster teardown <name>\n');
+    expect((await cluster_run(context, ['teardown'])).renderedErr).toBe('cluster: teardown: missing operand <name>; usage: cluster teardown [--all] <name>\n');
     const blind: ClusterCommandContext = { ...context, build: { ...context.build!, verifyReach: { ...context.build!.verifyReach!, kube_make: (): KubeApi => ({ ...new FakeKube({ nodes: [] }), json_get: async () => { throw new Error('unreachable'); } }) as KubeApi } } };
     expect((await cluster_run(blind, ['teardown', 'trial'])).renderedErr).toBe("cluster teardown: trial: cannot read the cluster's volumes (unreachable): refusing, they would be left billing\n");
     // The refusal is kept on the record, so a screen coming back says it, until a teardown starts.

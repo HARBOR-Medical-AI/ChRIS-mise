@@ -460,7 +460,7 @@ export function fakeCloud_sample(tenancy: string = 'fnndsc'): FakeCloud {
       { shape: 'VM.Standard.E5.Flex', vcpuHour: 0.015, gibHour: 0.002, currency: 'USD' },
       { shape: 'VM.Standard.A2.Flex', vcpuHour: 0.007, gibHour: 0.002, currency: 'USD' },
     ],
-    servicePrices: { volumeGibMonth: 0.0255, vpuGibMonth: 0.0017, balancerHour: 0.0113, balancerMbpsHour: 0.0001, currency: 'USD' },
+    servicePrices: { volumeGibMonth: 0.0255, vpuGibMonth: 0.0017, balancerHour: 0.0113, balancerMbpsHour: 0.0001, fileGbMonth: 0.3, currency: 'USD' },
     ...fakeResources_sample(region, 'ocid1.compartment.oc1..harbor'),
   };
 }

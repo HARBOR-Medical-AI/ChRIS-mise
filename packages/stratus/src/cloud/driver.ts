@@ -127,6 +127,8 @@ export interface ServicePrices {
   readonly balancerHour: number;
   /** A megabit per second of its minimum bandwidth, an hour. */
   readonly balancerMbpsHour: number;
+  /** A GB of file storage (OCI File Storage) a month, billed as used; absent when the list does not price it. */
+  readonly fileGbMonth?: number;
   readonly currency: string;
 }
 

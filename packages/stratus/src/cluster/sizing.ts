@@ -90,11 +90,13 @@ export function specCostWhole_compute(spec: ClusterSpec, shape: CloudShape | und
   if (base === null || services === null) return base;
   const volumeHour = (gib: number, tier: string): number => (gib * (services.volumeGibMonth + (TIER_VPUS[tier] ?? 10) * services.vpuGibMonth)) / HOURS_A_MONTH;
   const boot: number = volumeHour(spec.controlPlane.count * spec.controlPlane.bootGib, spec.controlPlane.bootTier) + volumeHour(spec.workers.count * spec.workers.bootGib, spec.workers.bootTier);
-  const chrisGib: number = spec.chris.dataGib + spec.chris.databaseGib + spec.chris.queueGib;
+  // ChRIS's files go on the file store when the list prices one: billed by the GB they fill, its rate said, not summed.
+  const files: number | undefined = services.fileGbMonth;
+  const chrisGib: number = (files === undefined ? spec.chris.dataGib : 0) + spec.chris.databaseGib + spec.chris.queueGib;
   const balancers: number = BALANCERS * (services.balancerHour + BALANCER_MBPS * services.balancerMbpsHour);
   const vcpu: number = spec.controlPlane.count * spec.controlPlane.vcpu + spec.workers.count * spec.workers.vcpu;
   const gib: number = spec.controlPlane.count * spec.controlPlane.ramGib + spec.workers.count * spec.workers.ramGib;
-  return { hourly: base.hourly + boot + volumeHour(chrisGib, 'balanced') + balancers, currency: base.currency, covers: `compute and memory (${vcpu} vCPU, ${gib} GiB), the boot and ChRIS volumes, and ${BALANCERS} load balancers` };
+  return { hourly: base.hourly + boot + volumeHour(chrisGib, 'balanced') + balancers, currency: base.currency, covers: `compute and memory (${vcpu} vCPU, ${gib} GiB), the boot and ChRIS volumes, and ${BALANCERS} load balancers${files === undefined ? '' : `; ChRIS's files on the file store at ${base.currency === 'USD' ? '$' : `${base.currency} `}${files.toFixed(2)} a GB-month as they fill`}` };
 }
 
 /**
