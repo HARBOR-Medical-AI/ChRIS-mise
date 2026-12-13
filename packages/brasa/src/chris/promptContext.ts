@@ -11,12 +11,14 @@
  * @module
  */
 
-import { jobsState_derive, type JobsState } from './jobsState.js';
-import type { ProcFeedPromptProgress } from '@fnndsc/menu';
-import { session } from '../session/index.js';
-import { warmupFailures_list, warmupPending_list, type WarmupFailure } from '../core/warmupFailures.js';
-import { context_getSingle } from '@fnndsc/salsa';
 import { type ProcFeed, pace_get, type CubePace, type ProcRosterSyncKind, SingleContext, procCache_get, type ProcCacheLifecycle, type ProcFeedLoadProgress, type ProcPromptProgress, type ProcPromptState, type ProcWarmupProgress, type ProcLandedFeed } from '@fnndsc/cumin';
+import type { ProcFeedPromptProgress } from '@fnndsc/menu';
+import { context_getSingle } from '@fnndsc/salsa';
+
+import { jobsState_derive, type JobsState } from './jobsState.js';
+import { homePath_derive } from '../builtins/utils.js';
+import { warmupFailures_list, warmupPending_list, type WarmupFailure } from '../core/warmupFailures.js';
+import { session } from '../session/index.js';
 
 /**
  * The engine-known facts a prompt reflects, independent of any theme.
@@ -29,6 +31,8 @@ export interface SessionPromptContext {
   user: string;
   uri: string;
   cwd: string;
+  /** The session's home, `/home/<user>`, as the backend's `home_get` names it; absent offline. */
+  home?: string;
   pacsserver: string | null;
   physicalMode: boolean;
   lastExitCode: number;
@@ -197,6 +201,7 @@ export async function sessionPromptContext_build(
     user:                  isOffline ? 'disconnected' : (context.user ?? 'disconnected'),
     uri:                   isOffline ? 'no-cube'      : (context.URL  ?? 'no-cube'),
     cwd:                   isOffline ? '/'            : cwd,
+    ...(isOffline ? {} : { home: homePath_derive(context.user) }),
     pacsserver:            context.pacsserver ?? null,
     physicalMode:          session.physicalMode_get(),
     lastExitCode:          options.lastExitCode ?? 0,

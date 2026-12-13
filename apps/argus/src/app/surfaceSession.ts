@@ -34,6 +34,7 @@ import { askOwner_find } from './vmController.js';
 import type { OutputChannel, ProgressMessage, SurfaceAsk, SurfaceEdit } from '../calypso/client.js';
 import { argusLine_run, argusLineRun_make, claims_list, relayedAnswer_make, viewScript_run, type ArgusLineRun, type RelayedAnswer } from '../console/argusLang.js';
 import { ArgusProgress } from '../console/progress.js';
+import { promptHome_take } from '../console/promptBar.js';
 import type { TerminalScreen } from '../console/terminalScreen.js';
 import { listingNumbering_set } from '../features/roster/numbering.js';
 import { element_require } from '../frame/dom.js';
@@ -223,12 +224,13 @@ export function surfaceAsks_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'asks
  * surfaceTells_wire(surface);
  * ```
  */
-export function surfaceTells_wire(s: Pick<SurfaceState, 'argusHost' | 'buildWatch' | 'consoleModels_take' | 'consoleScreen' | 'daemonStale' | 'editorModule' | 'filesPanel' | 'handlersSession' | 'laneInstrument' | 'pacsPanel' | 'panels' | 'promptIdentity' | 'promptUser' | 'restart' | 'router' | 'scriptScreen' | 'signals' | 'statusBar' | 'terminal' | 'vmController'>): void {
+export function surfaceTells_wire(s: Pick<SurfaceState, 'argusHost' | 'buildWatch' | 'consoleModels_take' | 'consoleScreen' | 'daemonStale' | 'editorModule' | 'filesPanel' | 'handlersSession' | 'laneInstrument' | 'pacsPanel' | 'panels' | 'promptHome' | 'promptIdentity' | 'promptUser' | 'restart' | 'router' | 'scriptScreen' | 'signals' | 'statusBar' | 'terminal' | 'vmController'>): void {
   // What the session tells the surface: edits, the prompt, telemetry, lines, other surfaces, staleness, closing, watches, numbering.
   s.handlersSession = {
     edit_receive: (request: SurfaceEdit): boolean => s.editorModule.edit_receive(request), // `edit` opens a pane here
     promptline_receive: (context: PromptContext): void => {
       s.promptUser = context.user;
+      s.promptHome = promptHome_take(context);
       // The prompt's own two facts, in the shape every attach line takes.
       s.promptIdentity = context.uri === '' ? context.user : `${context.user}@${context.uri}`;
       // The smoke suite is argus's only executable verification — there
@@ -243,7 +245,7 @@ export function surfaceTells_wire(s: Pick<SurfaceState, 'argusHost' | 'buildWatc
       s.statusBar.promptContext_show(context);
       cascade?.promptContext_observe(context);
       s.signals.promptContext_take(context);
-      for (const panel of s.panels.values('files')) panel.home_set(context.user === '' ? null : `/home/${context.user}`);
+      for (const panel of s.panels.values('files')) panel.home_set(s.promptHome);
     },
     telemetry_receive: (index: { jobs: number; feeds: number }, extra?: { lane?: LaneTelemetry; cube?: CubeTelemetry; state?: JobsStateTelemetry; surfaces?: SurfaceSeen[] }): void => {
       s.signals.telemetry_take(index, extra);

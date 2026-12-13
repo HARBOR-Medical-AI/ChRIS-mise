@@ -43,6 +43,7 @@ function pane_build(): { dispose: () => void; panel: FilesPanel } {
     vfsUrl_build: (path: string): string => path,
     downloadUrl_build: (path: string): string => path,
     promptUser: (): string | null => null,
+    promptHome_get: (): string | null => null,
     template_stamp: (): HTMLElement => {
       const holder: HTMLElement = document.createElement('div');
       holder.innerHTML = TEMPLATE;

@@ -6,19 +6,21 @@ import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { FakeDriver, fakeCloud_sample } from '../src/cloud/fake/driver.js';
-import { StratusSession, configDir_default } from '../src/session.js';
+import { StratusSession, configDir_default, homeName_derive } from '../src/session.js';
 
 describe('StratusSession', () => {
   let configDir: string;
   beforeEach(() => { configDir = mkdtempSync(path.join(tmpdir(), 'stratus-session-')); });
   afterEach(() => { rmSync(configDir, { recursive: true, force: true }); });
 
-  it('is the cloud user at the tenancy, at home in clusters/, in the credential\'s region', async () => {
+  it('is the cloud user at the tenancy, at home in /home/<user> on its host, in the credential\'s region', async () => {
     const session = new StratusSession({ driver: new FakeDriver(fakeCloud_sample()), configDir });
     await session.init();
     expect(await session.identity_get()).toEqual({ user: 'rudolph', where: 'fnndsc', connected: true });
     expect(await session.user_get()).toBe('rudolph');
-    expect(await session.home_get()).toBe('/net/oci/fnndsc/clusters');
+    expect(await session.home_get()).toBe('/home/rudolph');
+    expect(session.homeName).toBe('rudolph');
+    expect(session.homePath).toBe('/home/rudolph');
     expect(session.mount).toBe('/net/oci');
     expect(session.tenancyPath).toBe('/net/oci/fnndsc');
     expect(session.cloud).toBe('oci');
@@ -49,21 +51,32 @@ describe('StratusSession', () => {
     expect(session.region).toBe('eu-frankfurt-1');
   });
 
-  it('is disconnected@<cloud> when the credential does not work, at home on the mount, keeping nothing', async () => {
+  it('is disconnected@<cloud> when the credential does not work, at home under the host\'s account, keeping nothing', async () => {
     const broken = new (class extends FakeDriver {
       override async identity_get(): Promise<never> { throw new Error('profile DEFAULT not found'); }
     })(fakeCloud_sample());
-    const session = new StratusSession({ driver: broken, configDir });
+    const session = new StratusSession({ driver: broken, configDir, hostUser: 'ops' });
     await session.init();
     expect(await session.identity_get()).toEqual({ user: 'disconnected', where: 'oci', connected: false });
     expect(session.disconnectedReason).toBe('profile DEFAULT not found');
     expect(await session.user_get()).toBeNull();
-    expect(await session.home_get()).toBe('/net/oci');
+    // The home is the host's, so it stands with no cloud: named for the account the daemon runs as.
+    expect(await session.home_get()).toBe('/home/ops');
     expect(session.tenancyPath).toBe('/net/oci');
     expect(session.region).toBeNull();
     await session.cwd_save('/net/oci');
     expect(session.cwd_get()).toBe('/net/oci');
     expect(existsSync(path.join(configDir, 'disconnected@oci'))).toBe(false);
+  });
+
+  it('names a home as one path segment, whatever the cloud calls the user', () => {
+    expect(homeName_derive('rudolph')).toBe('rudolph');
+    expect(homeName_derive('ada@example.org')).toBe('ada@example.org');
+    expect(homeName_derive('oracleidentitycloudservice/ada')).toBe('oracleidentitycloudservice_ada');
+    expect(homeName_derive('..')).toBe('_');
+    expect(homeName_derive('')).toBe('_');
+    // Without a host account given, the daemon's own stands in.
+    expect(new StratusSession({ driver: new FakeDriver(fakeCloud_sample()), configDir }).homeName.length).toBeGreaterThan(0);
   });
 
   it('finds the configuration directory from XDG_CONFIG_HOME, else ~/.config', () => {

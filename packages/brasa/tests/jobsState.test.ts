@@ -70,6 +70,8 @@ describe('sessionPromptContext_build', () => {
       user: 'chris',
       uri: 'https://cube/api/v1/',
       cwd: '/home/chris/uploads',
+      // The session's home, as the backend's home_get names it.
+      home: '/home/chris',
       pacsserver: 'PACSDCM',
       physicalMode: false,
       lastExitCode: 0,
@@ -93,6 +95,8 @@ describe('sessionPromptContext_build', () => {
     expect(active.user).toBe('disconnected');
     expect(active.uri).toBe('no-cube');
     expect(active.cwd).toBe('/');
+    // Offline, the prompt names no home.
+    expect(active.home).toBeUndefined();
     expect(active.pacsserver).toBeNull();
     expect(active.lastExitCode).toBe(2);
     expect(active.lastCommandDurationMs).toBe(120);
@@ -119,6 +123,8 @@ describe('sessionPromptContext_build', () => {
     const cachedContext = await sessionPromptContext_build();
     expect(cachedContext.user).toBe('disconnected');
     expect(cachedContext.uri).toBe('no-cube');
+    // No user known: the root stands in for the home, as home_get has it.
+    expect(cachedContext.home).toBe('/');
     expect(cachedContext.procWarmup?.state).toBe('cached');
     expect(cachedContext.procIndex).toEqual({ jobs: 10, feeds: 1 });
   });

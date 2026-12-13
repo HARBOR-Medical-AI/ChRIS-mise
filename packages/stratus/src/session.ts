@@ -4,18 +4,57 @@
  * The identity is the cloud user at the tenancy (`rudolph@fnndsc`), the
  * berth a daemon advertises; disconnected, it is `disconnected@<cloud>`, so
  * two disconnected substrate daemons never share a name with each other or
- * with a ChRIS one. Home is the tenancy's `clusters/`. The working directory
- * is kept per identity under the user's configuration directory, so a
- * restarted daemon stands where it stood. The region is the session's
- * (docs/stratus.adoc, D4 and D8).
+ * with a ChRIS one. Home is `/home/<user>`, the folder of what this host
+ * keeps for the person (their scripts and the records of what was built
+ * here), named by the cloud user, or by the host's account when the session
+ * is not connected. The working directory is kept per identity under the
+ * user's configuration directory, so a restarted daemon stands where it
+ * stood. The region is the session's (docs/stratus.adoc, D4 and D8).
  *
  * @module
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import path from 'node:path';
-import { xdgDir_resolve } from '@fnndsc/fond';
+
 import type { BackendSession, SessionIdentity } from '@fnndsc/brasa/core';
+import { xdgDir_resolve } from '@fnndsc/fond';
+
 import type { CloudDriver, CloudIdentity } from './cloud/driver.js';
+
+/** The folder homes stand in. */
+export const HOME_PREFIX: string = '/home';
+
+/**
+ * A name as one segment of a path: what a home's folder is called. A cloud
+ * may name a user with a `/` (`oracleidentitycloudservice/ada`), which a path
+ * segment cannot hold, so every character outside the portable ones is `_`.
+ *
+ * @param user - The name.
+ * @returns The segment.
+ *
+ * @example
+ * ```ts
+ * homeName_derive('oracleidentitycloudservice/ada'); // 'oracleidentitycloudservice_ada'
+ * ```
+ */
+export function homeName_derive(user: string): string {
+  const segment: string = user.replace(/[^A-Za-z0-9@._-]/g, '_');
+  return segment === '' || segment === '.' || segment === '..' ? '_' : segment;
+}
+
+/**
+ * The account the daemon runs as on its host, for a home when no cloud names the person.
+ *
+ * @returns The account's name; `USER` when the host has no entry for it; `stratus` when neither says.
+ */
+function hostUser_read(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return process.env['USER'] ?? 'stratus';
+  }
+}
 
 /** Where mise keeps a user's configuration. */
 export function configDir_default(env: NodeJS.ProcessEnv = process.env): string {
@@ -29,6 +68,8 @@ export interface StratusSessionOptions {
   readonly region?: string;
   /** Where the working directory is kept; the user's configuration directory when absent. */
   readonly configDir?: string;
+  /** Who the home is named for while no cloud identity is known; the host's account when absent. */
+  readonly hostUser?: string;
 }
 
 /** The session over a cloud. */
@@ -36,6 +77,7 @@ export class StratusSession implements BackendSession {
   private readonly driver: CloudDriver;
   private readonly configDir: string;
   private readonly regionAsked: string | undefined;
+  private readonly hostUser: string;
   private cloudIdentity: CloudIdentity | null = null;
   private failure: string | null = null;
   private cwd: string | null = null;
@@ -45,6 +87,7 @@ export class StratusSession implements BackendSession {
     this.driver = options.driver;
     this.configDir = options.configDir ?? configDir_default();
     this.regionAsked = options.region;
+    this.hostUser = options.hostUser ?? hostUser_read();
   }
 
   /** The cloud's short name. */
@@ -108,8 +151,28 @@ export class StratusSession implements BackendSession {
     return this.cloudIdentity?.user ?? null;
   }
 
+  /**
+   * The session's home.
+   *
+   * @returns `/home/<user>`.
+   *
+   * @example
+   * ```ts
+   * await session.home_get(); // '/home/rudolph'
+   * ```
+   */
   async home_get(): Promise<string> {
-    return this.cloudIdentity === null ? this.mount : `${this.tenancyPath}/clusters`;
+    return this.homePath;
+  }
+
+  /** The home's folder name: the cloud user, or the host's account when not connected. */
+  get homeName(): string {
+    return homeName_derive(this.cloudIdentity?.user ?? this.hostUser);
+  }
+
+  /** The home, `/home/<user>`: host-side, so it stands whether or not the cloud answers. */
+  get homePath(): string {
+    return `${HOME_PREFIX}/${this.homeName}`;
   }
 
   async cwd_load(): Promise<string | null> {

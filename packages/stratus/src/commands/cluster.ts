@@ -288,8 +288,45 @@ function clusterHistory_apply(lines: string[], summary: ClusterSummary, counts: 
   return { lines: [...said, ...retirementLines_make(read.name, retirement, kept)], summary: { ...read, ...retirement } };
 }
 
-export async function clusterStatus_read(context: ClusterCommandContext, cluster: ShownCluster): Promise<{ lines: string[]; summary: ClusterSummary }> {
+/**
+ * A cluster's lines as its record holds them, the first half of its
+ * `cluster status` block: its name, where it came from, each step and any
+ * teardown. What the tenancy is asked (its live resources, its cost) follows
+ * in `clusterStatus_read`; this reads nothing but the record.
+ *
+ * @param cluster - The cluster.
+ * @returns The lines.
+ *
+ * @example
+ * ```ts
+ * clusterRecord_lines(cluster); // ['harbor  harbor.oci.chrisproject.org', 'built here   …', '  01-compartment  done  …']
+ * ```
+ */
+export function clusterRecord_lines(cluster: ShownCluster): string[] {
   const width: number = Math.max(0, ...cluster.steps.map((step: StepState): number => step.folder.length));
+  return [
+    `${chalk.bold(cluster.name)}  ${cluster.cluster ?? '(no cluster name in its settings)'}`,
+    clusterOrigin_line(cluster),
+    ...cluster.steps.map((step: StepState): string => `  ${step.folder.padEnd(width)}  ${stateTone_paint(step.state, step.state.padEnd(8))}  ${chalk.gray(step.evidence)}`),
+    ...teardownLines_make(cluster, width),
+  ];
+}
+
+/**
+ * A cluster's `cluster status` block and summary: its record's lines, then
+ * its compartment's live resources and its cost, read from the tenancy, and
+ * where it stands as history.
+ *
+ * @param context - The session.
+ * @param cluster - The cluster.
+ * @returns The lines and the summary.
+ *
+ * @example
+ * ```ts
+ * const read = await clusterStatus_read(context, cluster);
+ * ```
+ */
+export async function clusterStatus_read(context: ClusterCommandContext, cluster: ShownCluster): Promise<{ /** Its block's lines. */ lines: string[]; /** Its summary. */ summary: ClusterSummary }> {
   const found = cluster.found;
   // A cluster's compartment is in its settings, else in its record: either way it is counted in the tenancy.
   const compartmentId: string | undefined = cluster.settings['OCI_COMPARTMENT_OCID'] ?? (cluster.state as { compartmentId?: string } | null)?.compartmentId;
@@ -297,14 +334,7 @@ export async function clusterStatus_read(context: ClusterCommandContext, cluster
   if (cluster.origin === 'built' && context.build !== undefined && context.build.store.record_read(cluster.name) !== null) await clusterLock_refresh(context.build.builder, context.build.store, cluster.name);
   const [compartment, cost] = await Promise.all([compartment_count(context, compartmentId, found?.resources ?? null), clusterCost_read(context, cluster)]);
   const countedAt: string = new Date().toISOString();
-  const lines: string[] = [
-    `${chalk.bold(cluster.name)}  ${cluster.cluster ?? '(no cluster name in its settings)'}`,
-    clusterOrigin_line(cluster),
-    ...cluster.steps.map((step: StepState): string => `  ${step.folder.padEnd(width)}  ${stateTone_paint(step.state, step.state.padEnd(8))}  ${chalk.gray(step.evidence)}`),
-    ...teardownLines_make(cluster, width),
-    compartment.line,
-    cost.line,
-  ];
+  const lines: string[] = [...clusterRecord_lines(cluster), compartment.line, cost.line];
   const summary: ClusterSummary = {
     ...clusterSummary_read(context.build?.store ?? null, context.clustersPath(), cluster),
     resources: compartment.counts === null ? null : { ...compartment.counts },

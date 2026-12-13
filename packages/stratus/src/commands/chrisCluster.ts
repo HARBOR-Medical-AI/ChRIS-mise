@@ -12,6 +12,7 @@
  *
  * Key components:
  * - chrisClusterDeploy_try: the line, when it aims at a cluster.
+ * - chrisKept_lines: a ChRIS on a cluster as its record holds it.
  * - ClusterChrisContext: the clusters and ChRIS the session keeps, and how a cluster is reached.
  *
  * Typical usage:
@@ -36,6 +37,7 @@ import type { CloudBuilder } from '../cloud/builder.js';
 import type { ClusterRecord, ClusterStore } from '../cluster/state.js';
 import type { BuildDeps } from '../cluster/steps.js';
 import { tierRefusal_get } from '../tier.js';
+import { stateTone_paint } from '../vfs/look.js';
 import type { VmStore } from '../vm/state.js';
 
 /**
@@ -283,4 +285,31 @@ export async function chrisClusterDeploy_try(context: ChrisClusterCommandContext
   }
   chrisRecord_prepare(checked.deps.chris, name, cluster, checked.profile, plan);
   return await clusterDeploy_follow(checked, name, cluster, line);
+}
+
+/**
+ * A ChRIS on a cluster as its record holds it, in the words of a VM's
+ * `chris status` header: its name, profile, address and foundation, when it
+ * was deployed, then each phase of its deploy and where it stands.
+ *
+ * @param record - The ChRIS.
+ * @returns The lines.
+ *
+ * @example
+ * ```ts
+ * chrisKept_lines(record); // ['blt  minimal  https://…  on cluster harbor  deployed …', '  deploy  done      …', …]
+ * ```
+ */
+export function chrisKept_lines(record: ChrisRecord): string[] {
+  const chart: string = record.chart !== undefined ? ` (chart ${record.chart})` : '';
+  const deployed: string = record.deployed !== undefined ? chalk.gray(`  deployed ${record.deployed}${chart}`) : '';
+  const width: number = Math.max(...CHRIS_PHASES.map((phase: ChrisPhase): number => phase.length));
+  return [
+    `${chalk.bold(record.name)}  ${chalk.cyan(record.profile)}  ${record.url ?? '(no address yet)'}  on ${record.target.kind} ${record.target.name}${deployed}`,
+    ...CHRIS_PHASES.map((phase: ChrisPhase): string => {
+      const state: string = record.phases[phase]?.state ?? 'not done';
+      const note: string = record.phases[phase]?.note ?? '';
+      return `  ${phase.padEnd(width)}  ${stateTone_paint(state, state.padEnd(8))}${note === '' ? '' : `  ${chalk.gray(note)}`}`;
+    }),
+  ];
 }

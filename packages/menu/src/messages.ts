@@ -813,6 +813,11 @@ export const promptContextSchema = z.object({
   user: z.string(),
   uri: z.string(),
   cwd: z.string(),
+  /**
+   * The session's home directory, as its backend names it (`/home/<user>`),
+   * where `cd` alone and `~` land. Optional, so an older daemon still parses here.
+   */
+  home: z.string().optional(),
   pacsserver: z.string().nullable(),
   physicalMode: z.boolean(),
   lastExitCode: z.number(),

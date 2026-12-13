@@ -103,8 +103,6 @@ interface FakeCluster {
 
 /**
  * The world the fake builder and installer share.
- *
- * @property tickMs - How long one tick of fake work takes.
  */
 export class FakeBuildWorld {
   private readonly clusters: Map<string, FakeCluster> = new Map();

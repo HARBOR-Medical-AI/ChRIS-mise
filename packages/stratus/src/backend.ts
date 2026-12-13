@@ -3,50 +3,58 @@
  *
  * One backend for every cloud (docs/stratus.adoc, D1): its id is `stratus`,
  * its filesystem is the tenancy tree over whichever driver it was given, its
- * identity the cloud user at the tenancy. It registers no commands yet and
- * no answer kinds (every row is a folder or a file, D5). Its prompt is the
+ * identity the cloud user at the tenancy, its home `/home/<user>` on the
+ * daemon's host (the person's scripts and the host's records). Every row is a
+ * folder or a file (D5). Its prompt is the
  * wire's ChRIS-shaped context filled with what a substrate session has, plus
  * the backend-neutral segments of D9 (`prompt.ts`) a surface draws in order.
  *
  * @module
  */
-import { httpGet_default } from './chris/live.js';
 import { commands_register, FileReadRefusal, type Backend, type JobRecord, type JobRun, type PromptLastCommand } from '@fnndsc/brasa/core';
 import { VFSDispatcher, type PathStanding, type VfsOutcome } from '@fnndsc/fond';
-import type { PromptContext } from '@fnndsc/menu';
-import type { CloudDriver } from './cloud/driver.js';
+import { ansi_strip, type PromptContext } from '@fnndsc/menu';
+
 import { AnswerCache } from './cache.js';
-import { StratusSession, configDir_default } from './session.js';
-import { READ_ONLY_REASON, TenancyProvider } from './vfs/tenancy.js';
-import { KIND_FOLDERS } from './vfs/resources.js';
-import { ClusterTree } from './vfs/clusters.js';
-import { shippedManifests_read } from './cluster/manifests.js';
-import { stratusCommands_make } from './commands/cluster.js';
-import { CAPACITY_CACHE_LIFE_MS } from './commands/capacity.js';
-import { stratusListingLook } from './vfs/look.js';
-import { stratusSegments_build } from './prompt.js';
+import { httpGet_default } from './chris/live.js';
+import { publicAddresses_resolve, publicNameservers_get, urlStatus_get } from './chris/outside.js';
+import { CHRIS_PROFILES } from './chris/profiles.js';
+import { goDaddy_make } from './chris/registrar.js';
+import { chrisStore_beside, type ChrisRecord, type ChrisStore } from './chris/store.js';
 import type { CloudBuilder } from './cloud/builder.js';
-import type { Installer } from './installer/installer.js';
-import type { InstallerAccountKeeper } from './installer/account.js';
-import { verifyReach_default, type VerifyReach } from './commands/verify.js';
-import type { ChrisWork } from './kube/chris.js';
+import type { CloudDriver } from './cloud/driver.js';
+import { clusterExpectSubject_make } from './cluster/expect.js';
+import { shippedManifests_read } from './cluster/manifests.js';
 import { familyShape_find } from './cluster/sizing.js';
 import { ClusterStore, clustersRoot_derive, clustersRoot_settle } from './cluster/state.js';
-import { clusterExpectSubject_make } from './cluster/expect.js';
 import { BUILD_WAITS, buildRun_make, STEPS_SOURCE, type BuildDeps } from './cluster/steps.js';
-import { NetStore, netsRoot_derive } from './net/state.js';
-import { VmStore, vmsRoot_derive } from './vm/state.js';
-import { lineStatusProviders_make } from './commands/lineStatus.js';
-import { ScriptLibrary } from './scripts/library.js';
-import { ScriptsProvider, SCRIPTS_PREFIX } from './vfs/scripts.js';
-import { publicAddresses_resolve, publicNameservers_get, urlStatus_get } from './chris/outside.js';
-import { goDaddy_make } from './chris/registrar.js';
+import type { ShownCluster } from './cluster/view.js';
+import { CAPACITY_CACHE_LIFE_MS } from './commands/capacity.js';
+import { chrisHeader_line } from './commands/chris.js';
 import type { ChrisCommandContext } from './commands/chris.js';
-import { clientCidr_read } from './net/address.js';
+import { chrisKept_lines } from './commands/chrisCluster.js';
+import { clusterRecord_lines, stratusCommands_make } from './commands/cluster.js';
 import { stratusKinds_make } from './commands/declared.js';
-import { CHRIS_PROFILES } from './chris/profiles.js';
-import { chrisStore_beside } from './chris/store.js';
+import { lineStatusProviders_make } from './commands/lineStatus.js';
+import { verifyReach_default, type VerifyReach } from './commands/verify.js';
+import { vmStatus_lines } from './commands/vm.js';
+import type { InstallerAccountKeeper } from './installer/account.js';
+import type { Installer } from './installer/installer.js';
 import { keptFolders_settle, type KeptFolders, type NamedRecord, type SettleReport } from './kept/specStore.js';
+import type { ChrisWork } from './kube/chris.js';
+import { clientCidr_read } from './net/address.js';
+import { NetStore, netsRoot_derive } from './net/state.js';
+import { stratusSegments_build } from './prompt.js';
+import { ScriptLibrary } from './scripts/library.js';
+import { HOME_PREFIX, StratusSession, configDir_default } from './session.js';
+import { ClusterTree } from './vfs/clusters.js';
+import { HomeProvider, HOME_SCRIPTS, type HomeShelf } from './vfs/home.js';
+import { stratusListingLook } from './vfs/look.js';
+import { KIND_FOLDERS } from './vfs/resources.js';
+import { ScriptsProvider, SCRIPTS_PREFIX } from './vfs/scripts.js';
+import { READ_ONLY_REASON, TenancyProvider } from './vfs/tenancy.js';
+import { VmStore, vmsRoot_derive } from './vm/state.js';
+import type { VmRecord } from './vm/state.js';
 
 /** How the backend is made. */
 export interface StratusBackendOptions {
@@ -98,14 +106,20 @@ export interface StratusBackend {
 }
 
 /**
- * The paths a session enters without a lookup: the mount, and once the
- * tenancy is known, the tenancy, `regions`, `clusters` and its kind folders.
+ * The paths a session enters without a lookup: the mount, the library, the
+ * home and its `scripts/`, and once the tenancy is known, the tenancy,
+ * `regions`, `clusters` and its kind folders.
  *
  * @param session - The session.
  * @returns The structural paths.
+ *
+ * @example
+ * ```ts
+ * structuralPaths_list(session); // ['/', '/net', '/net/oci', '/scripts', '/home', '/home/rudolph', '/home/rudolph/scripts', …]
+ * ```
  */
 export function structuralPaths_list(session: StratusSession): string[] {
-  const paths: string[] = ['/', '/net', session.mount, SCRIPTS_PREFIX];
+  const paths: string[] = ['/', '/net', session.mount, SCRIPTS_PREFIX, HOME_PREFIX, session.homePath, `${session.homePath}/${HOME_SCRIPTS}`];
   if (session.identity === null) return paths;
   const tenancy: string = session.tenancyPath;
   return [...paths, tenancy, `${tenancy}/regions`, `${tenancy}/clusters`, ...KIND_FOLDERS.map((kind: string): string => `${tenancy}/${kind}`)];
@@ -133,7 +147,8 @@ function buildDeps_make(options: StratusBackendOptions, store: ClusterStore): Bu
 /**
  * The backend's file face over the dispatcher: one file's bytes for `play`
  * and a surface, where a path stands when its read failed, and a write; the
- * tree is read-only but for /scripts/mine, so a write elsewhere is refused.
+ * tree is read-only but for /scripts/mine (the home's `scripts/`), so a write
+ * elsewhere is refused.
  *
  * @param dispatcher - The tree's mounts.
  * @returns The read, the standing and the write.
@@ -146,8 +161,9 @@ function backendFiles_make(dispatcher: VFSDispatcher): NonNullable<Backend['file
       return bytes.value;
     },
     // Where a path stands when a read of it failed: outside every mount (a
-    // checkout on this host), proved absent by the mount that owns it (only
-    // /scripts can), or unknown, which is every failed read of the tenancy.
+    // checkout on this host), proved absent by the mount that owns it (the
+    // library, and the home, which holds no checkout), or unknown, which is
+    // every failed read of the tenancy.
     standing: (path: string): Promise<PathStanding> => dispatcher.path_standing(path),
     write: async (path: string, bytes: Buffer): Promise<void> => {
       const written: VfsOutcome = await dispatcher.write(path, bytes);
@@ -170,6 +186,7 @@ function backendPrompt_make(session: StratusSession): NonNullable<Backend['promp
       user: (await session.user_get()) ?? 'disconnected',
       uri: session.identity?.tenancy ?? '',
       cwd,
+      home: await session.home_get(),
       pacsserver: null,
       physicalMode: false,
       lastExitCode: last?.lastExitCode ?? 0,
@@ -177,6 +194,84 @@ function backendPrompt_make(session: StratusSession): NonNullable<Backend['promp
       segments: stratusSegments_build(session, cwd),
     };
   };
+}
+
+/**
+ * A record's lines as a file's text: the status verb's words, without their colours.
+ *
+ * @param lines - The lines, as the verb paints them.
+ * @returns The text, one line each.
+ */
+function recordText_make(lines: ReadonlyArray<string>): string {
+  return `${ansi_strip(lines.join('\n'))}\n`;
+}
+
+/**
+ * One record's text, or null when its record does not read: a record that
+ * does not read is left out of the home, never quoted.
+ *
+ * @param read - Reads the record and draws its lines; null when none is kept.
+ * @returns The text, or null.
+ */
+function recordText_read(read: () => ReadonlyArray<string> | null): string | null {
+  try {
+    const lines: ReadonlyArray<string> | null = read();
+    return lines === null ? null : recordText_make(lines);
+  } catch {
+    // Deliberate absorption: a record that does not read is refused by its own store, never shown half.
+    return null;
+  }
+}
+
+/**
+ * The VM a deployed ChRIS stands on, by the VM's name, as `chris status` names it.
+ *
+ * @param vms - The VMs.
+ * @returns The VMs with a ChRIS on them, by name.
+ */
+function vmChris_list(vms: VmStore): string[] {
+  return vms.names_list().filter((name: string): boolean => {
+    try {
+      return vms.record_read(name)?.chris !== undefined;
+    } catch {
+      // Deliberate absorption: a VM whose record does not read holds no ChRIS the home can show.
+      return false;
+    }
+  });
+}
+
+/**
+ * The home's folders of the host's records: `vms/`, `clusters/` and
+ * `chris/`, each record's file the record half of its status verb's block,
+ * drawn by the verb's own renderer.
+ *
+ * @param vms - The VMs kept.
+ * @param clusters - The clusters kept.
+ * @param chris - The ChRIS kept by name (those on a cluster); a VM's ChRIS is in its record.
+ * @returns The folders, in listing order.
+ */
+function homeShelves_make(vms: VmStore, clusters: ClusterTree, chris: ChrisStore): HomeShelf[] {
+  const vmLines_read = (name: string): string[] | null => {
+    const record: VmRecord | null = vms.record_read(name);
+    if (record === null) return null;
+    const read = vms.spec_read(name);
+    return vmStatus_lines(vms, record, read !== null && 'spec' in read ? read.spec : null);
+  };
+  const chrisLines_read = (name: string): string[] | null => {
+    const kept: ChrisRecord | null = chris.names_list().includes(name) ? chris.record_read(name) : null;
+    if (kept !== null) return chrisKept_lines(kept);
+    const onVm: VmRecord['chris'] = vms.record_read(name)?.chris;
+    return onVm === undefined ? null : [chrisHeader_line(name, onVm)];
+  };
+  const clusterLines_read = (name: string): string[] | null => {
+    const cluster: ShownCluster | null = clusters.cluster_read(name);
+    return cluster === null ? null : clusterRecord_lines(cluster);
+  };
+  return [
+    { name: 'chris', verb: 'chris deploy', names_list: (): string[] => [...new Set([...chris.names_list(), ...vmChris_list(vms)])], text_read: (name: string): string | null => recordText_read((): string[] | null => chrisLines_read(name)) },
+    { name: 'clusters', verb: 'cluster', names_list: (): string[] => clusters.clusters_read().map((cluster: ShownCluster): string => cluster.name), text_read: (name: string): string | null => recordText_read((): string[] | null => clusterLines_read(name)) },
+    { name: 'vms', verb: 'vm', names_list: (): string[] => vms.names_list(), text_read: (name: string): string | null => recordText_read((): string[] | null => vmLines_read(name)) },
+  ];
 }
 
 /**
@@ -283,7 +378,6 @@ export function stratusBackend_make(options: StratusBackendOptions): StratusBack
     store,
     owner: (): string => session.identity?.user ?? 'disconnected',
     now: (): Date => new Date(),
-    manifests: shippedManifests_read(),
   });
   const tenancy: TenancyProvider = new TenancyProvider({ driver: options.driver, cache: new AnswerCache(options.cacheLifeMs), region: (): string | null => session.region, clusters });
   const nets: NetStore = options.nets ?? new NetStore(netsRoot_derive());
@@ -293,7 +387,17 @@ export function stratusBackend_make(options: StratusBackendOptions): StratusBack
   const dispatcher: VFSDispatcher = new VFSDispatcher();
   dispatcher.provider_register(tenancy);
   // The library of scripts, beside the tenancy: `play` and the script screen read one path.
-  dispatcher.provider_register(new ScriptsProvider(library, (): string => session.identity?.user ?? 'disconnected'));
+  const scripts: ScriptsProvider = new ScriptsProvider(library, (): string => session.identity?.user ?? 'disconnected');
+  dispatcher.provider_register(scripts);
+  // The home, on this host: the person's scripts (the library's own folder) and the host's records, read-only.
+  dispatcher.provider_register(new HomeProvider({
+    home_get: (): string => session.homeName,
+    scripts,
+    shelves: homeShelves_make(vms, clusters, chrisStore_beside(store.root)),
+    manifests: shippedManifests_read(),
+    owner_get: (): string => session.homeName,
+    clock_read: (): Date => new Date(),
+  }));
   const backend: Backend = {
     id: 'stratus',
     session,
@@ -312,7 +416,7 @@ export function stratusBackend_make(options: StratusBackendOptions): StratusBack
         return structuralPaths_list(session);
       },
     },
-    // One file's bytes for `play` and a surface; the tree is read-only but for /scripts/mine, so a write elsewhere is refused.
+    // One file's bytes for `play` and a surface; the tree is read-only but for /scripts/mine (~/scripts), so a write elsewhere is refused.
     files: backendFiles_make(dispatcher),
     completion: { rootWords: ['net'] },
     // A cluster's build runs as a task; one left running when the daemon stopped goes on from its first step not done.

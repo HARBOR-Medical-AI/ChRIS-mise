@@ -191,7 +191,7 @@ export function surfaceContext_make(s: Pick<SurfaceState, 'client' | 'consoleClo
  * surfaceBrowser_wire(surface);
  * ```
  */
-export function surfaceBrowser_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'binEntry_show' | 'binView' | 'browser' | 'catalogueBindings' | 'cohort_gather' | 'context' | 'directory_make' | 'fileText_fetch' | 'filesBody_stamp' | 'filesInstance_build' | 'files_deliver' | 'image_open' | 'listing_refresh' | 'previewProvider' | 'process_open' | 'promptIdentity' | 'promptUser' | 'rootedListing_show' | 'rowVerbs_build' | 'run_press' | 'token' | 'verbLine_run' | 'vfsUrl_build'>): void {
+export function surfaceBrowser_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'binEntry_show' | 'binView' | 'browser' | 'catalogueBindings' | 'cohort_gather' | 'context' | 'directory_make' | 'fileText_fetch' | 'filesBody_stamp' | 'filesInstance_build' | 'files_deliver' | 'image_open' | 'listing_refresh' | 'previewProvider' | 'process_open' | 'promptHome' | 'promptIdentity' | 'promptUser' | 'rootedListing_show' | 'rowVerbs_build' | 'run_press' | 'token' | 'verbLine_run' | 'vfsUrl_build'>): void {
 
   /** Builds the byte route for a path, from where this page was served. */
   /**
@@ -224,6 +224,7 @@ export function surfaceBrowser_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'b
     binEntry_show: s.binEntry_show,
     catalogue_find: (paneId: string): CatalogueBinding | undefined => s.catalogueBindings.get(paneId),
     promptUser: (): string | null => s.promptUser,
+    promptHome_get: (): string | null => s.promptHome,
     template_stamp,
     pane_find,
   });
@@ -232,6 +233,8 @@ export function surfaceBrowser_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'b
 
   /** The session's user, as the prompt context last named it; null before the first. */
   s.promptUser = null;
+  /** The session's home, as the prompt context names it; null before the first, or when the backend names none. */
+  s.promptHome = null;
   /** The session's identity (user and CUBE), as the prompt last named it. */
   s.promptIdentity = null;
 

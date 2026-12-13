@@ -131,6 +131,8 @@ export interface SurfaceState {
   filesInstance_build: (id: string, primary: boolean, catalogue?: boolean) => PaneInstance;
   /** The session's user, as the prompt context last named it; null before the first. */
   promptUser: string | null;
+  /** The session's home, as the prompt context names it; null before the first, or when the backend names none. */
+  promptHome: string | null;
   /** The session's identity (user and CUBE), as the prompt last named it. */
   promptIdentity: string | null;
   /** What a bound catalogue processes: the input, and where a run of it lands. */

@@ -117,6 +117,8 @@ export interface BrowserHooks {
   catalogue_find: (paneId: string) => CatalogueBinding | undefined;
   /** The session's user, as the prompt last named it; null before the first. */
   promptUser: () => string | null;
+  /** The session's home, as the prompt names it; null before the first, or when the backend names none. */
+  promptHome_get: () => string | null;
   template_stamp: (templateId: string) => HTMLElement;
   pane_find: (mount: HTMLElement, selector: string) => HTMLElement;
 }
@@ -585,8 +587,8 @@ function filesInstance_build(context: BrowserContext, hooks: BrowserHooks, parts
   panels.set('files', id, panel);
   // Home is the session's: the trail starts at `~` under it and the `~`
   // row goes there. A pane opened after the prompt arrived learns it here.
-  const user: string | null = hooks.promptUser();
-  if (user !== null && user !== '') panel.home_set(`/home/${user}`);
+  const home: string | null = hooks.promptHome_get();
+  if (home !== null) panel.home_set(home);
   parts.rootedHistory.set(id, []);
   parts.filesFollow.set(id, primary);
   cwdBindSync(id);

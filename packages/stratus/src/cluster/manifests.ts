@@ -4,7 +4,7 @@
  * (docs/stratus.adoc, D14).
  *
  * They are files of the package, read once from beside `dist/`, and shown in
- * the session's home (`~/tenant.mise`, beside the clusters), so `play` finds
+ * the session's home (`~/tenant.mise`, beside `scripts/`), so `play` finds
  * one there as a ChRIS session finds a manifest in its home.
  *
  * @module
