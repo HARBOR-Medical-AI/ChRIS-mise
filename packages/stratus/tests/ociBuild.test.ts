@@ -257,6 +257,11 @@ describe('the OCI builder\'s build and teardown', () => {
     expect(rm.calls).toEqual(['delete stack-1']);
     expect(api.calls).toEqual(['unrecord api.trial.b.org', 'unrecord api-int.trial.b.org', 'unrecord *.apps.trial.b.org', 'untag c mise-cluster']);
     expect(gone).toEqual(['3 DNS records', 'the stack itself', 'the tag mise-cluster=trial off the compartment harbor-oci']);
+    // CUBE's record a ChRIS deploy wrote in the zone goes in the same step as the cluster's own.
+    api.calls.length = 0;
+    const withCube = await builder.teardown_run({ cluster: 'trial', region: 'r', compartmentId: 'c', baseDomain: 'b.org', volumeIds: [], zoneRecords: ['blt.b.org'] }, call(new Set(['destroy'])));
+    expect(api.calls.filter((one: string): boolean => one.startsWith('unrecord'))).toEqual(['unrecord api.trial.b.org', 'unrecord api-int.trial.b.org', 'unrecord *.apps.trial.b.org', 'unrecord blt.b.org']);
+    expect(withCube[0]).toBe('4 DNS records');
     // The step an earlier pass finished is said done, never run; one with nothing to remove is skipped.
     expect(stepped.slice(0, 3)).toEqual(['workers: running', 'workers: skipped (nothing of it to remove)', 'destroy: done (done by an earlier pass)']);
     expect(stepped).toContain('image: skipped (nothing of it to remove)');
@@ -291,11 +296,12 @@ describe('cluster teardown', () => {
   let context: ClusterCommandContext;
   let surface: HeadlessSurface & { answer: string };
   let installer: FakeInstaller;
+  let world: FakeBuildWorld;
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'stratus-teardown-'));
     store = new ClusterStore(join(root, 'clusters'));
-    const world: FakeBuildWorld = new FakeBuildWorld(0);
+    world = new FakeBuildWorld(0);
     const builder: FakeCloudBuilder = new FakeCloudBuilder(world);
     installer = new FakeInstaller(world);
     const deps: BuildDeps = { store, builder, installer, zones: 3, version: '4.22', pollMs: 0, hostsWaitMs: 1000, installWaitMs: 1000 };
@@ -353,6 +359,22 @@ describe('cluster teardown', () => {
     expect(plain((await cluster_run(context, ['teardown', 'trial'])).rendered)).toContain('already torn down');
     expect(plain((await cluster_run(context, ['status', 'trial'])).rendered)).toContain('torn down');
     expect((await cluster_run(context, ['build', 'trial'])).renderedErr).toContain('was torn down');
+  });
+
+  it('removes the CUBE record a ChRIS deploy wrote in the cluster\'s zone, and names the one the operator added by hand', async () => {
+    world.records.set('blt.b', '10.0.0.12');
+    world.records.set('blt.chrisproject.org', 'kept by its DNS host');
+    store.record_update('trial', (record: ClusterRecord): void => {
+      record.cubeRecords = [
+        { name: 'blt.b', type: 'A', target: '10.0.0.12', written: true },
+        { name: 'blt.chrisproject.org', type: 'CNAME', target: 'cube.apps.trial.b', written: false },
+      ];
+    });
+    expect(plain((await cluster_run(context, ['teardown', 'trial'])).rendered)).toBe('trial: torn down\nblt.chrisproject.org.  CNAME  cube.apps.trial.b. was added by hand where chrisproject.org is served: stratus never wrote it and leaves it, pointing at nothing now; drop it there\n');
+    // The written one goes with the cluster's own three; the one stratus never wrote is left where it is.
+    expect(world.records.has('blt.b')).toBe(false);
+    expect(world.records.get('blt.chrisproject.org')).toBe('kept by its DNS host');
+    expect(store.record_read('trial')?.teardown?.steps['dns']).toMatchObject({ state: 'done', note: '4 DNS records' });
   });
 
   it('refuses what it must not tear down, and when it cannot read the cluster\'s volumes', async () => {

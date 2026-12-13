@@ -38,7 +38,7 @@ import { CHRIS_PHASES, chrisPhaseNext_find, type ChrisPhase, type ChrisRecord, t
 import type { BuildCall, CloudBuilder } from '../cloud/builder.js';
 import { filesHandle_read, type FilesHandle } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
-import type { ClusterRecord, ClusterStore, StepRecord } from '../cluster/state.js';
+import type { ClusterRecord, ClusterStore, CubeRecordKept, StepRecord } from '../cluster/state.js';
 import type { VerifyReach } from '../commands/verify.js';
 import { CHRIS_RELEASE, CHRIS_WAITS, chrisWork_cluster, hostRun_spawn, type ChrisCall, type ChrisWaits, type ChrisWork, type HostRun } from '../kube/chris.js';
 
@@ -110,8 +110,29 @@ function cubeAddress_make(deps: ClusterChrisDeps, cluster: ClusterRecord, chris:
     appsDomain: clusterAppsDomain_derive(cluster), zone: cluster.baseDomain, appsIp: cluster.ids['appsIp'] ?? null, acme: chris?.acme ?? null,
     addresses_resolve(name: string): Promise<string[]> { return reach.resolve(name); },
     issuer_read(host: string): Promise<string | null> { return (reach.tlsIssuer_read ?? tlsIssuer_read)(host); },
+    record_keep(kept: CubeRecordKept): void { cubeRecord_keep(deps.clusters, cluster.name, kept); },
     ...writer,
   };
+}
+
+/**
+ * Keeps on the cluster's record the record a ChRIS deploy pointed CUBE's
+ * host with, one per host, so the cluster's teardown removes a record
+ * stratus wrote and names one the operator added. A redeploy at the same
+ * host replaces its entry; one at another host adds one, the old record
+ * still standing in DNS.
+ *
+ * @param clusters - The clusters kept.
+ * @param name - The cluster.
+ * @param kept - The record.
+ */
+function cubeRecord_keep(clusters: ClusterStore, name: string, kept: CubeRecordKept): void {
+  clusters.record_update(name, (record: ClusterRecord): void => {
+    const held: CubeRecordKept[] = record.cubeRecords ?? [];
+    record.cubeRecords = held.some((one: CubeRecordKept): boolean => one.name === kept.name)
+      ? held.map((one: CubeRecordKept): CubeRecordKept => one.name === kept.name ? { ...kept } : one)
+      : [...held, { ...kept }];
+  });
 }
 
 /**

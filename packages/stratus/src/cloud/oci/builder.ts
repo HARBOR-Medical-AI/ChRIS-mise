@@ -588,11 +588,12 @@ export class OciBuilder implements CloudBuilder {
         return null;
       }
       const zoneHome: string = (await api.zoneCompartment_find(request.baseDomain)) ?? request.compartmentId;
-      for (const name of [`api.${cluster}`, `api-int.${cluster}`, `*.apps.${cluster}`]) {
+      const names: string[] = [`api.${cluster}`, `api-int.${cluster}`, `*.apps.${cluster}`, ...request.zoneRecords ?? []];
+      for (const name of names) {
         await api.record_delete(request.baseDomain, name, zoneHome);
         call.log(`record ${name} removed`);
       }
-      return '3 DNS records';
+      return `${String(names.length)} DNS records`;
     }));
     const bucket: string = this.options.bucket ?? ISO_BUCKET;
     went(await teardownStep_run(call, 'image', (): Promise<string | null> => this.images_drop(api, bucket, request)));

@@ -15,15 +15,16 @@ import chalk from 'chalk';
 import { clusterState_show, job_runFollowed, type BuildCommandContext } from './build.js';
 import { verifyReach_default } from './verify.js';
 import type { ShownCluster } from '../cluster/view.js';
+import { cubeRecordHand_line } from '../chris/address.js';
 import { TEARDOWN_STEPS, type BuildCall, type CloudBuilder, type TeardownStep } from '../cloud/builder.js';
 import { FILES_KIND, filesClaims_read, filesKept_line, filesStack_drop, recordId_read } from '../cluster/files.js';
 import { foundClusters_describe, foundRecord_make } from '../cluster/found.js';
 import { clusterLock_refresh } from '../cluster/keep.js';
 import { SPEC_DEFAULT } from '../cluster/spec.js';
 import { HOURS_PER_MONTH, money_words, spend_read } from '../cluster/spend.js';
-import type { ClusterRecord, TeardownStepRecord } from '../cluster/state.js';
+import type { ClusterRecord, CubeRecordKept, TeardownStepRecord } from '../cluster/state.js';
 import { teardownJob_id } from '../cluster/steps.js';
-import { clusterKeep_sync, clusterVolumes_read, jobCall_make, teardownRun_make } from '../cluster/teardown.js';
+import { clusterKeep_sync, clusterVolumes_read, jobCall_make, teardownRun_make, zoneRecords_read } from '../cluster/teardown.js';
 import type { KubeApi } from '../kube/kube.js';
 import { tierRefusal_get } from '../tier.js';
 
@@ -48,7 +49,7 @@ function teardownLeftover_keep(
   // The record now carries only what the tenancy still holds (its stack, its compartment): what an earlier pass removed is not asked for again.
   const leftover: ClusterRecord = foundRecord_make(found, new Date().toISOString(), false);
   if (record === null) context.store.create(leftover, found.found?.spec ?? SPEC_DEFAULT);
-  else context.store.record_write({ ...leftover, created: record.created, ...(record.adopted !== undefined ? { adopted: record.adopted } : {}) });
+  else context.store.record_write({ ...leftover, created: record.created, ...(record.adopted !== undefined ? { adopted: record.adopted } : {}), ...(record.cubeRecords !== undefined ? { cubeRecords: record.cubeRecords } : {}) });
   const nextCluster: ShownCluster | null = context.clusters.cluster_read(name);
   const nextRecord: ClusterRecord | null = context.store.record_read(name);
   if (nextCluster === null || nextRecord === null) return { envelope: envelope_error('', undefined, `cluster teardown: ${name}: could not be kept here\n`) };
@@ -204,7 +205,7 @@ function teardownPlan_lines(
     teardownHeader_line(name, record, done),
     ...files.first,
     `  ${chalk.red('−')} ${stackWords}${mark('destroy')}`,
-    ...(record.baseDomain === '' ? [] : [`  ${chalk.red('−')} the DNS records api, api-int and *.apps${mark('dns')}`]),
+    ...(record.baseDomain === '' ? [] : [`  ${chalk.red('−')} the DNS records api, api-int and *.apps${zoneRecords_read(record).map((one: string): string => `, ${one}`).join('')}${mark('dns')}`]),
     ...(record.ids['isoObject'] !== undefined ? [`  ${chalk.red('−')} the image ${record.ids['isoObject']} and its link${mark('image')}`] : []),
     `  ${chalk.red('−')} ${volumeCount} volume${volumeCount === 1 ? '' : 's'} the cluster made for its claims${volumeNote}, and any block volume left in its compartment with the attribution tag${mark('volumes')}`,
     ...(stackRef !== undefined ? [`  ${chalk.red('−')} the stack itself${mark('stack')}`] : []),
@@ -337,7 +338,8 @@ export async function clusterTeardown_run(context: BuildCommandContext, name: st
 function teardownDone_answer(context: BuildCommandContext, name: string): CommandEnvelope {
   const after: ClusterRecord | null = context.store.record_read(name);
   const keptId: string | undefined = after?.kept?.includes(FILES_KIND) === true ? recordId_read(after, 'fileSystemId') : undefined;
-  return envelope_ok(`${name}: torn down\n${keptId === undefined ? '' : `${chalk.yellow(filesKept_line(name, keptId))}\n`}`);
+  const byHand: string = (after?.cubeRecords ?? []).filter((kept: CubeRecordKept): boolean => !kept.written).map((kept: CubeRecordKept): string => `${chalk.yellow(cubeRecordHand_line(kept))}\n`).join('');
+  return envelope_ok(`${name}: torn down\n${keptId === undefined ? '' : `${chalk.yellow(filesKept_line(name, keptId))}\n`}${byHand}`);
 }
 
 /**

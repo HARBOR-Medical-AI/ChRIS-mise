@@ -48,6 +48,7 @@ import { CUBE_TLS_SECRET } from './certManager.js';
 import { KubeError, type KubeApi } from './kube.js';
 import { object_find, pause_wait, project_ensure } from './objects.js';
 import { cubeAddress_check, cubeAddress_ensure, type CubeAddress, type CubeAddressCheck } from '../chris/address.js';
+import { CUBE_PYTHON_PROGRAM, userAddProgram_render, userAnswer_parse, type UserAnswer } from '../chris/users.js';
 import { storebaseStorage_ensure, type FilesHandle, type StorebaseStorage } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
 import { cpuFree_read } from '../cluster/verify.js';
@@ -113,6 +114,8 @@ export interface HostRunOptions {
   /** Each line of its output, as it comes. */
   readonly line?: (text: string) => void;
   readonly signal?: AbortSignal;
+  /** What it reads on stdin (a program, a password): never on its command line. */
+  readonly stdin?: string;
 }
 
 /** Runs a command on the host, with no shell between. */
@@ -193,7 +196,8 @@ export interface ChrisWork {
  * @returns Its exit code and output.
  */
 export const hostRun_spawn: HostRun = (command, args, options = {}) => new Promise((resolve, reject): void => {
-  const child = spawn(command, [...args], { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ['ignore', 'pipe', 'pipe'], ...(options.signal !== undefined ? { signal: options.signal } : {}) });
+  const child = spawn(command, [...args], { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: [options.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], ...(options.signal !== undefined ? { signal: options.signal } : {}) });
+  if (options.stdin !== undefined) child.stdin?.end(options.stdin);
   const out: string[] = [];
   const err: string[] = [];
   const lines = (into: string[]) => {
@@ -206,8 +210,8 @@ export const hostRun_spawn: HostRun = (command, args, options = {}) => new Promi
       for (const part of parts) if (part.trim() !== '') options.line?.(part);
     };
   };
-  child.stdout.on('data', lines(out));
-  child.stderr.on('data', lines(err));
+  child.stdout?.on('data', lines(out));
+  child.stderr?.on('data', lines(err));
   child.on('error', reject);
   child.on('close', (code: number | null): void => resolve({ code: code ?? 1, stdout: out.join(''), stderr: err.join('') }));
 });
@@ -303,8 +307,11 @@ async function pinNode_choose(call: ChrisCall): Promise<string> {
  * as a workaround for using a ReadWriteOnce PersistentVolumeClaim";
  * `_cube_snippets.tpl` `cube.podAffinityWorkaround` gives CUBE's pods a
  * required pod affinity to pfcon on `kubernetes.io/hostname`; chrisproject.org
- * `run/helm.md`, "RWO Volume Workarounds"), pfcon's node selector, and pman's
- * for plugin jobs. Free: the workaround off and no selector, so every pod and
+ * `run/helm.md`, "RWO Volume Workarounds"), pfcon's node selector, and the
+ * plugin jobs' through `pfcon.pman`: in fnndsc/chris 1.0.8 pfcon 5.2.3 still
+ * schedules through pman 6.1.0, a second container in pfcon's pod, and
+ * `pfcon.pman` is the chart's key for it (pman's merge into pfcon 6 is not
+ * in this chart). Free: the workaround off and no selector, so every pod and
  * plugin job lands on any worker.
  *
  * @param node - The pinned node, or null when the storebase claim is shared.
@@ -417,15 +424,15 @@ async function secretValue_read(kube: KubeApi, namespace: string, name: string, 
 }
 
 /**
- * The chrisomatic config the seed job runs: the test user, the compute
- * resource the chart registers (re-declared with its own credentials, so a
+ * The chrisomatic config the seed job runs: the compute resource the chart
+ * registers (re-declared with its own credentials, so a
  * re-run converges), and the smoke journey's plugins. YAML strings are
  * written as JSON strings, which YAML reads the same.
  *
  * @param values - The addresses and credentials.
  * @returns The config's text.
  */
-export function chrisomaticConfig_render(values: { cubeUrl: string; superuserPassword: string; testUser: string; testPassword: string; pfconUrl: string; pfconUser: string; pfconPassword: string }): string {
+export function chrisomaticConfig_render(values: { cubeUrl: string; superuserPassword: string; pfconUrl: string; pfconUser: string; pfconPassword: string }): string {
   const q = (text: string): string => JSON.stringify(text);
   return [
     'version: 1.2',
@@ -435,9 +442,6 @@ export function chrisomaticConfig_render(values: { cubeUrl: string; superuserPas
     `    username: ${q(CHRIS_SUPERUSER)}`,
     `    password: ${q(values.superuserPassword)}`,
     'cube:',
-    '  users:',
-    `    - username: ${q(values.testUser)}`,
-    `      password: ${q(values.testPassword)}`,
     '  compute_resource:',
     `    - name: ${q(PFCON_NAME)}`,
     `      url: ${q(values.pfconUrl)}`,
@@ -535,6 +539,39 @@ function testPassword_ensure(call: ChrisCall): string {
 }
 
 /**
+ * The `kubectl` arguments that run a program, given on stdin, in CUBE's
+ * server pod with Django set up: CUBE's own user model, as a VM's deploy
+ * reaches it through `docker compose exec` (`chris/users.ts`). Nothing
+ * secret is on the line; the program, with its password, is on stdin.
+ *
+ * @param call - The step: the kubeconfig's path and the release.
+ * @returns The arguments.
+ *
+ * @example
+ * cubePython_args(call); // ['--kubeconfig', '…/auth/kubeconfig', '--namespace', 'chris', 'exec', '-i', 'deployment/chris-server', '-c', 'server', '--', 'python', '-c', '…']
+ */
+export function cubePython_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release'>): string[] {
+  return ['--kubeconfig', call.kubeconfigPath, '--namespace', call.release.namespace, 'exec', '-i', `deployment/${call.release.release}-server`, '-c', 'server', '--', 'python', '-c', CUBE_PYTHON_PROGRAM];
+}
+
+/**
+ * Makes the test user the smoke journey signs in as, inside CUBE's server
+ * pod: sign-up is off on every deploy, so no account is made through CUBE's
+ * public registration endpoint. One there already is left as it is.
+ *
+ * @param call - The step.
+ * @param password - The test user's password, kept on the host.
+ * @throws {Error} When CUBE does not make it, with what it said.
+ */
+async function testUser_ensure(call: ChrisCall, password: string): Promise<void> {
+  const username: string = call.release.testUser;
+  const program: string = userAddProgram_render({ username, email: `${username}@${call.release.release}.${call.release.namespace}.svc`, password });
+  const answer: UserAnswer | null = userAnswer_parse(await host_need(call, 'kubectl', cubePython_args(call), { stdin: program }));
+  if (answer?.kind !== 'added' && answer?.kind !== 'exists') throw new Error(`CUBE did not make the test user ${username}: ${answer === null ? 'it said nothing' : answer.kind}`);
+  call.log(answer.kind === 'added' ? `the test user ${username} is made in CUBE's server pod` : `the test user ${username} is there already`);
+}
+
+/**
  * Replaces the seed config secret and seed job, waiting for any prior seed job to clear first.
  *
  * @param call - The step call.
@@ -557,7 +594,7 @@ async function seedJob_replace(call: ChrisCall, namespace: string, release: stri
     await pause_wait(call.waits.pollMs, call.signal);
   }
   await call.kube.json_post(jobs, seedJob_build(call.release, Math.round(call.waits.seedWaitMs / 1000)));
-  call.log('seed job started: chrisomatic makes the test user, the compute resource and the smoke plugins');
+  call.log('seed job started: chrisomatic registers the compute resource and the smoke plugins');
   return job;
 }
 
@@ -712,12 +749,10 @@ export const chrisWork_cluster: ChrisWork = {
 
   async seed(call: ChrisCall): Promise<string> {
     const { namespace, release } = call.release;
-    const testPassword: string = testPassword_ensure(call);
+    await testUser_ensure(call, testPassword_ensure(call));
     const config: string = chrisomaticConfig_render({
       cubeUrl: `http://${release}-server.${namespace}.svc:8000/api/v1/`,
       superuserPassword: await secretValue_read(call.kube, namespace, `${release}-chris-backend`, 'CHRIS_SUPERUSER_PASSWORD'),
-      testUser: call.release.testUser,
-      testPassword,
       pfconUrl: `http://${release}-pfcon.${namespace}.svc:5005/api/v1/`,
       pfconUser: await secretValue_read(call.kube, namespace, `${release}-pfcon`, 'PFCON_USER'),
       pfconPassword: await secretValue_read(call.kube, namespace, `${release}-pfcon`, 'PFCON_PASSWORD'),

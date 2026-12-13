@@ -229,6 +229,9 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(work.seen[0]?.address).toMatchObject({ appsDomain: 'apps.harbor.oci.chrisproject.org', zone: 'oci.chrisproject.org', acme: { email: 'ops@example.org', issuer: 'staging' } });
     // A replay without the options keeps both and changes nothing.
     expect(plain((await chris_run(context, line)).rendered)).toBe('chris deploy blt --on harbor: as deployed, deploy, seed, smoke done; nothing changed\n');
+    // So does tenant.mise's replay without CUBE_HOST, ACME_EMAIL or ISSUER: each is `kept`, the option left out.
+    expect(plain((await chris_run(context, [...line, '--cube-host', 'kept', '--acme-email', 'kept', '--issuer', 'kept'])).rendered)).toBe('chris deploy blt --on harbor: as deployed, deploy, seed, smoke done; nothing changed\n');
+    expect(chris.record_read('blt')).toMatchObject({ cubeHost: 'blt.chrisproject.org', acme: { email: 'ops@example.org', issuer: 'staging' } });
     // The production issuer for the same account, and the cluster's own host again, are a change: asked, then every phase runs.
     surface.answers = ['y'];
     await chris_run(context, [...line, '--cube-host', 'cube', '--issuer', 'production']);
@@ -250,6 +253,12 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(world.records.get('blt.oci.chrisproject.org')).toBe('10.0.0.12');
     expect(await cubeDns_ensure({ ...silent, cubeHost: 'blt.chrisproject.org' })).toBe('blt.chrisproject.org outside oci.chrisproject.org, its record the operator\'s');
     expect(world.records.has('blt.chrisproject.org')).toBe(false);
+    // The cluster keeps both, once each however often the deploy runs, so its teardown removes the one written and names the other.
+    expect(await cubeDns_ensure(silent)).toBe('blt.oci.chrisproject.org A 10.0.0.12');
+    expect(clusters.record_read('harbor')?.cubeRecords).toEqual([
+      { name: 'blt.oci.chrisproject.org', type: 'A', target: '10.0.0.12', written: true },
+      { name: 'blt.chrisproject.org', type: 'CNAME', target: 'cube.apps.harbor.oci.chrisproject.org', written: false },
+    ]);
   });
 
   it('refuses a CUBE host that is no name, an email that is no address, an issuer without an account, and a cluster\'s options on a VM', async () => {

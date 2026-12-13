@@ -1,9 +1,26 @@
 # Active project handoff: the BLT on Oracle (OpenShift + ChRIS + Orthanc), stratus, and berths
 
-- Last updated: 2026-12-11
+- Last updated: 2026-12-13
 - Read first in a new session. For this campaign, then read D18 (and D13, D14, D16) and *ChRIS profiles* in `docs/stratus.adoc`; for berths, `docs/berths.adoc`; for any screen, the top of the Status table in `apps/argus/docs/aegis.adoc`.
 
 This file is the handoff between sessions and between models. It says where the work stands and what to do next, with the facts a fresh context needs. The designs live elsewhere: [stratus.adoc](stratus.adoc) (the substrate, its verbs, profiles, ChRIS on any host), [berths.adoc](berths.adoc) (per-person containers), [dev-bastion.adoc](dev-bastion.adoc) (the cohort loop and the stand-in spoke), [bastion.adoc](bastion.adoc) (the Hub and spoke hosts).
+
+## The truth, 2026-12-13
+
+**Merged 2026-12-13, #1652–#1660, published and deployed nowhere yet; proven on the fake cloud and unit tests only, no live OCI walk:**
+- OpenShift tiers on the TD controller's SIZE: COMPACT, BASIC, STANDARD (#1652, #1655, #1658).
+- A cluster's NFS file store: OCI File Storage (`oci-fss`), ChRIS's storebase on it with `fslink`, the file system kept at teardown (#1653; `stratus.adoc` D19).
+- A control plane of 1 or 3 nodes, never 2 (#1654); every worker added after the install (day-2), and `cluster grow` (#1657).
+- `chris deploy <name> --on <cluster>` with the chart's images unpinned (#1656).
+- CUBE's public address on a cluster: `--cube-host <fqdn>`, cert-manager and Let's Encrypt (`--acme-email`, `--issuer`), CUBE ADDRESS on SIZE (#1659, #1660; D20).
+
+**Decided 2026-12-13 (the operator): door B. CUBE is never exposed publicly; porter is the sole public entry.** CUBE stays internal to its cluster (or VM network), and a public name and its certificate belong to porter. D20's `--cube-host` / `--acme-email` on a cluster, CUBE ADDRESS on SIZE, and the VM's `--host` are to be redesigned around porter; porter on a cluster is issue #1098. Until then nothing new is built on a public CUBE.
+
+**The follow-up PR to #1659/#1660** (this file's update rides in it): CUBE's sign-up is off on a cluster as on a VM (`DISABLE_USER_ACCOUNT_CREATION: "true"`), the smoke test user made in CUBE's server pod by `kubectl exec` (program on stdin), so `helm`, `kubectl` and `uv` must be on the host; `cluster teardown` removes the A record a ChRIS deploy wrote in the cluster's zone and names one the operator added elsewhere; `tenant.mise` defaults `CUBE_HOST`, `ACME_EMAIL` and `ISSUER` to `kept` (the option left out), so a replay never moves a chosen host back; `pfcon.pman` said plainly to be chart 1.0.8's key (pman 6.1.0 still runs beside pfcon 5.2.3 there).
+
+**Open with the operator:**
+- The deployment chapter's node table (`~/Projects/architecture-design`) against the tiers and the 1-or-3 control plane that shipped.
+- Records 0007/0012 now say what door B settles: write the decision there (porter the one public door, CUBE internal on every target).
 
 ## The truth, 2026-12-09
 

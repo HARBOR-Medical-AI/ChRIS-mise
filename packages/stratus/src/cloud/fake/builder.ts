@@ -567,7 +567,11 @@ export class FakeCloudBuilder implements CloudBuilder {
     };
     await step('workers', (): string | null => this.workerStacks_drop(request));
     await step('destroy', (): string | null => { held({ instances: 0, loadbalancers: 0, volumes: 0 }); return request.stackRef === undefined ? null : `the stack's resources (${request.stackRef})`; });
-    await step('dns', (): string | null => request.baseDomain === '' ? null : '3 DNS records');
+    await step('dns', (): string | null => {
+      if (request.baseDomain === '') return null;
+      for (const name of request.zoneRecords ?? []) this.world.records.delete(name);
+      return `${String(3 + (request.zoneRecords?.length ?? 0))} DNS records`;
+    });
     await step('image', (): string | null => {
       held({ buckets: 0 });
       const images: string[] = [...(request.isoObject !== undefined ? [request.isoObject] : []), ...(request.workerImages ?? []).map((image): string => image.object)];

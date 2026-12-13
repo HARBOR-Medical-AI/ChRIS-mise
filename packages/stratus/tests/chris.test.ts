@@ -11,6 +11,7 @@ import { KubeError, type KubeApi } from '../src/kube/kube.js';
 import { busyWait_parse } from '../src/kube/kubeHttp.js';
 import { CHRIS_RELEASE, CHRIS_VALUES, chrisomaticConfig_render, smokeVerdict_words, chrisWork_cluster, helmInstall_args, rollout_done, TEST_PASSWORD_FILE, type ChrisCall, type HostResult, type HostRunOptions } from '../src/kube/chris.js';
 import { SPEC_DEFAULT } from '../src/cluster/spec.js';
+import { load } from 'js-yaml';
 
 /** A cluster that answers from a table of paths, keeping what is made and deleted. */
 class ScriptedKube implements KubeApi {
@@ -48,14 +49,14 @@ const ROLLED = (): unknown => ({ metadata: { generation: 1 }, spec: { replicas: 
 describe('ChRIS on a cluster', () => {
   let root: string;
   let secrets: Map<string, string>;
-  let ran: Array<{ command: string; args: ReadonlyArray<string>; env?: Record<string, string> }>;
+  let ran: Array<{ command: string; args: ReadonlyArray<string>; env?: Record<string, string>; stdin?: string }>;
   let answers: Map<string, HostResult>;
   let log: string[];
 
   const call_make = (kube: KubeApi): ChrisCall => ({
     kube,
     host: async (command: string, args: ReadonlyArray<string>, options?: HostRunOptions): Promise<HostResult> => {
-      ran.push({ command, args, ...(options?.env !== undefined ? { env: options.env } : {}) });
+      ran.push({ command, args, ...(options?.env !== undefined ? { env: options.env } : {}), ...(options?.stdin !== undefined ? { stdin: options.stdin } : {}) });
       // uv makes the virtualenv's python.
       if (command === 'uv' && args[0] === 'venv') { mkdirSync(join(String(args[3]), 'bin'), { recursive: true }); writeFileSync(join(String(args[3]), 'bin', 'python'), ''); }
       const answer: HostResult = answers.get(command) ?? { code: 0, stdout: '', stderr: '' };
@@ -84,6 +85,8 @@ describe('ChRIS on a cluster', () => {
     secrets = new Map();
     ran = [];
     answers = new Map();
+    // CUBE's server pod makes the test user (kubectl exec); its answer line, as users.ts's program prints it.
+    answers.set('kubectl', { code: 0, stdout: 'stratus-user added\n', stderr: '' });
     log = [];
   });
   afterEach(() => { rmSync(root, { recursive: true, force: true }); });
@@ -166,6 +169,8 @@ describe('ChRIS on a cluster', () => {
     ]);
     expect(CHRIS_VALUES.endsWith('chris/values-openshift.yaml')).toBe(true);
     expect(readFileSync(CHRIS_VALUES, 'utf-8')).not.toMatch(/^\s*enablePodAffinityWorkaround:/m);
+    // Sign-up is off on a cluster as on a VM: CUBE's public registration endpoint makes no account.
+    expect((load(readFileSync(CHRIS_VALUES, 'utf-8')) as { cube: { config: Record<string, string> } }).cube.config['DISABLE_USER_ACCOUNT_CREATION']).toBe('true');
     expect(rollout_done(null)).toBe(false);
     expect(rollout_done({ metadata: { generation: 2 }, spec: { replicas: 1 }, status: { observedGeneration: 1, updatedReplicas: 1, readyReplicas: 1 } })).toBe(false);
     expect(rollout_done(ROLLED() as never)).toBe(true);
@@ -189,6 +194,20 @@ describe('ChRIS on a cluster', () => {
     expect(secret.stringData['chrisomatic.yml']).toContain('password: "su\\"pw"');
     expect(kube.made.map((entry) => entry.path)).toEqual(['/api/v1/namespaces/chris/secrets', '/apis/batch/v1/namespaces/chris/jobs']);
     expect(kube.deleted).toEqual(['/api/v1/namespaces/chris/secrets/chris-seed-config', '/apis/batch/v1/namespaces/chris/jobs/chris-seed?propagationPolicy=Background']);
+    // Sign-up is off: the test user is made in CUBE's server pod, its program (and password) on stdin, never on the line; chrisomatic makes no user.
+    const made = ran.find((entry) => entry.command === 'kubectl');
+    expect(made?.args).toEqual(['--kubeconfig', '/host/quay/auth/kubeconfig', '--namespace', 'chris', 'exec', '-i', 'deployment/chris-server', '-c', 'server', '--', 'python', '-c', 'import django, sys; django.setup(); exec(sys.stdin.read())']);
+    const password: string = secrets.get(TEST_PASSWORD_FILE)?.trim() ?? '';
+    expect(made?.args.join(' ')).not.toContain(password);
+    expect(made?.stdin).toContain('UserProxy.objects.create_user');
+    const carried: string = /b64decode\('([^']+)'\)/.exec(made?.stdin ?? '')?.[1] ?? '';
+    expect(JSON.parse(Buffer.from(carried, 'base64').toString('utf-8'))).toMatchObject({ username: 'smoke', password });
+    expect(secret.stringData['chrisomatic.yml']).not.toContain('users:');
+    expect(log).toContain('the test user smoke is made in CUBE\'s server pod');
+    // CUBE refusing the account stops the seed before chrisomatic runs.
+    answers.set('kubectl', { code: 0, stdout: 'stratus-user email-taken "other"\n', stderr: '' });
+    await expect(chrisWork_cluster.seed(call_make(kube))).rejects.toThrow('CUBE did not make the test user smoke: emailTaken');
+    answers.set('kubectl', { code: 0, stdout: 'stratus-user exists "smoke@chris.chris.svc"\n', stderr: '' });
     // A second seed keeps the password it made.
     const kept: string | undefined = secrets.get(TEST_PASSWORD_FILE);
     jobReads = 0;
@@ -262,9 +281,9 @@ describe('ChRIS on a cluster', () => {
   });
 
   it('writes the chrisomatic config as YAML that quotes every value', () => {
-    const text: string = chrisomaticConfig_render({ cubeUrl: 'http://s/api/v1/', superuserPassword: 'a: b', testUser: 'smoke', testPassword: 't#x', pfconUrl: 'http://p/', pfconUser: 'u', pfconPassword: 'p' });
+    const text: string = chrisomaticConfig_render({ cubeUrl: 'http://s/api/v1/', superuserPassword: 'a: b', pfconUrl: 'http://p/', pfconUser: 'u', pfconPassword: 'p#x' });
     expect(text).toContain('    password: "a: b"');
-    expect(text).toContain('      password: "t#x"');
+    expect(text).toContain('      password: "p#x"');
     expect(text).toContain('    - name: "pl-simpledsapp"');
   });
 
