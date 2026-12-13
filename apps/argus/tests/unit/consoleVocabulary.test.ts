@@ -18,6 +18,14 @@ import { describe, it, expect } from '@jest/globals';
 import { CONSOLE_PALETTE, consolePalette_publish } from '../../src/console/ansi.js';
 import { TYPE_GLYPHS } from '../../src/features/files/entries.js';
 
+globalThis.ResizeObserver = class {
+  observe(): void { /* nothing is laid out here */ }
+  unobserve(): void { /* nothing is laid out here */ }
+  disconnect(): void { /* nothing is laid out here */ }
+} as unknown as typeof ResizeObserver;
+
+const { FilesPanel } = await import('../../src/features/files/panel.js');
+
 const CONFIG: string = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../packages/chili/config/colors.yml');
 
 /** Reads `key: "\\uXXXX"` under `icons:` and `color: name` under each `fileTypes` kind. */
@@ -57,5 +65,30 @@ describe('the browser speaks the console\'s listing vocabulary', () => {
       expect(root.style.getPropertyValue(`--console-${name}`)).toBe(hex);
       expect(hex).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+
+  it('draws each row\'s glyph as the listing\'s control: a capsule in its kind\'s colour when the row opens, bare when it opens nothing', () => {
+    const field: HTMLElement = document.createElement('div');
+    document.body.append(field);
+    const panel = new FilesPanel(field, (): void => undefined);
+    panel.envelope_observe({
+      status: 'ok',
+      rendered: '',
+      model: { kind: 'fs.listing', data: [{ path: '/home/ada', fresh: true, items: [
+        { name: 'feeds', type: 'dir', size: 0, owner: 'ada', date: '2026-12-12' },
+        { name: 'notes.txt', type: 'file', size: 3, owner: 'ada', date: '2026-12-12' },
+        { name: 'run_1', type: 'job', size: 0, owner: 'ada', date: '2026-12-12' },
+      ] }] },
+    } as never);
+    const control = (path: string): string => {
+      const cell: Element | null | undefined = field.querySelector(`.listing-row[data-key="${path}"]`)?.querySelector('.listing-control');
+      return `${cell?.className ?? '-'}|${cell?.textContent ?? ''}`;
+    };
+    expect(control('/home/ada/feeds')).toBe(`listing-control listing-control-glyph listing-control-dir listing-capsule|${TYPE_GLYPHS.dir}`);
+    expect(control('/home/ada/notes.txt')).toBe(`listing-control listing-control-glyph listing-control-file listing-capsule|${TYPE_GLYPHS.file}`);
+    // A job opens nothing here: its glyph is bare, and its row answers no click.
+    expect(control('/home/ada/run_1')).toBe(`listing-control listing-control-glyph listing-control-job|${TYPE_GLYPHS.job}`);
+    expect(field.querySelector('.listing-row[data-key="/home/ada/run_1"]')?.classList.contains('listing-activatable')).toBe(false);
+    field.remove();
   });
 });

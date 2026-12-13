@@ -259,9 +259,8 @@ export class FilesPanel {
       // number `@N` would actually reach.
       address: (row: FileRow): string | undefined => row.path,
       chrome: paneRoot === null ? undefined : { root: paneRoot, prefix: 'files' },
-      control: 'control',
+      control: this.traits.control_declare(),
       activate: (row: FileRow): void => this.row_activate(row),
-      activatable: (row: FileRow): boolean => row.updir || actionKind_derive(row.entry) !== null,
       indicated: (row: FileRow): void => this.indicate?.(row.entry, row.path),
       row: {
         className: (row: FileRow): string =>

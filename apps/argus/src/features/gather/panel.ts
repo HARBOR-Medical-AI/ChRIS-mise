@@ -221,7 +221,7 @@ export class GatherPanel {
       // the frame. A level of one opens itself, so the series show at once.
       // Always activatable: a row the façade cannot activate gets no click
       // at all, and an emptied cohort still has DISMISS to offer.
-      control: 'fold',
+      control: { width: '5.2em', face: 'fold' },
       actions: { of: (): ReadonlyArray<ListingAction<CohortRow>> => this.cohortActions },
       row: {
         className: (): string => 'gather-cohort-row',
@@ -406,18 +406,6 @@ export class GatherPanel {
    */
   private cohortTraits_declare(): ReadonlyArray<ListingTrait<CohortRow>> {
     return [
-      {
-        key: 'fold',
-        label: '',
-        className: 'pacs-fold',
-        capped: false,
-        width: '5.2em',
-        cell: (): HTMLElement => {
-          const fold: HTMLSpanElement = document.createElement('span');
-          fold.className = 'pacs-fold';
-          return fold;
-        },
-      },
       {
         key: 'name',
         label: 'COHORT',

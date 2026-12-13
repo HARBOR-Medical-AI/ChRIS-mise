@@ -3234,7 +3234,7 @@ try {
     const filterText = dp.querySelector('.roster-filter-input')?.value ?? '';
     const onlyTagged = [...dp.querySelectorAll('.feedlist-row')].every(r => r.querySelector('.feedlist-tag[data-tag="' + TAG + '"]') !== null);
     // enter the feed: the frame shows the mark and NOTE
-    row()?.querySelector('.feedlist-control')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    row()?.querySelector('.listing-control')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     const entered = await settle(() => dp.querySelector('.dag-marks .feedlist-tag[data-tag="' + TAG + '"]') !== null, 120);
     const noteLabel = dp.querySelector('.dag-note')?.textContent?.trim() ?? '';
     const tagShown = dp.querySelector('.dag-tag')?.hidden === false;
@@ -4067,7 +4067,7 @@ try {
       const volumeName = name(found);
       // In a browser a row with verbs indicates on a click and opens from
       // its control: the kind's glyph is the press that acts.
-      found.querySelector('.files-control')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      found.querySelector('.listing-control')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       let viewer = null;
       for (let i = 0; i < 160; i++) { await sleep(500);
         viewer = [...document.querySelectorAll('.pane-image')].find((p) => p.offsetParent !== null);
@@ -4879,7 +4879,7 @@ try {
     const plugin = rows(cat).filter(r => /^pl-simpledsapp-v/.test(r.querySelector('.files-name')?.textContent.trim() ?? '')).pop();
 
     // OPEN from the row's control: the one-node graph dives itself
-    click(plugin.querySelector('.files-control'));
+    click(plugin.querySelector('.listing-control'));
     const dived = await settle(() => cat.querySelector('.dag-facts-immersed .telemetry-input') !== null, 60);
     await sleep(600);
     const lineBefore = cat.querySelector('.files-command')?.value ?? '';

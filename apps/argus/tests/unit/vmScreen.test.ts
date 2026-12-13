@@ -16,7 +16,7 @@
 import { afterEach, describe, it, expect, jest } from '@jest/globals';
 import type { QuietAnswer, ScriptHooks } from '../../src/features/script/hooks.js';
 import { VmScreen } from '../../src/features/vm/screen.js';
-import { DOMAIN_TYPES } from '../../src/features/vm/machines.js';
+import { DOMAIN_GLYPHS, DOMAIN_TYPES } from '../../src/features/vm/machines.js';
 import { leverFloor_derive, serviceDraft_why, vmServices_change, vmServices_read } from '../../src/features/vm/model.js';
 import { chrisQuestion_plain } from '../../src/features/vm/run.js';
 import type { AskAbout } from '../../src/features/script/model.js';
@@ -1731,6 +1731,35 @@ describe('hosts, Trusted Domains on metal found and read-only', () => {
     expect(screen.root.textContent).not.toMatch(/TEARDOWN|DEPLOY/);
     screen.dispose();
     screen.root.remove();
+  });
+
+  it('each Trusted Domain leads with its kind\'s glyph as the listing\'s control: a capsule on a machine and a cluster, bare on a host; the name stays plain', async () => {
+    HOSTS_ANSWER = { hosts: [LAB_HOST] };
+    CLUSTERS_ANSWER = { clusters: [{ name: 'td', path: '/net/oci/t/clusters/td', cluster: 'td.oci.example.org', lastDone: '15-smoke', steps: [], resources: null, condition: 'UP' }] };
+    try {
+      const { screen } = screen_make();
+      await screen.vm_open('');
+      await settle();
+      const control = (kind: string): string[] => [...screen.root.querySelectorAll<HTMLElement>(`.vm-machines-listing .vm-row-kind-${kind}`)]
+        .map((row: HTMLElement): string => `${row.querySelector('.listing-control')?.className ?? '-'}|${row.querySelector('.listing-control')?.textContent ?? ''}`);
+      expect(new Set(control('vm'))).toEqual(new Set([`listing-control listing-control-glyph listing-capsule|${DOMAIN_GLYPHS.VM}`]));
+      expect(control('openshift')).toEqual([`listing-control listing-control-glyph listing-capsule|${DOMAIN_GLYPHS.OPENSHIFT}`]);
+      expect(control('metal')).toEqual([`listing-control listing-control-glyph|${DOMAIN_GLYPHS.METAL}`]);
+      // The control leads the row, after the folded index; the name is a plain cell.
+      const lab: HTMLElement | undefined = hostRows(screen.root)[0];
+      expect([...(lab?.children ?? [])].slice(1, 3).map((cell: Element): string => cell.className)).toEqual(['listing-control listing-control-glyph', 'vm-cell-name']);
+      expect(lab?.classList.contains('listing-activatable')).toBe(false);
+      // NAME is pressable: a pill on a machine and a cluster, plain on a host.
+      const name = (kind: string): string[] => [...screen.root.querySelectorAll<HTMLElement>(`.vm-machines-listing .vm-row-kind-${kind} .vm-cell-name`)]
+        .map((cell: HTMLElement): string => (cell.querySelector('.listing-press') === null ? `plain ${cell.textContent ?? ''}` : `pill ${cell.querySelector('.listing-press')?.className ?? ''}`));
+      expect(new Set(name('vm'))).toEqual(new Set(['pill listing-press listing-control-word listing-capsule']));
+      expect(name('openshift')).toEqual(['pill listing-press listing-control-word listing-capsule']);
+      expect(name('metal')).toEqual(['plain lab']);
+      screen.dispose();
+      screen.root.remove();
+    } finally {
+      CLUSTERS_ANSWER = null;
+    }
   });
 
   it('a tenancy whose only Trusted Domains are hosts holds READING until host status answers, never showing TYPE', async () => {

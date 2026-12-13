@@ -16,7 +16,7 @@
  * @module
  */
 import type { RosterTerm } from './order.js';
-import type { ListingAction, ListingTrait } from './row.js';
+import type { ListingAction, ListingControl, ListingTrait } from './row.js';
 
 /**
  * One group of rows on stage: a listed directory, a query's answer, a
@@ -212,7 +212,7 @@ export interface ListingLevel<T> {
   actions?: ListingActions<T>;
   /** What activating a row does. With a child level the row also folds open or closed. */
   activate?: (row: T) => void;
-  /** Whether a row answers a click at all; absent means every row does. */
+  /** Whether a row answers a click at all; absent means every row does. A level with a control says this in the control's `row_opens` instead. */
   activatable?: (row: T) => boolean;
   /** Told when a row is indicated (a regard write). */
   indicated?: (row: T) => void;
@@ -228,8 +228,21 @@ export interface ListingLevel<T> {
   terms?: ReadonlyArray<RosterTerm<T>>;
   /** The level beneath this one, if any. */
   child?: ListingChild<T>;
-  /** The key of the trait whose cell is the row's CONTROL: the thing that activates it — folds it, on a level with a child; enters or opens it, on one that replaces the listing. Navigating and selecting are two intents and must not share a gesture: a press in this cell activates the row and nothing else — no indication, no verbs, the field stays lit — while a press anywhere else on the row indicates it and does not activate. The cell wears `.listing-control` so it can be drawn as the capsule it is (OPEN, CLOSE, UP, HERE). Absent, a folding row's click folds and indicates at once, and a replacing row keeps click-indicates, double-click-goes. */
-  control?: string;
+  /**
+   * The row's CONTROL: the cell that activates it — folds it, on a level
+   * with a child; enters or opens it, on one that replaces the listing. The
+   * façade mints its column after the index pill and draws its cell the
+   * same way on every listing (`controlTrait_build`): a capsule when the
+   * row opens, its glyph bare when it opens nothing. Navigating and
+   * selecting are two intents and must not share a gesture: a press in this
+   * cell activates the row and nothing else — no indication, no verbs, the
+   * field stays lit — while a press anywhere else on the row indicates it
+   * and does not activate. A row the control says opens nothing answers no
+   * click at all, so a level with a control declares no `activatable`.
+   * Absent, a folding row's click folds and indicates at once, and a
+   * replacing row keeps click-indicates, double-click-goes.
+   */
+  control?: ListingControl<T>;
 }
 
 /**

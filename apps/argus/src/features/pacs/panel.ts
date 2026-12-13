@@ -53,6 +53,7 @@ import { PacsReceipt } from './receipt.js';
 import { type SeriesRow, type StudyRow, type PatientRow, study_key } from './series.js';
 import { PacsServers } from './serverStrip.js';
 import { PacsShownActs } from './shownActs.js';
+import { PACS_LEAD_TRACKS } from './tracks.js';
 import { PacsColumns } from './traits.js';
 import type { GatherSeries } from '../gather/panel.js';
 import { listingChild_declare, type ListingStateParts } from '../roster/declaration.js';
@@ -437,15 +438,15 @@ export class PacsPanel {
       // A row's verbs live in the frame: a study's PULL STUDY and a
       // series' GATHER / IMAGE / DIR / PULL are drawn in the row zone the
       // façade mints into the listing's frame; no level reserves a track.
-      // A patient with no studies has nothing to unfold, and a glyph
-      // promising otherwise is a control that cannot act.
-      activatable: (row: PatientRow): boolean => row.studies.length > 0,
       // A patient is numbered in its own sequence (`@PAT001`) and hands a
       // verb every series of theirs; one the PACS answered nothing for has
       // nothing to hand and counts itself dim.
       address: (row: PatientRow): string | undefined => (row.studies.length > 0 ? patientAddress_format(row.patient) : undefined),
       // Navigating is not selecting: the fold cell folds, the row selects.
-      control: 'fold',
+      // The fold reads what a press will do next (OPEN, CLOSE) in a
+      // capsule; a patient with no studies has nothing to unfold, and a
+      // control promising otherwise is one that cannot act, so it is bare.
+      control: { width: PACS_LEAD_TRACKS.fold, face: 'fold', row_opens: (row: PatientRow): boolean => row.studies.length > 0 },
       actions: { of: (): ReadonlyArray<ListingAction<PatientRow>> => this.patientActions },
       row: {
         className: (): string => 'pacs-patient-row',
@@ -467,7 +468,7 @@ export class PacsPanel {
           // Two intents, two targets: the fold cell unfolds the series (no
           // selection, the field stays lit); the rest of the row indicates
           // the study and puts PULL STUDY in the frame, without folding.
-          control: 'fold',
+          control: { width: PACS_LEAD_TRACKS.fold, face: 'fold' },
           actions: { of: (): ReadonlyArray<ListingAction<StudyRow>> => this.studyActions },
           row: {
             className: (): string => 'pacs-study-row',

@@ -18,7 +18,7 @@ import { track_isExpanse } from './columns.js';
 import type { ListingActions, ListingChild, ListingLevel } from './declaration.js';
 import { handle_render, numberedHandle_find, type NumberedHandle } from './numbering.js';
 import { RosterOrder } from './order.js';
-import { actionCell_build, expansion_isOpen, expansion_toggle, leadingCells_count, listingRow_build, track_isFixed, traitColumns_map, traitValue_make, type Expansion, type ListingAction, type ListingTrait } from './row.js';
+import { actionCell_build, control_opens, controlTrait_build, pressTrait_build, expansion_isOpen, expansion_toggle, leadingCells_count, listingRow_build, track_isFixed, traitColumns_map, traitValue_make, type Expansion, type ListingAction, type ListingTrait } from './row.js';
 
 /**
  * What a parent level asks of the level beneath it, with the child's row
@@ -177,7 +177,15 @@ export class Level<T> {
     // thing whether or not the session can reach into it, and a column
     // that appeared only on some listings would move the geometry between
     // panes. What an address buys is the LIT number — the one `@N` takes.
-    declaration = { ...declaration, traits: [indexTrait_build(declaration.address), ...declaration.traits] };
+    // A declared control is minted the same way, after the pill: one
+    // column, one cell, drawn alike on every listing.
+    if (declaration.control !== undefined && declaration.activatable !== undefined) {
+      throw new Error('listing level declares a control and activatable: the control\'s row_opens says whether a row opens');
+    }
+    declaration = {
+      ...declaration,
+      traits: [indexTrait_build(declaration.address), ...(declaration.control === undefined ? [] : [controlTrait_build(declaration.control)]), ...declaration.traits.map(pressTrait_build)],
+    };
     this.declaration = declaration;
     this.host = host;
     this.select = select;
@@ -609,7 +617,8 @@ export class Level<T> {
       // in the listing, it is the way out of it — so the counter skips it.
       element.classList.add('listing-lead');
     }
-    if (declaration.activatable?.(row) === false) return element;
+    const opens: boolean = declaration.control === undefined ? declaration.activatable?.(row) !== false : control_opens(declaration.control, row);
+    if (!opens) return element;
     element.classList.add('listing-activatable');
     // Only a row with verbs to hide learns the split; one offered none —
     // a directory the browser enters, say, or its `..` — has nothing to
@@ -630,7 +639,7 @@ export class Level<T> {
     const controlCell: HTMLElement | null = this.controlCell_find(element);
     element.addEventListener('click', (event: Event): void => {
       if (!lead && this.select !== null && this.select(key, row)) return;
-      if (controlCell !== null && event.target instanceof Node && controlCell.contains(event.target)) {
+      if (activator_isHit(event.target, controlCell)) {
         // Entering or opening moves on, so whatever was indicated stands
         // down first (as it does on a double-click) and the frame it held
         // open retracts; a fold stays on stage and keeps its indication.
@@ -659,21 +668,14 @@ export class Level<T> {
   }
 
   /**
-   * The cell of the declared control trait on a built row, marked as the
-   * control it is; null when the level declares none.
+   * The control's cell on a built row; null when the level declares none.
    *
-   * @param element - The row, its cells in trait order.
+   * @param element - The row.
    * @returns The control cell, or null.
    */
   private controlCell_find(element: HTMLElement): HTMLElement | null {
-    const controlKey: string | undefined = this.declaration.control;
-    if (controlKey === undefined) return null;
-    const index: number = this.declaration.traits.findIndex((trait: ListingTrait<T>): boolean => trait.key === controlKey);
-    if (index < 0) throw new Error(`listing level declares control '${controlKey}', which names no trait`);
-    const cell: Element | undefined = element.children[index];
-    if (!(cell instanceof HTMLElement)) return null;
-    cell.classList.add('listing-control');
-    return cell;
+    if (this.declaration.control === undefined) return null;
+    return element.querySelector<HTMLElement>(':scope > .listing-control');
   }
 
   /** Activates a row: folds it when it has children, and tells the pane. */
@@ -903,6 +905,25 @@ export function listingTemplate_build<T>(
     tracks.push(actionsTrack_format(actions));
   }
   return tracks.join(' ');
+}
+
+/**
+ * Whether a press landed on what activates a row: its control cell, or a
+ * pill a pressable column drew (`.listing-press`).
+ *
+ * @param target - What was pressed.
+ * @param controlCell - The row's control cell, or null.
+ * @returns True when the press activates.
+ *
+ * @example
+ * ```ts
+ * if (activator_isHit(event.target, controlCell)) this.row_activate(row, key, lead);
+ * ```
+ */
+export function activator_isHit(target: EventTarget | null, controlCell: HTMLElement | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (controlCell?.contains(target) === true) return true;
+  return target.closest('.listing-press') !== null;
 }
 
 /**

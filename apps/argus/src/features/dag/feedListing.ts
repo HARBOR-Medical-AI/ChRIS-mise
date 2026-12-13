@@ -19,7 +19,7 @@
 import type { FeedListEntry } from '@fnndsc/menu';
 
 import type { DagFace, DagPanelHandlers } from './face.js';
-import { FEED_TRAITS } from './roster.js';
+import { FEED_CONTROL, FEED_TRAITS } from './roster.js';
 import type { ListingStateParts } from '../roster/declaration.js';
 import { Listing } from '../roster/listing.js';
 import type { ListingAction } from '../roster/row.js';
@@ -47,7 +47,7 @@ export function feedListing_make(face: DagFace, mount: HTMLElement, paneRootEl: 
     // Declared verbs ride the frame's row zone on indication; a roster
     // given none keeps its single click. OPEN is the control either way.
     actions: verbs === undefined ? undefined : { of: (feed: FeedListEntry): ReadonlyArray<ListingAction<FeedListEntry>> => verbs(feed) },
-    control: 'control',
+    control: FEED_CONTROL,
     terms: [{ key: 'tag', value: (feed: FeedListEntry): string => (feed.tags ?? []).join(' ') }],
     activate: (feed: FeedListEntry): void => face.feed_activate(feed),
     indicated: (feed: FeedListEntry): void => face.handlers.feed_indicated?.(feed),

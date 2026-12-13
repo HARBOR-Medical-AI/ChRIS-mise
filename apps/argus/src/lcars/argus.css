@@ -3163,7 +3163,7 @@ body[data-header='dag'] #header-dag {
 }
 
 .files-row-indicated .files-name,
-.files-row-indicated .files-glyph {
+.files-row-indicated .listing-control-glyph {
   color: var(--butter);
   text-shadow: 0 0 8px rgb(255 238 204 / 60%);
 }
@@ -3395,7 +3395,7 @@ body[data-header='dag'] #header-dag {
   opacity: 0.55;
 }
 
-.files-row.files-denied .files-glyph {
+.files-row.files-denied .listing-control-glyph {
   color: var(--state-error);
 }
 
@@ -3634,21 +3634,16 @@ button.files-crumb:focus-visible {
  * the same Nerd Font icon and the same colour per kind, by the tokens the
  * console publishes (`--console-<name>`, from its own ANSI table), so a
  * folder printed yellow by `ls` is the same yellow folder one pane over.
- * The face is the console's, since the icons are its glyphs. */
-.files-glyph {
-  font-family: 'MesloLGS NF', 'Inconsolata', monospace;
-  font-size: 0.95rem;
-  line-height: 1;
-  color: var(--console-white, var(--butter));
-}
-
-.files-glyph-dir, .files-type-dir .files-name { color: var(--console-yellow, var(--harvestgold)); font-weight: bold; }
-.files-glyph-file, .files-type-file .files-name { color: var(--console-white, var(--butter)); }
-.files-glyph-link, .files-type-link .files-name { color: var(--console-cyan, var(--daybreak)); }
-.files-glyph-plugin, .files-type-plugin .files-name { color: var(--console-green, var(--honey)); font-weight: bold; }
-.files-glyph-pipeline, .files-type-pipeline .files-name { color: var(--console-magenta, var(--honey)); font-weight: bold; }
-.files-glyph-vfs, .files-type-vfs .files-name { color: var(--console-magenta, var(--harvestgold)); font-weight: bold; }
-.files-glyph-job, .files-type-job .files-name { color: var(--console-cyan, var(--harvestgold)); font-weight: bold; }
+ * The face is the console's, since the icons are its glyphs. A listing
+ * control of the glyph face (below) and its kind's colour are the same
+ * vocabulary, so a name here and its row's glyph agree. */
+.files-type-dir .files-name { color: var(--console-yellow, var(--harvestgold)); font-weight: bold; }
+.files-type-file .files-name { color: var(--console-white, var(--butter)); }
+.files-type-link .files-name { color: var(--console-cyan, var(--daybreak)); }
+.files-type-plugin .files-name { color: var(--console-green, var(--honey)); font-weight: bold; }
+.files-type-pipeline .files-name { color: var(--console-magenta, var(--honey)); font-weight: bold; }
+.files-type-vfs .files-name { color: var(--console-magenta, var(--harvestgold)); font-weight: bold; }
+.files-type-job .files-name { color: var(--console-cyan, var(--harvestgold)); font-weight: bold; }
 
 .files-name {
   color: var(--console-white, var(--butter));
@@ -3722,14 +3717,16 @@ button.files-crumb:focus-visible {
   display: none;
 }
 
-/* A control in a row is a CAPSULE that reads as what it does — UP, HERE on
- * the browser's lead rows; OPEN and CLOSE on a folding row — a block in the
- * frame's hue, dim at rest, lit on hover, inverted on the indicated block.
- * Never a bare glyph: the target is what you see. Inset from the row so a
- * near miss lands on black rather than on the row's own gesture. */
-.files-capsule,
-.listing-capsule,
-.listing-control.pacs-fold {
+/* A row's CONTROL (the listing's `control`, one class family for every
+ * listing): the cell that activates the row. When the row opens it is a
+ * CAPSULE that reads as what it does — OPEN and CLOSE on a folding row,
+ * the kind's glyph on the browser's — a block in the frame's hue, dim at
+ * rest, lit on hover, inverted on the indicated block; the target is what
+ * you see. Inset from the row so a near miss lands on black rather than on
+ * the row's own gesture. When the row opens nothing it shows its glyph
+ * bare. `.listing-capsule` is also the look of a capsule that is not a
+ * row's control (a cohort's FEED, a run's FEED). */
+.listing-capsule {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3750,42 +3747,130 @@ button.files-crumb:focus-visible {
   transition: background-color 0.12s ease-out;
 }
 
-.files-capsule:hover,
-.listing-capsule:hover,
-.listing-control.pacs-fold:hover {
+.listing-capsule:hover {
   background: var(--harvestgold);
 }
 
-/* The browser's control is the kind's glyph: the console's icon in the
- * console's colour, as a capsule of that colour when the row opens (the
- * glyph goes black on it), bare when it opens nothing. */
-.files-control.files-capsule {
+/* A glyph control is the console's icon in the console's face, at a size
+ * the eye picks up at row height, in its kind's hue (`--control-hue`; the
+ * frame's when it has no kind): bare when the row opens nothing; when the
+ * row opens, a capsule ringed in the hue on a dark fill, the glyph keeping
+ * its colour, and on hover the capsule fills with the hue and the glyph
+ * goes black. A black glyph on a lit fill at rest read as a small dark
+ * mark; the glyph in its own hue on dark reads at rest, on hover and on the
+ * indicated row alike. */
+.listing-control-glyph {
+  --control-hue: var(--console-white, var(--butter));
   font-family: 'MesloLGS NF', 'Inconsolata', monospace;
-  font-size: 0.95rem;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--control-hue);
+}
+
+.listing-control-dir { --control-hue: var(--console-yellow, var(--harvestgold)); font-weight: bold; }
+.listing-control-file { --control-hue: var(--console-white, var(--butter)); }
+.listing-control-link { --control-hue: var(--console-cyan, var(--daybreak)); }
+.listing-control-plugin { --control-hue: var(--console-green, var(--honey)); font-weight: bold; }
+.listing-control-pipeline { --control-hue: var(--console-magenta, var(--honey)); font-weight: bold; }
+.listing-control-vfs { --control-hue: var(--console-magenta, var(--harvestgold)); font-weight: bold; }
+.listing-control-job { --control-hue: var(--console-cyan, var(--harvestgold)); font-weight: bold; }
+
+.listing-control-glyph.listing-capsule {
+  --control-hue: var(--harvestgold);
   letter-spacing: 0;
   padding: 0.1rem 0.5rem;
+  background: color-mix(in srgb, var(--control-hue) 16%, #000);
+  box-shadow: inset 0 0 0 1.5px var(--control-hue);
+  color: var(--control-hue);
+}
+
+.listing-control-glyph.listing-capsule.listing-control-dir { --control-hue: var(--console-yellow, var(--harvestgold)); }
+.listing-control-glyph.listing-capsule.listing-control-file,
+.listing-control-glyph.listing-capsule.listing-control-job { --control-hue: var(--console-white, var(--butter)); }
+.listing-control-glyph.listing-capsule.listing-control-link { --control-hue: var(--console-cyan, var(--daybreak)); }
+.listing-control-glyph.listing-capsule.listing-control-plugin { --control-hue: var(--console-green, var(--honey)); }
+.listing-control-glyph.listing-capsule.listing-control-pipeline,
+.listing-control-glyph.listing-capsule.listing-control-vfs { --control-hue: var(--console-magenta, var(--honey)); }
+
+.listing-control-glyph.listing-capsule:hover,
+.listing-framed .listing-indicated .listing-control-glyph.listing-capsule:hover {
+  background: var(--control-hue);
   color: #000;
 }
 
-.files-control.files-capsule.files-glyph-dir { background: var(--console-yellow, var(--harvestgold)); }
-.files-control.files-capsule.files-glyph-file,
-.files-control.files-capsule.files-glyph-job { background: var(--console-white, var(--butter)); }
-.files-control.files-capsule.files-glyph-link { background: var(--console-cyan, var(--daybreak)); }
-.files-control.files-capsule.files-glyph-plugin { background: var(--console-green, var(--honey)); }
-.files-control.files-capsule.files-glyph-pipeline,
-.files-control.files-capsule.files-glyph-vfs { background: var(--console-magenta, var(--honey)); }
+/* A control stands apart from the column after it: a listing whose grid
+ * has no gap of its own (the browser, TRUSTED DOMAINS) gets one here, so a
+ * capsule never sits flush against the name beside it. */
+.listing-row > .listing-control {
+  margin-inline-end: max(0px, calc(0.5rem - var(--roster-gap, 0px)));
+}
 
-.listing-framed .listing-indicated .files-capsule,
-.listing-framed .listing-indicated .listing-capsule,
-.listing-framed .listing-indicated .listing-control.pacs-fold {
+/* A pressable column (a trait's `press`): its text in the control's word
+ * capsule, at the column's own size and face so the name still reads as
+ * the name and the row keeps its height; the text stays light on the
+ * capsule's dim rest (black on it would not read) and goes black when the
+ * capsule lights on hover. Focusable, as a button. */
+.listing-capsule.listing-press {
+  justify-content: flex-start;
+  max-width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--butter);
+}
+
+.listing-capsule.listing-press:hover {
+  color: #000;
+}
+
+.listing-press:focus-visible {
+  outline: 2px solid var(--butter);
+  outline-offset: 1px;
+}
+
+.listing-framed .listing-indicated .listing-capsule {
   background: rgb(0 0 0 / 28%);
 }
 
-.listing-framed .listing-indicated .files-capsule:hover,
-.listing-framed .listing-indicated .listing-capsule:hover,
-.listing-framed .listing-indicated .listing-control.pacs-fold:hover {
+.listing-framed .listing-indicated .listing-control-glyph.listing-capsule {
+  background: #000;
+}
+
+.listing-framed .listing-indicated .listing-capsule:hover {
   background: #000;
   color: var(--harvestgold);
+}
+
+/* A bare control is no target: nothing about it says press. */
+.listing-control:not(.listing-capsule) {
+  cursor: default;
+}
+
+/* A fold control reads the group's open state as what it will do next, so
+ * it can never disagree with the group and never has to be told: OPEN on a
+ * closed row, CLOSE on an open one, nothing on a row with nothing to
+ * unfold (bare, it holds no word, and keeps the capsule's place so the row
+ * stands as tall as its neighbours). */
+.listing-control-fold {
+  display: inline-flex;
+  align-self: center;
+  box-sizing: border-box;
+  min-height: 24px;
+  margin: 2px 0;
+}
+
+.listing-control-fold.listing-capsule::before {
+  content: 'OPEN';
+}
+
+.listing-group.listing-open > .listing-row > .listing-control-fold.listing-capsule::before {
+  content: 'CLOSE';
 }
 
 .files-type {
@@ -5456,29 +5541,6 @@ body[data-zoom] #header-restore {
   min-width: 0;
 }
 
-/* The fold control is a capsule (styled with the browser's, above) that
- * reads the group's open state as what it will do next, so it can never
- * disagree with the group and never has to be told: OPEN on a closed row,
- * CLOSE on an open one, nothing on a patient with no studies. */
-.listing-control.pacs-fold-none {
-  background: transparent;
-  cursor: default;
-}
-
-/* The fold capsule reads the group's open state, so it can never disagree
- * with what is beneath the row. A row with nothing to unfold shows none. */
-.pacs-fold::before {
-  content: 'OPEN';
-}
-
-.listing-group.listing-open > .listing-row > .pacs-fold::before {
-  content: 'CLOSE';
-}
-
-.pacs-fold.pacs-fold-none::before {
-  content: '';
-}
-
 /* The study-level pull wears the deeper shade. */
 .pacs-capsule-study {
   background-color: var(--october-sunset);
@@ -5739,7 +5801,7 @@ body[data-zoom] #header-restore {
 /* A selected row wears its state; the indicated row's light says something
  * else, so the two never appear at once (SELECT stands the indication down). */
 .files-row-selected .files-name,
-.files-row-selected .files-glyph,
+.files-row-selected .listing-control-glyph,
 .files-row-selected .files-type,
 .files-row-selected .files-size {
   background: color-mix(in srgb, var(--butter) 22%, transparent);
