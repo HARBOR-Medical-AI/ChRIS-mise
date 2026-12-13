@@ -135,6 +135,8 @@ export interface VmFace {
   readonly clusters: ClusterSummary[];
   /** The hosts declared here, as `host status` reads them: Trusted Domains on metal, read-only, listed beside the machines. */
   readonly hosts: HostSummary[];
+  /** Reads `host status` again: the hosts the listing and TYPE's HOST read. */
+  readonly hosts_read: () => Promise<void>;
   /** Opens the cluster controller on a cluster, leaving this one. */
   readonly cluster_open: (name: string) => void;
   /** TYPE chose a VM: the new machine's NEW · SPEC. */

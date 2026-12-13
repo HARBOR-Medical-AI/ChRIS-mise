@@ -211,8 +211,17 @@ export class DomainReads {
     this.land((): void => { this.clusters = model.clusters; });
   }
 
-  /** `host status`, for the listing's METAL rows: each declared host and the CUBEs found on it. */
-  private async hosts_read(): Promise<void> {
+  /**
+   * `host status`, for the listing's METAL rows and TYPE's HOST: each declared host and the CUBEs found on it.
+   *
+   * @returns When the answer is taken.
+   *
+   * @example
+   * ```ts
+   * await reads.hosts_read();
+   * ```
+   */
+  public async hosts_read(): Promise<void> {
     const mine: number = ++this.hostsAsked;
     const answer: QuietAnswer | null = await this.answer_read('host status');
     const model = answer === null ? null : this.face.model_take(answer, STRATUS_HOSTS_MODEL_KIND, (data: unknown) => hostsModelSchema.safeParse(data));

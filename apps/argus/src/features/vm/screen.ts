@@ -147,6 +147,7 @@ export class VmScreen extends ScriptScreen {
       get vms(): VmFace['vms'] { return screen.vms; },
       get clusters(): VmFace['clusters'] { return screen.domains.clusters; },
       get hosts(): VmFace['hosts'] { return screen.domains.hosts; },
+      hosts_read: (): Promise<void> => screen.domains.hosts_read(),
       cluster_open: (name: string): void => { screen.cluster_open(name, false); },
       vmNew_open: (): void => { screen.vmNew_open(); },
       clusterNew_open: (): void => { screen.cluster_open('', true); },
