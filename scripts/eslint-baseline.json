@@ -35,7 +35,7 @@
     "jsdoc/require-param": 465,
     "jsdoc/require-returns": 329,
     "jsdoc/require-throws": 8,
-    "local/file-overview-sections": 455
+    "local/file-overview-sections": 453
   },
   "apps/porter": {
     "@typescript-eslint/naming-convention": 142,

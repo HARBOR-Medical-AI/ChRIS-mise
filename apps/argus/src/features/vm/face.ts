@@ -20,7 +20,7 @@
  *
  * @module
  */
-import type { ChrisStatusRow, ClusterSummary, VmStatusRow } from '@fnndsc/menu';
+import type { ChrisStatusRow, ClusterSummary, HostSummary, VmStatusRow } from '@fnndsc/menu';
 
 import { VmAccounts } from './accounts.js';
 import { VmBuild } from './build.js';
@@ -133,6 +133,8 @@ export interface VmFace {
   readonly vms: VmStatusRow[];
   /** The clusters the session knows, as `cluster status` reads them: Trusted Domains on OpenShift, listed beside the machines. */
   readonly clusters: ClusterSummary[];
+  /** The hosts declared here, as `host status` reads them: Trusted Domains on metal, read-only, listed beside the machines. */
+  readonly hosts: HostSummary[];
   /** Opens the cluster controller on a cluster, leaving this one. */
   readonly cluster_open: (name: string) => void;
   /** TYPE chose a VM: the new machine's NEW · SPEC. */

@@ -73,6 +73,7 @@ function answer_make(line: string, mine: string[]): QuietAnswer {
     return envelope({ kind: 'manifest.status', data: { manifest: 'store', lines } });
   }
   if (line === 'vm limits') return envelope({ kind: 'stratus.vm.limits', data: LIMITS });
+  if (line === 'host status' && HOSTS_ANSWER !== null) return envelope({ kind: 'stratus.hosts', data: HOSTS_ANSWER });
   if (line === 'cluster status' && CLUSTERS_ANSWER !== null) return envelope({ kind: 'stratus.clusters', data: CLUSTERS_ANSWER });
   if (line === 'chris status store') return envelope({ kind: 'stratus.chris.status', data: { chris: [{ vm: 'store', profile: 'minimal', compute: 'NERC', url: 'https://cube.chrisproject.org/api/v1/', host: 'cube.chrisproject.org', porter: 'porter.chrisproject.org', deployed: '2026-11-05T04:04:12.000Z', image: 'ghcr.io/fnndsc/cube:6.11.0', porterVersion: '0.9.10', berths: true, berthLimits: { cpus: 2, memoryGib: 4 },
     live: { at: '2026-11-05T06:00:00.000Z', cube: { url: 'https://cube.chrisproject.org/api/v1/', status: 200, admin: true }, porter: { url: 'https://porter.chrisproject.org/healthz', status: 200, sessions: 2, version: '0.9.10' }, accounts: ACCOUNTS, accountsWhy: null, groups: ['all_users', 'pacs_users'], ...BERTHS } }] } });
@@ -84,6 +85,19 @@ function answer_make(line: string, mine: string[]): QuietAnswer {
 
 /** While set, `cluster status` answers these clusters; unset, it answers no model. */
 let CLUSTERS_ANSWER: unknown = null;
+
+/** While set, `host status` answers these hosts; unset, it answers no model. */
+let HOSTS_ANSWER: unknown = null;
+
+/** A host declared with `host new`, as `host status` reads it: Podman, one CUBE found on it. */
+const LAB_HOST = {
+  name: 'lab', reach: 'ssh', address: '10.0.0.5', user: 'ops', key: null, declared: '2026-12-12T15:00:00.000Z', read: '2026-12-12T19:43:00.000Z', reachable: true, why: null,
+  engine: { name: 'podman', version: '5.2.0' },
+  cubes: [{ host: 'lab', container: 'chris', image: 'ghcr.io/fnndsc/cube:6.11.0', version: '6.11.0', port: 8000, url: 'http://10.0.0.5:8000/api/v1/', status: 200, up: true, origin: 'found' }],
+};
+
+/** A host declared and not reached: it says why. */
+const FAR_HOST = { ...LAB_HOST, name: 'far', address: 'unreachable.example.org', reachable: false, why: 'ssh: connect to host unreachable.example.org port 22: timed out', engine: null, cubes: [] };
 
 /** While set, a `--plan` ask is not answered until it resolves. */
 let planGate: Promise<void> | null = null;
@@ -1664,6 +1678,91 @@ describe('the VM controller', () => {
       screen.dispose();
       screen.root.remove();
     });
+  });
+});
+
+describe('hosts, Trusted Domains on metal found and read-only', () => {
+  const hostRows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('.vm-machines-listing .vm-row-kind-metal')];
+  const cell = (row: HTMLElement | undefined, key: string): string => row?.querySelector(`.vm-cell-${key}`)?.textContent ?? '';
+
+  afterEach(() => { HOSTS_ANSWER = null; });
+
+  it('lists each declared host as METAL with its engine, the CUBE found on it, marked FOUND · READ ONLY, and an unreachable host with why', async () => {
+    HOSTS_ANSWER = { hosts: [LAB_HOST, FAR_HOST] };
+    const { screen } = screen_make();
+    await screen.vm_open('');
+    await settle();
+    const [lab, far] = hostRows(screen.root);
+    expect(cell(lab, 'name')).toBe('lab');
+    expect(cell(lab, 'kind')).toBe('METAL · PODMAN');
+    expect(cell(lab, 'state')).toBe('FOUND · READ ONLY');
+    expect(cell(lab, 'address')).toBe('10.0.0.5');
+    expect(cell(lab, 'chris')).toBe('UP · 6.11.0 · http://10.0.0.5:8000/api/v1/');
+    // A host bills nothing: no money column of its own.
+    expect(cell(lab, 'cost')).toBe('—');
+    expect(cell(far, 'kind')).toBe('METAL');
+    expect(cell(far, 'state')).toBe('UNREACHABLE');
+    expect(cell(far, 'chris')).toContain('timed out');
+    // Counted with the machines: three machines and two hosts.
+    expect(screen.root.querySelector('.tdc-condition-name')?.textContent).toBe('5');
+    screen.dispose();
+    screen.root.remove();
+  });
+
+  it('a host row offers no lever, teardown or deploy, and a press on it opens nothing', async () => {
+    HOSTS_ANSWER = { hosts: [LAB_HOST] };
+    const opened: Array<[string, boolean]> = [];
+    const { screen, sent, asked } = screen_make([], (hooks: ScriptHooks): VmScreen => new VmScreen(hooks, (name: string, onNew: boolean): void => { opened.push([name, onNew]); }));
+    await screen.vm_open('');
+    await settle();
+    const row: HTMLElement | undefined = hostRows(screen.root)[0];
+    expect(row?.querySelectorAll('button, input')).toHaveLength(0);
+    expect(row?.title).toContain('read only');
+    const askedBefore: number = asked.length;
+    row?.click();
+    await settle();
+    expect(screen.view_get()).toBe('machines');
+    expect(screen.vm_get()).toBe('');
+    expect(opened).toEqual([]);
+    expect(sent).toEqual([]);
+    expect(asked.slice(askedBefore)).toEqual([]);
+    // No pill of its own in the gutter, so no seat (SPEC, CHRIS, TEARDOWN) to reach.
+    expect([...screen.root.querySelectorAll('.takeover-seat-pill')].map((pill) => pill.textContent)).not.toContain('LAB');
+    expect(screen.root.textContent).not.toMatch(/TEARDOWN|DEPLOY/);
+    screen.dispose();
+    screen.root.remove();
+  });
+
+  it('a tenancy whose only Trusted Domains are hosts holds READING until host status answers, never showing TYPE', async () => {
+    let answered: () => void = (): void => undefined;
+    const hostsGate: Promise<void> = new Promise((resolve: () => void): void => { answered = resolve; });
+    const made = screen_make([], (hooks: ScriptHooks): VmScreen => {
+      const asked: ScriptHooks['ask'] = hooks.ask;
+      hooks.ask = async (line: string): Promise<QuietAnswer> => {
+        if (line === 'vm status') return { envelopes: [{ rendered: '', status: 'ok', model: { kind: 'stratus.vm.status', data: { vms: [] } } }] };
+        if (line === 'cluster status') return { envelopes: [{ rendered: '', status: 'ok', model: { kind: 'stratus.clusters', data: { clusters: [] } } }] };
+        if (line === 'host status') {
+          await hostsGate;
+          return { envelopes: [{ rendered: '', status: 'ok', model: { kind: 'stratus.hosts', data: { hosts: [LAB_HOST] } } }] };
+        }
+        return asked(line);
+      };
+      return new VmScreen(hooks, (): void => undefined);
+    });
+    const screen: VmScreen = made.screen;
+    const views: string[] = [];
+    const opening: Promise<void> = screen.vm_open('');
+    for (let tick: number = 0; tick < 12; tick++) { await settle(1); views.push(screen.view_get()); }
+    expect(screen.view_get()).toBe('reading');
+    answered();
+    await opening;
+    await settle(12);
+    views.push(screen.view_get());
+    expect(views).not.toContain('type');
+    expect(screen.view_get()).toBe('machines');
+    expect(cell(hostRows(screen.root)[0], 'kind')).toBe('METAL · PODMAN');
+    screen.dispose();
+    screen.root.remove();
   });
 });
 
