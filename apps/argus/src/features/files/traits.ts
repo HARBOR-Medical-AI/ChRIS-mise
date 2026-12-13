@@ -16,7 +16,7 @@
 import { executableVersion_parse, type FsListingEntry, type FileRow, HOME_GLYPH, TYPE_GLYPHS, actionKind_derive, entryLook_derive, entry_isFolder } from './entries.js';
 import type { FilesFace } from './face.js';
 import { size_format } from '../dag/roster.js';
-import type { ListingTrait } from '../roster/row.js';
+import type { ListingControl, ListingTrait } from '../roster/row.js';
 
 /**
  * The files pane's columns: the browser's and the catalogue's.
@@ -35,7 +35,35 @@ export class FileTraits {
   constructor(private readonly face: FilesFace) {}
 
   /**
-   * The browser's own columns: the control (the kind's glyph), then what a file is.
+   * The row's CONTROL, as PACS's fold and the feed roster's OPEN: the kind's
+   * own glyph — the console's folder, file, cog — a capsule when the row
+   * opens (a directory enters, a file shows, a catalogue entry graphs),
+   * bare when it opens nothing. No word: the glyph already says what the
+   * row is, and what a press does follows from that. `..` is a directory
+   * like any other, so it wears the folder; the way home wears the house.
+   *
+   * @returns The control, for the listing's declaration.
+   *
+   * @example
+   * ```ts
+   * control: this.traits.control_declare(),
+   * ```
+   */
+  public control_declare(): ListingControl<FileRow> {
+    const kind_read = (row: FileRow): FsListingEntry['type'] => (row.updir ? 'dir' : entryLook_derive(row.entry));
+    return {
+      width: '2.4em',
+      face: 'glyph',
+      kind_read,
+      row_opens: (row: FileRow): boolean => row.updir || actionKind_derive(row.entry) !== null,
+      text_read: (row: FileRow): string => (row.home === true ? HOME_GLYPH : !row.updir && this.face.denied.has(row.path) ? '⃠' : TYPE_GLYPHS[kind_read(row)]),
+    };
+  }
+
+  /**
+   * The browser's own columns: what a file is. The control (the kind's glyph) is the listing's, declared apart (`control_declare`).
+   *
+   * @returns The columns, in cap order.
    *
    * @example
    * ```ts
@@ -44,29 +72,6 @@ export class FileTraits {
    */
   public browserTraits_declare(): ReadonlyArray<ListingTrait<FileRow>> {
     return [
-      {
-        // The row's CONTROL, as PACS's fold column, is the kind's own glyph
-        // — the console's folder, file, cog — in a capsule when the row
-        // opens (a directory enters, a file shows, a catalogue entry
-        // graphs), bare when it opens nothing. No word: the glyph already
-        // says what the row is, and what a press does follows from that.
-        // `..` is a directory like any other, so it wears the folder.
-        // Navigating is not selecting: this cell activates, the rest of the
-        // row indicates.
-        key: 'control',
-        label: '',
-        className: 'files-control',
-        capped: false,
-        width: '2.4em',
-        cell: (row: FileRow): HTMLElement => {
-          const cell: HTMLSpanElement = document.createElement('span');
-          const kind: FsListingEntry['type'] = row.updir ? 'dir' : entryLook_derive(row.entry);
-          const opens: boolean = row.updir || actionKind_derive(row.entry) !== null;
-          cell.className = `files-control files-glyph files-glyph-${kind}${opens ? ' files-capsule' : ''}`;
-          cell.textContent = row.home === true ? HOME_GLYPH : !row.updir && this.face.denied.has(row.path) ? '⃠' : TYPE_GLYPHS[kind];
-          return cell;
-        },
-      },
       {
         key: 'name',
         label: 'NAME',
@@ -141,7 +146,9 @@ export class FileTraits {
   /**
    * A catalogue's columns: what an executable is, not what a file is —
    * its name, its kind, and the version its name carries. Same control
-   * column as a browser (the cog shows the graph; the body selects).
+   * as a browser (the cog shows the graph; the body selects).
+   *
+   * @returns The columns, in cap order.
    *
    * @example
    * ```ts
@@ -151,7 +158,7 @@ export class FileTraits {
   public catalogueTraits_declare(): ReadonlyArray<ListingTrait<FileRow>> {
     const browser: ReadonlyArray<ListingTrait<FileRow>> = this.browserTraits_declare();
     const leading: ReadonlyArray<ListingTrait<FileRow>> = browser.filter(
-      (trait: ListingTrait<FileRow>): boolean => trait.key === 'control' || trait.key === 'name',
+      (trait: ListingTrait<FileRow>): boolean => trait.key === 'name',
     );
     return [
       ...leading,

@@ -4,6 +4,7 @@
  * Key components:
  * `VmMachines`: TRUSTED DOMAINS as a listing, MACHINE's facts.
  * `DomainRow`, `domainRows_make`: one Trusted Domain as the listing reads it.
+ * `DOMAIN_CONTROL`, `DOMAIN_GLYPHS`, `domain_opens`: its row's control, the kind's glyph, a capsule when the row opens.
  * `DomainType`, `DOMAIN_TYPES`: the types a new Trusted Domain can be, declared.
  * `VmTypes`: TYPE as a listing, a press on a row opening that type's NEW.
  *
@@ -24,7 +25,7 @@ import { TYPE_KEY, vmCondition_derive } from './model.js';
 import { indexTrack_fold } from './parts.js';
 import { HOURS_PER_MONTH, money_text } from '../controller/model.js';
 import { Listing } from '../roster/listing.js';
-import type { ListingTrait } from '../roster/row.js';
+import type { ListingControl, ListingTrait } from '../roster/row.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, section_make } from '../takeover/sections.js';
 
@@ -53,6 +54,47 @@ export interface DomainRow {
   /** The host's summary, for metal: read-only, found and never built here. */
   host: HostSummary | null;
 }
+
+/**
+ * Each kind's glyph, from the console's Nerd Font set (the face the files
+ * pane's glyphs are drawn in): a VM a server, an OpenShift cluster the
+ * Kubernetes wheel, a metal host a box.
+ */
+export const DOMAIN_GLYPHS: Readonly<Record<DomainKind, string>> = {
+  VM: '\uF233',
+  OPENSHIFT: '\u{F10FE}',
+  METAL: '\uF1B2',
+};
+
+/**
+ * Whether a Trusted Domain's row opens anything: a machine's and a cluster's open their controller; a host's is read-only and opens nothing.
+ *
+ * @param row - The row.
+ * @returns True for a machine or a cluster.
+ *
+ * @example
+ * ```ts
+ * if (!domain_opens(row)) return;
+ * ```
+ */
+export function domain_opens(row: DomainRow): boolean {
+  return row.host === null;
+}
+
+/**
+ * The listing's control for a Trusted Domain: its kind's glyph, a capsule on a row that opens, bare on a host's, which opens nothing. The name stays plain.
+ *
+ * @example
+ * ```ts
+ * control: DOMAIN_CONTROL,
+ * ```
+ */
+export const DOMAIN_CONTROL: ListingControl<DomainRow> = {
+  width: '2.4em',
+  face: 'glyph',
+  text_read: (row: DomainRow): string => DOMAIN_GLYPHS[row.kind],
+  row_opens: domain_opens,
+};
 
 /**
  * Every Trusted Domain as listing rows: the machines, then the clusters, then the declared hosts.
@@ -119,6 +161,7 @@ export class VmMachines {
         traits: this.machineTraits_declare(),
         key: (row: DomainRow): string => `${row.kind}:${row.name}`,
         caps: 'root',
+        control: DOMAIN_CONTROL,
         activate: (row: DomainRow): void => { this.domain_open(row); },
         row: { className: (row: DomainRow): string => `vm-row vm-row-${(row.vm?.state ?? row.cluster?.condition ?? (row.host === null ? 'cluster' : 'found')).toLowerCase().replace(/\s+/g, '-')} vm-row-kind-${row.kind.toLowerCase()}`, decorate: (element: HTMLElement, row: DomainRow): void => { element.title = row.host === null ? `opens ${row.name}` : hostRow_title(row.host); } },
         empty: (): HTMLElement => el('p', 'tdc-prose tdc-quiet', 'The tenancy holds no Trusted Domain.'),
@@ -142,7 +185,7 @@ export class VmMachines {
    * @param row - The row pressed.
    */
   private domain_open(row: DomainRow): void {
-    if (this.face.busy !== null || row.host !== null) return;
+    if (this.face.busy !== null || !domain_opens(row)) return;
     this.face.hooks.voice.pill(row.name.toUpperCase());
     if (row.vm !== null) void this.face.vm_open(row.name);
     else this.face.cluster_open(row.name);

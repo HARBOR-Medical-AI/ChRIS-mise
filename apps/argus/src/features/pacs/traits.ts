@@ -65,29 +65,12 @@ export class PacsColumns {
   }
 
   /**
-   * A patient row's leading columns: its fold, its name, its MRN, and when it was answered.
+   * A patient row's leading columns: its name, its MRN, and when it was answered (its fold is the listing's control, declared on the level).
    *
    * @returns The traits.
    */
   private patientLead_declare(): Array<ListingTrait<PatientRow>> {
     return [
-      {
-        // The fold glyph is the row's own leading cell: it sits in the grid
-        // so every cap keeps its column, and the stylesheet draws it from
-        // the group's open state. A patient with no studies shows none.
-        key: 'fold',
-        label: '',
-        className: 'pacs-fold',
-        capped: false,
-        // The cell is the fold CONTROL, drawn as a capsule that reads what
-        // it will do next (OPEN, CLOSE); the track holds the longer word.
-        width: PACS_LEAD_TRACKS.fold,
-        cell: (row: PatientRow): HTMLElement => {
-          const fold: HTMLSpanElement = document.createElement('span');
-          fold.className = row.studies.length === 0 ? 'pacs-fold pacs-fold-none' : 'pacs-fold';
-          return fold;
-        },
-      },
       {
         key: 'patient',
         label: 'PATIENT',
@@ -299,24 +282,12 @@ export class PacsColumns {
   }
 
   /**
-   * A study row's leading columns: its fold, its patient, its MRN, and the study.
+   * A study row's leading columns: its patient, its MRN, and the study (its fold is the listing's control, declared on the level).
    *
    * @returns The traits.
    */
   private studyLead_declare(): Array<ListingTrait<StudyRow>> {
     return [
-      {
-        key: 'fold',
-        label: '',
-        className: 'pacs-fold',
-        capped: false,
-        width: PACS_LEAD_TRACKS.fold,
-        cell: (): HTMLElement => {
-          const fold: HTMLSpanElement = document.createElement('span');
-          fold.className = 'pacs-fold';
-          return fold;
-        },
-      },
       {
         key: 'patient',
         label: 'PATIENT',

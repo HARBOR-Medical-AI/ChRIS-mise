@@ -7,7 +7,7 @@
  * @module
  */
 import type { FeedListEntry } from '@fnndsc/menu';
-import { progressCell_build, type ListingProgress, type ListingTrait } from '../roster/row.js';
+import { progressCell_build, type ListingControl, type ListingProgress, type ListingTrait } from '../roster/row.js';
 
 /**
  * A feed's progress, from the job counters that come with its row.
@@ -73,22 +73,13 @@ export function feedTitle_build(feed: FeedListEntry): string | HTMLElement {
   return cell;
 }
 
+/**
+ * The roster's control, as the browser's and PACS's: OPEN enters the feed;
+ * the rest of the row selects it and puts its verbs in the frame.
+ */
+export const FEED_CONTROL: ListingControl<FeedListEntry> = { width: '5.2em', face: 'word', text_read: (): string => 'OPEN' };
+
 export const FEED_TRAITS: ReadonlyArray<ListingTrait<FeedListEntry>> = [
-  {
-    // The row's control, as the browser's and PACS's: OPEN enters the
-    // feed; the rest of the row selects it and puts its verbs in the frame.
-    key: 'control',
-    label: '',
-    className: 'feedlist-control',
-    capped: false,
-    width: '5.2em',
-    cell: (): HTMLElement => {
-      const cell: HTMLSpanElement = document.createElement('span');
-      cell.className = 'feedlist-control listing-capsule';
-      cell.textContent = 'OPEN';
-      return cell;
-    },
-  },
   {
     key: 'id',
     label: 'ID',

@@ -2,7 +2,7 @@
   "apps/argus": {
     "@typescript-eslint/await-thenable": 1,
     "@typescript-eslint/explicit-function-return-type": 4,
-    "@typescript-eslint/naming-convention": 1407,
+    "@typescript-eslint/naming-convention": 1403,
     "@typescript-eslint/no-base-to-string": 5,
     "@typescript-eslint/no-confusing-void-expression": 339,
     "@typescript-eslint/no-deprecated": 1,
@@ -33,7 +33,7 @@
     "jsdoc/require-example": 1107,
     "jsdoc/require-jsdoc": 1651,
     "jsdoc/require-param": 465,
-    "jsdoc/require-returns": 329,
+    "jsdoc/require-returns": 327,
     "jsdoc/require-throws": 8,
     "local/file-overview-sections": 453
   },

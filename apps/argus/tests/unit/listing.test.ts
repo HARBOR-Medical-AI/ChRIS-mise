@@ -18,7 +18,7 @@ import { listingChild_declare, type ListingBlock, type ListingDeclaration, type 
 import { listingTemplate_build } from '../../src/features/roster/level.js';
 import { Listing, listingState_compose } from '../../src/features/roster/listing.js';
 import { listingNumbering_set } from '../../src/features/roster/numbering.js';
-import type { ListingTrait } from '../../src/features/roster/row.js';
+import type { ListingControl, ListingTrait } from '../../src/features/roster/row.js';
 
 /** One fake entry: enough shape for a glyph, a name and a sortable size. */
 interface Entry {
@@ -677,12 +677,11 @@ describe('a-row-s-verbs-live-in-the-frame', () => {
     const listing: Listing<Book> = new Listing<Book>({
       mount,
       traits: [
-        { key: 'fold', label: '', className: 'fold', capped: false, width: '2.2em', cell: (): string => '▸' },
         { key: 'title', label: 'TITLE', className: 'title', width: '1fr', cell: (book: Book): string => book.title },
       ],
       key: (book: Book): string => book.title,
       chrome: { root, prefix: 'files' },
-      control: 'fold',
+      control: { width: '2.2em', face: 'fold' },
       actions: { of: (book: Book): ReadonlyArray<{ label: string; run: () => void }> => [{ label: `PULL ${book.title}`, run: (): void => {} }] },
       child: listingChild_declare(
         (book: Book): ReadonlyArray<string> => book.pages,
@@ -693,7 +692,7 @@ describe('a-row-s-verbs-live-in-the-frame', () => {
     listing.rows_set([{ key: 'shelf', rows: [{ title: 'a', pages: ['a1'] }] }], { field: 'shelf' });
     const row = (): HTMLElement => listing.row_element('a') as HTMLElement;
     const foldCell = (): HTMLElement => row().querySelector('.listing-control') as HTMLElement;
-    expect(foldCell().classList.contains('fold')).toBe(true);
+    expect(foldCell().className).toBe('listing-control listing-control-fold listing-capsule');
     // The fold cell: folds, indicates nothing, opens no frame.
     foldCell().click();
     await frame();
@@ -714,20 +713,19 @@ describe('a-row-s-verbs-live-in-the-frame', () => {
     expect(listing.indicated_get()).toBe('a');
   });
 
-  it('a control naming no trait is a declaration error', () => {
+  it('a level declaring a control and activatable is a declaration error: the control says whether a row opens', () => {
     const { mount } = chrome_build('files');
-    const listing: Listing<Entry> = new Listing<Entry>({
-      mount, traits: ENTRY_TRAITS, key: (entry: Entry): string => entry.name, control: 'nope',
-      child: listingChild_declare((): ReadonlyArray<Entry> => [], { traits: ENTRY_TRAITS, key: (entry: Entry): string => entry.name }),
-    });
-    expect((): void => listing.rows_set([{ key: '/x', rows: ENTRIES }], { field: '/x' })).toThrow(/names no trait/);
+    expect((): Listing<Entry> => new Listing<Entry>({
+      mount, traits: ENTRY_TRAITS, key: (entry: Entry): string => entry.name,
+      control: { width: '1.4em', face: 'glyph' }, activatable: (): boolean => true,
+    })).toThrow(/control and activatable/);
   });
 
   it('on a replacing level the control cell activates and selects nothing, and the row body selects and does not activate', () => {
     const activate = jest.fn();
     const { listing, mount, zone } = framed_build({
       activate,
-      control: 'glyph',
+      control: { width: '1.4em', face: 'glyph', text_read: (entry: Entry): string => (entry.kind === 'dir' ? '▸' : '·') },
       actions: { of: (): ReadonlyArray<{ label: string; run: () => void }> => [{ label: 'RM', run: (): void => {} }] },
     });
     listing.rows_set([{ key: '/x', lead: [UP], rows: ENTRIES }], { field: '/x' });
@@ -1148,5 +1146,57 @@ describe('a listing let go lets its field go', () => {
     const field: HTMLElement = field_overflowing(listing);
     listing.hold_release();
     expect(await field_poke(field)).toEqual({ edge: undefined, chipLast: false });
+  });
+});
+
+describe('the listing\'s control', () => {
+  /** A control for entries: a glyph, a capsule on a directory, bare on a file, hued by kind. */
+  const control: ListingControl<Entry> = {
+    width: '1.4em',
+    face: 'glyph',
+    text_read: (entry: Entry): string => (entry.kind === 'dir' ? 'D' : 'F'),
+    row_opens: (entry: Entry): boolean => entry.kind === 'dir',
+    kind_read: (entry: Entry): string => entry.kind,
+  };
+
+  it('is minted as the column after the index pill, uncapped, with one class set: a capsule when the row opens, bare when it does not', () => {
+    const { listing, mount } = framed_build({ control });
+    listing.rows_set([{ key: '/x', rows: ENTRIES }], { field: '/x' });
+    const cells = (key: string): string[] => [...(listing.row_element(key) as HTMLElement).children].map((cell: Element): string => cell.className);
+    // `alpha` is a directory, `beta` a file.
+    expect(cells('alpha').slice(0, 3)).toEqual(['listing-index', 'listing-control listing-control-glyph listing-control-dir listing-capsule', 'glyph']);
+    expect(cells('beta')[1]).toBe('listing-control listing-control-glyph listing-control-file');
+    expect((listing.row_element('alpha') as HTMLElement).querySelector('.listing-control')?.textContent).toBe('D');
+    expect(mount.querySelectorAll('.listing-control')).toHaveLength(ENTRIES.length);
+  });
+
+  it('activates from the capsule and indicates from the rest of the row; a bare row answers no click at all', () => {
+    const activate = jest.fn();
+    const { listing } = framed_build({ control, activate, actions: { of: (): ReadonlyArray<{ label: string; run: () => void }> => [{ label: 'RM', run: (): void => {} }] } });
+    listing.rows_set([{ key: '/x', rows: ENTRIES }], { field: '/x' });
+    const alpha: HTMLElement = listing.row_element('alpha') as HTMLElement;
+    (alpha.querySelector('.listing-control') as HTMLElement).click();
+    expect(activate).toHaveBeenCalledWith(ENTRIES[1]);
+    expect(listing.indicated_get()).toBeNull();
+    (alpha.querySelector('.name') as HTMLElement).click();
+    expect(activate).toHaveBeenCalledTimes(1);
+    expect(listing.indicated_get()).toBe('alpha');
+    const beta: HTMLElement = listing.row_element('beta') as HTMLElement;
+    expect(beta.classList.contains('listing-activatable')).toBe(false);
+    (beta.querySelector('.listing-control') as HTMLElement).click();
+    (beta.querySelector('.name') as HTMLElement).click();
+    expect(activate).toHaveBeenCalledTimes(1);
+    expect(listing.indicated_get()).toBe('alpha');
+  });
+
+  it('declared with no row_opens and no kind, every row wears the frame\'s capsule; a word control holds its word, a fold control none', () => {
+    const word = framed_build({ control: { width: '5.2em', face: 'word', text_read: (): string => 'OPEN' } });
+    word.listing.rows_set([{ key: '/x', rows: ENTRIES }], { field: '/x' });
+    expect([...word.mount.querySelectorAll('.listing-control')].map((cell: Element): string => `${cell.className}|${cell.textContent ?? ''}`))
+      .toEqual(ENTRIES.map((): string => 'listing-control listing-control-word listing-capsule|OPEN'));
+    const fold = framed_build({ control: { width: '5.2em', face: 'fold' }, child: listingChild_declare((): ReadonlyArray<Entry> => [], { traits: ENTRY_TRAITS, key: (entry: Entry): string => entry.name }) });
+    fold.listing.rows_set([{ key: '/x', rows: ENTRIES }], { field: '/x' });
+    expect(fold.mount.querySelector('.listing-control')?.className).toBe('listing-control listing-control-fold listing-capsule');
+    expect(fold.mount.querySelector('.listing-control')?.textContent).toBe('');
   });
 });

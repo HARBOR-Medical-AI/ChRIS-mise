@@ -140,6 +140,88 @@ export function listingRow_build<T>(
   return element;
 }
 
+/** The key the listing's control column stands under. */
+export const CONTROL_KEY: string = 'control';
+
+/**
+ * A row's CONTROL, declared once: the cell that activates the row, drawn
+ * the same way on every listing. A row that opens wears it as a capsule; a
+ * row that opens nothing shows its glyph bare and answers no click.
+ *
+ * @example
+ * ```ts
+ * control: { width: '2.4em', face: 'glyph', text_read: (row: FileRow): string => TYPE_GLYPHS[row.entry.type], row_opens: (row: FileRow): boolean => row.updir },
+ * ```
+ */
+export interface ListingControl<T> {
+  /** The column's CSS grid track (`2.4em`). */
+  width: string;
+  /**
+   * What the control reads as: `glyph`, a glyph of the console's Nerd Font
+   * set in the console's face; `word`, a word in the label face (OPEN);
+   * `fold`, the fold's next move (OPEN, CLOSE), which the stylesheet reads
+   * from the group's open state so it never disagrees with what is beneath.
+   */
+  face: 'glyph' | 'word' | 'fold';
+  /** What the cell holds for a row; a `fold` control holds nothing of its own. */
+  text_read?: (row: T) => string;
+  /** Whether the row opens. Absent, every row does. */
+  row_opens?: (row: T) => boolean;
+  /** The row's kind, which picks the control's hue (`listing-control-<kind>`). Absent, the frame's. */
+  kind_read?: (row: T) => string;
+}
+
+/**
+ * Whether a control's row opens.
+ *
+ * @param control - The level's control.
+ * @param row - The row.
+ * @returns True unless the control says the row opens nothing.
+ *
+ * @example
+ * ```ts
+ * if (!control_opens(control, row)) return element;
+ * ```
+ */
+export function control_opens<T>(control: ListingControl<T>, row: T): boolean {
+  return control.row_opens?.(row) ?? true;
+}
+
+/**
+ * The trait a declared control stands as: its column, uncapped, and its
+ * cell, one class set for every listing — `listing-control`, its face, its
+ * kind, and `listing-capsule` when the row opens.
+ *
+ * @param control - The level's control.
+ * @returns The control's trait, keyed `CONTROL_KEY`.
+ *
+ * @example
+ * ```ts
+ * const traits: ListingTrait<T>[] = [controlTrait_build(declaration.control), ...declaration.traits];
+ * ```
+ */
+export function controlTrait_build<T>(control: ListingControl<T>): ListingTrait<T> {
+  return {
+    key: CONTROL_KEY,
+    label: '',
+    className: 'listing-control',
+    capped: false,
+    width: control.width,
+    cell: (row: T): HTMLElement => {
+      const cell: HTMLSpanElement = document.createElement('span');
+      const kind: string | undefined = control.kind_read?.(row);
+      cell.className = [
+        'listing-control',
+        `listing-control-${control.face}`,
+        ...(kind === undefined ? [] : [`listing-control-${kind}`]),
+        ...(control_opens(control, row) ? ['listing-capsule'] : []),
+      ].join(' ');
+      cell.textContent = control.text_read?.(row) ?? '';
+      return cell;
+    },
+  };
+}
+
 /** What a row's work is doing, and how far along it is. */
 export interface ListingProgress {
   /** Units settled — finished, errored or cancelled; they will not change again. */
