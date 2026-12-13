@@ -236,6 +236,18 @@ describe('building a cluster over the fakes', () => {
     expect(runner.log_read(STEPS_SOURCE, buildJob_id('trial'))).toContain('trial-cp-2 registered');
   });
 
+  it('builds a single-node cluster: one node asked of the installer, one registered, verify expecting one', async () => {
+    record_new('solo', { ...SPEC_DEFAULT, controlPlane: { ...SPEC_DEFAULT.controlPlane, count: 1 } });
+    store.record_update('solo', (record: ClusterRecord): void => { record.billingAccepted = 'now'; });
+    const job: JobRecord = await runner.job_start(STEPS_SOURCE, buildJob_id('solo'), 'build solo', buildRun_make('solo', undefined, deps)).finished;
+    expect(job.state).toBe('done');
+    expect([...(deps.installer as FakeInstaller).created]).toEqual([['solo', 1]]);
+    const log: string = runner.log_read(STEPS_SOURCE, buildJob_id('solo'));
+    expect(log).toContain('solo-cp-0 registered');
+    expect(log).not.toContain('solo-cp-1');
+    expect(store.record_read('solo')?.steps['verify']).toMatchObject({ state: 'done', note: '10 of 10 pass' });
+  });
+
   it('verifies a new cluster until it settles, and fails it when it never does', async () => {
     record_new('trial');
     store.record_update('trial', (record: ClusterRecord): void => { record.billingAccepted = 'now'; });
@@ -412,7 +424,7 @@ describe('building a cluster over the fakes', () => {
     expect((await cluster_run(context, ['new'])).renderedErr).toContain('cluster: new: missing operand <name>; usage: cluster new [--family <family>]');
     expect((await cluster_run(context, ['new', 'x', '--colour', 'red'])).renderedErr).toContain("unrecognized option '--colour'");
     expect((await cluster_run(context, ['new', 'x', '--workers'])).renderedErr).toContain("option '--workers' wants a value (<nodes>)");
-    expect((await cluster_run(context, ['new', 'x', '--plane', '2x8/24'])).renderedErr).toContain('the control plane is three nodes');
+    expect((await cluster_run(context, ['new', 'x', '--plane', '2x8/24'])).renderedErr).toContain('the control plane is 1 or 3 nodes, not 2: etcd keeps going only while most of its members are up');
     const unanchored: ClusterCommandContext = { ...context, build: { ...context.build!, baseDomain: null } };
     expect((await cluster_run(unanchored, ['new', 'y'])).renderedErr).toContain('--base-domain <zone> is needed: the DNS zone the cluster\'s names live under (the tenancy holds no DNS zone to find)');
     const offline: ClusterCommandContext = { ...context, build: { ...context.build!, region: (): null => null } };
@@ -466,7 +478,7 @@ describe('building a cluster over the fakes', () => {
     expect(await read('cluster new trial --compartment ocid1.compartment.oc1..other')).toBe('ready (--compartment ocid1.compartment.oc1..other: it lives in ocid1.compartment.oc1..fake-trial; the line is refused)');
     store.record_update('trial', (record: ClusterRecord): void => { delete record.compartmentId; });
     expect(await read('cluster new trial --compartment ocid1.compartment.oc1..other')).toBe('ready (--compartment ocid1.compartment.oc1..other: it lives in a compartment of its own; the line is refused)');
-    expect(await read('cluster new trial --plane 2x8/24')).toBe('ready (--plane: the control plane is three nodes, one per availability domain)');
+    expect(await read('cluster new trial --plane 2x8/24')).toBe('ready (--plane: the control plane is 1 or 3 nodes, not 2: etcd keeps going only while most of its members are up, so 3 ride out losing one, and 2 stop when either fails)');
     store.record_update('trial', (record: ClusterRecord): void => {
       delete record.adopted;
       for (const s of ['compartment', 'preflight', 'cluster', 'iso', 'infra-plan']) record.steps[s] = { state: 'done' };

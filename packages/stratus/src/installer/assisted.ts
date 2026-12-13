@@ -7,8 +7,9 @@
  * are visible only to the identity that made them, so one daemon keeps to one
  * account. The pull secret is fetched by API each time a cluster is made and
  * never written down. The cluster is an external-platform one (`oci`, its
- * cloud controller external), user-managed networking, highly available;
- * the image is the minimal ISO.
+ * cloud controller external), user-managed networking, with one or three
+ * control-plane nodes ({@link highAvailabilityMode_derive}); the image is the
+ * minimal ISO.
  *
  * @module
  */
@@ -44,6 +45,36 @@ export const OCM_API: string = 'https://api.openshift.com';
 
 /** The Assisted Installer's API. */
 export const ASSISTED_API: string = `${OCM_API}/api/assisted-install/v2`;
+
+/**
+ * The high-availability mode a new cluster is asked for, from its
+ * control-plane count: `None` for one node (single-node OpenShift), `Full`
+ * for three.
+ *
+ * `control_plane_count` is the field the installer reads today, and
+ * `high_availability_mode` is deprecated in its favour; both are sent and
+ * always agree, because when both are given the installer takes them as
+ * given (`GetDefaultHighAvailabilityAndMasterCountParams` in
+ * openshift/assisted-service), so `Full` beside a count of 1 would contradict
+ * itself. A single node needs user-managed networking, which every cluster
+ * here has. Single-node OpenShift is not excluded for the OCI external
+ * platform (its incompatible features are two-node topologies, cluster-managed
+ * networking and others, not SNO), and Red Hat's support levels for
+ * `external`/`oci` answer `SNO` supported. Sources:
+ * https://docs.redhat.com/en/documentation/assisted_installer_for_openshift_container_platform/2026/html/installing_openshift_container_platform_with_the_assisted_installer/installing-with-api
+ * https://github.com/openshift/assisted-service/blob/master/internal/featuresupport/features_platforms.go
+ *
+ * @param controlPlaneCount - 1 or 3.
+ * @returns The mode, as Red Hat names it.
+ *
+ * @example
+ * ```ts
+ * highAvailabilityMode_derive(1); // 'None'
+ * ```
+ */
+export function highAvailabilityMode_derive(controlPlaneCount: number): 'Full' | 'None' {
+  return controlPlaneCount === 1 ? 'None' : 'Full';
+}
 
 /** How long before a token's end it is renewed, in milliseconds. */
 const TOKEN_MARGIN_MS: number = 60_000;
@@ -159,7 +190,7 @@ export class AssistedInstaller implements Installer {
     const sshPublicKey: string = this.options.sshPublicKey().trim();
     const cluster = json_read(await this.call('POST', `${ASSISTED_API}/clusters`, [201], {
       name: request.name, base_dns_domain: request.baseDomain, openshift_version: request.version,
-      cpu_architecture: 'x86_64', high_availability_mode: 'Full', control_plane_count: request.controlPlaneCount, user_managed_networking: true,
+      cpu_architecture: 'x86_64', high_availability_mode: highAvailabilityMode_derive(request.controlPlaneCount), control_plane_count: request.controlPlaneCount, user_managed_networking: true,
       platform: { type: 'external', external: { platform_name: 'oci', cloud_controller_manager: 'External' } },
       pull_secret: pullSecret, ssh_public_key: sshPublicKey,
     }), ASSISTED_ANSWERS.made, 'POST /clusters');

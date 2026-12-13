@@ -4,7 +4,7 @@
  * replaced, hosts read, roles, the install's states, credentials, deletion.
  */
 import { describe, it, expect, beforeEach } from '@jest/globals';
-import { AssistedInstaller, ASSISTED_API, InstallerError, OCM_API, RED_HAT_SSO_URL, serviceAccount_read, type InstallerFetch } from '../src/installer/assisted.js';
+import { AssistedInstaller, ASSISTED_API, highAvailabilityMode_derive, InstallerError, OCM_API, RED_HAT_SSO_URL, serviceAccount_read, type InstallerFetch } from '../src/installer/assisted.js';
 
 /** One call made. */
 interface Call { method: string; url: string; body?: string; auth?: string }
@@ -60,6 +60,14 @@ describe('the Assisted Installer', () => {
     expect(infraEnv).toMatchObject({ name: 'trial-infra-env', cluster_id: 'c-1', image_type: 'minimal-iso', ssh_authorized_key: 'ssh-ed25519 AAAA key' });
     expect(calls.filter((call) => call.url === RED_HAT_SSO_URL)).toHaveLength(1);
     expect(calls.every((call) => call.url === RED_HAT_SSO_URL || call.auth === 'Bearer tok')).toBe(true);
+  });
+
+  it('asks for single-node OpenShift for one control-plane node, the two topology fields agreeing', async () => {
+    await installer.cluster_create({ name: 'solo', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 1 });
+    const cluster = JSON.parse(calls.find((call) => call.method === 'POST' && call.url === `${ASSISTED_API}/clusters`)?.body ?? '{}');
+    expect(cluster).toMatchObject({ name: 'solo', high_availability_mode: 'None', control_plane_count: 1, user_managed_networking: true, platform: { type: 'external', external: { platform_name: 'oci' } } });
+    expect(highAvailabilityMode_derive(3)).toBe('Full');
+    expect(highAvailabilityMode_derive(1)).toBe('None');
   });
 
   it('refuses a cluster of that name it did not record, and an account with no pull secret', async () => {
