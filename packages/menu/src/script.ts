@@ -227,6 +227,8 @@ export const STRATUS_PROMPT_PURPOSES = {
   clusterBuildResume: 'stratus.cluster.build.resume',
   /** `cluster build`, at the first step that bills: billing starts. Subject: `cluster`. */
   clusterBuildBill: 'stratus.cluster.build.bill',
+  /** `cluster build` at its `workers` step, or `cluster grow`: day-2 workers added, each billing. Subject: `cluster`. */
+  clusterWorkersBill: 'stratus.cluster.workers.bill',
   /** `cluster teardown`: what the cluster built destroyed; its name typed back. Subject: `cluster`. */
   clusterTeardown: 'stratus.cluster.teardown',
 } as const;
@@ -266,6 +268,7 @@ export const STRATUS_PROMPTS: Readonly<Record<StratusPromptPurpose, StratusPromp
   [STRATUS_PROMPT_PURPOSES.clusterBuildPrepare]: { effect: 'acts' },
   [STRATUS_PROMPT_PURPOSES.clusterBuildResume]: { effect: 'bills' },
   [STRATUS_PROMPT_PURPOSES.clusterBuildBill]: { effect: 'bills' },
+  [STRATUS_PROMPT_PURPOSES.clusterWorkersBill]: { effect: 'bills' },
   [STRATUS_PROMPT_PURPOSES.clusterTeardown]: { effect: 'destroys', typed: 'cluster' },
 };
 
@@ -311,7 +314,7 @@ export function promptEffect_get(purpose: string | null): StratusPrompt | null {
  * surface's held controls read this one list.
  */
 export const STRATUS_ACTING_VERBS = [
-  'cluster build', 'cluster adopt', 'cluster teardown', 'cluster protect',
+  'cluster build', 'cluster grow', 'cluster adopt', 'cluster teardown', 'cluster protect',
   'net build', 'net teardown',
   'vm build', 'vm teardown', 'vm new', 'vm protect',
   'chris deploy', 'chris user add', 'chris user mod', 'chris passwd', 'chris plugin sync',

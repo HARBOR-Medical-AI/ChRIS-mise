@@ -97,6 +97,7 @@ export function kubeApi_make(access: KubeAccess): KubeApi {
     text_get: (path: string): Promise<string> => ok('GET', path),
     json_post: async (path: string, body: unknown): Promise<unknown> => json_read(await ok('POST', path, body), z.unknown(), `POST ${path}`),
     delete: async (path: string): Promise<void> => { await ok('DELETE', path); },
+    json_put: async (path: string, body: unknown): Promise<unknown> => json_read(await ok('PUT', path, body), z.unknown(), `PUT ${path}`),
   };
 }
 

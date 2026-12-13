@@ -45,6 +45,19 @@ export interface RmStackRecord {
   readonly variables: Readonly<Record<string, string>>;
 }
 
+/**
+ * A managed resource a stack's Terraform state holds: its resource name in the configuration, and its id.
+ *
+ * @example
+ * const subnet: StackResourceId = { name: 'private_ocp', id: 'ocid1.subnet.oc1..x' };
+ */
+export interface StackResourceId {
+  /** Its name in the configuration (`private_ocp`). */
+  readonly name: string;
+  /** Its id in the cloud. */
+  readonly id: string;
+}
+
 /** What a job is asked to do. */
 export type RmOperation =
   | { readonly kind: 'plan' }
@@ -72,6 +85,8 @@ export interface RmApi {
   stackResources_count(stackId: string): Promise<number>;
   /** A stack's outputs, as its Terraform state holds them; empty when nothing was applied. */
   stackOutputs_read(stackId: string): Promise<Record<string, string>>;
+  /** The managed resources of one Terraform type a stack's state holds, by resource name and id (the cluster's VCN and subnets). */
+  stackResourceIds_read?(stackId: string, type: string): Promise<StackResourceId[]>;
   /** Removes a stack; one already gone is no error. Its resources must be destroyed first. */
   stack_delete(stackId: string): Promise<void>;
 }
@@ -170,7 +185,15 @@ function jobDetails_build(operation: RmOperation): resourcemanager.models.Create
 }
 
 /** The calls on stacks. */
-type RmStackCalls = Pick<RmApi, 'stack_create' | 'stack_update' | 'stack_get' | 'stacks_tagged' | 'stackResources_count' | 'stackOutputs_read' | 'stack_delete'>;
+type RmStackCalls = Pick<RmApi, 'stack_create' | 'stack_update' | 'stack_get' | 'stacks_tagged' | 'stackResources_count' | 'stackOutputs_read' | 'stack_delete'> & Required<Pick<RmApi, 'stackResourceIds_read'>>;
+
+/** A Terraform state's managed resources, read for each one's type, name and ids; the rest kept. */
+const tfResourcesSchema = z.looseObject({
+  resources: z.array(z.looseObject({
+    mode: z.string().optional(), type: z.string().optional(), name: z.string().optional(),
+    instances: z.array(z.looseObject({ attributes: z.looseObject({ id: z.string().optional() }).optional() })).optional(),
+  })).optional(),
+});
 
 /** The calls on jobs. */
 type RmJobCalls = Pick<RmApi, 'job_create' | 'job_get' | 'job_cancel' | 'jobLog_read' | 'jobPlan_read' | 'jobOutputs_read'>;
@@ -228,6 +251,13 @@ function rmStackCalls_make(client: resourcemanager.ResourceManagerClient): RmSta
         if (output.value !== undefined && output.value !== null) outputs[name] = typeof output.value === 'string' ? output.value : JSON.stringify(output.value);
       }
       return outputs;
+    },
+    async stackResourceIds_read(stackId: string, type: string): Promise<StackResourceId[]> {
+      const state = json_read(await stream_text((await client.getStackTfState({ stackId })).value), tfResourcesSchema, `stack ${stackId}: its Terraform state`);
+      return (state.resources ?? [])
+        .filter((resource): boolean => resource.mode !== 'data' && resource.type === type)
+        .flatMap((resource): StackResourceId[] => (resource.instances ?? []).map((instance): StackResourceId => ({ name: resource.name ?? '', id: instance.attributes?.id ?? '' })))
+        .filter((found): boolean => found.id !== '');
     },
     async stack_delete(stackId) {
       try {

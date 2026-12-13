@@ -170,14 +170,86 @@ export interface TeardownRequest {
   readonly isoLinkId?: string;
   /** Block volumes the cluster made that the stack never knew (its CSI claims). */
   readonly volumeIds: ReadonlyArray<string>;
+  /** The stacks that added day-2 workers, as the record keeps them; the cloud's own tag finds any it lost. */
+  readonly workerStackRefs?: ReadonlyArray<string>;
+  /** The day-2 workers' discovery images and their links. */
+  readonly workerImages?: ReadonlyArray<WorkerImage>;
+}
+
+/**
+ * A day-2 batch's discovery image in the cluster's bucket, and its link.
+ *
+ * @example
+ * const image: WorkerImage = { object: 'solo-workers-1.iso', linkId: 'par-2' };
+ */
+export interface WorkerImage {
+  /** The image's object. */
+  readonly object: string;
+  /** Its link's id, when one was made. */
+  readonly linkId?: string;
+}
+
+/**
+ * Where a discovery image is put: the cluster's bucket, in its compartment.
+ *
+ * @example
+ * const request: IsoStoreRequest = { cluster: 'solo', url, region: 'us-ashburn-1', compartmentId, object: 'solo-workers-1.iso' };
+ */
+export interface IsoStoreRequest {
+  /** The cluster. */
+  readonly cluster: string;
+  /** The installer's address for the image. */
+  readonly url: string;
+  /** Where its calls go. */
+  readonly region: string;
+  /** The cluster's compartment. */
+  readonly compartmentId: string;
+  /** The object it is kept as; `<cluster>-discovery.iso` when absent. */
+  readonly object?: string;
+}
+
+/**
+ * A discovery image put where the machines boot from.
+ *
+ * @example
+ * const stored: IsoStored = { object: 'solo-discovery.iso', expires: '2026-12-20T00:00:00.000Z', link, linkId: 'par-1' };
+ */
+export interface IsoStored {
+  /** Its object. */
+  readonly object: string;
+  /** When its link ends, ISO 8601. */
+  readonly expires: string;
+  /** The link: a secret. */
+  readonly link: string;
+  /** The link's id, for its removal. */
+  readonly linkId: string;
+}
+
+/**
+ * A day-2 batch's plan, applied.
+ *
+ * @example
+ * const request: WorkersApplyRequest = { cluster: 'solo', region: 'us-ashburn-1', stackRef, plan };
+ */
+export interface WorkersApplyRequest {
+  /** The cluster. */
+  readonly cluster: string;
+  /** Where its calls go. */
+  readonly region: string;
+  /** The batch's stack. */
+  readonly stackRef: string;
+  /** Its plan. */
+  readonly plan: InfraPlan;
 }
 
 /**
  * The teardown's steps, in the order they run; each lands on the record as it begins and ends. The kernel's
  * are `mount` (the file store's mount stack, before the cluster's stack, whose subnet it stands in), the
- * installer's, after the cloud's, and `files` last: the file system kept, or with `--all` destroyed.
+ * installer's, after the cloud's, and `files` last: the file system kept, or with `--all` destroyed. The
+ * cloud's `workers` (the day-2 workers' stacks) goes before `destroy`: their instances stand in the cluster's
+ * subnet and their backends in its load balancers.
  */
-export const TEARDOWN_STEPS = ['mount', 'destroy', 'dns', 'image', 'volumes', 'stack', 'compartment', 'installer', 'files'] as const;
+export const TEARDOWN_STEPS = ['mount', 'workers', 'destroy', 'dns', 'image', 'volumes', 'stack', 'compartment', 'installer', 'files'] as const;
 export type TeardownStep = typeof TEARDOWN_STEPS[number];
 
 /** What a teardown step is reported as: `skipped` when there was nothing of it to remove. */
@@ -320,6 +392,33 @@ export interface ShellSession {
   readonly host: string;
 }
 
+/**
+ * A batch of day-2 workers, planned: how many, at the spec's worker size, booted from the day-2 discovery image.
+ *
+ * @example
+ * const request: WorkersPlanRequest = { cluster: 'solo', region: 'us-ashburn-1', compartmentId, spec, count: 2, batch: 0, isoLink, clusterStackRef };
+ */
+export interface WorkersPlanRequest {
+  /** The cluster. */
+  readonly cluster: string;
+  /** Where its calls go. */
+  readonly region: string;
+  /** The cluster's compartment, where the batch's stack and machines go. */
+  readonly compartmentId: string;
+  /** The spec: the workers' family and size. */
+  readonly spec: ClusterSpec;
+  /** How many machines this batch adds. */
+  readonly count: number;
+  /** Which batch, from 0: what its stack is called after. */
+  readonly batch: number;
+  /** The day-2 discovery image's link; a secret. */
+  readonly isoLink: string;
+  /** The cluster's own stack, which holds its network. */
+  readonly clusterStackRef: string;
+  /** The batch's stack, when one was made already. */
+  readonly stackRef?: string;
+}
+
 /** A cloud's build half. */
 export interface CloudBuilder {
   /**
@@ -377,8 +476,17 @@ export interface CloudBuilder {
   compartment_ensure?(request: { cluster: string; region: string }, call: BuildCall): Promise<{ id: string; made: boolean }>;
   /** Checks the tenancy can take the cluster: keys, limits, the tag namespace, the zone. */
   preflight(request: { cluster: string; spec: ClusterSpec; region: string; baseDomain: string; compartmentId: string }, call: BuildCall): Promise<PreflightCheck[]>;
-  /** Puts the discovery image where the machines boot from: its object, a link to it (a secret) and the link's end. */
-  iso_store(request: { cluster: string; url: string; region: string; compartmentId: string }, call: BuildCall): Promise<{ object: string; expires: string; link: string; linkId: string }>;
+  /** Puts the discovery image where the machines boot from: its object (`<cluster>-discovery.iso` unless named), a link to it (a secret) and the link's end. */
+  iso_store(request: IsoStoreRequest, call: BuildCall): Promise<IsoStored>;
+  /**
+   * Plans day-2 workers for an installed cluster (OCI: Oracle's `add-nodes`
+   * stack, one per batch): made in the cluster's compartment when the batch
+   * has no stack yet, planned again in it when it has one. The plan's
+   * `stackRef` is the stack.
+   */
+  workersPlan_run?(request: WorkersPlanRequest, call: BuildCall): Promise<InfraPlan>;
+  /** Applies a day-2 workers' plan: the machines are made and boot the day-2 image. Billing for them starts here. */
+  workersApply_run?(request: WorkersApplyRequest, call: BuildCall): Promise<void>;
   /** Plans the infrastructure: against the cluster's stack when it has one (adopted, or a re-plan), else in a new one. */
   infra_plan(request: { cluster: string; spec: ClusterSpec; region: string; isoObject: string; stackRef?: string; compartmentId?: string; baseDomain?: string; isoLink?: string }, call: BuildCall): Promise<InfraPlan>;
   /** Applies a plan. Billing starts here. */

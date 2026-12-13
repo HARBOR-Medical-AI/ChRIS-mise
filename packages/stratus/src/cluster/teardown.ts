@@ -2,7 +2,8 @@
  * @file A cluster's teardown, its first form (docs/stratus.adoc, D6, decided
  * 2026-10-22): what this daemon built, removed, and nothing else.
  *
- * The stack's own resources go by a destroy job; then the cluster's DNS
+ * The day-2 workers' stacks go first (their machines stand in the cluster's
+ * subnet), then the stack's own resources by a destroy job; then the cluster's DNS
  * records, the discovery image and its link, the volumes the cluster's CSI
  * driver made for its claims (which the stack never knew), and the
  * installer's records. The CSI volumes are named by the cluster itself, read
@@ -17,11 +18,12 @@
  */
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 
-import { filesKept_record, filesStack_drop, mountStack_drop } from './files.js';
+import { filesKept_record, filesStack_drop, mountStack_drop, recordId_read } from './files.js';
 import { clusterLock_write } from './keep.js';
 import type { ClusterRecord, ClusterStore, TeardownStepRecord } from './state.js';
+import { workersTeardown_read } from './workers.js';
 import { EARLIER_PASS, teardownStep_run, type BuildCall, type CloudBuilder, type TeardownCall, type TeardownStep, type TeardownStepState } from '../cloud/builder.js';
-import type { Installer } from '../installer/installer.js';
+import type { Installer, InstallerIds } from '../installer/installer.js';
 import type { KubeApi } from '../kube/kube.js';
 
 /** The CSI driver whose volumes are the cloud's block volumes. */
@@ -101,6 +103,31 @@ async function filesStep_run(call: TeardownCall, store: ClusterStore, builder: C
 }
 
 /**
+ * The teardown's `installer` step: the cluster and its infra-env at the
+ * installer, and the day-2 cluster its workers were added through.
+ *
+ * @param installer - The installer, or null when none is reachable.
+ * @param record - The cluster's state.
+ * @param dayTwo - The day-2 cluster's ids, when workers were added.
+ * @returns What went, or null when there was nothing to remove.
+ */
+async function installerRecords_drop(installer: Installer | null, record: ClusterRecord, dayTwo: InstallerIds | null): Promise<string | null> {
+  if (installer === null) return null;
+  const went: string[] = [];
+  if (dayTwo !== null) {
+    await installer.cluster_delete(dayTwo);
+    went.push('the day-2 cluster and its infra-env');
+  }
+  const clusterId: string | undefined = recordId_read(record, 'clusterId');
+  const infraEnvId: string | undefined = recordId_read(record, 'infraEnvId');
+  if (clusterId !== undefined && infraEnvId !== undefined) {
+    await installer.cluster_delete({ clusterId, infraEnvId });
+    went.unshift('the installer\'s cluster and infra-env');
+  }
+  return went.length === 0 ? null : went.join(', ');
+}
+
+/**
  * The job that tears a cluster down.
  *
  * @param store - The clusters.
@@ -139,18 +166,17 @@ export function teardownRun_make(store: ClusterStore, builder: CloudBuilder, ins
     const call: TeardownCall = { ...jobCall_make(context), step, done };
     const mount: string | null = await teardownStep_run(call, 'mount', (): Promise<string | null> => mountStack_drop(store, builder, name, call));
     const gone: string[] = mount === null ? [] : [mount];
+    // The day-2 workers' stacks and images, as `workers.json` keeps them; the cloud finds by its tag any it lost.
+    const workers = workersTeardown_read(store, name);
     gone.push(...await builder.teardown_run({
       cluster: name, region: record.region, compartmentId: record.compartmentId ?? '', baseDomain: record.baseDomain, volumeIds,
+      workerStackRefs: workers.stackRefs, workerImages: workers.images,
       ...(record.ids['stackRef'] !== undefined ? { stackRef: record.ids['stackRef'] } : {}),
       ...(record.ids['isoObject'] !== undefined ? { isoObject: record.ids['isoObject'] } : {}),
       ...(record.ids['isoLinkId'] !== undefined ? { isoLinkId: record.ids['isoLinkId'] } : {}),
     }, call));
     if (context.signal.aborted) return;
-    const installed: string | null = await teardownStep_run(call, 'installer', async (): Promise<string | null> => {
-      if (installer === null || record.ids['clusterId'] === undefined || record.ids['infraEnvId'] === undefined) return null;
-      await installer.cluster_delete({ clusterId: record.ids['clusterId'], infraEnvId: record.ids['infraEnvId'] });
-      return 'the installer\'s cluster and infra-env';
-    });
+    const installed: string | null = await teardownStep_run(call, 'installer', (): Promise<string | null> => installerRecords_drop(installer, record, workers.installer));
     if (installed !== null) gone.push(installed);
     const files: string | null = await filesStep_run(call, store, builder, name, all);
     if (files !== null) gone.push(files);

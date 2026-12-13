@@ -8,8 +8,9 @@
  */
 import type { ClusterSpec } from '../../cluster/spec.js';
 import { specNodes_build, type SpecNode } from '../../cluster/spec.js';
-import type { Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from '../../installer/installer.js';
-import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep } from '../builder.js';
+import type { DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from '../../installer/installer.js';
+import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
+import { FakeDayTwo } from './dayTwo.js';
 
 /**
  * What a fake file-system stack's apply leaves, named as the OCI module's outputs are.
@@ -124,6 +125,25 @@ interface FakeCluster {
 }
 
 /**
+ * A fake day-2 workers' stack, as the fake tenancy holds it.
+ *
+ * @example
+ * const stack: FakeWorkerStack = { cluster: 'solo', batch: 0, count: 1, compartmentId, applied: false };
+ */
+export interface FakeWorkerStack {
+  /** Whose. */
+  cluster: string;
+  /** Which batch, from 0. */
+  batch: number;
+  /** How many machines it makes. */
+  count: number;
+  /** The compartment it stands in. */
+  compartmentId: string;
+  /** Whether its machines were made. */
+  applied: boolean;
+}
+
+/**
  * The world the fake builder and installer share.
  */
 export class FakeBuildWorld {
@@ -154,13 +174,20 @@ export class FakeBuildWorld {
   readonly addressPoints: Map<string, string> = new Map();
   /** The shell sessions opened, newest last. */
   readonly sessions: Array<{ bastionId: string; privateIp: string }> = [];
+  /** Each cluster's day-2 workers: their hosts at the installer and their nodes' certificates. */
+  readonly dayTwo: FakeDayTwo;
+  /** The day-2 workers' stacks, by id: whose, which batch, how many machines, and whether applied. */
+  readonly workerStacks: Map<string, FakeWorkerStack> = new Map();
   private serial: number = 0;
 
   /**
    * @param tickMs - How long one tick of fake work takes.
    * @param applyTicks - How many ticks an apply takes: more, so a walk can leave and come back while one runs.
    */
-  constructor(readonly tickMs: number = 0, readonly applyTicks: number = 3) {}
+  constructor(readonly tickMs: number = 0, readonly applyTicks: number = 3) {
+    // A day-2 node joins its cluster's hosts: what the fake cluster lists as its nodes.
+    this.dayTwo = new FakeDayTwo(tickMs, (cluster: string, host: InstallerHost): void => { this.cluster_resolve(cluster).hosts.push({ ...host, role: 'worker', ready: true, joined: true }); });
+  }
 
   /**
    * Waits one tick, or several, unless stopped.
@@ -387,9 +414,9 @@ export class FakeCloudBuilder implements CloudBuilder {
     return checks;
   }
 
-  async iso_store(request: { cluster: string; url: string; region: string; compartmentId: string }, call: BuildCall): Promise<{ object: string; expires: string; link: string; linkId: string }> {
+  async iso_store(request: IsoStoreRequest, call: BuildCall): Promise<IsoStored> {
     await this.world.tick(2, call.signal);
-    const object: string = `${request.cluster}-discovery.iso`;
+    const object: string = request.object ?? `${request.cluster}-discovery.iso`;
     this.world.held.set(request.compartmentId, { ...this.world.held.get(request.compartmentId), buckets: 1 });
     call.log(`stored ${object} in stratus-iso, linked for 7 days`);
     return { object, expires: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(), link: `https://objectstorage.example/p/fake/${object}`, linkId: this.world.id_next('link') };
@@ -448,6 +475,73 @@ export class FakeCloudBuilder implements CloudBuilder {
     return this.world.stackResources.get(request.stackRef) ?? 17;
   }
 
+  /**
+   * Plans a batch of day-2 workers as Oracle's `add-nodes` would: its machines
+   * named on from the cluster's compute nodes, their boot volumes, the day-2
+   * image, and each machine's two ingress backends.
+   *
+   * @param request - The batch.
+   * @param call - The step's log and stop.
+   * @returns The plan, with its stack.
+   *
+   * @example
+   * ```ts
+   * const plan: InfraPlan = await builder.workersPlan_run(request, call);
+   * ```
+   */
+  async workersPlan_run(request: WorkersPlanRequest, call: BuildCall): Promise<InfraPlan> {
+    await this.world.tick(2, call.signal);
+    const stackRef: string = request.stackRef ?? `fake-workers-${request.cluster}-${String(request.batch + 1)}`;
+    const kept: FakeWorkerStack | undefined = this.world.workerStacks.get(stackRef);
+    if (kept?.applied === true) return { ref: this.world.id_next('plan'), rows: [], stackRef };
+    this.world.workerStacks.set(stackRef, { cluster: request.cluster, batch: request.batch, count: request.count, compartmentId: request.compartmentId, applied: false });
+    const rows: PlanRow[] = this.workerNames_derive(request.cluster, request.batch, request.count).flatMap((name: string): PlanRow[] => [
+      { action: 'create', kind: 'instances', name }, { action: 'create', kind: 'volumes', name: `${name}-boot` },
+      { action: 'create', kind: 'backends', name: `${name}-ingress-http` }, { action: 'create', kind: 'backends', name: `${name}-ingress-https` },
+    ]);
+    rows.push({ action: 'create', kind: 'image', name: `${request.cluster}-day-2` });
+    call.log(`workers plan job done: ${String(rows.length)} to create, 0 to change, 0 to destroy`);
+    return { ref: this.world.id_next('plan'), rows, stackRef };
+  }
+
+  /**
+   * The names a batch's machines take: `<cluster>-compute-<n>`, numbered on from the batches before it.
+   *
+   * @param cluster - The cluster.
+   * @param batch - The batch.
+   * @param count - How many.
+   * @returns The names.
+   */
+  private workerNames_derive(cluster: string, batch: number, count: number): string[] {
+    const before: number = [...this.world.workerStacks.values()].filter((stack: FakeWorkerStack): boolean => stack.cluster === cluster && stack.batch < batch).reduce((sum: number, stack: FakeWorkerStack): number => sum + stack.count, 0);
+    return Array.from({ length: count }, (_unused: unknown, index: number): string => `${cluster}-compute-${String(before + index + 1)}`);
+  }
+
+  async workersApply_run(request: WorkersApplyRequest, call: BuildCall): Promise<void> {
+    await this.world.tick(this.world.applyTicks, call.signal);
+    const stack: FakeWorkerStack | undefined = this.world.workerStacks.get(request.stackRef);
+    if (stack === undefined) throw new Error(`${request.stackRef}: no such stack`);
+    stack.applied = true;
+    this.world.dayTwo.machines_boot(request.cluster, this.workerNames_derive(request.cluster, stack.batch, stack.count));
+    const instances: number = (this.world.held.get(stack.compartmentId)?.instances ?? 0) + stack.count;
+    const volumes: number = (this.world.held.get(stack.compartmentId)?.volumes ?? 0) + stack.count;
+    this.world.held.set(stack.compartmentId, { ...this.world.held.get(stack.compartmentId), instances, volumes });
+    call.log(`workers apply job: ${String(request.plan.rows.length)} created`);
+  }
+
+  /**
+   * The teardown's `workers` step in the fake tenancy: every workers' stack of the cluster, recorded or found by its tag.
+   *
+   * @param request - The teardown.
+   * @returns What went, or null when there were none.
+   */
+  private workerStacks_drop(request: TeardownRequest): string | null {
+    const found: string[] = [...this.world.workerStacks.entries()].filter(([, stack]): boolean => stack.cluster === request.cluster).map(([id]): string => id);
+    const stacks: string[] = [...new Set([...(request.workerStackRefs ?? []), ...found])].filter((id: string): boolean => this.world.workerStacks.has(id));
+    for (const id of stacks) this.world.workerStacks.delete(id);
+    return stacks.length === 0 ? null : `${String(stacks.length)} day-2 workers' stack${stacks.length === 1 ? '' : 's'} and their machines`;
+  }
+
   async teardown_run(request: TeardownRequest, call: TeardownCall): Promise<string[]> {
     const gone: string[] = [];
     // One tick a step, each kept on the record as the real cloud's are.
@@ -463,9 +557,14 @@ export class FakeCloudBuilder implements CloudBuilder {
     const held = (change: Partial<Record<'instances' | 'loadbalancers' | 'volumes' | 'buckets', number>>): void => {
       this.world.held.set(request.compartmentId, { ...this.world.held.get(request.compartmentId), ...change });
     };
+    await step('workers', (): string | null => this.workerStacks_drop(request));
     await step('destroy', (): string | null => { held({ instances: 0, loadbalancers: 0, volumes: 0 }); return request.stackRef === undefined ? null : `the stack's resources (${request.stackRef})`; });
     await step('dns', (): string | null => request.baseDomain === '' ? null : '3 DNS records');
-    await step('image', (): string | null => { held({ buckets: 0 }); return request.isoObject === undefined ? null : `the image ${request.isoObject} and its link`; });
+    await step('image', (): string | null => {
+      held({ buckets: 0 });
+      const images: string[] = [...(request.isoObject !== undefined ? [request.isoObject] : []), ...(request.workerImages ?? []).map((image): string => image.object)];
+      return images.length === 0 ? null : images.length === 1 ? `the image ${images[0] ?? ''} and its link` : `the images ${images.join(', ')} and their links`;
+    });
     await step('volumes', (): string | null => request.volumeIds.length === 0 ? null : `${request.volumeIds.length} volumes the cluster made`);
     await step('stack', (): string | null => {
       if (request.stackRef === undefined) return null;
@@ -489,6 +588,9 @@ export class FakeCloudBuilder implements CloudBuilder {
   }
 }
 
+/** How the fake installer names a day-2 cluster: `day2-<name>`. */
+const DAY_TWO_PREFIX: string = 'day2-';
+
 /** The fake installer. */
 export class FakeInstaller implements Installer {
   readonly id: string = 'fake';
@@ -496,6 +598,8 @@ export class FakeInstaller implements Installer {
   readonly deleted: string[] = [];
   /** Each cluster asked for, by name, and the control-plane count it was asked with. */
   readonly created: Map<string, number> = new Map();
+  /** Each cluster imported as a day-2 cluster, by name, in order. */
+  readonly imported: string[] = [];
 
   constructor(private readonly world: FakeBuildWorld, private readonly installTicks: number = 6) {}
 
@@ -515,7 +619,27 @@ export class FakeInstaller implements Installer {
   }
 
   async hosts_list(ids: InstallerIds): Promise<InstallerHost[]> {
-    return this.world.hosts_now(ids.clusterId.replace(/^cluster-/, '')).map((host: InstallerHost): InstallerHost => ({ ...host, role: this.roles.get(host.name) ?? host.role }));
+    const hosts: InstallerHost[] = ids.clusterId.startsWith(DAY_TWO_PREFIX)
+      ? this.world.dayTwo.hosts_now(ids.clusterId.slice(DAY_TWO_PREFIX.length))
+      : this.world.hosts_now(ids.clusterId.replace(/^cluster-/, ''));
+    return hosts.map((host: InstallerHost): InstallerHost => ({ ...host, role: this.roles.get(host.name) ?? host.role }));
+  }
+
+  async dayTwo_import(ids: InstallerIds, request: DayTwoImportRequest): Promise<DayTwoImport> {
+    await this.world.tick(1);
+    if (!ids.clusterId.startsWith('cluster-')) throw new Error(`${ids.clusterId}: no such cluster`);
+    this.imported.push(request.name);
+    return { clusterId: `${DAY_TWO_PREFIX}${request.name}`, version: '4.22.3' };
+  }
+
+  async dayTwoEnv_create(request: DayTwoEnvRequest): Promise<string> {
+    await this.world.tick(1);
+    return `day2env-${request.name}`;
+  }
+
+  host_install(ids: InstallerIds, host: InstallerHost): Promise<void> {
+    this.world.dayTwo.host_install(ids.clusterId.slice(DAY_TWO_PREFIX.length), host.id);
+    return Promise.resolve();
   }
 
   async role_set(_ids: InstallerIds, host: InstallerHost, role: 'master' | 'worker'): Promise<void> {

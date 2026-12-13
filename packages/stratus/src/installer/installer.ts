@@ -36,6 +36,51 @@ export interface InstallerHost {
   registered: string;
   /** Whether the installer's checks on it pass (Assisted: status `known`). */
   ready: boolean;
+  /** A day-2 host written to disk and joined to the installed cluster (Assisted: `added-to-existing-cluster`). */
+  joined?: boolean;
+  /** Why a host's install failed, when it did (Assisted: status `error` or `cancelled`). */
+  failed?: string;
+}
+
+/**
+ * A day-2 cluster at the installer: the installed cluster imported, to add hosts to.
+ *
+ * @example
+ * const imported: DayTwoImport = { clusterId: 'day2-1', version: '4.22.3' };
+ */
+export interface DayTwoImport {
+  /** The day-2 cluster's id. */
+  readonly clusterId: string;
+  /** The OpenShift version the installed cluster runs, which the day-2 image is made at. */
+  readonly version: string;
+}
+
+/**
+ * The installed cluster, as it is imported: its name and zone, which make its API's DNS name.
+ *
+ * @example
+ * const request: DayTwoImportRequest = { name: 'solo', baseDomain: 'oci.example.org' };
+ */
+export interface DayTwoImportRequest {
+  /** The cluster's name. */
+  readonly name: string;
+  /** The DNS zone its names live under. */
+  readonly baseDomain: string;
+}
+
+/**
+ * A day-2 cluster's infra-env, as it is made.
+ *
+ * @example
+ * const request: DayTwoEnvRequest = { clusterId: 'day2-1', name: 'solo', version: '4.22.3' };
+ */
+export interface DayTwoEnvRequest {
+  /** The day-2 cluster. */
+  readonly clusterId: string;
+  /** The cluster's name, which the infra-env is named after. */
+  readonly name: string;
+  /** The OpenShift version its image is made at. */
+  readonly version: string;
 }
 
 /** How far the install has come. */
@@ -102,4 +147,10 @@ export interface Installer {
   credentials_get(ids: InstallerIds): Promise<InstallerCredentials>;
   /** Removes the infra-env and the cluster record; one already gone is no error. */
   cluster_delete(ids: InstallerIds): Promise<void>;
+  /** Imports the installed cluster as a day-2 cluster, the one hosts are added to (Assisted: `POST /v2/clusters/import`). */
+  dayTwo_import?(ids: InstallerIds, request: DayTwoImportRequest): Promise<DayTwoImport>;
+  /** Makes the day-2 cluster's infra-env, whose discovery image the added machines boot. */
+  dayTwoEnv_create?(request: DayTwoEnvRequest): Promise<string>;
+  /** Installs one day-2 host that registered and passes the checks, joining it to the cluster (Assisted: `v2InstallHost`). */
+  host_install?(ids: InstallerIds, host: InstallerHost): Promise<void>;
 }

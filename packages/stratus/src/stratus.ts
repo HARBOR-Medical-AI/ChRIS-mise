@@ -39,7 +39,7 @@ import { rmApi_make } from './cloud/oci/rmApi.js';
 import { SPEC_DEFAULT } from './cluster/spec.js';
 import { fileAccount_make } from './installer/account.js';
 import { AssistedInstaller, serviceAccount_read } from './installer/assisted.js';
-import { fakeChrisWork, fakeVerifyReach } from './kube/fakeKube.js';
+import { fakeChrisWork, worldReach_make } from './kube/fakeKube.js';
 
 const USAGE: string = [
   'stratus: a mise session over the cloud substrate a Trusted Domain runs on.',
@@ -128,8 +128,8 @@ async function stratus_start(): Promise<void> {
         chrisReach: chrisReach_fake(new FakeChrisFleet(tickMs), tickMs),
         // Declared hosts answer as lab boxes running miniChRIS would; one whose address names it unreachable does not.
         hostReach: hostReach_fake(),
-        // The fake cluster a fake build made answers verify: its hosts, healthy.
-        verifyReach: fakeVerifyReach((kubeconfig: string) => world.hosts_now(/cluster-([a-z0-9-]+)/.exec(kubeconfig)?.[1] ?? '').map((host) => ({ name: host.name, zone: host.zone, shape: 'VM.Standard.E5.Flex' }))),
+        // The fake cluster a fake build made answers verify: its hosts, healthy, and its day-2 workers' signing requests.
+        verifyReach: worldReach_make(world),
       }
       // OCI builds through Resource Manager and Red Hat's Assisted Installer; the credentials stay files on this host.
       : oci_buildParts(driver, parsed.args)),

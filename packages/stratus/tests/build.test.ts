@@ -21,7 +21,7 @@ import { cost_words, familyShape_find, specCost_compute, specFit_read } from '..
 import { builtCluster_read, type ShownCluster } from '../src/cluster/view.js';
 import { condition_derive, clusterReadout_build, clusterRun_derive, planSummary_build, refusals_derive } from '../src/cluster/readout.js';
 import { ClusterTree } from '../src/vfs/clusters.js';
-import { FakeKube, fakeChrisWork, fakeVerifyReach } from '../src/kube/fakeKube.js';
+import { FakeKube, fakeChrisWork, verifyReach_fake } from '../src/kube/fakeKube.js';
 import type { KubeApi } from '../src/kube/kube.js';
 import { type ClusterCommandContext } from '../src/commands/cluster.js';
 import { options_read, spec_line, type BuildCommandContext } from '../src/commands/build.js';
@@ -70,7 +70,7 @@ describe('building a cluster over the fakes', () => {
     const world: FakeBuildWorld = new FakeBuildWorld(0);
     deps = {
       store, builder: new FakeCloudBuilder(world), installer: new FakeInstaller(world), zones: 3, version: '4.22', pollMs: 0, hostsWaitMs: 1000, installWaitMs: 1000, verifyWaitMs: 0,
-      reach: fakeVerifyReach((kubeconfig: string) => world.hosts_now(/cluster-([a-z0-9-]+)/.exec(kubeconfig)?.[1] ?? '').map((host) => ({ name: host.name, zone: host.zone, shape: 'VM.Standard.E5.Flex' }))),
+      reach: verifyReach_fake((kubeconfig: string) => world.hosts_now(/cluster-([a-z0-9-]+)/.exec(kubeconfig)?.[1] ?? '').map((host) => ({ name: host.name, zone: host.zone, shape: 'VM.Standard.E5.Flex' }))),
       chris: fakeChrisWork,
     };
     surface = new GrantedSurface(true);
@@ -187,7 +187,7 @@ describe('building a cluster over the fakes', () => {
     expect(partly.condition).toBe('PARTLY TORN');
     expect(partly.billing).toBe(false);
     expect(partly.refused['build']).toBe('torn down part way: cluster teardown trial finishes it');
-    expect(partly.teardown?.steps.map((step): string => `${step.name}:${step.state}`)).toEqual(['mount:skipped', 'destroy:done', 'dns:failed', 'image:not done', 'volumes:not done', 'stack:not done', 'compartment:not done', 'installer:not done', 'files:not done']);
+    expect(partly.teardown?.steps.map((step): string => `${step.name}:${step.state}`)).toEqual(['mount:skipped', 'workers:not done', 'destroy:done', 'dns:failed', 'image:not done', 'volumes:not done', 'stack:not done', 'compartment:not done', 'installer:not done', 'files:not done']);
     // The second pass passes over what is done and runs the rest to GONE.
     const done: Set<TeardownStep> = new Set(['destroy']);
     const second: JobRecord = await runner.job_start(STEPS_SOURCE, teardownJob_id('trial'), 'teardown trial', teardownRun_make(store, deps.builder, deps.installer, 'trial', [], done)).finished;
@@ -459,7 +459,7 @@ describe('building a cluster over the fakes', () => {
     surface.answers = ['n'];
     expect((await cluster_run(context, ['build', 'trial'])).model).toMatchObject({ kind: 'line.declined' });
     expect(surface.about.at(-1)).toEqual({ purpose: 'stratus.cluster.build.resume', subject: { cluster: 'trial' } });
-    expect(surface.asked.at(-1)).toMatch(/^cluster build trial: resumes at postinstall, 2 steps left \(postinstall, verify\); what stands bills on at .+\. A NO changes nothing\. Continue\? \[y\/N\]$/);
+    expect(surface.asked.at(-1)).toMatch(/^cluster build trial: resumes at postinstall, 3 steps left \(postinstall, workers, verify\); what stands bills on at .+\. A NO changes nothing\. Continue\? \[y\/N\]$/);
     expect(await read('cluster build trial')).toBe('ready (next: postinstall)');
     surface.answers = ['y'];
     await cluster_run(context, ['build', 'trial']);
@@ -713,7 +713,7 @@ describe('building a cluster over the fakes', () => {
     expect(surface.asked.at(-1)).toContain('stops billing');
     // Volume read failure when stack is not empty:
     store.record_update('trial', (rec: ClusterRecord): void => { delete rec.teardown; });
-    const badKubeReach = { ...fakeVerifyReach(() => []), kube_make: () => ({ json_get: async () => { throw new Error('kube down'); }, text_get: async () => '', json_post: async () => ({}), delete: async () => undefined }) };
+    const badKubeReach = { ...verifyReach_fake(() => []), kube_make: () => ({ json_get: async () => { throw new Error('kube down'); }, text_get: async () => '', json_post: async () => ({}), delete: async () => undefined }) };
     expect((await cluster_run({ ...context, build: { ...context.build!, builder: deps.builder, verifyReach: badKubeReach } }, ['teardown', 'trial'])).renderedErr).toContain('cannot read the cluster\'s volumes (kube down): refusing, they would be left billing');
     // Teardown with null gone and disconnected region, and order of cluster/record reads before unsupported builder check:
     const origRecordRead2 = store.record_read.bind(store);

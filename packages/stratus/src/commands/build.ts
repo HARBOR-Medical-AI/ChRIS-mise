@@ -27,10 +27,11 @@ import type { CloudDriver, CloudPrice, CloudShape, FoundCluster } from '../cloud
 import { foundCluster_describe, foundRecord_make } from '../cluster/found.js';
 import { clusterLock_write } from '../cluster/keep.js';
 import { clusterSummary_read } from '../cluster/readout.js';
-import { cost_words, familyShape_find, specCostWhole_compute, specFit_read, type SpecCost, type ZoneFit } from '../cluster/sizing.js';
-import { clusterSpec_diff, SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../cluster/spec.js';
+import { cost_words, familyShape_find, specCostWhole_compute, specFit_read, workersCost_compute, type SpecCost, type ZoneFit } from '../cluster/sizing.js';
+import { clusterSpec_diff, SPEC_DEFAULT, specOptions_apply, workersInstalled_count, type ClusterSpec } from '../cluster/spec.js';
 import { CLUSTER_TAG, type ClusterRecord, type ClusterStore } from '../cluster/state.js';
-import { BUILD_STEPS, buildJob_id, buildRun_make, FIRST_BILLING_STEP, planRun_make, stepNext_find, STEPS_SOURCE, STEPS_WRITTEN, type BuildDeps } from '../cluster/steps.js';
+import { BUILD_STEPS, buildJob_id, buildRun_make, FIRST_BILLING_STEP, planRun_make, stepNext_find, STEPS_SOURCE, STEPS_WRITTEN, WORKERS_STEP, type BuildDeps } from '../cluster/steps.js';
+import { workersUnaccepted_count } from '../cluster/workers.js';
 import type { InstallerAccountKeeper } from '../installer/account.js';
 import { TIER_HELD, TIER_REFUSAL, tasks_granted, tierRefusal_get } from '../tier.js';
 import type { ClusterTree } from '../vfs/clusters.js';
@@ -220,6 +221,32 @@ function clusterNew_replay(context: BuildCommandContext, kept: ClusterRecord, op
 }
 
 /**
+ * A cluster kept here, as a build verb takes it: shown, its record and its spec.
+ *
+ * @example
+ * const need: BuiltCluster = { cluster, record, spec };
+ */
+export interface BuiltCluster {
+  /** The cluster as the tree shows it. */
+  readonly cluster: ShownCluster;
+  /** Its state. */
+  readonly record: ClusterRecord;
+  /** Its spec. */
+  readonly spec: ClusterSpec;
+}
+
+/**
+ * Why a verb refuses, in its own words.
+ *
+ * @example
+ * const refused: VerbRefusal = { error: 'cluster grow: which cluster? (solo, trial)' };
+ */
+export interface VerbRefusal {
+  /** The refusal. */
+  readonly error: string;
+}
+
+/**
  * A built cluster and its spec, or why the verb refuses it.
  *
  * @param context - The session.
@@ -227,7 +254,7 @@ function clusterNew_replay(context: BuildCommandContext, kept: ClusterRecord, op
  * @param name - The cluster's name, or undefined for the only one.
  * @returns The cluster, its record and its spec, or the refusal.
  */
-function builtCluster_need(context: BuildCommandContext, verb: string, name: string | undefined): { cluster: ShownCluster; record: ClusterRecord; spec: ClusterSpec } | { error: string } {
+export function builtCluster_need(context: BuildCommandContext, verb: string, name: string | undefined): BuiltCluster | VerbRefusal {
   const built: string[] = context.store.names_list();
   const chosen: string | undefined = name ?? (built.length === 1 ? built[0] : undefined);
   if (chosen === undefined) return { error: `cluster ${verb}: which cluster? (${built.join(', ') || 'none built here; cluster new <name>'})` };
@@ -255,15 +282,58 @@ async function cost_read(context: BuildCommandContext, region: string, spec: Clu
 }
 
 /**
+ * What a number of workers at the spec's size add to the bill, read now.
+ *
+ * @param context - The session.
+ * @param region - The region.
+ * @param spec - The spec.
+ * @param count - How many workers.
+ * @returns The cost, or null when the family is not priced.
+ */
+async function workersCost_read(context: BuildCommandContext, region: string, spec: ClusterSpec, count: number): Promise<SpecCost | null> {
+  const shape: CloudShape | undefined = familyShape_find(await context.driver.shapes_list(region), spec.family);
+  return workersCost_compute(spec, count, shape, await context.driver.prices_list(), await context.driver.servicePrices_get());
+}
+
+/**
+ * Asks the operator to accept the cost of day-2 workers before any is made:
+ * what they add an hour, and what the whole cluster then bills at. A yes is
+ * kept as the worker count accepted (`workersAccepted`).
+ *
+ * @param context - The session.
+ * @param line - The line asking (`cluster build trial`, `cluster grow trial`).
+ * @param record - The cluster's state.
+ * @param spec - The spec, at the worker count asked.
+ * @param count - How many workers would be added.
+ * @returns Whether the operator said yes.
+ *
+ * @example
+ * ```ts
+ * if (!await workersBill_confirm(context, `cluster grow ${name}`, record, spec, 2)) return declined;
+ * ```
+ */
+export async function workersBill_confirm(context: BuildCommandContext, line: string, record: ClusterRecord, spec: ClusterSpec, count: number): Promise<boolean> {
+  const added: SpecCost | null = await workersCost_read(context, record.region, spec, count);
+  const whole: SpecCost | null = await cost_read(context, record.region, spec);
+  const each: string = `${String(spec.workers.vcpu)} vCPU ${String(spec.workers.ramGib)} GiB each`;
+  const question: string = `${line}: adds ${String(count)} day-2 worker${count === 1 ? '' : 's'} (${each}), billing ${added === null ? 'at an unpriced rate' : `+${cost_words(added)}`}; the cluster then bills at ${whole === null ? 'an unpriced rate' : cost_words(whole)}. Continue? [y/N]`;
+  clusterState_show(context, record.name, question);
+  const yes: boolean = await repl_confirm(question, { purpose: STRATUS_PROMPT_PURPOSES.clusterWorkersBill, subject: { cluster: record.name } });
+  clusterState_show(context, record.name);
+  if (yes) context.store.record_update(record.name, (current: ClusterRecord): void => { current.ids['workersAccepted'] = String(spec.workers.count); });
+  return yes;
+}
+
+/**
  * Formats one availability domain's fit row for `cluster plan`.
  *
  * @param fit - The availability domain's fit.
  * @returns The formatted line.
  */
 function zoneFit_line(fit: ZoneFit): string {
-  const room = (needed: number, free: number | null, unit: string): string => `${needed} of ${free ?? '?'} ${unit}`;
+  const room_words = (needed: number, free: number | null, unit: string): string => `${String(needed)} of ${free === null ? '?' : String(free)} ${unit}`;
   const verdict: string = fit.fits === null ? chalk.gray('not said') : fit.fits ? chalk.cyan('fits') : chalk.red('does not fit');
-  return `  ${fit.zone.padEnd(24)} ${fit.nodes.join(' ').padEnd(28)} ${room(fit.coresNeeded, fit.coresFree, 'cores')}, ${room(fit.memoryNeeded, fit.memoryFree, 'GiB')}  ${verdict}`;
+  return `  ${fit.zone.padEnd(24)} ${fit.nodes.join(' ').padEnd(28)} ${room_words(fit.coresNeeded, fit.coresFree, 'cores')}, ${room_words(fit.memoryNeeded, fit.memoryFree, 'GiB')}  ${verdict}`;
 }
 
 /**
@@ -293,6 +363,24 @@ function infraPlan_lines(context: BuildCommandContext, name: string, record: Clu
 }
 
 /**
+ * The line `cluster plan` says of the workers that join after the install
+ * (day-2): how many, and what they add of the cost above; none when every
+ * worker joins with the install.
+ *
+ * @param context - The session.
+ * @param record - The cluster's state.
+ * @param spec - Its spec.
+ * @returns The lines.
+ */
+async function dayTwo_lines(context: BuildCommandContext, record: ClusterRecord, spec: ClusterSpec): Promise<string[]> {
+  const later: number = spec.workers.count - workersInstalled_count(spec, record.ids['installWorkers']);
+  if (later <= 0) return [];
+  const added: SpecCost | null = await workersCost_read(context, record.region, spec, later);
+  const why: string = spec.controlPlane.count === 1 ? 'a single node installs alone' : 'added to the installed cluster';
+  return [`      ${String(later)} worker${later === 1 ? '' : 's'} join after the install (day-2: ${why})${added === null ? '' : `, ${chalk.yellow(`+${cost_words(added)}`)} of the cost above`}`];
+}
+
+/**
  * `cluster plan [<name>]`: the fit, the cost and the steps, read; the plan itself with the tier.
  *
  * @param context - The session.
@@ -312,6 +400,7 @@ export async function clusterPlan_run(context: BuildCommandContext, named: strin
     `fit, ${spec.family} per availability domain (${record.region}):`,
     ...fits.map(zoneFit_line),
     `cost  ${cost === null ? chalk.gray(`${spec.family} is not in the price list`) : chalk.yellow(cost_words(cost))}`,
+    ...await dayTwo_lines(context, record, spec),
     `steps ${next === null ? 'every step done' : `next: ${next}`}`,
   ];
   if (record.ids['stackRef'] !== undefined && tasks_granted() && context.builder !== null) {
@@ -510,7 +599,7 @@ async function buildResume_confirm(
  * @param through - The last step to run, if given.
  * @returns The finished job record, or the envelope to answer.
  */
-async function buildPass_follow(
+export async function buildPass_follow(
   context: BuildCommandContext,
   runner: JobRunner,
   deps: BuildDeps,
@@ -586,17 +675,40 @@ async function buildLoop_run(
     if ('envelope' in pass) return pass.envelope;
     const stoppedBefore: string | undefined = pass.ended.data['stoppedBefore'] as string | undefined;
     const record: ClusterRecord = context.store.record_read(name) as ClusterRecord;
-    if (stoppedBefore === FIRST_BILLING_STEP && record.billingAccepted === undefined && (through === undefined || BUILD_STEPS.indexOf(through) >= BUILD_STEPS.indexOf(FIRST_BILLING_STEP))) {
-      const question: string = await billing_question(context, name, record, spec);
-      clusterState_show(context, name, question);
-      const yes: boolean = await repl_confirm(question, { purpose: STRATUS_PROMPT_PURPOSES.clusterBuildBill, subject: { cluster: name } });
-      clusterState_show(context, name);
-      if (!yes) return envelope_ok(`${chalk.gray(`stopped before ${FIRST_BILLING_STEP}; nothing bills (cluster build ${name} asks again)`)}\n`);
-      context.store.record_update(name, (current: ClusterRecord): void => { current.billingAccepted = new Date().toISOString(); });
-      continue;
-    }
-    return envelope_ok(`${buildEnd_summary(name, record)}\n`);
+    const asked: CommandEnvelope | 'go on' | null = await billStop_ask(context, record, spec, stoppedBefore, through);
+    if (asked === 'go on') continue;
+    return asked ?? envelope_ok(`${buildEnd_summary(name, record)}\n`);
   }
+}
+
+/**
+ * Where a build's run stopped before a step that bills unasked (its first
+ * billing step, or day-2 workers beyond those accepted), the question that
+ * step waits on.
+ *
+ * @param context - The session.
+ * @param record - The cluster's state.
+ * @param spec - Its spec.
+ * @param stoppedBefore - The step the run stopped before, if it did.
+ * @param through - The last step asked for, if given.
+ * @returns `go on` after a yes, the envelope after a no, or null when the run did not stop to ask.
+ */
+async function billStop_ask(context: BuildCommandContext, record: ClusterRecord, spec: ClusterSpec, stoppedBefore: string | undefined, through: string | undefined): Promise<CommandEnvelope | 'go on' | null> {
+  const name: string = record.name;
+  if (stoppedBefore === FIRST_BILLING_STEP && record.billingAccepted === undefined && (through === undefined || BUILD_STEPS.indexOf(through) >= BUILD_STEPS.indexOf(FIRST_BILLING_STEP))) {
+    const question: string = await billing_question(context, name, record, spec);
+    clusterState_show(context, name, question);
+    const yes: boolean = await repl_confirm(question, { purpose: STRATUS_PROMPT_PURPOSES.clusterBuildBill, subject: { cluster: name } });
+    clusterState_show(context, name);
+    if (!yes) return envelope_ok(`${chalk.gray(`stopped before ${FIRST_BILLING_STEP}; nothing bills (cluster build ${name} asks again)`)}\n`);
+    // The cost asked was the whole spec's, its day-2 workers among it: they are accepted with it.
+    context.store.record_update(name, (current: ClusterRecord): void => { current.billingAccepted = new Date().toISOString(); current.ids['workersAccepted'] = String(spec.workers.count); });
+    return 'go on';
+  }
+  const unaccepted: number = stoppedBefore === WORKERS_STEP ? workersUnaccepted_count(context.store, record, spec) : 0;
+  if (unaccepted === 0) return null;
+  if (await workersBill_confirm(context, `cluster build ${name}`, record, spec, unaccepted)) return 'go on';
+  return envelope_ok(`${chalk.gray(`stopped before ${WORKERS_STEP}; no worker is added (cluster build ${name} asks again)`)}\n`);
 }
 
 /**

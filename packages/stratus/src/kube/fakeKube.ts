@@ -7,21 +7,46 @@
  */
 import type { KubeApi } from './kube.js';
 import { KubeError } from './kube.js';
+import type { FakeBuildWorld } from '../cloud/fake/builder.js';
 import { OCI_FILES_DRIVER } from '../cluster/files.js';
 import { FILES_STORAGE_CLASS } from '../cluster/verify.js';
 import type { VerifyReach } from '../commands/verify.js';
 import { TEST_PASSWORD_FILE, type ChrisCall, type ChrisWork } from './chris.js';
 
+/** Where a cluster's certificate signing requests are listed. */
+const CSR_PATH: string = '/apis/certificates.k8s.io/v1/certificatesigningrequests';
+
 /** One fake node. */
 export interface FakeNode {
+  /** Its name. */
   readonly name: string;
+  /** The availability domain it runs in. */
   readonly zone: string;
+  /** Its shape. */
   readonly shape: string;
+}
+
+/**
+ * The certificate signing requests a fake cluster holds, and their approval.
+ *
+ * @example
+ * const signing: FakeSigning = { csrs_list: () => world.dayTwo.csrs_list('solo'), csr_approve: (name) => { world.dayTwo.csr_approve('solo', name); } };
+ */
+export interface FakeSigning {
+  /** The requests, as the Kubernetes API lists them. */
+  readonly csrs_list: () => unknown[];
+  /** Approves one by name. */
+  readonly csr_approve: (name: string) => void;
 }
 
 /** How the fake cluster answers. */
 export interface FakeClusterOptions {
+  /** Its nodes. */
   readonly nodes: ReadonlyArray<FakeNode>;
+  /** The nodes as they are now, read on each ask; `nodes` when absent. */
+  readonly nodes_read?: () => ReadonlyArray<FakeNode>;
+  /** Its certificate signing requests; none when absent. */
+  readonly signing?: FakeSigning;
   /** Operators that are not settled. */
   readonly degraded?: ReadonlyArray<string>;
   /** Whether the volume probe's pod succeeds. */
@@ -42,7 +67,7 @@ export class FakeKube implements KubeApi {
     }
     if (path === '/api/v1/nodes') {
       return {
-        items: this.options.nodes.map((node: FakeNode) => ({
+        items: this.nodes_list().map((node: FakeNode) => ({
           metadata: { name: node.name, labels: { 'node.kubernetes.io/instance-type': node.shape, 'topology.kubernetes.io/zone': node.zone } },
           spec: { providerID: `oci://ocid1.instance.${node.name}` },
           status: { conditions: [{ type: 'Ready', status: 'True' }], allocatable: { cpu: '7500m' } },
@@ -66,7 +91,7 @@ export class FakeKube implements KubeApi {
     // The fake cluster's volumes: none made by its CSI driver (the fake keeps ChRIS's data in no block volume), so a teardown has none to remove.
     if (path === '/api/v1/persistentvolumes') return { items: [] };
     if (path === '/api/v1/pods') {
-      return { items: this.options.nodes.map((node: FakeNode) => ({ spec: { nodeName: node.name, containers: [{ resources: { requests: { cpu: '3' } } }] }, status: { phase: 'Running' } })) };
+      return { items: this.nodes_list().map((node: FakeNode) => ({ spec: { nodeName: node.name, containers: [{ resources: { requests: { cpu: '3' } } }] }, status: { phase: 'Running' } })) };
     }
     if (path === '/api/v1/namespaces/openshift-ingress-operator/secrets/router-ca') {
       return { data: { 'tls.crt': Buffer.from('-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----\n').toString('base64') } };
@@ -79,16 +104,35 @@ export class FakeKube implements KubeApi {
   }
 
   /**
-   * What the file store answers: its class, as the build's postinstall made it, and the file-store probe's claim, bound.
+   * What the file store answers: its class, as the build's postinstall made it, and the file-store probe's claim, bound;
+   * and the day-2 workers' certificate signing requests.
    *
    * @param path - The path asked.
-   * @returns The object, or null when the path is not the file store's.
+   * @returns The object, or null when the path is neither the file store's nor the signing requests'.
    */
   private filesObject_find(path: string): unknown {
+    if (path === CSR_PATH) return { items: this.options.signing?.csrs_list() ?? [] };
     if (path === `/apis/storage.k8s.io/v1/storageclasses/${FILES_STORAGE_CLASS}`) return { metadata: { name: FILES_STORAGE_CLASS }, provisioner: OCI_FILES_DRIVER };
     const claim: RegExpMatchArray | null = /^\/api\/v1\/namespaces\/([^/]+)\/persistentvolumeclaims\/probe$/.exec(path);
     if (claim === null || !this.namespaces.has(claim[1])) return null;
     return { status: { phase: this.options.probeSucceeds === false ? 'Pending' : 'Bound' } };
+  }
+
+  /**
+   * The cluster's nodes, as they are now.
+   *
+   * @returns The nodes.
+   */
+  private nodes_list(): ReadonlyArray<FakeNode> {
+    return this.options.nodes_read?.() ?? this.options.nodes;
+  }
+
+  json_put(path: string, body: unknown): Promise<unknown> {
+    const approval: RegExpMatchArray | null = new RegExp(`^${CSR_PATH}/([^/]+)/approval$`).exec(path);
+    if (approval === null || this.options.signing === undefined) throw new KubeError(404, `PUT ${path}: HTTP 404 not found`);
+    this.options.signing.csr_approve(approval[1]);
+    this.made.push(path);
+    return Promise.resolve(body);
   }
 
   async text_get(path: string): Promise<string> {
@@ -115,17 +159,50 @@ export class FakeKube implements KubeApi {
  * The fake world's reach for `verify`: a healthy cluster of the given nodes,
  * the fake build's load-balancer addresses in DNS, a console that answers.
  *
- * @param nodes_of - The nodes of a cluster, from its kubeconfig's text.
+ * @param nodesOf - The nodes of a cluster, from its kubeconfig's text, read again on each ask.
+ * @param signingOf - Its certificate signing requests, when it holds any (the fake world's day-2 workers).
  * @returns The reach.
+ *
+ * @example
+ * ```ts
+ * const reach: VerifyReach = verifyReach_fake(() => [{ name: 'solo-cp-0', zone: 'AD-1', shape: 'VM.Standard.E5.Flex' }]);
+ * ```
  */
-export function fakeVerifyReach(nodes_of: (kubeconfig: string) => FakeNode[]): VerifyReach {
+export function verifyReach_fake(nodesOf: (kubeconfig: string) => FakeNode[], signingOf?: (kubeconfig: string) => FakeSigning): VerifyReach {
   return {
-    kube_make: (kubeconfig: string): KubeApi => new FakeKube({ nodes: nodes_of(kubeconfig) }),
+    kube_make: (kubeconfig: string): KubeApi => new FakeKube({
+      nodes: nodesOf(kubeconfig), nodes_read: (): FakeNode[] => nodesOf(kubeconfig),
+      ...(signingOf !== undefined ? { signing: signingOf(kubeconfig) } : {}),
+    }),
     resolve: async (name: string): Promise<string[]> => [name.startsWith('api-int.') ? '10.0.0.11' : name.startsWith('api.') ? '10.0.0.10' : '10.0.0.12'],
     https_status: async (): Promise<number> => 200,
     probeTimeoutMs: 1000,
     pollMs: 0,
   };
+}
+
+/**
+ * The fake world's reach: each cluster its kubeconfig names answers with the
+ * hosts the fake build made as its nodes, day-2 workers among them once their
+ * certificates are approved, and holds its day-2 workers' signing requests.
+ *
+ * @param world - The fake world.
+ * @returns The reach.
+ *
+ * @example
+ * ```ts
+ * const reach: VerifyReach = worldReach_make(world);
+ * ```
+ */
+export function worldReach_make(world: FakeBuildWorld): VerifyReach {
+  const clusterName_read = (kubeconfig: string): string => /cluster-([a-z0-9-]+)/.exec(kubeconfig)?.[1] ?? '';
+  return verifyReach_fake(
+    (kubeconfig: string): FakeNode[] => world.hosts_now(clusterName_read(kubeconfig)).map((host): FakeNode => ({ name: host.name, zone: host.zone, shape: 'VM.Standard.E5.Flex' })),
+    (kubeconfig: string): FakeSigning => ({
+      csrs_list: (): unknown[] => world.dayTwo.csrs_list(clusterName_read(kubeconfig)),
+      csr_approve: (name: string): void => { world.dayTwo.csr_approve(clusterName_read(kubeconfig), name); },
+    }),
+  );
 }
 
 /**

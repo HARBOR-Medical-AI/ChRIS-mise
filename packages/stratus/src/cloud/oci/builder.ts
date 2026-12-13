@@ -14,14 +14,16 @@
  * linked for a week (the link is a secret); a new stack's variables come from
  * the spec (`stackVars.ts`); the apply's outputs give the load balancers'
  * addresses and the platform manifest; the three A records are replaced in
- * the zone. A cluster with workers is refused: only the compact one is proven.
+ * the zone. Workers installed with the cluster are refused (only the compact
+ * one is proven); a single node's workers join it after the install, through
+ * Oracle's `add-nodes` stack (`workers.ts`).
  *
  * @module
  */
 import { createHash } from 'node:crypto';
 import { jobLogLine_keep } from './jobLog.js';
-import type { ClusterSpec } from '../../cluster/spec.js';
-import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest } from '../builder.js';
+import { workersInstalled_count, type ClusterSpec } from '../../cluster/spec.js';
+import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { filesModule_digest, filesModule_zip, filesVariables_build, mountVariables_build } from './modules/files.js';
 import { netModule_digest, netModule_zip, netVariables_build } from './modules/net.js';
 import { moduleInputs_raise, VM_SHAPE, vmDataVariables_build, vmMachineVariables_build, vmModule_digest, vmModule_zip } from './modules/vm.js';
@@ -30,6 +32,7 @@ import { planRows_read } from './planRead.js';
 import type { OciBuildApi } from './buildApi.js';
 import { notFound } from './errors.js';
 import { familyShape_resolve, stackSpec_derive, stackVariables_build } from './stackVars.js';
+import { addNodesZip_fetch, workersApply_oci, workersPlan_oci, workersStacks_drop, type WorkersOci } from './workers.js';
 import { CLUSTER_TAG } from '../../cluster/state.js';
 import type { CloudDriver } from '../driver.js';
 import { specFit_read } from '../../cluster/sizing.js';
@@ -128,6 +131,8 @@ export interface OciBuilderOptions {
   readonly iso_fetch?: (url: string) => Promise<{ body: Readable; length?: number }>;
   /** The bucket the discovery images live in. */
   readonly bucket?: string;
+  /** The `add-nodes` stack's zip, as fetched; `fetch` of its pinned release when absent. */
+  readonly addNodesZip_fetch?: () => Promise<Buffer>;
 }
 
 /** The bucket the discovery images live in, one object per cluster. */
@@ -196,6 +201,7 @@ export const CLUSTERS_COMPARTMENT: string = 'clusters';
 export class OciBuilder implements CloudBuilder {
   readonly id: string = 'oci';
   private zip: Buffer | null = null;
+  private addNodesZip: Buffer | null = null;
 
   constructor(private readonly options: OciBuilderOptions) {}
 
@@ -397,9 +403,11 @@ export class OciBuilder implements CloudBuilder {
       return { ok, note: ok ? `${TAG_NAMESPACE}.openshift-resource exists${home === request.compartmentId ? '' : ', shared from another compartment'}` : `${TAG_NAMESPACE}.openshift-resource is missing in the tenancy` };
     });
     await check('spec', async () => {
-      if (request.spec.workers.count > 0) return { ok: false, note: 'workers are not proven on OCI yet: a compact cluster (workers 0) only' };
+      // A single node's workers join after the install (day-2); workers installed beside three are not proven yet.
+      if (workersInstalled_count(request.spec) > 0) return { ok: false, note: 'workers installed with the cluster are not proven on OCI yet: a compact cluster (workers 0), or a single node with day-2 workers' };
       familyShape_resolve(request.spec.family);
-      return { ok: true, note: `${request.spec.family}, compact, ${request.spec.controlPlane.count} nodes` };
+      const later: string = request.spec.workers.count > 0 ? `, ${String(request.spec.workers.count)} day-2 workers after the install` : '';
+      return { ok: true, note: `${request.spec.family}, compact, ${String(request.spec.controlPlane.count)} nodes${later}` };
     });
     await check('room', async () => {
       if (this.options.driver === undefined) return { ok: false, note: 'no driver to read the limits with' };
@@ -426,10 +434,10 @@ export class OciBuilder implements CloudBuilder {
     return checks;
   }
 
-  async iso_store(request: { cluster: string; url: string; region: string; compartmentId: string }, call: BuildCall): Promise<{ object: string; expires: string; link: string; linkId: string }> {
+  async iso_store(request: IsoStoreRequest, call: BuildCall): Promise<IsoStored> {
     const api: OciBuildApi = this.api_resolve(request.region);
     const bucket: string = this.options.bucket ?? ISO_BUCKET;
-    const object: string = `${request.cluster}-discovery.iso`;
+    const object: string = request.object ?? `${request.cluster}-discovery.iso`;
     await api.bucket_ensure(bucket, request.compartmentId);
     // A bucket just made may refuse an object as not found for a while; the image is a stream, so each try fetches it again.
     await this.notFound_outwait(async (): Promise<void> => {
@@ -508,8 +516,52 @@ export class OciBuilder implements CloudBuilder {
     return records.map(([name]: [string, string]): string => name);
   }
 
+  /**
+   * The day-2 calls in a region: Resource Manager, the build calls, the pinned `add-nodes` zip.
+   *
+   * @param region - The region.
+   * @returns The calls.
+   */
+  private workersOci_make(region: string): WorkersOci {
+    return {
+      rm: this.options.rm(region), api: this.api_resolve(region), tagNamespace: TAG_NAMESPACE,
+      zip_read: async (): Promise<Buffer> => {
+        if (this.addNodesZip === null) this.addNodesZip = await (this.options.addNodesZip_fetch ?? addNodesZip_fetch)();
+        return this.addNodesZip;
+      },
+      job_run: (rm: RmApi, stackId: string, operation: RmOperation, name: string, call: BuildCall): Promise<RmJobRecord> => this.job_run(rm, stackId, operation, name, call),
+    };
+  }
+
+  async workersPlan_run(request: WorkersPlanRequest, call: BuildCall): Promise<InfraPlan> {
+    return workersPlan_oci(this.workersOci_make(request.region), request, call);
+  }
+
+  async workersApply_run(request: WorkersApplyRequest, call: BuildCall): Promise<void> {
+    await workersApply_oci(this.workersOci_make(request.region), request, call);
+  }
+
   async stackResources_count(request: { region: string; stackRef: string }): Promise<number> {
     return this.options.rm(request.region).stackResources_count(request.stackRef);
+  }
+
+  /**
+   * Removes a cluster's discovery images and their links: the install's, and each batch of day-2 workers'.
+   *
+   * @param api - The build calls.
+   * @param bucket - The images' bucket.
+   * @param request - The teardown.
+   * @returns What went, or null when there was none.
+   */
+  private async images_drop(api: OciBuildApi, bucket: string, request: TeardownRequest): Promise<string | null> {
+    if (request.isoObject === undefined && request.isoLinkId !== undefined) await api.link_delete(bucket, request.isoLinkId);
+    const images = [...(request.isoObject !== undefined ? [{ object: request.isoObject, linkId: request.isoLinkId }] : []), ...(request.workerImages ?? [])];
+    for (const image of images) {
+      if (image.linkId !== undefined) await api.link_delete(bucket, image.linkId);
+      await api.object_delete(bucket, image.object);
+    }
+    if (images.length === 0) return null;
+    return images.length === 1 ? `the image ${images[0]?.object ?? ''} and its link` : `the images ${images.map((image): string => image.object).join(', ')} and their links`;
   }
 
   async teardown_run(request: TeardownRequest, call: TeardownCall): Promise<string[]> {
@@ -517,6 +569,8 @@ export class OciBuilder implements CloudBuilder {
     const gone: string[] = [];
     const went = (what: string | null): void => { if (what !== null) gone.push(what); };
     // Each removal is a step of the teardown, kept on the record as it begins and ends (TEARDOWN_STEPS, in this order).
+    // The day-2 workers first: their machines stand in the cluster's subnet, their backends in its load balancers.
+    went(await teardownStep_run(call, 'workers', (): Promise<string | null> => workersStacks_drop(this.workersOci_make(request.region), { cluster: request.cluster, compartmentId: request.compartmentId, stackRefs: request.workerStackRefs ?? [] }, call)));
     went(await teardownStep_run(call, 'destroy', async (): Promise<string | null> => {
       if (request.stackRef === undefined) return null;
       await this.job_run(this.options.rm(request.region), request.stackRef, { kind: 'destroy' }, `${request.cluster}: destroy`, call);
@@ -536,12 +590,7 @@ export class OciBuilder implements CloudBuilder {
       return '3 DNS records';
     }));
     const bucket: string = this.options.bucket ?? ISO_BUCKET;
-    went(await teardownStep_run(call, 'image', async (): Promise<string | null> => {
-      if (request.isoLinkId !== undefined) await api.link_delete(bucket, request.isoLinkId);
-      if (request.isoObject === undefined) return null;
-      await api.object_delete(bucket, request.isoObject);
-      return `the image ${request.isoObject} and its link`;
-    }));
+    went(await teardownStep_run(call, 'image', (): Promise<string | null> => this.images_drop(api, bucket, request)));
     went(await teardownStep_run(call, 'volumes', async (): Promise<string | null> => {
       for (const volumeId of request.volumeIds) {
         await api.volume_delete(volumeId);

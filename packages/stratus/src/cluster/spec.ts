@@ -98,13 +98,14 @@ const PLANE_NOTES: ReadonlyMap<number, string> = new Map<number, string>([
 
 /**
  * Whether a spec's control plane is one OpenShift installs: one node or
- * three ({@link PLANE_COUNTS}), and a single node with no workers beside it.
+ * three ({@link PLANE_COUNTS}).
  *
- * Red Hat's Assisted Installer refuses workers in a single-node cluster at
- * install time (its `sufficient-masters-count` validation: "Single-node
- * clusters must have a single control plane node and no workers"); workers
- * join a single-node cluster only once it is installed, on OpenShift 4.11 and
- * later, as a day-2 addition stratus does not make. See
+ * A single node takes workers, but not at install time: Red Hat's Assisted
+ * Installer refuses workers in a single-node cluster (its
+ * `sufficient-masters-count` validation: "Single-node clusters must have a
+ * single control plane node and no workers"), and workers join a single-node
+ * cluster once it is installed, on OpenShift 4.11 and later. Those are the
+ * build's day-2 workers ({@link specInstall_derive}, `cluster/workers.ts`). See
  * https://docs.redhat.com/en/documentation/openshift_container_platform/4.13/html/nodes/worker-nodes-for-single-node-openshift-clusters
  *
  * @param spec - The spec.
@@ -120,10 +121,59 @@ export function specPlane_check(spec: ClusterSpec): string | null {
   if (!PLANE_COUNTS.includes(count)) {
     return `the control plane is 1 or 3 nodes, not ${String(count)}: etcd keeps going only while most of its members are up, so 3 ride out losing one, and 2 stop when either fails`;
   }
-  if (count === 1 && spec.workers.count > 0) {
-    return `a single-node control plane installs alone: Red Hat's installer refuses workers beside it, and workers join a single-node cluster only after it is installed, which stratus does not do yet (${String(spec.workers.count)} declared)`;
-  }
   return null;
+}
+
+/**
+ * How many of a spec's workers join with the install: what the cluster's
+ * record pinned when its infrastructure was planned, else none beside a
+ * single node (the installer refuses them there) and all of them beside three.
+ * The rest are day-2 workers, added to the installed cluster.
+ *
+ * @param spec - The spec.
+ * @param pinned - The count the record pinned (`installWorkers`), when it did.
+ * @returns The workers installed with the cluster.
+ *
+ * @example
+ * ```ts
+ * workersInstalled_count({ ...SPEC_DEFAULT, controlPlane: { ...SPEC_DEFAULT.controlPlane, count: 1 }, workers: { ...SPEC_DEFAULT.workers, count: 2 } }); // 0
+ * ```
+ */
+export function workersInstalled_count(spec: ClusterSpec, pinned?: string): number {
+  const kept: number = Number(pinned);
+  if (pinned !== undefined && Number.isInteger(kept) && kept >= 0) return Math.min(kept, spec.workers.count);
+  return spec.controlPlane.count === 1 ? 0 : spec.workers.count;
+}
+
+/**
+ * The spec the install is made at: the spec with only the workers that join
+ * with the install ({@link workersInstalled_count}), so a single node is
+ * installed alone and its workers come after.
+ *
+ * @param spec - The spec.
+ * @param pinned - The count the record pinned (`installWorkers`), when it did.
+ * @returns The install's spec.
+ *
+ * @example
+ * ```ts
+ * const install: ClusterSpec = specInstall_derive(spec, record.ids['installWorkers']);
+ * ```
+ */
+export function specInstall_derive(spec: ClusterSpec, pinned?: string): ClusterSpec {
+  const install: ClusterSpec = spec_copy(spec);
+  install.workers.count = workersInstalled_count(spec, pinned);
+  return install;
+}
+
+/**
+ * The note `spec.yaml` writes beside the workers' count.
+ *
+ * @param spec - The spec.
+ * @returns The note, or none.
+ */
+function workersNote_derive(spec: ClusterSpec): string {
+  if (spec.workers.count === 0) return `                # 0: ${spec.controlPlane.count === 1 ? 'the one node runs everything' : 'compact cluster, schedulable control plane'}`;
+  return spec.controlPlane.count === 1 ? '                # join the single node once it is installed (day-2)' : '';
 }
 
 /**
@@ -149,7 +199,7 @@ export function specYaml_render(spec: ClusterSpec): string {
     `family: ${spec.family}`,
     '',
     ...pool('controlPlane', spec.controlPlane, PLANE_NOTES.get(spec.controlPlane.count) ?? ''),
-    ...pool('workers', spec.workers, spec.workers.count === 0 ? `                # 0: ${spec.controlPlane.count === 1 ? 'the one node runs everything' : 'compact cluster, schedulable control plane'}` : ''),
+    ...pool('workers', spec.workers, workersNote_derive(spec)),
     'chris:',
     `  dataGib: ${spec.chris.dataGib}                # grows, never shrinks`,
     `  databaseGib: ${spec.chris.databaseGib}             # fixed after the first deploy`,
