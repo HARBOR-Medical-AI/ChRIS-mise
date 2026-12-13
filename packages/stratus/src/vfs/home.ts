@@ -5,10 +5,10 @@
  *
  * `scripts/` is the person's script library, the folder `/scripts/mine`
  * shows: one folder reached by two paths, a write through either landing in
- * the same place. `vms/`, `clusters/` and `chris/` are the host's records,
- * one read-only file per record, whose text is what the matching status verb
- * shows of it from the record alone (`vm status`, `cluster status`,
- * `chris status`); no secret is ever one of them. Beside them stand the
+ * the same place. `vms/`, `clusters/`, `chris/` and `hosts/` are the host's
+ * records, one read-only file per record, whose text is what the matching
+ * status verb shows of it from the record alone (`vm status`, `cluster
+ * status`, `chris status`, `host status`); no secret is ever one of them. Beside them stand the
  * manifests the engine ships (`tenant.mise`), so `play ~/tenant.mise` finds
  * one in the home.
  *
@@ -103,7 +103,7 @@ const HOME_READ_ONLY: string = 'the home holds this host\'s records, read-only: 
  * @example
  * ```ts
  * const home: HomeProvider = new HomeProvider(options);
- * await home.list('/home/rudolph'); // chris, clusters, scripts, tenant.mise, vms
+ * await home.list('/home/rudolph'); // chris, clusters, hosts, scripts, tenant.mise, vms
  * ```
  */
 export class HomeProvider implements VFSProvider {

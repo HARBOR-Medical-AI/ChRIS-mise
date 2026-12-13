@@ -1,7 +1,8 @@
 /**
- * @file The substrate's models: what a stratus session's `cluster status`
- * and `capacity` answer beneath their rendered text, so a surface lays
- * them out (docs/stratus.adoc, D11: the CLUSTERS and CAPACITY tiles).
+ * @file The substrate's models: what a stratus session's `cluster status`,
+ * `capacity` and `host status` answer beneath their rendered text, so a
+ * surface lays them out (docs/stratus.adoc, D11: the CLUSTERS and CAPACITY
+ * tiles; a host with Docker is any host).
  *
  * @module
  */
@@ -237,6 +238,65 @@ export const capacityModelSchema = z.object({
   rows: z.array(capacityRowSchema),
 });
 
+/** The model kind `host status` carries. */
+export const STRATUS_HOSTS_MODEL_KIND = 'stratus.hosts' as const;
+
+/**
+ * A CUBE found running on a declared host: read from the host's container
+ * engine and asked over HTTP, never deployed by stratus. Stratus holds no
+ * secret for it and offers no verb that changes it.
+ */
+export const foundCubeSchema = z.object({
+  /** The declared host it runs on. */
+  host: z.string(),
+  /** Its container's name. */
+  container: z.string(),
+  /** The image it runs (`fnndsc/cube:6.11.0`). */
+  image: z.string(),
+  /** The image's tag, its version (`latest` when the image names none). */
+  version: z.string(),
+  /** The port the host publishes it on, or null when it publishes none. */
+  port: z.number().nullable(),
+  /** Its API's address (`http://<address>:<port>/api/v1/`), or null when it publishes no port. */
+  url: z.string().nullable(),
+  /** The HTTP status its API answered with, or null when nothing answered (or it was not asked). */
+  status: z.number().nullable(),
+  /** True when its API gave any HTTP answer. */
+  up: z.boolean(),
+  /** Found on a host, not deployed by stratus: read-only. */
+  origin: z.literal('found'),
+});
+
+/** A host stratus did not build, declared with `host new`, and what its last read found. */
+export const hostSummarySchema = z.object({
+  name: z.string(),
+  /** How it is reached: this machine directly, or over ssh. */
+  reach: z.enum(['local', 'ssh']),
+  /** Its address: `localhost` for the local host. */
+  address: z.string(),
+  /** The ssh user, or null for the local host. */
+  user: z.string().nullable(),
+  /** The ssh key file named at its declaration, or null for ssh's own choice. */
+  key: z.string().nullable(),
+  /** When it was declared. */
+  declared: z.string(),
+  /** When it was read, or null when only its record is shown. */
+  read: z.string().nullable(),
+  /** Whether it answered; null when not read. */
+  reachable: z.boolean().nullable(),
+  /** Why it was not reached, or no engine was read; null when nothing went wrong. */
+  why: z.string().nullable(),
+  /** Its container engine and version, or null when none answered. */
+  engine: z.object({ name: z.enum(['docker', 'podman']), version: z.string().nullable() }).nullable(),
+  /** The CUBEs found running on it. */
+  cubes: z.array(foundCubeSchema),
+});
+
+/** What `host status` answers. */
+export const hostsModelSchema = z.object({
+  hosts: z.array(hostSummarySchema),
+});
+
 export type ClusterStep = z.infer<typeof clusterStepSchema>;
 export type TeardownStepModel = z.infer<typeof teardownStepSchema>;
 export type ClusterCondition = typeof CLUSTER_CONDITIONS[number];
@@ -251,4 +311,11 @@ export type ChrisCondition = typeof CHRIS_CONDITIONS[number];
 export type FoundationChris = z.infer<typeof foundationChrisSchema>;
 export type ClustersModel = z.infer<typeof clustersModelSchema>;
 export type CapacityRow = z.infer<typeof capacityRowSchema>;
+/** What `capacity` answers. */
 export type CapacityModel = z.infer<typeof capacityModelSchema>;
+/** A CUBE found running on a declared host, read-only. */
+export type FoundCube = z.infer<typeof foundCubeSchema>;
+/** A declared host and what its last read found. */
+export type HostSummary = z.infer<typeof hostSummarySchema>;
+/** What `host status` answers. */
+export type HostsModel = z.infer<typeof hostsModelSchema>;

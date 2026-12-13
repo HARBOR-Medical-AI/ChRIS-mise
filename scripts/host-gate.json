@@ -200,7 +200,7 @@
       "fs": "OWN-STATE: A VM's ssh/id_ed25519(.pub) under the stratus VM store folder (VM_NAME validated)."
     },
     "packages/stratus/src/vm/remote.ts": {
-      "child_process": "GATED: spawn('ssh', ...) to a VM runs inside runner jobs (job_start refused without tasks, runner.ts:314) or tasks-gated verbs (chris user/passwd/plugin sync/deploy, each by tierRefusal_get: commands/chris.ts:243,328,387,435,556); key and host come from the VM store."
+      "child_process": "GATED: spawn('ssh', ...) to a VM runs inside runner jobs (job_start refused without tasks, runner.ts:314) or tasks-gated verbs (chris user/passwd/plugin sync/deploy, each by tierRefusal_get: commands/chris.ts:243,328,387,435,556); key and host come from the VM store. `host status` reaches a declared host through it (host/probe.ts hostReach_default) only when hostProcess_refusal allows (pinned), read-only, BatchMode, its user, address and key file from the host store (address checked to start with no '-')."
     },
     "packages/stratus/src/vm/spec.ts": {
       "fs": "GATED: sshKeyFile_resolve asks hostDisk_refusal('--ssh-key-file') before the path is touched, for vm new and the line-status preview alike."
@@ -265,6 +265,11 @@
       "file": "packages/stratus/src/commands/vm.ts",
       "text": "const refused: string | null = hostProcess_refusal('vm shell');",
       "why": "vm shell makes a key and opens a session from this host"
+    },
+    {
+      "file": "packages/stratus/src/host/probe.ts",
+      "text": "hostProcess_refusal('host status (ssh, the local container engine)')",
+      "why": "host status starts ssh, or reads the local container engine's socket, only when the session may start programs on its host"
     },
     {
       "file": "packages/stratus/src/scripts/library.ts",

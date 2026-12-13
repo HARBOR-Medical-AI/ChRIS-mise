@@ -360,6 +360,13 @@ export {
   type ClustersModel,
   type CapacityRow,
   type CapacityModel,
+  STRATUS_HOSTS_MODEL_KIND,
+  foundCubeSchema,
+  hostSummarySchema,
+  hostsModelSchema,
+  type FoundCube,
+  type HostSummary,
+  type HostsModel,
 } from './substrate.js';
 export { CHRIS_CONDITIONS, foundationChrisSchema, type ChrisCondition, type FoundationChris } from './substrate.js';
 export { STRATUS_VM_STEP_EVENT, VM_BUILD_STEPS, vmStepEventSchema, STRATUS_PROMPT_PURPOSES, STRATUS_PROMPTS, promptEffect_get, FS_PROMPT_PURPOSES, type FsPromptPurpose, STRATUS_ACTING_VERBS, STRATUS_READ_FORMS, STRATUS_VALUE_OPTIONS, stratusActingVerb_find, stratusLine_acts, type StratusActingVerb, type StratusPrompt, type StratusPromptPurpose, type VmStepEvent } from './script.js';

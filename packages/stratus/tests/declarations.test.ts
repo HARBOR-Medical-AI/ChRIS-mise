@@ -19,7 +19,7 @@ import { stratusBackend_make } from '../src/backend.js';
 import { ClusterStore } from '../src/cluster/state.js';
 
 /** stratus's commands, as its backend registers them. */
-const STRATUS_COMMANDS: ReadonlyArray<string> = ['cluster', 'capacity', 'spend', 'net', 'vm', 'chris', 'scripts'];
+const STRATUS_COMMANDS: ReadonlyArray<string> = ['cluster', 'capacity', 'spend', 'net', 'vm', 'chris', 'scripts', 'host'];
 
 /**
  * Every kind a grammar names: its operands', its options' values', its subcommands'.

@@ -10,6 +10,7 @@
 import { z } from 'zod';
 
 import { line_commands, options_bind, type BoundOptions, type OptionShape } from './lineGrammar.js';
+import { foundCubeSchema } from './substrate.js';
 
 /** The model kind `play --status` carries. */
 export const MANIFEST_STATUS_MODEL_KIND = 'manifest.status' as const;
@@ -565,7 +566,11 @@ export const chrisStatusRowSchema = z.object({
   live: chrisLiveSchema.nullable(),
 });
 
-export const chrisStatusModelSchema = z.object({ chris: z.array(chrisStatusRowSchema) });
+export const chrisStatusModelSchema = z.object({
+  chris: z.array(chrisStatusRowSchema),
+  /** The CUBEs found running on declared hosts, read-only (not deployed by stratus); absent from an older daemon. */
+  found: z.array(foundCubeSchema).optional(),
+});
 
 /** One network as `net status` answers it: declared, built, and what the tenancy says of its stack. */
 export const netStatusRowSchema = z.object({

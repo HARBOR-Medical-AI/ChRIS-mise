@@ -28,6 +28,7 @@
 import chalk from 'chalk';
 import { envelope_error, envelope_ok, STRATUS_CLUSTERS_MODEL_KIND, type CommandEnvelope, type ClusterSummary, type ClustersModel } from '@fnndsc/menu';
 import { command_declare, type AnyCommandDeclaration, type CommandArguments, type CommandDeclaration, type CommandGrammar, type CommandGroup } from '@fnndsc/brasa/core';
+import { hostCommand_make, type HostCommandContext } from './host.js';
 import { clusterKeep_run, KEEPABLE_KINDS } from './keep.js';
 import type { CloudDriver, ResourceCounts } from '../cloud/driver.js';
 import { TEARDOWN_STEPS, type TeardownStep } from '../cloud/builder.js';
@@ -73,6 +74,8 @@ export interface ClusterCommandContext {
   readonly chris?: ChrisCommandContext;
   /** The library of scripts; absent, `scripts` is not a word. */
   readonly scripts?: ScriptsCommandContext;
+  /** The hosts stratus did not build; absent, `host` is not a word. */
+  readonly host?: HostCommandContext;
 }
 
 /** The order the counted kinds are said in. */
@@ -570,8 +573,8 @@ export function clusterCommand_make(context: ClusterCommandContext): CommandDecl
 
 /**
  * The stratus backend's commands, each declared in one record: `cluster`,
- * `capacity`, `spend` and, when the session has them, `net`, `vm`, `chris`
- * and `scripts`.
+ * `capacity`, `spend` and, when the session has them, `net`, `vm`, `chris`,
+ * `scripts` and `host`.
  *
  * @param context - The session.
  * @returns The group to register as the backend's.
@@ -587,5 +590,6 @@ export function stratusCommands_make(context: ClusterCommandContext): CommandGro
   if (context.vm !== undefined) declarations.push(vmCommand_make(context.vm));
   if (context.chris !== undefined) declarations.push(chrisCommand_make(context.chris));
   if (context.scripts !== undefined) declarations.push(scriptsCommand_make(context.scripts));
+  if (context.host !== undefined) declarations.push(hostCommand_make(context.host));
   return { declarations };
 }

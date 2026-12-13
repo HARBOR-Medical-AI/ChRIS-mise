@@ -322,7 +322,8 @@ export abstract class KeptFolders<Record extends { name: string }> {
   }
 
   /**
-   * Removes one of its own files; one not there is no error.
+   * Removes one of its own files; one not there is no error. Its document
+   * is removed only by `record_forget`.
    *
    * @param name - Its name.
    * @param file - The file's name in its folder.
@@ -332,8 +333,23 @@ export abstract class KeptFolders<Record extends { name: string }> {
    * store.file_remove('web', 'plan.json');
    * ```
    */
-  file_remove(name: string, file: KeptFileName): void {
+  file_remove(name: string, file: KeptFileName | 'state.json'): void {
     fs.rmSync(path.join(this.folder_derive(name), file), { force: true });
+  }
+
+  /**
+   * Forgets one: its document goes, so the name is no longer kept; the
+   * folder's own files stay where they are. One not kept is no error.
+   *
+   * @param name - Its name.
+   *
+   * @example
+   * ```ts
+   * hosts.record_forget('titan');
+   * ```
+   */
+  record_forget(name: string): void {
+    this.file_remove(name, 'state.json');
   }
 }
 

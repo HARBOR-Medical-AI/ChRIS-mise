@@ -64,10 +64,10 @@ describe('the session\'s home', () => {
     const dispatcher = made.backend.vfs!.dispatcher;
     expect(await made.backend.session.home_get()).toBe('/home/rudolph');
     expect(names_of(await dispatcher.list('/home'))).toEqual(['rudolph']);
-    expect(names_of(await dispatcher.list('/home/rudolph'))).toEqual(['chris', 'clusters', 'scripts', 'tenant.mise', 'vms']);
+    expect(names_of(await dispatcher.list('/home/rudolph'))).toEqual(['chris', 'clusters', 'hosts', 'scripts', 'tenant.mise', 'vms']);
     // The folders of records count what they hold; the manifest reads as a file, so `play ~/tenant.mise` finds it.
     const home = await dispatcher.list('/home/rudolph');
-    expect(home.ok && home.value.map((item: VFSItem): string => `${item.name} ${item.type} ${item.type === 'dir' ? item.size : ''}`.trim())).toEqual(['chris dir 2', 'clusters dir 1', 'scripts dir 0', 'tenant.mise file', 'vms dir 2']);
+    expect(home.ok && home.value.map((item: VFSItem): string => `${item.name} ${item.type} ${item.type === 'dir' ? item.size : ''}`.trim())).toEqual(['chris dir 2', 'clusters dir 1', 'hosts dir 0', 'scripts dir 0', 'tenant.mise file', 'vms dir 2']);
     expect((await made.backend.files!.read('/home/rudolph/tenant.mise')).toString()).toContain('@param        NAME');
     // Another person's home is none of this session's.
     expect((await dispatcher.list('/home/someone')).ok).toBe(false);
