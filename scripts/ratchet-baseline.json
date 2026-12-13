@@ -23,7 +23,7 @@
     "apps/argus": {
       "lines": 80.4,
       "statements": 78.3,
-      "branches": 73.1,
+      "branches": 73.6,
       "functions": 73.4,
       "allowance": {
         "below": 0.3,
