@@ -192,7 +192,7 @@ describe('the OCI builder\'s build and teardown', () => {
     const bad = Object.fromEntries((await builder.preflight({ cluster: 'trial', spec: workers, region: 'us-ashburn-1', baseDomain: 'b.org', compartmentId: 'c' }, call())).map((check) => [check.name, check]));
     expect(bad['compartment']).toMatchObject({ ok: false, note: 'deleted' });
     expect(bad['attribution tag']?.ok).toBe(false);
-    expect(bad['spec']?.note).toContain('workers installed with the cluster are not proven on OCI yet');
+    expect(bad['spec']).toMatchObject({ ok: true, note: 'E5, a control plane of 3 installed alone, 2 day-2 workers after the install' });
     expect(bad['load balancers']).toMatchObject({ ok: false, note: '3 needed, 2 free' });
     expect(bad['zone']?.note).toBe('b.org: OCI serves ns9, the world asks ns1.p68.dns.oraclecloud.net ns2.p68.dns.oraclecloud.net');
     const none = Object.fromEntries((await builder.preflight({ cluster: 'trial', spec: SPEC_DEFAULT, region: 'us-ashburn-1', baseDomain: 'b.org', compartmentId: '' }, call())).map((check) => [check.name, check]));

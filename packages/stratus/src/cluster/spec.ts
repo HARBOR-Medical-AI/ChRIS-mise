@@ -104,8 +104,9 @@ const PLANE_NOTES: ReadonlyMap<number, string> = new Map<number, string>([
  * Installer refuses workers in a single-node cluster (its
  * `sufficient-masters-count` validation: "Single-node clusters must have a
  * single control plane node and no workers"), and workers join a single-node
- * cluster once it is installed, on OpenShift 4.11 and later. Those are the
- * build's day-2 workers ({@link specInstall_derive}, `cluster/workers.ts`). See
+ * cluster once it is installed, on OpenShift 4.11 and later. Every cluster's
+ * workers, beside one node or three, are the build's day-2 workers
+ * ({@link specInstall_derive}, `cluster/workers.ts`). See
  * https://docs.redhat.com/en/documentation/openshift_container_platform/4.13/html/nodes/worker-nodes-for-single-node-openshift-clusters
  *
  * @param spec - The spec.
@@ -125,43 +126,47 @@ export function specPlane_check(spec: ClusterSpec): string | null {
 }
 
 /**
- * How many of a spec's workers join with the install: what the cluster's
- * record pinned when its infrastructure was planned, else none beside a
- * single node (the installer refuses them there) and all of them beside three.
- * The rest are day-2 workers, added to the installed cluster.
+ * How many of a spec's workers joined with the install. A cluster's control
+ * plane always installs alone, whatever its count, and every worker is added
+ * after (a day-2 worker), so a new cluster installs none: one mechanism for a
+ * single node, three, and a cluster that grows. Only a cluster installed
+ * before that holds otherwise: what its record pinned (`installWorkers`), or,
+ * planned before anything was pinned (`legacy`), all of a three-node
+ * cluster's workers.
  *
  * @param spec - The spec.
  * @param pinned - The count the record pinned (`installWorkers`), when it did.
+ * @param legacy - Whether the cluster's infrastructure was planned before the count was pinned.
  * @returns The workers installed with the cluster.
  *
  * @example
  * ```ts
- * workersInstalled_count({ ...SPEC_DEFAULT, controlPlane: { ...SPEC_DEFAULT.controlPlane, count: 1 }, workers: { ...SPEC_DEFAULT.workers, count: 2 } }); // 0
+ * workersInstalled_count({ ...SPEC_DEFAULT, workers: { ...SPEC_DEFAULT.workers, count: 3 } }); // 0
  * ```
  */
-export function workersInstalled_count(spec: ClusterSpec, pinned?: string): number {
+export function workersInstalled_count(spec: ClusterSpec, pinned?: string, legacy: boolean = false): number {
   const kept: number = Number(pinned);
   if (pinned !== undefined && Number.isInteger(kept) && kept >= 0) return Math.min(kept, spec.workers.count);
-  return spec.controlPlane.count === 1 ? 0 : spec.workers.count;
+  return legacy && spec.controlPlane.count !== 1 ? spec.workers.count : 0;
 }
 
 /**
- * The spec the install is made at: the spec with only the workers that join
- * with the install ({@link workersInstalled_count}), so a single node is
- * installed alone and its workers come after.
+ * The spec the install is made at: the spec with only the workers that
+ * joined with the install ({@link workersInstalled_count}): none, for any
+ * cluster planned since every worker is added after.
  *
  * @param spec - The spec.
- * @param pinned - The count the record pinned (`installWorkers`), when it did.
+ * @param installed - The workers installed with it.
  * @returns The install's spec.
  *
  * @example
  * ```ts
- * const install: ClusterSpec = specInstall_derive(spec, record.ids['installWorkers']);
+ * const install: ClusterSpec = specInstall_derive(spec, 0);
  * ```
  */
-export function specInstall_derive(spec: ClusterSpec, pinned?: string): ClusterSpec {
+export function specInstall_derive(spec: ClusterSpec, installed: number): ClusterSpec {
   const install: ClusterSpec = spec_copy(spec);
-  install.workers.count = workersInstalled_count(spec, pinned);
+  install.workers.count = installed;
   return install;
 }
 
@@ -173,7 +178,7 @@ export function specInstall_derive(spec: ClusterSpec, pinned?: string): ClusterS
  */
 function workersNote_derive(spec: ClusterSpec): string {
   if (spec.workers.count === 0) return `                # 0: ${spec.controlPlane.count === 1 ? 'the one node runs everything' : 'compact cluster, schedulable control plane'}`;
-  return spec.controlPlane.count === 1 ? '                # join the single node once it is installed (day-2)' : '';
+  return '                # join once the control plane is installed (day-2)';
 }
 
 /**

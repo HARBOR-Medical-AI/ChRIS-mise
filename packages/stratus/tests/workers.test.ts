@@ -111,6 +111,49 @@ describe('day-2 workers over the fakes', () => {
     expect(workersState_read(store, 'solo').batches.map((batch) => [batch.count, Object.values(batch.hosts).sort()])).toEqual([[2, ['solo-compute-1', 'solo-compute-2']]]);
   });
 
+  /** Builds a three-node control plane with the given workers, answering yes to the two questions a build asks. */
+  const standard_build = async (workers: string): Promise<string> => {
+    expect((await cluster_run(context, ['new', 'std', '--plane', '3x8/24', '--workers', workers])).status).toBe('ok');
+    surface.answers = ['y', 'y'];
+    return plain((await cluster_run(context, ['build', 'std'])).rendered);
+  };
+
+  it('builds STANDARD (3 + 3) the same way: the control plane installs alone, then its workers join, then verify counts 6', async () => {
+    expect(await standard_build('3x4/40')).toBe('std: every step done\n');
+    expect(surface.purposes).toEqual(['stratus.cluster.build.prepare', 'stratus.cluster.build.bill']);
+    const record: ClusterRecord = store.record_read('std') as ClusterRecord;
+    expect(installer.created.get('std')).toBe(3);
+    expect(record.ids).toMatchObject({ installWorkers: '0', workersAccepted: '3' });
+    // The install took the control plane alone: its plan made no worker, and three hosts registered.
+    expect(JSON.parse(store.file_read('std', 'plan.json') as string).rows.filter((row: { kind: string; name: string }) => row.kind === 'instances').map((row: { name: string }) => row.name)).toEqual(['std-cp-0', 'std-cp-1', 'std-cp-2']);
+    expect(record.steps['hosts']?.note).toBe('3 of 3 hosts registered and ready');
+    expect(record.steps['workers']?.note).toBe('3 workers: std-compute-1, std-compute-2, std-compute-3 joined');
+    expect(JSON.parse(store.file_read('std', 'verify.json') as string).checks.find((check: { name: string }) => check.name === 'nodes')).toMatchObject({ ok: true, detail: '6/6 Ready' });
+  });
+
+  it('cluster grow adds to a three-node cluster through the same step', async () => {
+    expect(await standard_build('0x4/40')).toBe('std: every step done\n');
+    expect(store.record_read('std')?.steps['workers']?.note).toBe('no day-2 workers: 0 installed with the cluster');
+    surface.answers = ['y'];
+    expect(plain((await cluster_run(context, ['grow', 'std', '--workers', '2x4/40'])).rendered)).toBe('std: grown to 2 workers; every step done\n');
+    expect(workersState_read(store, 'std').batches.map((batch) => Object.values(batch.hosts).sort())).toEqual([['std-compute-1', 'std-compute-2']]);
+    expect(JSON.parse(store.file_read('std', 'verify.json') as string).checks.find((check: { name: string }) => check.name === 'nodes')).toMatchObject({ detail: '5/5 Ready' });
+  });
+
+  it('an older cluster installed with its workers keeps them: grow pins them and adds beyond', async () => {
+    expect(await standard_build('0x4/40')).toBe('std: every step done\n');
+    // As a cluster planned before the count was pinned, with two workers installed with it.
+    store.spec_declare('std', { ...(store.spec_read('std')?.spec as ClusterSpec), workers: { ...SPEC_DEFAULT.workers, count: 2, vcpu: 4, ramGib: 40 } });
+    store.record_update('std', (record: ClusterRecord): void => { delete record.ids['installWorkers']; delete record.ids['workersAccepted']; });
+    surface.answers = ['y'];
+    await cluster_run(context, ['grow', 'std', '--workers', '3']);
+    const record: ClusterRecord = store.record_read('std') as ClusterRecord;
+    expect(record.ids['installWorkers']).toBe('2');
+    expect(surface.asked.at(-1)).toMatch(/^cluster grow std: adds 1 day-2 worker /);
+    expect(workersState_read(store, 'std').batches.map((batch) => batch.count)).toEqual([1]);
+    expect(record.steps['workers']?.note).toBe('3 workers: std-compute-1 joined');
+  });
+
   it('the workers step creates once, then reuses: run again it repeats nothing', async () => {
     await solo_build('1x4/40');
     store.record_update('solo', (record: ClusterRecord): void => { record.steps['workers'] = { state: 'not done' }; });

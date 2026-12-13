@@ -35,7 +35,7 @@ import { clusterFiles_build, filesClass_ensure, filesHandle_read } from './files
 import { specInstall_derive, specNodes_build, type ClusterSpec, type SpecNode } from './spec.js';
 import type { ClusterRecord, ClusterStore, StepRecord } from './state.js';
 import { verify_run, verifyChecks_keep, type VerifyCheck } from './verify.js';
-import { workersStep_run, workersUnaccepted_count } from './workers.js';
+import { workersInstalled_read, workersStep_run, workersUnaccepted_count } from './workers.js';
 import { infraPlan_read, planCounts_alter, plan_count, planCounts_words, type BuildCall, type CloudBuilder, type InfraOutputs, type InfraPlan, type PreflightCheck } from '../cloud/builder.js';
 import type { VerifyReach } from '../commands/verify.js';
 import { platformManifests_read, type Installer, type InstallerHost, type InstallerIds, type InstallStatus, type PlatformManifest } from '../installer/installer.js';
@@ -314,8 +314,8 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
   },
   'infra-plan': async (call: StepCall): Promise<string> => {
     const record: ClusterRecord = call.record();
-    // The install's spec: a single node's workers are left to the `workers` step, and the count installed is pinned.
-    const install: ClusterSpec = specInstall_derive(call.spec, record.ids['installWorkers']);
+    // The install's spec: the control plane alone, every worker left to the `workers` step; the count installed is pinned.
+    const install: ClusterSpec = specInstall_derive(call.spec, workersInstalled_read(record, call.spec));
     const plan: InfraPlan = await call.deps.builder.infra_plan({
       cluster: call.name, spec: install, region: record.region, isoObject: id_need(record, 'isoObject', 'iso'),
       baseDomain: record.baseDomain, isoLink: call.deps.store.secret_read(call.name, 'iso-link') ?? '',
@@ -359,7 +359,7 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
   hosts: async (call: StepCall): Promise<string> => {
     const ids: InstallerIds = ids_need(call.record());
     // The machines the install takes: day-2 workers register later, with an infra-env of their own.
-    const nodes: SpecNode[] = specNodes_build(call.name, specInstall_derive(call.spec, call.record().ids['installWorkers']), call.deps.zones);
+    const nodes: SpecNode[] = specNodes_build(call.name, specInstall_derive(call.spec, workersInstalled_read(call.record(), call.spec)), call.deps.zones);
     const deadline: number = Date.now() + call.deps.hostsWaitMs;
     const assigned: Set<string> = new Set();
     let seen: number = -1;
@@ -614,7 +614,7 @@ export function planRun_make(name: string, builder: CloudBuilder, store: Cluster
     if (stackRef === undefined) throw new Error(`${name}: no stack yet`);
     // Planned at the install's spec: day-2 workers stand in stacks of their own, never the cluster's.
     const plan: InfraPlan = await builder.infra_plan(
-      { cluster: name, spec: specInstall_derive(spec, record.ids['installWorkers']), region: record.region, isoObject: record.ids['isoObject'] ?? '', stackRef },
+      { cluster: name, spec: specInstall_derive(spec, workersInstalled_read(record, spec)), region: record.region, isoObject: record.ids['isoObject'] ?? '', stackRef },
       { log: (line: string): void => context.log_write(line), signal: context.signal },
     );
     if (context.signal.aborted) return;

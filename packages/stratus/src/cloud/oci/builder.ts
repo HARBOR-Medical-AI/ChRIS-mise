@@ -14,15 +14,15 @@
  * linked for a week (the link is a secret); a new stack's variables come from
  * the spec (`stackVars.ts`); the apply's outputs give the load balancers'
  * addresses and the platform manifest; the three A records are replaced in
- * the zone. Workers installed with the cluster are refused (only the compact
- * one is proven); a single node's workers join it after the install, through
+ * the zone. The cluster's stack makes the control plane alone (its compute
+ * count 0), whatever its count; every worker joins after the install, through
  * Oracle's `add-nodes` stack (`workers.ts`).
  *
  * @module
  */
 import { createHash } from 'node:crypto';
 import { jobLogLine_keep } from './jobLog.js';
-import { workersInstalled_count, type ClusterSpec } from '../../cluster/spec.js';
+import type { ClusterSpec } from '../../cluster/spec.js';
 import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { filesModule_digest, filesModule_zip, filesVariables_build, mountVariables_build } from './modules/files.js';
 import { netModule_digest, netModule_zip, netVariables_build } from './modules/net.js';
@@ -403,11 +403,9 @@ export class OciBuilder implements CloudBuilder {
       return { ok, note: ok ? `${TAG_NAMESPACE}.openshift-resource exists${home === request.compartmentId ? '' : ', shared from another compartment'}` : `${TAG_NAMESPACE}.openshift-resource is missing in the tenancy` };
     });
     await check('spec', async () => {
-      // A single node's workers join after the install (day-2); workers installed beside three are not proven yet.
-      if (workersInstalled_count(request.spec) > 0) return { ok: false, note: 'workers installed with the cluster are not proven on OCI yet: a compact cluster (workers 0), or a single node with day-2 workers' };
       familyShape_resolve(request.spec.family);
       const later: string = request.spec.workers.count > 0 ? `, ${String(request.spec.workers.count)} day-2 workers after the install` : '';
-      return { ok: true, note: `${request.spec.family}, compact, ${String(request.spec.controlPlane.count)} nodes${later}` };
+      return { ok: true, note: `${request.spec.family}, a control plane of ${String(request.spec.controlPlane.count)} installed alone${later}` };
     });
     await check('room', async () => {
       if (this.options.driver === undefined) return { ok: false, note: 'no driver to read the limits with' };

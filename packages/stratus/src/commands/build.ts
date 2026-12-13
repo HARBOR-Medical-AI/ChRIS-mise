@@ -28,10 +28,10 @@ import { foundCluster_describe, foundRecord_make } from '../cluster/found.js';
 import { clusterLock_write } from '../cluster/keep.js';
 import { clusterSummary_read } from '../cluster/readout.js';
 import { cost_words, familyShape_find, specCostWhole_compute, specFit_read, workersCost_compute, type SpecCost, type ZoneFit } from '../cluster/sizing.js';
-import { clusterSpec_diff, SPEC_DEFAULT, specOptions_apply, workersInstalled_count, type ClusterSpec } from '../cluster/spec.js';
+import { clusterSpec_diff, SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../cluster/spec.js';
 import { CLUSTER_TAG, type ClusterRecord, type ClusterStore } from '../cluster/state.js';
 import { BUILD_STEPS, buildJob_id, buildRun_make, FIRST_BILLING_STEP, planRun_make, stepNext_find, STEPS_SOURCE, STEPS_WRITTEN, WORKERS_STEP, type BuildDeps } from '../cluster/steps.js';
-import { workersUnaccepted_count } from '../cluster/workers.js';
+import { workersInstalled_read, workersUnaccepted_count } from '../cluster/workers.js';
 import type { InstallerAccountKeeper } from '../installer/account.js';
 import { TIER_HELD, TIER_REFUSAL, tasks_granted, tierRefusal_get } from '../tier.js';
 import type { ClusterTree } from '../vfs/clusters.js';
@@ -373,10 +373,10 @@ function infraPlan_lines(context: BuildCommandContext, name: string, record: Clu
  * @returns The lines.
  */
 async function dayTwo_lines(context: BuildCommandContext, record: ClusterRecord, spec: ClusterSpec): Promise<string[]> {
-  const later: number = spec.workers.count - workersInstalled_count(spec, record.ids['installWorkers']);
+  const later: number = spec.workers.count - workersInstalled_read(record, spec);
   if (later <= 0) return [];
   const added: SpecCost | null = await workersCost_read(context, record.region, spec, later);
-  const why: string = spec.controlPlane.count === 1 ? 'a single node installs alone' : 'added to the installed cluster';
+  const why: string = spec.controlPlane.count === 1 ? 'a single node installs alone' : 'the control plane installs alone';
   return [`      ${String(later)} worker${later === 1 ? '' : 's'} join after the install (day-2: ${why})${added === null ? '' : `, ${chalk.yellow(`+${cost_words(added)}`)} of the cost above`}`];
 }
 

@@ -230,10 +230,30 @@ export function workersAdded_count(state: WorkersState): number {
  */
 export function workersAccepted_count(record: ClusterRecord, spec: ClusterSpec, state: WorkersState): number {
   const made: number = state.batches.filter((batch: WorkersBatch): boolean => batch.appliedAt !== undefined).reduce((sum: number, batch: WorkersBatch): number => sum + batch.count, 0);
-  const floor: number = workersInstalled_count(spec, recordId_read(record, 'installWorkers')) + made;
+  const floor: number = workersInstalled_read(record, spec) + made;
   const answered: string | undefined = recordId_read(record, 'workersAccepted');
   const accepted: number = answered === undefined ? 0 : Number(answered);
   return Number.isInteger(accepted) ? Math.max(accepted, floor) : floor;
+}
+
+/**
+ * How many of a cluster's workers joined with its install, from its record:
+ * the count pinned when its infrastructure was planned (0 for every cluster
+ * planned since workers are always added after); a cluster planned before
+ * anything was pinned keeps the workers it was installed with.
+ *
+ * @param record - The cluster's state.
+ * @param spec - Its spec.
+ * @returns The workers installed with it.
+ *
+ * @example
+ * ```ts
+ * const install: ClusterSpec = specInstall_derive(spec, workersInstalled_read(record, spec));
+ * ```
+ */
+export function workersInstalled_read(record: Pick<ClusterRecord, 'ids' | 'steps'>, spec: ClusterSpec): number {
+  const planned: boolean = Object.hasOwn(record.steps, 'infra-plan') && record.steps['infra-plan'].state === 'done';
+  return workersInstalled_count(spec, recordId_read(record, 'installWorkers'), planned);
 }
 
 /**
@@ -715,7 +735,7 @@ async function batchJoin_wait(call: WorkersCall, state: WorkersState, batch: Wor
  * @throws {Error} When the spec asks fewer workers than the cluster has.
  */
 function batchNeed_add(call: WorkersCall, state: WorkersState): number {
-  const installed: number = workersInstalled_count(call.spec, recordId_read(record_need(call), 'installWorkers'));
+  const installed: number = workersInstalled_read(record_need(call), call.spec);
   const had: number = installed + workersAdded_count(state);
   const goal: number = call.spec.workers.count;
   if (goal < had) throw new Error(`the spec asks ${String(goal)} workers and the cluster has ${String(had)}: workers are only added, never removed here`);

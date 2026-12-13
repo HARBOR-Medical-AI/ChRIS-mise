@@ -27,9 +27,10 @@ import { envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, type CommandEnve
 import chalk from 'chalk';
 
 import { buildPass_follow, builtCluster_need, workersBill_confirm, type BuildCommandContext, type VerbRefusal } from './build.js';
-import { poolArg_parse, spec_copy, workersInstalled_count, type ClusterSpec, type NodePool } from '../cluster/spec.js';
+import { poolArg_parse, spec_copy, type ClusterSpec, type NodePool } from '../cluster/spec.js';
 import type { ClusterRecord, StepRecord } from '../cluster/state.js';
 import { stepNext_find, stepRecord_read, WORKERS_STEP, type BuildDeps } from '../cluster/steps.js';
+import { workersInstalled_read } from '../cluster/workers.js';
 import { tierRefusal_get } from '../tier.js';
 
 /** A grow asked: the cluster, its spec now and the spec it grows to. */
@@ -148,7 +149,7 @@ function growAsk_read(context: BuildCommandContext, named: string | undefined, v
 function grow_record(context: BuildCommandContext, ask: GrowAsk): void {
   const note: string = `cluster grow: ${String(ask.spec.workers.count)} → ${String(ask.grown.workers.count)} workers`;
   context.store.record_update(ask.name, (current: ClusterRecord): void => {
-    current.ids['installWorkers'] ??= String(workersInstalled_count(ask.spec));
+    current.ids['installWorkers'] ??= String(workersInstalled_read(current, ask.spec));
   });
   context.store.spec_declare(ask.name, ask.grown);
   context.store.record_update(ask.name, (current: ClusterRecord): void => {

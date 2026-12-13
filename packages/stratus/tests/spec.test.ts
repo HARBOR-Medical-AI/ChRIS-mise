@@ -53,26 +53,27 @@ describe('the spec', () => {
     expect(specOptions_apply(SPEC_DEFAULT, new Map([['--colour', 'red']]))).toEqual({ error: '--colour: unknown option' });
   });
 
-  it('takes workers beside a single node, in either order, as day-2 workers: the install takes the node alone', () => {
+  it('takes workers beside one node or three, in either order, as day-2 workers: the control plane installs alone', () => {
     // COMPACT (1 + 1) and BASIC (1 + 2): the spec holds them; the install's spec holds none.
     for (const options of [new Map([['--plane', '1x8/24'], ['--workers', '2x4/40']]), new Map([['--workers', '2x4/40'], ['--plane', '1x8/24']])]) {
       const read = specOptions_apply(SPEC_DEFAULT, options);
       if (!('spec' in read)) throw new Error(read.error);
       expect(read.spec.workers).toMatchObject({ count: 2, vcpu: 4, ramGib: 40 });
       expect(workersInstalled_count(read.spec)).toBe(0);
-      expect(specInstall_derive(read.spec).workers.count).toBe(0);
+      expect(specInstall_derive(read.spec, workersInstalled_count(read.spec)).workers.count).toBe(0);
       expect(read.spec.workers.count).toBe(2);
     }
-    // Beside three, workers install with the cluster; a record's pin holds whatever the spec grows to.
+    // Beside three too (STANDARD): none install with it. An older cluster keeps what it was installed with: its pin, or, planned before any pin, all its workers.
     const standard = specOptions_apply(SPEC_DEFAULT, new Map([['--plane', '3x8/24'], ['--workers', '3x4/40']]));
     if (!('spec' in standard)) throw new Error(standard.error);
-    expect(workersInstalled_count(standard.spec)).toBe(3);
+    expect(workersInstalled_count(standard.spec)).toBe(0);
+    expect(workersInstalled_count(standard.spec, undefined, true)).toBe(3);
     expect(workersInstalled_count({ ...standard.spec, workers: { ...standard.spec.workers, count: 5 } }, '3')).toBe(3);
-    expect(workersInstalled_count(standard.spec, 'nonsense')).toBe(3);
-    // A single node's spec.yaml says its workers join later, and reads back.
+    expect(workersInstalled_count(standard.spec, 'nonsense')).toBe(0);
+    // A spec.yaml says its workers join later, and reads back.
     const compact: ClusterSpec = { ...SPEC_DEFAULT, controlPlane: { ...SPEC_DEFAULT.controlPlane, count: 1 }, workers: { ...SPEC_DEFAULT.workers, count: 1, vcpu: 4, ramGib: 40 } };
     const text: string = specYaml_render(compact);
-    expect(text).toContain('# join the single node once it is installed (day-2)');
+    expect(text).toContain('# join once the control plane is installed (day-2)');
     expect(specYaml_parse(text)).toEqual({ spec: compact });
   });
 
