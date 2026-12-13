@@ -10,6 +10,10 @@
  * from its PersistentVolumes before the destroy: OCI's attribution tag on them
  * is the same for every cluster, so it cannot say whose they are.
  *
+ * The records a ChRIS deploy wrote in the cluster's zone for CUBE's public
+ * host go with the cluster's own; a record the operator added at another DNS
+ * host was never stratus's, so the teardown names it instead.
+ *
  * The file store's mount goes first (the cluster's subnet cannot go while a
  * mount target stands in it); its file system is kept on purpose last, and
  * recorded so in the tenancy's keep, unless the teardown was asked `--all`.
@@ -20,7 +24,7 @@ import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 
 import { filesKept_record, filesStack_drop, mountStack_drop, recordId_read } from './files.js';
 import { clusterLock_write } from './keep.js';
-import type { ClusterRecord, ClusterStore, TeardownStepRecord } from './state.js';
+import type { ClusterRecord, ClusterStore, CubeRecordKept, TeardownStepRecord } from './state.js';
 import { workersTeardown_read } from './workers.js';
 import { EARLIER_PASS, teardownStep_run, type BuildCall, type CloudBuilder, type TeardownCall, type TeardownStep, type TeardownStepState } from '../cloud/builder.js';
 import type { Installer, InstallerIds } from '../installer/installer.js';
@@ -40,6 +44,21 @@ export async function clusterVolumes_read(kube: KubeApi): Promise<string[]> {
   return (answer.items ?? [])
     .filter((volume): boolean => volume.spec?.csi?.driver === OCI_BLOCK_DRIVER && typeof volume.spec.csi.volumeHandle === 'string')
     .map((volume): string => volume.spec?.csi?.volumeHandle as string);
+}
+
+/**
+ * The A records stratus wrote in the cluster's zone for CUBE's public host,
+ * as the cluster's record keeps them: what its teardown's dns step removes
+ * beside the cluster's own three.
+ *
+ * @param record - The cluster's record.
+ * @returns The records' names; none when no ChRIS deploy wrote one.
+ *
+ * @example
+ * zoneRecords_read(record); // ['blt.oci.example.org']
+ */
+export function zoneRecords_read(record: Pick<ClusterRecord, 'cubeRecords'>): string[] {
+  return (record.cubeRecords ?? []).filter((kept: CubeRecordKept): boolean => kept.written).map((kept: CubeRecordKept): string => kept.name);
 }
 
 /**
@@ -170,7 +189,7 @@ export function teardownRun_make(store: ClusterStore, builder: CloudBuilder, ins
     const workers = workersTeardown_read(store, name);
     gone.push(...await builder.teardown_run({
       cluster: name, region: record.region, compartmentId: record.compartmentId ?? '', baseDomain: record.baseDomain, volumeIds,
-      workerStackRefs: workers.stackRefs, workerImages: workers.images,
+      workerStackRefs: workers.stackRefs, workerImages: workers.images, zoneRecords: zoneRecords_read(record),
       ...(record.ids['stackRef'] !== undefined ? { stackRef: record.ids['stackRef'] } : {}),
       ...(record.ids['isoObject'] !== undefined ? { isoObject: record.ids['isoObject'] } : {}),
       ...(record.ids['isoLinkId'] !== undefined ? { isoLinkId: record.ids['isoLinkId'] } : {}),

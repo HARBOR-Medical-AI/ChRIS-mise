@@ -15,8 +15,15 @@
 @description  Build a Trusted Domain from its spec, put ChRIS on it through its smoke journey, and answer its status.
 @param        NAME
 # CUBE's public host: a host name (blt.chrisproject.org), or one label under
-# the cluster's apps domain; `cube` is the cluster's own cube.apps.<name>.<zone>.
-@param        CUBE_HOST = cube
+# the cluster's apps domain (`cube` is the cluster's own cube.apps.<name>.<zone>).
+# ACME_EMAIL is the Let's Encrypt account a trusted certificate for that host
+# is asked for by; ISSUER is staging or production (the default). Each one not
+# given is `kept`: the ChRIS keeps what its record holds, so a replay never
+# moves a chosen host back, and a first deploy takes the cluster's own host
+# behind the router's certificate.
+@param        CUBE_HOST = kept
+@param        ACME_EMAIL = kept
+@param        ISSUER = kept
 @answers      TENANT
 
 # Only a cluster built here is built on; an adopted one is planned against.
@@ -30,6 +37,6 @@ expect cluster ${NAME} verify eq 10
 
 # ChRIS on it is a thing of its own, named as the cluster is: deploy, seed and
 # smoke, one task that resumes at the phase that failed, at CUBE_HOST.
-chris deploy ${NAME} --on ${NAME} --profile minimal --cube-host ${CUBE_HOST}
+chris deploy ${NAME} --on ${NAME} --profile minimal --cube-host ${CUBE_HOST} --acme-email ${ACME_EMAIL} --issuer ${ISSUER}
 
 TENANT=$(cluster ${NAME})

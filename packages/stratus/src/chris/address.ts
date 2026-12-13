@@ -16,7 +16,8 @@
  * Key components:
  * - CubeAddress: what the deploy knows of the cluster's addresses and the certificate asked.
  * - clusterAppsDomain_derive, clusterCubeHost_derive, cubeHostWord_resolve: the host, in one place.
- * - cubeHostPlace_derive, cubeRecord_words: where a host lies, and the record an outside one needs.
+ * - cubeHostPlace_derive, cubeRecordHand_derive, cubeRecord_words: where a host lies, and the record an outside one needs.
+ * - cubeRecordHand_line: a record the operator added by hand, in a teardown's words.
  * - cubeAddress_ensure: the record and the certificate, before the chart.
  * - cubeAddress_check: the host resolves to the cluster and serves a certificate the router's CA did not sign.
  *
@@ -35,7 +36,7 @@ import { connect, type TLSSocket } from 'node:tls';
 import { HOST_NAME } from '@fnndsc/menu';
 
 import type { AcmeAsk } from './acme.js';
-import type { ClusterRecord } from '../cluster/state.js';
+import type { ClusterRecord, CubeRecordKept } from '../cluster/state.js';
 import { certManager_ensure, cubeCertificate_ensure, type CertificateWaits } from '../kube/certManager.js';
 import type { ChrisCall } from '../kube/chris.js';
 import { pause_wait, project_ensure } from '../kube/objects.js';
@@ -48,6 +49,9 @@ const ROUTER_CA_ISSUER: RegExp = /CN=ingress-operator@/;
 
 /** How long a TLS handshake for the issuer is given. */
 const HANDSHAKE_MS: number = 15_000;
+
+/** Said for the apps load balancer's address when the cluster's record does not keep it. */
+const APPS_IP_UNKNOWN: string = '<the apps load balancer\'s address>';
 
 /** Between two reads of public DNS, in polls: a person adds the record, so half a minute is soon enough. */
 const DNS_POLLS: number = 6;
@@ -73,6 +77,8 @@ export interface CubeAddress {
   addresses_resolve(name: string): Promise<string[]>;
   /** Writes an A record in the zone; absent when this cloud writes none. */
   record_write?(name: string, address: string): Promise<void>;
+  /** Keeps on the cluster's record the record CUBE's host needs, written or the operator's, so its teardown removes or names it; absent, nothing is kept. */
+  record_keep?(kept: CubeRecordKept): void;
   /** The issuer of the certificate a host serves on 443, or null when nothing answers. */
   issuer_read(host: string): Promise<string | null>;
 }
@@ -180,11 +186,58 @@ export function cubeHostPlace_derive(host: string, address: Pick<CubeAddress, 'a
  * ```
  */
 export function cubeRecord_words(host: string, address: Pick<CubeAddress, 'appsDomain' | 'zone' | 'appsIp'>): string[] {
-  const ip: string = address.appsIp ?? '<the apps load balancer\'s address>';
-  const apex: boolean = host.split('.').length === 2;
-  const said: string = `${host} lies outside the cluster's zone ${address.zone}: stratus writes no record there. Add this one where ${apex ? host : host.slice(host.indexOf('.') + 1)} is served:`;
-  if (apex) return [said, `  ${host}.  A  ${ip}`, `(${host} is a zone's apex, which cannot hold a CNAME; this A record must change should the apps load balancer's address change)`];
-  return [said, `  ${host}.  CNAME  cube.${address.appsDomain}.`, `(a CNAME, since ${host} lies below its zone's apex; at an apex it would be A ${ip} instead)`];
+  const hand: CubeRecordKept = cubeRecordHand_derive(host, address);
+  const said: string = `${host} lies outside the cluster's zone ${address.zone}: stratus writes no record there. Add this one where ${cubeHostZone_derive(host)} is served:`;
+  if (hand.type === 'A') return [said, `  ${host}.  A  ${hand.target}`, `(${host} is a zone's apex, which cannot hold a CNAME; this A record must change should the apps load balancer's address change)`];
+  return [said, `  ${host}.  CNAME  ${hand.target}.`, `(a CNAME, since ${host} lies below its zone's apex; at an apex it would be A ${address.appsIp ?? APPS_IP_UNKNOWN} instead)`];
+}
+
+/**
+ * The zone a host outside the cluster's is served in, as the operator reads
+ * it: the host itself at a zone's apex (two labels), else its parent.
+ *
+ * @param host - CUBE's host.
+ * @returns The zone.
+ */
+function cubeHostZone_derive(host: string): string {
+  return host.split('.').length === 2 ? host : host.slice(host.indexOf('.') + 1);
+}
+
+/**
+ * The record a host outside the cluster's zone needs, as the operator adds
+ * it: a CNAME to the cluster's own CUBE host below a zone's apex, which
+ * follows the apps load balancer; an A record to its address at an apex,
+ * which cannot hold a CNAME.
+ *
+ * @param host - CUBE's host.
+ * @param address - The cluster's apps domain and the load balancer's address.
+ * @returns The record, not written.
+ *
+ * @example
+ * ```ts
+ * cubeRecordHand_derive('blt.chrisproject.org', address); // { name: 'blt.chrisproject.org', type: 'CNAME', target: 'cube.apps.harbor.oci.chrisproject.org', written: false }
+ * ```
+ */
+export function cubeRecordHand_derive(host: string, address: Pick<CubeAddress, 'appsDomain' | 'appsIp'>): CubeRecordKept {
+  if (host.split('.').length === 2) return { name: host, type: 'A', target: address.appsIp ?? APPS_IP_UNKNOWN, written: false };
+  return { name: host, type: 'CNAME', target: `cube.${address.appsDomain}`, written: false };
+}
+
+/**
+ * A record the operator added by hand, in a teardown's words: stratus never
+ * wrote it, so it stands after the cluster goes, pointing at nothing.
+ *
+ * @param kept - The record.
+ * @returns One line.
+ *
+ * @example
+ * ```ts
+ * cubeRecordHand_line(kept); // 'blt.chrisproject.org.  CNAME  cube.apps.harbor.oci.chrisproject.org. was added by hand where chrisproject.org is served: …'
+ * ```
+ */
+export function cubeRecordHand_line(kept: CubeRecordKept): string {
+  const target: string = kept.type === 'CNAME' ? `${kept.target}.` : kept.target;
+  return `${kept.name}.  ${kept.type}  ${target} was added by hand where ${cubeHostZone_derive(kept.name)} is served: stratus never wrote it and leaves it, pointing at nothing now; drop it there`;
 }
 
 /**
@@ -226,13 +279,16 @@ async function cubeRecord_place(call: Pick<ChrisCall, 'cubeHost' | 'address' | '
   }
   if (place === 'outside') {
     for (const line of cubeRecord_words(host, address)) call.log(line);
+    address.record_keep?.(cubeRecordHand_derive(host, address));
     return `${host} outside ${address.zone}, its record the operator's`;
   }
   if (address.record_write === undefined || address.appsIp === null) {
-    call.log(`${host} lies in ${address.zone}, but this cloud writes no record there: add ${host}. A ${address.appsIp ?? '<the apps load balancer>'}`);
+    call.log(`${host} lies in ${address.zone}, but this cloud writes no record there: add ${host}. A ${address.appsIp ?? APPS_IP_UNKNOWN}`);
+    address.record_keep?.({ name: host, type: 'A', target: address.appsIp ?? APPS_IP_UNKNOWN, written: false });
     return `${host} in ${address.zone}, unwritten`;
   }
   await address.record_write(host, address.appsIp);
+  address.record_keep?.({ name: host, type: 'A', target: address.appsIp, written: true });
   call.log(`${host} -> ${address.appsIp} (A, in ${address.zone})`);
   return `${host} A ${address.appsIp}`;
 }

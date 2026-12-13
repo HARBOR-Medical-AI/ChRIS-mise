@@ -82,8 +82,8 @@ The repair is the ordinary one: coreutils use the syscalls, and the driver imple
 The driver talks to a server, and the server has a machine of its own. The bastion's box ends at its backend; everything in this section is on the other side of the network, and in the figure it is one box under both ChRIS columns, because CUBE is the same server whether mise or the original UI is looking at it.
 
 * *CUBE is the file server and the batch system together.* It exports a filesystem, CFS, the ChRIS File System: `home/<user>/`, the feeds under it, `SERVICES/`, `PIPELINES/`, kept in object storage behind CUBE and served through its REST endpoints; `chris` mounts it at `/`, the UI reads it over REST. And it runs programs on those files: a plugin instance is a process, a feed is a process tree, a pipeline is a script that starts several. mise shows those processes where Linux shows processes: under `/proc` (`/proc/jobs`), with their states, their children and their output.
-* *CUBE is also the register of apps.* Plugins by name, version, parameters and help: the package database for what pman can run. Under mise it is `plugin` in `/bin`; under the UI it is the REST API the tab calls.
-* *pman and pfcon are the scheduler and the staging area.* pman hands a job to whatever compute is attached and watches it; pfcon moves the job's inputs to where it runs and its outputs back. Together they play the part of a batch scheduler with network storage.
+* *CUBE is also the register of apps.* Plugins by name, version, parameters and help: the package database for what pfcon can run. Under mise it is `plugin` in `/bin`; under the UI it is the REST API the tab calls.
+* *pfcon is the scheduler and the staging area.* It hands a job to whatever compute is attached and watches it, and moves the job's inputs to where it runs and its outputs back: the part of a batch scheduler with network storage. pman, which once did the scheduling half, was merged into pfcon in 2025-09 (pfcon #149); the fnndsc/chris Helm chart 1.0.8 still runs it as a container beside pfcon 5.2.3.
 * *The compute is a Kubernetes cluster, usually OpenShift.* There, each job really is a process: a container in a pod, on some node.
 
 Kubernetes reads naturally as an operating system for a whole cluster:
@@ -119,7 +119,7 @@ Kubernetes reads naturally as an operating system for a whole cluster:
 
 OpenShift is to Kubernetes what a distribution is to the Linux kernel: the same kernel, packaged with what an organisation needs around it. A *project* is a namespace with an owner; a *Route* is the firewall and NAT that let the outside reach a Service; *security context constraints* are its SELinux; OLM and the image registry are its package manager for cluster software and the disk those binaries live on; builds are its build farm; the web console is its desktop; `oc` is `kubectl` with the distribution's own subcommands. CUBE is installed this way, by Helm through the cluster's kubeconfig; OpenShift itself lands on the nodes from Red Hat's Assisted Installer, not from the tool that laid the nodes. Under the distribution is the hardware: the substrate, Oracle Cloud Infrastructure first, laid down by the Hub bastion's stratus session through the API key (`domain plan`, `domain build`). A Trusted Domain is an OpenShift cluster with ChRIS on it and a spoke bastion beside it.
 
-So one ChRIS job, from the top: a user types a plugin's name in chell; the `chris` backend asks CUBE to run it; pman asks OpenShift for a pod; the pod is a process on a node; and mise shows that process under `/proc/jobs`, as Linux shows a process under `/proc`.
+So one ChRIS job, from the top: a user types a plugin's name in chell; the `chris` backend asks CUBE to run it; pfcon asks OpenShift for a pod; the pod is a process on a node; and mise shows that process under `/proc/jobs`, as Linux shows a process under `/proc`.
 
 [[second-backend]]
 === The substrate as a machine of its own

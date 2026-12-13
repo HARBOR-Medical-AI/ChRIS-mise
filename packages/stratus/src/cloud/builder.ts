@@ -195,6 +195,8 @@ export interface TeardownRequest {
   readonly workerStackRefs?: ReadonlyArray<string>;
   /** The day-2 workers' discovery images and their links. */
   readonly workerImages?: ReadonlyArray<WorkerImage>;
+  /** A records stratus wrote in the cluster's zone beyond its own (CUBE's public host, D20), removed with them. */
+  readonly zoneRecords?: ReadonlyArray<string>;
 }
 
 /**

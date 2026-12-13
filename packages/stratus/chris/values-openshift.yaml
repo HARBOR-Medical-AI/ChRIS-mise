@@ -12,7 +12,13 @@
 #   cube.enablePodAffinityWorkaround  true only when the storebase claim is
 #                                     ReadWriteOnce, with the pin below
 #   pfcon.nodeSelector                kubernetes.io/hostname=<the pinned node>
-#   pfcon.pman.extraEnv.NODE_SELECTOR (the same node, for plugin jobs)
+#   pfcon.pman.extraEnv.NODE_SELECTOR (the same node, for plugin jobs: in
+#                                     fnndsc/chris 1.0.8, pfcon 5.2.3 still
+#                                     schedules through pman 6.1.0, a second
+#                                     container in pfcon's pod, and
+#                                     pfcon.pman is the chart's key for it;
+#                                     pman's merge into pfcon 6 is not in
+#                                     this chart)
 #   pfcon.storage.size, postgresql.primary.persistence.size,
 #   rabbitmq.persistence.size         the spec's chris sizes
 #
@@ -42,9 +48,10 @@ cube:
     # absolute URLs it makes come out https://.
     DJANGO_SECURE_PROXY_SSL_HEADER: "HTTP_X_FORWARDED_PROTO,https"
     DJANGO_USE_X_FORWARDED_HOST: "true"
-    # chrisomatic makes the smoke user through the public registration
-    # endpoint, which this switch would remove (405 even for the superuser).
-    DISABLE_USER_ACCOUNT_CREATION: "false"
+    # No sign-up: CUBE's public registration endpoint makes no account, as on
+    # a VM (cube.env). The test user the smoke journey signs in as is made in
+    # CUBE's server pod by kubectl exec, its program on stdin (seed phase).
+    DISABLE_USER_ACCOUNT_CREATION: "true"
 
 postgresql:
   primary:

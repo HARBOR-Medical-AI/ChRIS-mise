@@ -1,11 +1,14 @@
 /**
  * @file A ChRIS's users, made by the stratus that deployed it
  * (docs/stratus.adoc, D16). CUBE's own API makes no account once
- * `DISABLE_USER_ACCOUNT_CREATION` is set, which every deploy sets so a
- * stranger cannot make one; so the account is made on the VM, inside the
- * CUBE container, with CUBE's own user model, which gives the account its
- * groups and its home folders as a sign-up would. The program and the
- * password go to the container's Python on stdin, never on a command line.
+ * `DISABLE_USER_ACCOUNT_CREATION` is set, which every deploy sets, on a VM
+ * (`cube.env`) and on a cluster (`values-openshift.yaml`), so a stranger
+ * cannot make one; so the account is made inside CUBE's container, with
+ * CUBE's own user model, which gives the account its groups and its home
+ * folders as a sign-up would: on a VM by `docker compose exec`, on a cluster
+ * by `kubectl exec` into CUBE's server pod (`kube/chris.ts`, the test user
+ * the smoke journey signs in as). The program and the password go to the
+ * container's Python on stdin, never on a command line.
  *
  * @module
  */
@@ -47,8 +50,11 @@ export type UserAnswer =
   | { readonly kind: 'absent' }
   | { readonly kind: 'noGroup'; readonly groups: ReadonlyArray<string> };
 
+/** The Python that runs a program given on stdin with CUBE's Django set up: the same in a VM's container and a cluster's pod. */
+export const CUBE_PYTHON_PROGRAM: string = 'import django, sys; django.setup(); exec(sys.stdin.read())';
+
 /** The line that runs a program, given on stdin, in the CUBE container with Django set up. */
-export const CUBE_PYTHON_LINE: string = `cd ${CHRIS_DIR} && docker compose exec -T chris python -c 'import django, sys; django.setup(); exec(sys.stdin.read())'`;
+export const CUBE_PYTHON_LINE: string = `cd ${CHRIS_DIR} && docker compose exec -T chris python -c '${CUBE_PYTHON_PROGRAM}'`;
 
 /** What the program's answer line starts with. */
 const ANSWER_MARK: string = 'stratus-user';

@@ -92,6 +92,30 @@ export interface ClusterRecord {
   keptAt?: string;
   /** The time of the kept parts the tenancy's vault last held, as last read; absent when it holds none. */
   keptHeld?: string;
+  /** The records CUBE's public host was pointed here with, one per host, beyond the cluster's own (D20). */
+  cubeRecords?: CubeRecordKept[];
+}
+
+/**
+ * A DNS record a ChRIS deploy pointed CUBE's public host at the cluster with,
+ * beyond the cluster's own `*.apps` (docs/stratus.adoc, D20): written by
+ * stratus in the cluster's zone, which the cluster's teardown removes, or one
+ * the operator adds by hand at another DNS host, which the teardown names.
+ *
+ * @example
+ * ```ts
+ * const kept: CubeRecordKept = { name: 'blt.chrisproject.org', type: 'CNAME', target: 'cube.apps.blt.oci.chrisproject.org', written: false };
+ * ```
+ */
+export interface CubeRecordKept {
+  /** The record's name: CUBE's host. */
+  name: string;
+  /** A in the cluster's zone, or at a zone's apex; CNAME below a zone's apex at another DNS host. */
+  type: 'A' | 'CNAME';
+  /** What it answers: the apps load balancer's address, or the cluster's own CUBE host. */
+  target: string;
+  /** True when stratus wrote it in the cluster's zone; false when it is the operator's to add and drop. */
+  written: boolean;
 }
 
 /** One teardown step's history: `skipped` when there was nothing of it to remove. */
