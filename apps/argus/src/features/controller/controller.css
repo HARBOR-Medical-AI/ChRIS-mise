@@ -57,6 +57,8 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 .tdc-body[data-view='build'] { grid-template-columns: 10rem minmax(0, 1.2fr) minmax(0, 1fr); }
 .tdc-body[data-view='cluster'], .tdc-body[data-view='teardown'] { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
 .tdc-body[data-view='size'] { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.9fr); }
+/* opened and not read yet: the read's note across the body */
+.tdc-body[data-view='reading'] { grid-template-columns: minmax(0, 1fr); }
 .tdc-section, .tdc-col-middle { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; overflow: auto; }
 .tdc-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .tdc-section-title { font-size: 0.75rem; letter-spacing: 0.2em; color: var(--harvestgold); }
@@ -207,6 +209,25 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 .tdc-cost-rate { color: var(--butter); font-family: var(--face-data); font-size: 0.85rem; text-align: right; }
 .tdc-commit { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 1rem; }
 .tdc-commit-line { border: 2px solid var(--october-sunset); border-radius: 0.8rem; padding: 0.5rem 0.8rem; }
+/* A column that scrolls keeps its scrollbar off what it shows: a classic bar
+ * takes its own gutter, and an overlay bar (Chromium's, on Linux and Windows)
+ * lies over the padding, never over a lever's value or a rate's last digit. */
+.tdc-body > .tdc-section, .tdc-body > .tdc-col-middle { scrollbar-gutter: stable; padding-right: 0.9rem; }
+
+/* A phone: one column, the body scrolling as one (never three columns each
+ * a finger wide), the header two abreast, a lever's label and value over its track. */
+@media (max-width: 760px) {
+  .td-controller .tdc-header { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .td-controller .tdc-body, .td-controller .tdc-body[data-view] { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-y: auto; padding-left: 0.6rem; gap: 1rem; }
+  .tdc-body > .tdc-section, .tdc-body > .tdc-col-middle { overflow: visible; padding-right: 0; }
+  .td-controller .tdc-slider { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'label value' 'track track'; row-gap: 0.25rem; }
+  .td-controller .tdc-slider > .tdc-slider-label { grid-area: label; }
+  .td-controller .tdc-slider > .tdc-slider-track { grid-area: track; }
+  .td-controller .tdc-slider > .tdc-slider-value { grid-area: value; }
+  .td-controller .tdc-name-row { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+  .td-controller .tdc-families .tdc-pair-label { width: 100%; }
+  .td-controller .tdc-zone-bar { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+}
 
 /* the engine's question: over the log, answered by a pill or a typed word, never skipped */
 .tdc-strip { display: flex; align-items: center; gap: 0.8rem; margin: 0.4rem 0.6rem 0.4rem 1.6rem; padding: 0.6rem 1rem; border-radius: 1.6rem; border: 2px solid var(--harvestgold); background: color-mix(in srgb, var(--harvestgold) 12%, #000); }

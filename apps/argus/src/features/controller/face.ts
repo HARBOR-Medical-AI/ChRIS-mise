@@ -60,8 +60,6 @@ export interface TdFace {
   readonly parts: TdParts;
   /** The last PLAN's answer, with when: its receipt stands in the panel, not only in the log. */
   readonly planned: TdReceipt | null;
-  /** The line whose clusters are being read again, while the read runs; the header and the seat say so. */
-  readonly reading: string | null;
   /** The screen's runRefusal_get. */
   readonly runRefusal_get: (cluster: ClusterSummary) => string | null;
   /** The screen's screen_draw. */

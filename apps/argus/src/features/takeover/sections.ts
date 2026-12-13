@@ -9,6 +9,7 @@
  * - `pairs_make`: label and value pairs.
  * - `headSection_make`: one section of the header band, with its pills.
  * - `empty_make`: a seat with nothing on it yet.
+ * - `readingNote_make`: what a seat says while a read it waits on is in flight.
  *
  * Typical usage:
  * ```ts
@@ -110,4 +111,29 @@ export function empty_make(title: string, text: string): HTMLElement {
   const box: HTMLElement = el('section', 'tdc-empty');
   box.append(el('span', 'tdc-section-title', title), el('p', 'tdc-prose', text));
   return box;
+}
+
+/**
+ * What a seat says while a read it waits on is in flight: a note in the
+ * note's markup, its title pulsing, with nothing to press, so a slow tenancy
+ * is never a page that looks finished, nor one that shows what it showed
+ * before as if it were the answer (the operator, 2026-12-12). The one
+ * reading state of every takeover screen: the VM controller's READING THE
+ * TENANCY and each read of the TD controller draw it.
+ *
+ * @param title - What is being read, as the title says it (`READING THE TENANCY`).
+ * @param what - The line it waits on and what arrives when it answers.
+ * @returns The note, a polite live region.
+ *
+ * @example
+ * ```ts
+ * pane.append(readingNote_make('READING THE TENANCY', 'vm status: the machines this host keeps.'));
+ * ```
+ */
+export function readingNote_make(title: string, what: string): HTMLElement {
+  const note: HTMLElement = el('div', 'tdc-note');
+  note.setAttribute('role', 'status');
+  note.setAttribute('aria-live', 'polite');
+  note.append(el('span', 'tdc-note-title tdc-reading', title), el('span', 'tdc-prose tdc-quiet', what));
+  return note;
 }

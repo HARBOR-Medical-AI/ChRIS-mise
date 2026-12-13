@@ -28,7 +28,7 @@ import { HOURS_PER_MONTH, money_text } from '../controller/model.js';
 import { Listing } from '../roster/listing.js';
 import type { ListingControl, ListingTrait } from '../roster/row.js';
 import { el } from '../takeover/el.js';
-import { pairs_make, section_make } from '../takeover/sections.js';
+import { pairs_make, readingNote_make, section_make } from '../takeover/sections.js';
 
 /** The kinds of foundation a Trusted Domain stands on, as the listing names them. */
 export type DomainKind = 'VM' | 'OPENSHIFT' | 'METAL';
@@ -471,14 +471,7 @@ function typeRuntime_read(type: DomainType): string {
  */
 export function readingTransient_make(): HTMLElement[] {
   const pane: HTMLElement = el('section', 'ss-col-wide vm-machines vm-reading');
-  const note: HTMLElement = el('div', 'tdc-note');
-  note.setAttribute('role', 'status');
-  note.setAttribute('aria-live', 'polite');
-  note.append(
-    el('span', 'tdc-note-title tdc-reading', 'READING THE TENANCY'),
-    el('span', 'tdc-prose tdc-quiet', 'vm status, cluster status and host status: the machines, clusters and hosts this host keeps. The Trusted Domains show when they answer.'),
-  );
-  pane.append(note);
+  pane.append(readingNote_make('READING THE TENANCY', 'vm status, cluster status and host status: the machines, clusters and hosts this host keeps. The Trusted Domains show when they answer.'));
   return [pane];
 }
 

@@ -282,7 +282,10 @@ describe('TD controller views and screen branch pins', () => {
     internal.sizing.size = null;
     internal.sizing.fit_fill(document.createElement('div'));
     controller.view_show('size');
-    expect(body().textContent).toContain('reading what a cluster is sized against: cluster size');
+    // While cluster size is in flight, SIZE draws the one reading note, naming the line.
+    expect(body().querySelector('.tdc-note[role="status"] .tdc-reading')?.textContent).toBe('READING WHAT A CLUSTER IS SIZED AGAINST');
+    expect(body().textContent).toContain('cluster size: each zone\'s free cores and memory');
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
 
     // Now with size set, sizeReadAt null, and 2 controlPlane nodes across 4 zones (so AD-1 fits, AD-2 tightest, AD-3 bad, AD-4 null & nothing placed)
     internal.sizing.size = SIZE;

@@ -19,7 +19,7 @@ import type { TdFace } from './face.js';
 import { NEW_KEY } from './hooks.js';
 import { HOURS_PER_MONTH, LINES, money_text, nameRefusal_derive, newLine_build, sizeCost_compute, spec_copy, sizeFit_compute, zoneShort_format, type ZoneFitLook } from './model.js';
 import { el } from '../takeover/el.js';
-import { section_make } from '../takeover/sections.js';
+import { readingNote_make, section_make } from '../takeover/sections.js';
 
 /**
  * The TD controller's SIZE: the family, zone and levers of a cluster's spec, sized against each zone's free room and the price list.
@@ -63,11 +63,30 @@ export class TdSizing {
   /** When what SIZE is sized against (each zone's free room, the price) was read from the cloud. */
   private sizeReadAt: string | null = null;
 
+  /** The `cluster size` line in flight, or null: SIZE says it reads, never draws the last family's fit as the new one's. */
+  public reading: string | null = null;
+
+  /** The `cluster size` line that last answered nothing, or null: said, and asked again when SIZE is pressed. */
+  private unread: string | null = null;
+
   public async size_need(family?: string): Promise<void> {
     if (this.sizeAsked && family === undefined) return;
     this.sizeAsked = true;
-    const read: ClusterSizeModel | null = await this.face.hooks.size_read(family);
-    if (read === null) return;
+    this.reading = LINES.size(family);
+    this.unread = null;
+    this.face.screen_draw();
+    let read: ClusterSizeModel | null = null;
+    try {
+      read = await this.face.hooks.size_read(family);
+    } finally {
+      this.reading = null;
+    }
+    if (read === null) {
+      this.unread = LINES.size(family);
+      this.sizeAsked = false;
+      this.face.screen_draw();
+      return;
+    }
     this.size = read;
     this.sizeReadAt = new Date().toISOString();
     if (this.zone === null || !(read.dnsZones ?? [this.zone]).includes(this.zone)) this.zone = read.baseDomain;
@@ -155,7 +174,7 @@ export class TdSizing {
     this.levers_sync(cluster);
     const levers: HTMLElement = section_make(existing ? `THE SPEC OF ${cluster?.name.toUpperCase()}` : 'A NEW TRUSTED DOMAIN', 'tdc-col-levers');
     if (this.size === null || this.levers === null) {
-      levers.append(el('p', 'tdc-prose tdc-quiet', 'reading what a cluster is sized against: cluster size'));
+      levers.append(this.unreadNote_make() ?? this.sizeReading_make());
       return [levers];
     }
     const spec: ClusterSpecModel = this.levers;
@@ -166,7 +185,7 @@ export class TdSizing {
     );
     if (!existing) levers.append(this.zones_make(size));
     levers.append(...this.leverGroups_make(spec, size, existing));
-    const fit: HTMLElement = section_make(`FIT · ${spec.family} PER ZONE, AS SIZED`, 'tdc-col-fit', `FROM ${size.region} · READ ${this.sizeReadAt?.slice(11, 16) ?? '…'} UTC`);
+    const fit: HTMLElement = section_make(`FIT · ${spec.family} PER ZONE, AS SIZED`, 'tdc-col-fit', `FROM ${size.region} · ${this.reading !== null ? 'READING' : `READ ${this.sizeReadAt?.slice(11, 16) ?? '…'} UTC`}`);
     const cost: HTMLElement = section_make('COST · PER HOUR, FROM THE PRICE LIST', 'tdc-col-cost');
     this.fit_fill(fit);
     this.cost_fill(cost, !existing);
@@ -246,9 +265,31 @@ export class TdSizing {
     this.face.header_draw();
   }
 
+  /**
+   * What SIZE says while `cluster size` is in flight: the one reading note, naming the line.
+   *
+   * @returns The note.
+   */
+  private sizeReading_make(): HTMLElement {
+    return readingNote_make('READING WHAT A CLUSTER IS SIZED AGAINST', `${this.reading ?? LINES.size()}: each zone's free cores and memory for the family, its price, and the spec a new cluster starts from. Fit and cost are drawn when it answers.`);
+  }
+
+  /**
+   * What SIZE says when `cluster size` answered nothing: a refusal's note, and SIZE asks again when pressed.
+   *
+   * @returns The note, or null when the last read answered.
+   */
+  private unreadNote_make(): HTMLElement | null {
+    if (this.unread === null) return null;
+    const note: HTMLElement = el('div', 'tdc-note tdc-note-refused');
+    note.append(el('span', 'tdc-note-title', 'NOT READ'), el('span', 'tdc-prose', `${this.unread} answered nothing: SIZE asks again when it is pressed.`));
+    return note;
+  }
+
   private fit_fill(section: HTMLElement): void {
-    section.querySelectorAll('.tdc-zone').forEach((node: Element): void => node.remove());
+    section.querySelectorAll('.tdc-zone, .tdc-note').forEach((node: Element): void => node.remove());
     if (this.size === null || this.levers === null) return;
+    if (this.reading !== null) { section.append(this.sizeReading_make()); return; }
     for (const zone of sizeFit_compute(this.size, this.levers, this.newName || this.face.current || 'new')) {
       section.append(this.zoneBox_make(zone));
     }
@@ -294,13 +335,17 @@ export class TdSizing {
   }
 
   private cost_fill(section: HTMLElement, committing: boolean): void {
-    section.querySelectorAll('.tdc-cost-rows, .tdc-commit').forEach((node: Element): void => node.remove());
+    section.querySelectorAll('.tdc-cost-rows, .tdc-commit, .tdc-note').forEach((node: Element): void => node.remove());
     if (this.size === null || this.levers === null) return;
-    const cost = sizeCost_compute(this.size, this.levers);
-    const rows: HTMLElement = el('div', 'tdc-cost-rows');
-    for (const row of cost.rows) rows.append(el('span', 'tdc-pair-label', row.what), el('span', 'tdc-cost-rate', row.hourly === null ? 'NOT PRICED' : money_text(row.hourly, cost.currency, 3)));
-    rows.append(el('span', 'tdc-pair-label tdc-bill', 'TOTAL · EST'), el('span', 'tdc-cost-rate tdc-bill', cost.hourly === null ? '—' : `${money_text(cost.hourly, cost.currency)} · ${money_text(cost.hourly * HOURS_PER_MONTH, cost.currency, 0)} A MONTH`));
-    section.append(rows);
+    if (this.reading !== null) {
+      section.append(this.sizeReading_make());
+    } else {
+      const cost = sizeCost_compute(this.size, this.levers);
+      const rows: HTMLElement = el('div', 'tdc-cost-rows');
+      for (const row of cost.rows) rows.append(el('span', 'tdc-pair-label', row.what), el('span', 'tdc-cost-rate', row.hourly === null ? 'NOT PRICED' : money_text(row.hourly, cost.currency, 3)));
+      rows.append(el('span', 'tdc-pair-label tdc-bill', 'TOTAL · EST'), el('span', 'tdc-cost-rate tdc-bill', cost.hourly === null ? '—' : `${money_text(cost.hourly, cost.currency)} · ${money_text(cost.hourly * HOURS_PER_MONTH, cost.currency, 0)} A MONTH`));
+      section.append(rows);
+    }
     if (committing) {
       const commit: HTMLElement = el('div', 'tdc-commit');
       section.append(commit);
@@ -311,7 +356,8 @@ export class TdSizing {
   private commit_fill(commit: HTMLElement): void {
     if (this.size === null || this.levers === null) return;
     commit.replaceChildren();
-    const refusal: string | null = nameRefusal_derive(this.newName, this.face.names_get()) ?? (this.zone === null ? 'NO ZONE' : null);
+    // Held while the family is read: what BUILD sends is priced by what that read answers.
+    const refusal: string | null = this.reading !== null ? 'READING' : nameRefusal_derive(this.newName, this.face.names_get()) ?? (this.zone === null ? 'NO ZONE' : null);
     // The zone goes on the line only when it is not the one the session would take.
     const line: string = newLine_build(this.newName || '<name>', this.levers, this.size.start, this.zone !== this.size.baseDomain ? this.zone : null);
     const tenant: string = LINES.tenant(this.newName || '<name>');

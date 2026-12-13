@@ -23,7 +23,7 @@ import { AnsiPlainStream, type ClusterSpecModel, type ClusterSummary, type Promp
 import { TdBuildRun } from './build.js';
 import type { TdFace } from './face.js';
 import { type ControllerHooks, NEW_KEY, type TdReceipt, type TdParts } from './hooks.js';
-import { classBadge_render, conditionWhy_derive, CONTROLLER_VIEWS, duration_text, HOURS_PER_MONTH, LINES, money_text, planWords_render, since_build, sizeCost_compute, sizeFit_compute, stepsDone_count, summary_merge, zoneShort_format, type ControllerView, type SinceRow, type ZoneFitLook } from './model.js';
+import { classBadge_render, conditionWhy_derive, CONTROLLER_VIEWS, duration_text, HOURS_PER_MONTH, LINES, money_text, planWords_render, readingSaid_derive, since_build, sizeCost_compute, sizeFit_compute, stepsDone_count, summary_merge, zoneShort_format, type ControllerView, type ReadingSaid, type SinceRow, type ZoneFitLook } from './model.js';
 import { TdSections } from './sections.js';
 import { TdSizing } from './size.js';
 import { TdTeardown } from './teardown.js';
@@ -32,7 +32,7 @@ import { ASK_UNNAMED, askEffect_derive, askForm_derive, type AskAbout, type AskE
 import { el } from '../takeover/el.js';
 import { takeoverFrame_build, type TakeoverFrame, type TakeoverView } from '../takeover/frame.js';
 import { raiseBar_make } from '../takeover/raise.js';
-import { empty_make, headSection_make } from '../takeover/sections.js';
+import { empty_make, headSection_make, readingNote_make, section_make } from '../takeover/sections.js';
 import { modePill_make, READ_ASKS, READ_HELD, readHold_derive, type ReadHold } from '../takeover/tier.js';
 
 /** A question the engine put, standing on the strip. */
@@ -87,7 +87,6 @@ export class TdController {
       names_get: (): string[] => screen.names_get(),
       get parts(): TdFace['parts'] { return screen.parts; },
       get planned(): TdFace['planned'] { return screen.planned; },
-      get reading(): TdFace['reading'] { return screen.reading; },
       runRefusal_get: (cluster: ClusterSummary): string | null => screen.runRefusal_get(cluster),
       screen_draw: (): void => { screen.draw(); },
       sinceClock_text: (since: string | null): string => screen.sinceClock_text(since),
@@ -113,6 +112,8 @@ export class TdController {
   private since: SinceRow[] = [{ label: '', text: 'FIRST READ' }];
   /** The line whose clusters are being read again, while the read runs; the header and the seat say so. */
   private reading: string | null = null;
+  /** Opened, and the clusters not read yet: the seat is that read until they arrive or one is chosen. */
+  private opening: boolean = true;
   private busy: string | null = null;
   /** The last line the session refused, in the view it was pressed in, with when and why; kept until that view sends again. */
   private refusal: LineRefusal | null = null;
@@ -247,6 +248,7 @@ export class TdController {
 
   public clusters_take(clusters: ReadonlyArray<ClusterSummary>): void {
     const was: ClusterSummary | null = this.cluster_get();
+    this.opening = false;
     this.clusters.clear();
     for (const cluster of clusters) this.clusters.set(cluster.name, cluster);
     // A cluster torn down from here drops out of the read once nothing of it is left: its seat keeps it, GONE, so the
@@ -276,6 +278,7 @@ export class TdController {
    * @param onNew - Whether it opens on NEW whatever clusters there are.
    */
   public cluster_choose(name: string, onNew: boolean = false): void {
+    this.opening = false;
     this.current = onNew ? NEW_KEY : name !== '' && this.clusters.has(name) ? name : this.clusters.keys().next().value ?? NEW_KEY;
     // NEW opens on SIZE, which needs what a cluster is sized against: ask for it here, as a press on SIZE does.
     if (this.current === NEW_KEY) { this.view = 'size'; void this.sizing.size_need(); }
@@ -460,7 +463,7 @@ export class TdController {
         headSection_make('TRUSTED DOMAIN', [['NAME', this.sizing.newName === '' ? '[NAME IT ON SIZE]' : this.sizing.newName], ['REGION', this.sizing.size?.region ?? '…'], ['ADDRESS', this.sizing.size === null ? '…' : this.sizing.zone === null ? 'NO ZONE · CHOOSE ONE ON SIZE' : `${this.sizing.newName || '<name>'}.${this.sizing.zone}`]]),
         headSection_make('COST · AS SIZED', this.sizedCost_rows()),
         headSection_make('FIT', this.fit_rows()),
-        headSection_make('SINCE LAST CHANGE', [['', 'NOTHING WRITTEN YET']]),
+        this.since_make('SINCE LAST CHANGE', [{ label: '', text: 'NOTHING WRITTEN YET' }]),
       );
       return;
     }
@@ -469,7 +472,7 @@ export class TdController {
       headSection_make('TRUSTED DOMAIN', [['TENANCY', tenancy], ['REGION', cluster.region ?? '?'], ['ADDRESS', cluster.cluster ?? (cluster.origin === 'found' ? 'NO ZONE KNOWN' : '?')]]),
       headSection_make('COST', this.cost_rows(cluster), cluster.billing === true ? 0 : -1),
       headSection_make('BUILD', this.build_rows(cluster)),
-      this.since_make(),
+      this.since_make('SINCE LAST COMMAND', this.since),
     );
   }
 
@@ -524,13 +527,23 @@ export class TdController {
     return icon;
   }
 
-  private since_make(): HTMLElement {
+  /**
+   * The header's last section: what is read or waited on now, pulsing, over what changed since.
+   *
+   * @param title - SINCE LAST COMMAND on a cluster, SINCE LAST CHANGE on NEW.
+   * @param rows - What changed.
+   * @returns The section.
+   */
+  private since_make(title: string, rows: ReadonlyArray<SinceRow>): HTMLElement {
     const section: HTMLElement = el('section', 'tdc-head-section');
-    section.setAttribute('aria-label', 'Since the last command');
-    section.append(el('span', 'tdc-head-title', 'SINCE LAST COMMAND'));
+    section.setAttribute('aria-label', title === 'SINCE LAST COMMAND' ? 'Since the last command' : 'Since the last change');
+    section.append(el('span', 'tdc-head-title', title));
     const grid: HTMLElement = el('div', 'tdc-since');
-    if (this.reading !== null) grid.append(el('span', 'tdc-since-label', 'READING'), el('span', 'tdc-since-value tdc-since-reading', `the clusters again, after ${this.reading}`));
-    for (const row of this.since) grid.append(el('span', 'tdc-since-label', row.label), el('span', 'tdc-since-value', row.text));
+    // What is in flight: a line or the clusters read again, else what SIZE is sized against.
+    const said: string | null = this.readingSaid_get()?.line ?? this.sizing.reading;
+    const word: string = this.readingSaid_get()?.word ?? 'READING';
+    if (said !== null) grid.append(el('span', 'tdc-since-label', word), el('span', 'tdc-since-value tdc-since-reading', said));
+    for (const row of rows) grid.append(el('span', 'tdc-since-label', row.label), el('span', 'tdc-since-value', row.text));
     section.append(grid);
     return section;
   }
@@ -555,13 +568,13 @@ export class TdController {
   }
 
   private sizedCost_rows(): Array<[string, string]> {
-    if (this.sizing.size === null || this.sizing.levers === null) return [['PER HOUR', '…'], ['A MONTH', '…'], ['SO FAR', '0']];
+    if (this.sizing.size === null || this.sizing.levers === null || this.sizing.reading !== null) return [['PER HOUR', '…'], ['A MONTH', '…'], ['SO FAR', '0']];
     const cost = sizeCost_compute(this.sizing.size, this.sizing.levers);
     return [['PER HOUR', cost.hourly === null ? 'NOT PRICED' : `${money_text(cost.hourly, cost.currency)} · EST`], ['A MONTH', cost.hourly === null ? '—' : `${money_text(cost.hourly * HOURS_PER_MONTH, cost.currency, 0)} · EST`], ['SO FAR', '0']];
   }
 
   private fit_rows(): Array<[string, string]> {
-    if (this.sizing.size === null || this.sizing.levers === null) return [['ZONES', '…']];
+    if (this.sizing.size === null || this.sizing.levers === null || this.sizing.reading !== null) return [['ZONES', '…']];
     const fits: ZoneFitLook[] = sizeFit_compute(this.sizing.size, this.sizing.levers, this.sizing.newName || 'new');
     const fitting: number = fits.filter((fit: ZoneFitLook): boolean => fit.fits === true).length;
     const tight: ZoneFitLook | undefined = fits.find((fit: ZoneFitLook): boolean => fit.tightest);
@@ -574,9 +587,18 @@ export class TdController {
   private body_draw(): void {
     const body: HTMLElement = this.parts.body;
     body.replaceChildren();
+    // Opened and not read yet: what any view would draw is not known, so the seat is the read, never NO CLUSTER CHOSEN.
+    const opening: ReadingSaid | null = this.opening ? this.readingSaid_get() : null;
+    if (opening !== null) {
+      body.dataset['view'] = 'reading';
+      const pane: HTMLElement = section_make('THE CLUSTERS', 'tdc-col-wide');
+      pane.append(readingNote_make(opening.title, opening.what));
+      body.append(pane);
+      return;
+    }
     body.dataset['view'] = this.view;
     const cluster: ClusterSummary | null = this.cluster_get();
-    if (this.view === 'size') { body.append(...this.sizing.size_make(cluster)); return; }
+    if (this.view === 'size') { body.append(...this.sizing.size_make(cluster)); this.readingNote_place(); return; }
     if (cluster === null) {
       body.append(empty_make('NO CLUSTER CHOSEN', 'Press + NEW and size one on SIZE, or a cluster\'s pill above.'));
       return;
@@ -590,6 +612,7 @@ export class TdController {
     };
     body.append(...views[this.view as Exclude<ControllerView, 'size'>]());
     this.refusal_place();
+    this.readingNote_place();
     // A log drawn anew opens at its end, where the step is.
     const steplog: HTMLElement | null = body.querySelector('.tdc-steplog');
     if (steplog !== null) steplog.scrollTop = steplog.scrollHeight;
@@ -607,6 +630,33 @@ export class TdController {
     return `${running.job} runs now (${running.step ?? 'a step'}): one act at a time; it waits until that ends or is killed`;
   }
 
+  /**
+   * What the controller waits on, if anything, from what it is doing now.
+   *
+   * @returns What it says, or null when nothing is in flight.
+   */
+  private readingSaid_get(): ReadingSaid | null {
+    return readingSaid_derive({ opening: this.opening, busy: this.busy, reading: this.reading });
+  }
+
+  /** What is read or waited on now, at the head of the view's first section: what the view shows is as last read until it answers. */
+  private readingNote_place(): void {
+    const said: ReadingSaid | null = this.readingSaid_get();
+    if (said === null) return;
+    this.sectionHead_place(readingNote_make(said.title, said.what));
+  }
+
+  /**
+   * Places a note at the head of the view's first section, under its title: where what it says of the view is read first.
+   *
+   * @param note - The note.
+   */
+  private sectionHead_place(note: HTMLElement): void {
+    const first: Element | null = this.parts.body.querySelector('section');
+    if (first === null) this.parts.body.prepend(note);
+    else first.insertBefore(note, first.children[1] ?? null);
+  }
+
   /** The last refusal, in the view it was pressed in: at the head of the view's first section, beside what it refused. */
   private refusal_place(): void {
     const refused = this.refusal;
@@ -618,9 +668,7 @@ export class TdController {
     } else {
       note.append(el('span', 'tdc-note-title', `REFUSED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', refused.why), el('span', 'tdc-prose tdc-quiet', `${refused.line}: nothing it would have changed was changed`));
     }
-    const first: Element | null = this.parts.body.querySelector('section');
-    if (first === null) this.parts.body.prepend(note);
-    else first.insertBefore(note, first.children[1] ?? null);
+    this.sectionHead_place(note);
   }
 
   /**

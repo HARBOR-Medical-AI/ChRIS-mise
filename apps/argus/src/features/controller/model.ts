@@ -520,3 +520,72 @@ export const LINES = {
   size: (family?: string): string => family === undefined ? 'cluster size' : `cluster size --family ${family}`,
   tenant: (name: string): string => `play ~/tenant.mise --param NAME=${name}`,
 } as const;
+
+/**
+ * What the TD controller says it waits on while a read is in flight: the body's note and the header's row.
+ *
+ * @example
+ * ```ts
+ * const said: ReadingSaid = { title: 'READING · cluster quay', what: 'Its answer stands here when it comes.', word: 'READING', line: 'cluster quay' };
+ * ```
+ */
+export interface ReadingSaid {
+  /** The note's title (`READING THE TENANCY`, `WAITING · cluster plan quay`). */
+  readonly title: string;
+  /** The line it waits on, and what arrives when it answers. */
+  readonly what: string;
+  /** The header's word: READING, or WAITING for a line that does more than read. */
+  readonly word: string;
+  /** The header's value: the line, or what is read again after it. */
+  readonly line: string;
+}
+
+/**
+ * What the controller is doing when it may be waiting on a read.
+ *
+ * @example
+ * ```ts
+ * const state: ReadingState = { opening: false, busy: 'cluster plan quay', reading: null };
+ * ```
+ */
+export interface ReadingState {
+  /** The controller opened and the clusters have not been read yet. */
+  readonly opening: boolean;
+  /** The line on the lane, or null. */
+  readonly busy: string | null;
+  /** The line after which the clusters are read again, or null. */
+  readonly reading: string | null;
+}
+
+/** Lines whose run the screen draws as it goes (BUILD's steps, TEARDOWN's, the strip's questions): no note stands over them. */
+const LINE_FOLLOWED: RegExp = /^(cluster (build|teardown)|play|wait|kill) /;
+
+/** Lines that only read: a cluster's status (`cluster quay`) and its spend. */
+const LINE_READS: RegExp = /^(cluster [^\s]+|spend [^\s]+)$/;
+
+/**
+ * What the controller waits on, if anything: the first read of the clusters
+ * when it opens, a line sent that the screen does not draw as it runs (a
+ * status, a plan, a spend, a verify, a lock), or the clusters read again
+ * after a line. Nothing while a build or a teardown runs: their steps are
+ * drawn as they go, and their questions stand on the strip.
+ *
+ * @param state - What the controller is doing.
+ * @returns What it says, or null when nothing is in flight.
+ *
+ * @example
+ * ```ts
+ * readingSaid_derive({ opening: false, busy: 'cluster plan quay', reading: null })?.title; // 'WAITING · cluster plan quay'
+ * ```
+ */
+export function readingSaid_derive(state: ReadingState): ReadingSaid | null {
+  if (state.opening) {
+    return { title: 'READING THE TENANCY', what: 'cluster status: the clusters this host keeps, and those the tenancy holds by their tag. They show when it answers.', word: 'READING', line: 'cluster status' };
+  }
+  if (state.reading !== null) {
+    return { title: 'READING THE CLUSTERS AGAIN', what: `cluster status, after ${state.reading}: what stands here is as it was last read, and is drawn again when the tenancy answers.`, word: 'READING', line: `the clusters again, after ${state.reading}` };
+  }
+  if (state.busy === null || LINE_FOLLOWED.test(state.busy)) return null;
+  const word: string = LINE_READS.test(state.busy) ? 'READING' : 'WAITING';
+  return { title: `${word} · ${state.busy}`, what: 'Its answer stands here when it comes; the log shows what it prints meanwhile.', word, line: state.busy };
+}
