@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { BufferSink, HeadlessSurface, JobRunner, runner_install, sink_set, surface_set, type PromptRequest } from '@fnndsc/brasa/core';
 import { ansi_strip, STRATUS_CHRIS_PLAN_MODEL_KIND, type ChrisPlanModel } from '@fnndsc/menu';
 import { FakeBuildWorld, FakeCloudBuilder, FakeInstaller } from '../src/cloud/fake/builder.js';
+import { cubeDns_ensure } from '../src/chris/address.js';
 import { CHRIS_ADMIN_FILE } from '../src/chris/clusterRun.js';
 import { chrisKeepName_derive, chrisKept_merge, type ChrisKept } from '../src/chris/keep.js';
 import { ChrisStore, chrisRoot_derive, chrisStore_beside, type ChrisRecord } from '../src/chris/store.js';
@@ -34,8 +35,9 @@ const plain = (text: string | undefined): string => ansi_strip(text ?? '');
 /** The fake world's ChRIS, counting each phase and failing the seed as many times as told. */
 class CountedWork implements ChrisWork {
   calls: string[] = [];
+  seen: ChrisCall[] = [];
   seedFailures: number = 0;
-  async deploy(call: ChrisCall): Promise<string> { this.calls.push('deploy'); return fakeChrisWork.deploy(call); }
+  async deploy(call: ChrisCall): Promise<string> { this.calls.push('deploy'); this.seen.push(call); return fakeChrisWork.deploy(call); }
   async seed(call: ChrisCall): Promise<string> {
     this.calls.push('seed');
     if (this.seedFailures > 0) { this.seedFailures--; throw new Error('chrisomatic could not reach CUBE'); }
@@ -101,7 +103,7 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(answer.renderedErr ?? '').toBe('');
     expect(plain(answer.rendered)).toContain('blt: ChRIS minimal on harbor at https://cube.apps.harbor.oci.chrisproject.org/api/v1/; deploy, seed, smoke done');
     expect(surface.asked).toHaveLength(1);
-    expect(surface.asked[0]).toMatch(/^chris deploy blt --on harbor: a first deploy on harbor: the fnndsc\/chris chart 1\.0\.8 .*CUBE at https:\/\/cube\.apps\.harbor\.oci\.chrisproject\.org\/\. A NO changes nothing\. Continue\? \[y\/N\]$/);
+    expect(surface.asked[0]).toMatch(/^chris deploy blt --on harbor: a first deploy on harbor: the fnndsc\/chris chart 1\.0\.8 .*CUBE at https:\/\/cube\.apps\.harbor\.oci\.chrisproject\.org\/ behind the router's own certificate\. A NO changes nothing\. Continue\? \[y\/N\]$/);
     expect(work.calls).toEqual(['deploy', 'seed', 'smoke']);
     const record: ChrisRecord = chris.record_read('blt') as ChrisRecord;
     expect(record).toMatchObject({ name: 'blt', target: { kind: 'cluster', name: 'harbor' }, profile: 'minimal', url: 'https://cube.apps.harbor.oci.chrisproject.org/api/v1/', chart: '1.0.8', deployed: expect.any(String) });
@@ -201,7 +203,7 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect((await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: harbor is not built: its verify has not passed (cluster build harbor)\n');
     expect((await chris_run(context, ['deploy', 'blt', '--on', 'nope', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: --on nope: no such cluster (cluster new nope declares one)\n');
     verified();
-    expect((await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--host', 'cube.example.org', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: --host: a VM\'s setting; on a cluster the chart sets CUBE\'s address, its compute and its admin\n');
+    expect((await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--host', 'cube.example.org', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: --host: a VM\'s setting; on a cluster the chart sets CUBE\'s compute and its admin, and --cube-host its address\n');
     expect((await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'huge'])).renderedErr).toBe('chris deploy: --profile huge: one of minimal\n');
     expect((await chris_run(context, ['deploy', 'Blt', '--on', 'harbor', '--profile', 'minimal'])).renderedErr).toContain('chris deploy: Blt: a ChRIS\'s name is');
     surface.answers = ['y'];
@@ -213,6 +215,52 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect((await chris_run(context, ['deploy', 'tld', '--on', 'quay', '--profile', 'minimal'])).renderedErr).toContain('entered as READ');
     expect(chris.record_read('tld')).toBeNull();
     expect((await chris_run({ ...context, clusters: undefined } as unknown as ChrisCommandContext, ['deploy', 'tld', '--on', 'quay', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: --on quay: this session reaches no cluster\n');
+  });
+
+  it('keeps a chosen CUBE host and its certificate, hands them to the deploy, keeps them on a replay and asks when they change', async () => {
+    verified();
+    surface.answers = ['y'];
+    const line: string[] = ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal'];
+    const answer = await chris_run(context, [...line, '--cube-host', 'blt.chrisproject.org', '--acme-email', 'ops@example.org', '--issuer', 'staging']);
+    expect(answer.renderedErr ?? '').toBe('');
+    expect(surface.asked[0]).toContain('CUBE at https://blt.chrisproject.org/ with a Let\'s Encrypt staging certificate (account ops@example.org) by cert-manager');
+    expect(chris.record_read('blt')).toMatchObject({ cubeHost: 'blt.chrisproject.org', acme: { email: 'ops@example.org', issuer: 'staging' }, url: 'https://blt.chrisproject.org/api/v1/' });
+    expect(work.seen[0]?.cubeHost).toBe('blt.chrisproject.org');
+    expect(work.seen[0]?.address).toMatchObject({ appsDomain: 'apps.harbor.oci.chrisproject.org', zone: 'oci.chrisproject.org', acme: { email: 'ops@example.org', issuer: 'staging' } });
+    // A replay without the options keeps both and changes nothing.
+    expect(plain((await chris_run(context, line)).rendered)).toBe('chris deploy blt --on harbor: as deployed, deploy, seed, smoke done; nothing changed\n');
+    // The production issuer for the same account, and the cluster's own host again, are a change: asked, then every phase runs.
+    surface.answers = ['y'];
+    await chris_run(context, [...line, '--cube-host', 'cube', '--issuer', 'production']);
+    expect(surface.asked.at(-1)).toBe('chris deploy blt --on harbor: CUBE at https://blt.chrisproject.org/ with a Let\'s Encrypt staging certificate (account ops@example.org) by cert-manager → https://cube.apps.harbor.oci.chrisproject.org/ with a Let\'s Encrypt production certificate (account ops@example.org) by cert-manager; nothing restarts; deploy, seed, smoke run again. A NO changes nothing. Continue? [y/N]');
+    const record: ChrisRecord = chris.record_read('blt') as ChrisRecord;
+    expect(record.cubeHost).toBeUndefined();
+    expect(record.acme).toEqual({ email: 'ops@example.org', issuer: 'production' });
+    expect(work.seen.at(-1)?.cubeHost).toBe('cube.apps.harbor.oci.chrisproject.org');
+  });
+
+  it('writes the record of a host in the cluster\'s own zone through the cloud, and none for one outside it', async () => {
+    verified();
+    clusters.record_update('harbor', (record: ClusterRecord): void => { record.ids['appsIp'] = '10.0.0.12'; });
+    surface.answers = ['y'];
+    await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal', '--cube-host', 'blt.oci.chrisproject.org']);
+    const call: ChrisCall = work.seen[0] as ChrisCall;
+    const silent = { ...call, log: (): void => {} };
+    expect(await cubeDns_ensure(silent)).toBe('blt.oci.chrisproject.org A 10.0.0.12');
+    expect(world.records.get('blt.oci.chrisproject.org')).toBe('10.0.0.12');
+    expect(await cubeDns_ensure({ ...silent, cubeHost: 'blt.chrisproject.org' })).toBe('blt.chrisproject.org outside oci.chrisproject.org, its record the operator\'s');
+    expect(world.records.has('blt.chrisproject.org')).toBe(false);
+  });
+
+  it('refuses a CUBE host that is no name, an email that is no address, an issuer without an account, and a cluster\'s options on a VM', async () => {
+    verified();
+    const line: string[] = ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal'];
+    expect((await chris_run(context, [...line, '--cube-host', 'Blt_x'])).renderedErr).toBe('chris deploy: --cube-host Blt_x: a host name (blt.chrisproject.org), or one label for a host under apps.harbor.oci.chrisproject.org\n');
+    expect((await chris_run(context, [...line, '--acme-email', 'ops'])).renderedErr).toBe('chris deploy: --acme-email ops: not an email address\n');
+    expect((await chris_run(context, [...line, '--acme-email', 'ops@example.org', '--issuer', 'live'])).renderedErr).toBe('chris deploy: --issuer live: one of staging, production\n');
+    expect((await chris_run(context, [...line, '--issuer', 'staging'])).renderedErr).toBe('chris deploy: --issuer staging needs --acme-email: the Let\'s Encrypt account the certificate is asked for by\n');
+    expect((await chris_run(context, ['deploy', 'nowhere', '--profile', 'minimal', '--cube-host', 'blt.chrisproject.org'])).renderedErr).toBe('chris deploy: --cube-host: a cluster\'s setting; on a VM, --host names CUBE and Caddy obtains its certificate\n');
+    expect(chris.record_read('blt')).toBeNull();
   });
 
   it('merges the tenancy\'s keep with this host\'s: the newer deploy\'s record, every secret either holds', () => {

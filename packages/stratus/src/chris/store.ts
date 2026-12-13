@@ -30,6 +30,7 @@ import { xdgDir_resolve } from '@fnndsc/fond';
 import type { ChrisCondition, FoundationChris } from '@fnndsc/menu';
 import { z } from 'zod';
 
+import { ACME_ISSUERS, type AcmeAsk } from './acme.js';
 import { SecretFolders, type StepRecord } from '../cluster/state.js';
 
 /** The phases of a ChRIS's deploy, in the order they run. */
@@ -76,6 +77,10 @@ export interface ChrisRecord {
   deployed?: string;
   /** The chart version a cluster's deploy installed. */
   chart?: string;
+  /** CUBE's public host on a cluster, when `--cube-host` chose one; absent, the cluster's `cube.apps.<cluster>.<zone>`. */
+  cubeHost?: string;
+  /** The trusted certificate CUBE's host carries on a cluster, when `--acme-email` asked for one; absent, the router's own. */
+  acme?: AcmeAsk;
   /** Each phase's history, by name. */
   phases: Partial<Record<ChrisPhase, StepRecord>>;
 }
@@ -92,6 +97,8 @@ export const chrisStoreRecordSchema = z.looseObject({
   url: z.string().nullable(),
   deployed: z.string().optional(),
   chart: z.string().optional(),
+  cubeHost: z.string().optional(),
+  acme: z.looseObject({ email: z.string(), issuer: z.enum(ACME_ISSUERS) }).optional(),
   phases: z.record(z.string(), phaseSchema),
 });
 

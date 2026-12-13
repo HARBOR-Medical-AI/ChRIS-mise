@@ -13,6 +13,7 @@
  * (`mise-chris-<name>`) after each phase.
  *
  * Key components:
+ * - chrisCubeHost_resolve: CUBE's host, as the ChRIS's record keeps it or the cluster gives it.
  * - clusterChrisCall_make: what a phase is handed, from the cluster and the ChRIS.
  * - clusterChrisPlan_derive: what a deploy would do, before it acts.
  * - chrisClusterRun_make: the task, phase by phase.
@@ -29,6 +30,8 @@ import { join } from 'node:path';
 
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 
+import type { AcmeAsk } from './acme.js';
+import { clusterAppsDomain_derive, clusterCubeHost_derive, tlsIssuer_read, type CubeAddress } from './address.js';
 import { chrisKept_write } from './keep.js';
 import type { ChrisPlan } from './plan.js';
 import { CHRIS_PHASES, chrisPhaseNext_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from './store.js';
@@ -68,18 +71,47 @@ export interface ClusterChrisDeps {
 }
 
 /**
- * CUBE's public host on a cluster: its apps domain's `cube`.
+ * CUBE's public host for a ChRIS on a cluster: the one its record keeps
+ * (`--cube-host`), else the cluster's `cube.apps.<cluster>.<zone>`.
  *
+ * @param chris - The ChRIS's record, or null before its first deploy.
  * @param cluster - The cluster's record.
- * @returns `cube.apps.<cluster>.<baseDomain>`.
+ * @returns The host.
  *
  * @example
  * ```ts
- * clusterCubeHost_derive(record); // 'cube.apps.harbor.oci.chrisproject.org'
+ * chrisCubeHost_resolve(store.record_read('blt'), record); // 'blt.chrisproject.org'
  * ```
  */
-export function clusterCubeHost_derive(cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>): string {
-  return `cube.apps.${cluster.name}.${cluster.baseDomain}`;
+export function chrisCubeHost_resolve(chris: Pick<ChrisRecord, 'cubeHost'> | null, cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>): string {
+  return chris?.cubeHost ?? clusterCubeHost_derive(cluster);
+}
+
+/**
+ * The cluster's addresses as a ChRIS deploy uses them: its apps domain and
+ * load balancer, its zone and the cloud's writer there, public DNS, a TLS
+ * handshake, and the certificate the ChRIS asks for.
+ *
+ * @param deps - What the run runs over.
+ * @param cluster - The cluster's record.
+ * @param chris - The ChRIS's record, or null.
+ * @param call - The phase's log and stop, for the cloud's writer.
+ * @returns The address.
+ */
+function cubeAddress_make(deps: ClusterChrisDeps, cluster: ClusterRecord, chris: ChrisRecord | null, call: BuildCall): CubeAddress {
+  const builder: CloudBuilder | null = deps.builder;
+  const reach: VerifyReach = deps.reach;
+  const writer = builder?.record_upsert === undefined ? {} : {
+    async record_write(name: string, address: string): Promise<void> {
+      await builder.record_upsert?.({ baseDomain: cluster.baseDomain, name, address, compartmentId: cluster.compartmentId ?? '', region: cluster.region }, call);
+    },
+  };
+  return {
+    appsDomain: clusterAppsDomain_derive(cluster), zone: cluster.baseDomain, appsIp: cluster.ids['appsIp'] ?? null, acme: chris?.acme ?? null,
+    addresses_resolve(name: string): Promise<string[]> { return reach.resolve(name); },
+    issuer_read(host: string): Promise<string | null> { return (reach.tlsIssuer_read ?? tlsIssuer_read)(host); },
+    ...writer,
+  };
 }
 
 /**
@@ -107,12 +139,14 @@ export function clusterChrisCall_make(deps: ClusterChrisDeps, name: string, clus
   if (record === null || spec === null) throw new Error(`${cluster}: no such cluster, or its spec does not read`);
   if (kubeconfig === null) throw new Error(`${cluster}: no kubeconfig kept: its build has not run`);
   const files: FilesHandle | undefined = filesHandle_read(record);
+  const chris: ChrisRecord | null = deps.chris.record_read(name);
   return {
     kube: deps.reach.kube_make(kubeconfig),
     host: deps.host ?? hostRun_spawn,
     kubeconfigPath: join(deps.clusters.folder_derive(cluster), 'auth', 'kubeconfig'),
     folder: deps.chris.folder_derive(name),
-    cubeHost: clusterCubeHost_derive(record),
+    cubeHost: chrisCubeHost_resolve(chris, record),
+    address: cubeAddress_make(deps, record, chris, call),
     spec,
     release: CHRIS_RELEASE,
     ...(files !== undefined ? { files } : {}),
@@ -158,33 +192,62 @@ export interface ClusterChrisAsk {
   readonly cluster: string;
   /** CUBE's public host there. */
   readonly cubeHost: string;
+  /** The trusted certificate asked for, or null: the router's own. */
+  readonly acme: AcmeAsk | null;
+}
+
+/**
+ * CUBE's address and certificate, in the plan's words.
+ *
+ * @param cubeHost - CUBE's host.
+ * @param acme - The certificate asked for, or null.
+ * @returns `https://<host>/` and where its certificate comes from.
+ */
+function cubeAddress_words(cubeHost: string, acme: AcmeAsk | null): string {
+  return `https://${cubeHost}/ ${acme === null ? 'behind the router\'s own certificate' : `with a Let's Encrypt ${acme.issuer} certificate (account ${acme.email}) by cert-manager`}`;
+}
+
+/**
+ * What changes of CUBE's address and certificate, against what was deployed.
+ *
+ * @param deployed - The ChRIS's record.
+ * @param cluster - The cluster, for the default host.
+ * @param ask - What this deploy is asked to put up.
+ * @returns The changes, none when both stay.
+ */
+function addressChanges_derive(deployed: ChrisRecord, cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>, ask: ClusterChrisAsk): string[] {
+  const host: string = chrisCubeHost_resolve(deployed, cluster);
+  const acme: AcmeAsk | null = deployed.acme ?? null;
+  const same: boolean = host === ask.cubeHost && acme?.email === ask.acme?.email && acme?.issuer === ask.acme?.issuer;
+  return same ? [] : [`CUBE at ${cubeAddress_words(host, acme)} → ${cubeAddress_words(ask.cubeHost, ask.acme)}`];
 }
 
 /**
  * What a deploy on a cluster would do over what was deployed: a first deploy
- * asks with what it puts up; a replay asks only when the profile or the chart
- * changes, which restarts CUBE; a replay that changes nothing resumes where
- * the last run stopped, unasked.
+ * asks with what it puts up; a replay asks only when the profile, CUBE's
+ * address or certificate, or the chart changes, which restarts CUBE; a
+ * replay that changes nothing resumes where the last run stopped, unasked.
  *
  * @param deployed - The ChRIS's record, or null for one never deployed.
+ * @param cluster - The cluster it goes on, for its default host.
  * @param ask - What this deploy is asked to put up.
  * @returns The plan.
  *
  * @example
  * ```ts
- * const plan: ChrisPlan = clusterChrisPlan_derive(store.record_read('blt'), { profile: 'minimal', cluster: 'harbor', cubeHost });
+ * const plan: ChrisPlan = clusterChrisPlan_derive(store.record_read('blt'), record, { profile: 'minimal', cluster: 'harbor', cubeHost, acme: null });
  * ```
  */
-export function clusterChrisPlan_derive(deployed: ChrisRecord | null, ask: ClusterChrisAsk): ChrisPlan {
+export function clusterChrisPlan_derive(deployed: ChrisRecord | null, cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>, ask: ClusterChrisAsk): ChrisPlan {
   const chart: string = CHRIS_RELEASE.chartVersion;
   if (deployed?.deployed === undefined) {
     const changes: string[] = [
       `a first deploy on ${ask.cluster}: the fnndsc/chris chart ${chart} (CUBE with its workers, Postgres, RabbitMQ, NATS and pfcon in project ${CHRIS_RELEASE.namespace}), seeded with the test user ${CHRIS_RELEASE.testUser} and the smoke plugins, then the smoke journey`,
-      `CUBE at https://${ask.cubeHost}/`,
+      `CUBE at ${cubeAddress_words(ask.cubeHost, ask.acme)}`,
     ];
     return { changes, restarts: [], sessions: null, asks: true, first: true };
   }
-  const changes: string[] = deployed.profile !== ask.profile ? [`profile ${deployed.profile} → ${ask.profile}`] : [];
+  const changes: string[] = [...deployed.profile !== ask.profile ? [`profile ${deployed.profile} → ${ask.profile}`] : [], ...addressChanges_derive(deployed, cluster, ask)];
   const restarts: string[] = deployed.chart !== undefined && deployed.chart !== chart ? [`CUBE and its workers (fnndsc/chris ${deployed.chart} → ${chart})`] : [];
   return { changes, restarts, sessions: null, asks: changes.length > 0 || restarts.length > 0, first: false };
 }

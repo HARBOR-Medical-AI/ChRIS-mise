@@ -9,7 +9,7 @@
 import type { ClusterSpec } from '../../cluster/spec.js';
 import { specNodes_build, type SpecNode } from '../../cluster/spec.js';
 import type { DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from '../../installer/installer.js';
-import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
+import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { FakeDayTwo } from './dayTwo.js';
 
 /**
@@ -170,6 +170,8 @@ export class FakeBuildWorld {
   readonly instanceTags: Map<string, Record<string, string>> = new Map();
   /** What the tenancy keeps for stratus, by name (the vault's secrets); a name dropped is gone at once here. */
   readonly kept: Map<string, string> = new Map();
+  /** The single A records written in a cluster's zone (CUBE's public host): the name to its address. */
+  readonly records: Map<string, string> = new Map();
   /** The reserved addresses pointed at a machine: the address's id to the private address's. */
   readonly addressPoints: Map<string, string> = new Map();
   /** The shell sessions opened, newest last. */
@@ -469,6 +471,12 @@ export class FakeCloudBuilder implements CloudBuilder {
     const names: string[] = [`api.${request.cluster}.${request.baseDomain}`, `api-int.${request.cluster}.${request.baseDomain}`, `*.apps.${request.cluster}.${request.baseDomain}`];
     call.log(`upserted ${names.join(', ')}`);
     return names;
+  }
+
+  record_upsert(request: RecordUpsertRequest, call: BuildCall): Promise<void> {
+    this.world.records.set(request.name, request.address);
+    call.log(`upserted ${request.name} -> ${request.address}`);
+    return Promise.resolve();
   }
 
   async stackResources_count(request: { region: string; stackRef: string }): Promise<number> {

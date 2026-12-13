@@ -14,6 +14,10 @@
  *
  * Dependencies: the cluster's Kubernetes API, and `helm` and `uv` on the host.
  *
+ * Before the chart, the deploy makes CUBE's address ready
+ * (`chris/address.ts`): its DNS record, and, when asked, a Let's Encrypt
+ * certificate the chart's Route serves (`kube/certManager.ts`).
+ *
  * Two things run on the host, as they did for `harbor-oci`: `helm`, which
  * renders and installs the fnndsc/chris chart, and `uv`, which installs
  * miniChRIS-OKD's `chris_smoke` journey into a virtualenv beside the cluster
@@ -40,7 +44,10 @@ import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
+import { CUBE_TLS_SECRET } from './certManager.js';
 import { KubeError, type KubeApi } from './kube.js';
+import { object_find, pause_wait, project_ensure } from './objects.js';
+import { cubeAddress_check, cubeAddress_ensure, type CubeAddress, type CubeAddressCheck } from '../chris/address.js';
 import { storebaseStorage_ensure, type FilesHandle, type StorebaseStorage } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
 import { cpuFree_read } from '../cluster/verify.js';
@@ -122,10 +129,19 @@ export interface ChrisWaits {
   readonly rolloutWaitMs: number;
   /** For the seed job. */
   readonly seedWaitMs: number;
+  /** For public DNS to give CUBE's host the cluster's address, before a certificate is asked for: a person may be adding the record. */
+  readonly dnsWaitMs: number;
+  /** For the cert-manager operator to install cert-manager. */
+  readonly operatorWaitMs: number;
+  /** For Let's Encrypt to issue CUBE's certificate. */
+  readonly certificateWaitMs: number;
 }
 
-/** `harbor-oci`'s waits. */
-export const CHRIS_WAITS: ChrisWaits = { pollMs: 5_000, mirrorReactMs: 120_000, mirrorWaitMs: 20 * 60_000, rolloutWaitMs: 45 * 60_000, seedWaitMs: 15 * 60_000 };
+/** `harbor-oci`'s waits, and the certificate's. */
+export const CHRIS_WAITS: ChrisWaits = {
+  pollMs: 5_000, mirrorReactMs: 120_000, mirrorWaitMs: 20 * 60_000, rolloutWaitMs: 45 * 60_000, seedWaitMs: 15 * 60_000,
+  dnsWaitMs: 30 * 60_000, operatorWaitMs: 15 * 60_000, certificateWaitMs: 15 * 60_000,
+};
 
 /** What a ChRIS step is handed. */
 export interface ChrisCall {
@@ -135,8 +151,10 @@ export interface ChrisCall {
   readonly kubeconfigPath: string;
   /** The cluster's folder, where the smoke virtualenv lives. */
   readonly folder: string;
-  /** The CUBE's public host (`cube.apps.<cluster>`). */
+  /** The CUBE's public host: the one `--cube-host` chose, else `cube.apps.<cluster>.<zone>` (`chris/address.ts`). */
   readonly cubeHost: string;
+  /** The cluster's addresses, how its records are written, and the certificate asked for. */
+  readonly address: CubeAddress;
   readonly spec: ClusterSpec;
   readonly release: ChrisRelease;
   /** The cluster's kept file system, when its build mounted one: the storebase claim goes on it. */
@@ -193,36 +211,6 @@ export const hostRun_spawn: HostRun = (command, args, options = {}) => new Promi
   child.on('error', reject);
   child.on('close', (code: number | null): void => resolve({ code: code ?? 1, stdout: out.join(''), stderr: err.join('') }));
 });
-
-/**
- * Waits, unless stopped.
- *
- * @param ms - How long.
- * @param signal - Stops it.
- */
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-  if (ms <= 0 || signal.aborted) return Promise.resolve();
-  return new Promise<void>((resolve: () => void): void => {
-    const timer: ReturnType<typeof setTimeout> = setTimeout(resolve, ms);
-    signal.addEventListener('abort', (): void => { clearTimeout(timer); resolve(); }, { once: true });
-  });
-}
-
-/**
- * A path's object, or null when the cluster has none.
- *
- * @param kube - The cluster.
- * @param path - The path.
- * @returns The object, or null on 404.
- */
-async function object_find(kube: KubeApi, path: string): Promise<unknown> {
-  try {
-    return await kube.json_get(path);
-  } catch (error: unknown) {
-    if (error instanceof KubeError && error.status === 404) return null;
-    throw error;
-  }
-}
 
 /**
  * Deletes a path's object; one already gone is no error.
@@ -283,23 +271,9 @@ async function mirror_ensure(call: ChrisCall): Promise<void> {
     if (state === 'True' && !updating) { updating = true; call.log('the nodes are taking the mirror, one at a time'); }
     if (updating && state === 'False') { call.log(`the nodes took the mirror in ${Math.round((Date.now() - started) / 1000)}s`); return; }
     if (!updating && Date.now() - started >= call.waits.mirrorReactMs) return;
-    await wait(call.waits.pollMs * 3, call.signal);
+    await pause_wait(call.waits.pollMs * 3, call.signal);
   }
   if (updating && !call.signal.aborted) throw new Error(`the machine-config pool was still updating after ${Math.round(call.waits.mirrorWaitMs / 60_000)} minutes`);
-}
-
-/**
- * Makes the ChRIS project unless it is there: a project, not a namespace
- * Helm makes, because OpenShift's project annotations are not Helm's.
- *
- * @param call - The step.
- */
-async function project_ensure(call: ChrisCall): Promise<void> {
-  if (await object_find(call.kube, `/api/v1/namespaces/${call.release.namespace}`) !== null) return;
-  await call.kube.json_post('/apis/project.openshift.io/v1/projectrequests', {
-    apiVersion: 'project.openshift.io/v1', kind: 'ProjectRequest', metadata: { name: call.release.namespace }, description: 'ChRIS deployed by stratus',
-  });
-  call.log(`project ${call.release.namespace} made`);
 }
 
 /**
@@ -350,14 +324,19 @@ export function placement_args(node: string | null): string[] {
 
 /**
  * The `helm upgrade --install` arguments: the pinned chart, the OpenShift
- * values, the cluster's host, the placement and the spec's sizes.
+ * values, CUBE's host and, when it carries a trusted certificate, the
+ * secret its Route serves it from (the chart hands `route.tls` to the Route
+ * whole; `kube/certManager.ts`), the placement and the spec's sizes. The
+ * host is the one place CUBE's public address enters the chart: CUBE
+ * allows any host and any origin, and makes its URLs from the forwarded
+ * host (`chris/values-openshift.yaml`).
  *
- * @param call - The step.
+ * @param call - The step; without `address`, CUBE keeps the router's certificate.
  * @param node - The pinned node, or null when the storebase claim is shared.
  * @param storage - The storebase claim's class and access, when it goes on the file store.
  * @returns The arguments after `helm`.
  */
-export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release' | 'cubeHost' | 'spec'>, node: string | null, storage: ReadonlyArray<string> = []): string[] {
+export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release' | 'cubeHost' | 'spec'> & { /** The certificate asked for, when there is an address. */ readonly address?: Pick<CubeAddress, 'acme'> }, node: string | null, storage: ReadonlyArray<string> = []): string[] {
   const sizes: Array<[string, number]> = [
     ['pfcon.storage.size', call.spec.chris.dataGib],
     ['postgresql.primary.persistence.size', call.spec.chris.databaseGib],
@@ -367,6 +346,7 @@ export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'relea
     `--kubeconfig=${call.kubeconfigPath}`, 'upgrade', '--install', call.release.release, `${CHART_REPO.name}/chris`,
     '--version', call.release.chartVersion, '--namespace', call.release.namespace, '--values', CHRIS_VALUES,
     '--set-string', `route.host=${call.cubeHost}`,
+    ...(call.address?.acme != null ? ['--set-string', `route.tls.externalCertificate.name=${CUBE_TLS_SECRET}`] : []),
     ...placement_args(node),
     ...sizes.flatMap(([key, gib]): string[] => ['--set-string', `${key}=${gib}Gi`]),
     ...storage,
@@ -415,7 +395,7 @@ async function rollouts_wait(call: ChrisCall): Promise<void> {
       continue;
     }
     if (Date.now() >= deadline) throw new Error(`${pending.map((entry: string): string => entry.split('/')[1] ?? entry).join(', ')} not rolled out after ${Math.round(call.waits.rolloutWaitMs / 60_000)} minutes`);
-    await wait(call.waits.pollMs * 2, call.signal);
+    await pause_wait(call.waits.pollMs * 2, call.signal);
   }
 }
 
@@ -574,7 +554,7 @@ async function seedJob_replace(call: ChrisCall, namespace: string, release: stri
   const goneBy: number = Date.now() + 120_000;
   while (await object_find(call.kube, job) !== null) {
     if (Date.now() >= goneBy) throw new Error(`the last seed job ${release}-seed is still there after two minutes`);
-    await wait(call.waits.pollMs, call.signal);
+    await pause_wait(call.waits.pollMs, call.signal);
   }
   await call.kube.json_post(jobs, seedJob_build(call.release, Math.round(call.waits.seedWaitMs / 1000)));
   call.log('seed job started: chrisomatic makes the test user, the compute resource and the smoke plugins');
@@ -636,7 +616,7 @@ async function seedJob_wait(call: ChrisCall, job: string): Promise<{ /** Succeed
     if (outcome === 'failed') return { succeeded: 0, failed: 1 };
     status = { succeeded: jobCount_read(raw.succeeded) ?? 0, failed: 0 };
     if (outcome === 'succeeded') break;
-    await wait(call.waits.pollMs, call.signal);
+    await pause_wait(call.waits.pollMs, call.signal);
   }
   return status;
 }
@@ -670,11 +650,52 @@ async function seedResult_summarize(
   return `test user ${call.release.testUser}, compute resource ${PFCON_NAME}, pl-dircopy and pl-simpledsapp${summary !== '' ? ` · ${summary}` : ''}`;
 }
 
+/**
+ * After the chart, when CUBE carries a trusted certificate: its host
+ * resolves to the cluster and serves a certificate the router's CA did not sign.
+ *
+ * @param call - The step call.
+ * @returns A note to add to the deploy's; empty without a trusted certificate.
+ * @throws {Error} When the host does not resolve to the cluster or serves the router's certificate.
+ */
+async function trustedAddress_confirm(call: ChrisCall): Promise<string> {
+  if (call.address.acme === null) return '';
+  const found: CubeAddressCheck = await cubeAddress_check(call.cubeHost, call.address);
+  if (!found.ok) throw new Error(`CUBE's address: ${found.detail}`);
+  call.log(`address: ${found.detail}`);
+  return `, its certificate Let's Encrypt ${call.address.acme.issuer}'s`;
+}
+
+/**
+ * What the smoke journey trusts CUBE's certificate by: the router's CA, read
+ * from the cluster and kept with the ChRIS, while CUBE carries the router's
+ * certificate; the system's CAs once it carries Let's Encrypt's; nothing
+ * under Let's Encrypt's staging directory, whose roots no system trusts, said so in the log.
+ *
+ * @param call - The step call.
+ * @returns The journey's environment for it.
+ * @throws {Error} When the router keeps no CA.
+ */
+async function smokeTrust_env(call: ChrisCall): Promise<Record<string, string>> {
+  const issuer = call.address.acme?.issuer ?? null;
+  if (issuer === 'production') return {};
+  if (issuer === 'staging') {
+    call.log('the certificate is Let\'s Encrypt staging\'s, which no system trusts: the smoke journey checks no certificate');
+    return { SMOKE_INSECURE: 'true' };
+  }
+  const routerCa = await call.kube.json_get('/api/v1/namespaces/openshift-ingress-operator/secrets/router-ca') as { /** The secret's keys, base64. */ data?: Record<string, string> };
+  const ca: string | undefined = routerCa.data?.['tls.crt'];
+  if (ca === undefined) throw new Error('the router has no CA to trust');
+  call.secret_write(ROUTER_CA_FILE, Buffer.from(ca, 'base64').toString('utf-8'));
+  return { SMOKE_CA_BUNDLE: call.secret_path(ROUTER_CA_FILE) };
+}
+
 /** ChRIS on a real cluster. */
 export const chrisWork_cluster: ChrisWork = {
   async deploy(call: ChrisCall): Promise<string> {
     await mirror_ensure(call);
-    await project_ensure(call);
+    await project_ensure(call.kube, call.release.namespace, call.log);
+    call.log(`address: ${await cubeAddress_ensure(call)}`);
     const storage: StorebaseStorage = await storebaseStorage_ensure({
       kube: call.kube, namespace: call.release.namespace, claim: `${call.release.release}-storebase`, gib: call.spec.chris.dataGib, log: call.log,
       ...(call.files !== undefined ? { files: call.files } : {}),
@@ -685,7 +706,8 @@ export const chrisWork_cluster: ChrisWork = {
     await host_need(call, 'helm', helmInstall_args(call, node, storage.args), { line: (text: string): void => call.log(`helm: ${text}`) });
     call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion}; waiting for the rollouts (the first pulls images and migrates the database)`);
     await rollouts_wait(call);
-    return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/, ${node === null ? 'on any node' : `pinned to ${node}`}`;
+    const trusted: string = await trustedAddress_confirm(call);
+    return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/, ${node === null ? 'on any node' : `pinned to ${node}`}${trusted}`;
   },
 
   async seed(call: ChrisCall): Promise<string> {
@@ -717,11 +739,7 @@ export const chrisWork_cluster: ChrisWork = {
       mkdirSync(venv, { recursive: true });
       writeFileSync(stamp, call.release.smokeSource);
     }
-    // The router's own CA signs the CUBE's certificate.
-    const routerCa = await call.kube.json_get('/api/v1/namespaces/openshift-ingress-operator/secrets/router-ca') as { data?: Record<string, string> };
-    const ca: string | undefined = routerCa.data?.['tls.crt'];
-    if (ca === undefined) throw new Error('the router has no CA to trust');
-    call.secret_write(ROUTER_CA_FILE, Buffer.from(ca, 'base64').toString('utf-8'));
+    const trust: Record<string, string> = await smokeTrust_env(call);
     const result: HostResult = await call.host(python, ['-m', 'chris_smoke'], {
       cwd: call.folder,
       signal: call.signal,
@@ -730,7 +748,7 @@ export const chrisWork_cluster: ChrisWork = {
         CUBE_URL: `https://${call.cubeHost}/api/v1/`,
         CHRIS_SMOKE_USER: call.release.testUser,
         CHRIS_SMOKE_PASSWORD_FILE: call.secret_path(TEST_PASSWORD_FILE),
-        SMOKE_CA_BUNDLE: call.secret_path(ROUTER_CA_FILE),
+        ...trust,
       },
     });
     const last: string = smokeVerdict_words(result.stdout.trim().split('\n').pop() ?? '');

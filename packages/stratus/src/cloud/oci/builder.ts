@@ -23,7 +23,7 @@
 import { createHash } from 'node:crypto';
 import { jobLogLine_keep } from './jobLog.js';
 import type { ClusterSpec } from '../../cluster/spec.js';
-import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
+import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { filesModule_digest, filesModule_zip, filesVariables_build, mountVariables_build } from './modules/files.js';
 import { netModule_digest, netModule_zip, netVariables_build } from './modules/net.js';
 import { moduleInputs_raise, VM_SHAPE, vmDataVariables_build, vmMachineVariables_build, vmModule_digest, vmModule_zip } from './modules/vm.js';
@@ -512,6 +512,13 @@ export class OciBuilder implements CloudBuilder {
       call.log(`${name} -> ${address}`);
     }
     return records.map(([name]: [string, string]): string => name);
+  }
+
+  async record_upsert(request: RecordUpsertRequest, call: BuildCall): Promise<void> {
+    const api: OciBuildApi = this.api_resolve(request.region);
+    const zoneHome: string = (await api.zoneCompartment_find(request.baseDomain)) ?? request.compartmentId;
+    await api.record_upsert(request.baseDomain, request.name, request.address, zoneHome);
+    call.log(`${request.name} -> ${request.address}`);
   }
 
   /**
