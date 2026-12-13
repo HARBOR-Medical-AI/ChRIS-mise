@@ -14,6 +14,9 @@
 @name         tenant
 @description  Build a Trusted Domain from its spec, put ChRIS on it through its smoke journey, and answer its status.
 @param        NAME
+# CUBE's public host: a host name (blt.chrisproject.org), or one label under
+# the cluster's apps domain; `cube` is the cluster's own cube.apps.<name>.<zone>.
+@param        CUBE_HOST = cube
 @answers      TENANT
 
 # Only a cluster built here is built on; an adopted one is planned against.
@@ -26,7 +29,7 @@ expect cluster ${NAME} step verify eq done
 expect cluster ${NAME} verify eq 10
 
 # ChRIS on it is a thing of its own, named as the cluster is: deploy, seed and
-# smoke, one task that resumes at the phase that failed.
-chris deploy ${NAME} --on ${NAME} --profile minimal
+# smoke, one task that resumes at the phase that failed, at CUBE_HOST.
+chris deploy ${NAME} --on ${NAME} --profile minimal --cube-host ${CUBE_HOST}
 
 TENANT=$(cluster ${NAME})
