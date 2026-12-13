@@ -74,8 +74,8 @@ export const CHRIS_RELEASE: ChrisRelease = {
   smokeSource: 'git+https://github.com/FNNDSC/miniChRIS-OKD@bc27e67faf76c859f0eb3365a52d58aa02834376#subdirectory=smoke',
 };
 
-/** The chart's repository. */
-const CHART_REPO: { name: string; url: string } = { name: 'fnndsc', url: 'https://fnndsc.github.io/charts' };
+/** The chart's repository: HARBOR-Medical-AI/charts publishes it on GitHub Pages (the repository moved there from FNNDSC/charts, whose Pages address now answers 404). */
+const CHART_REPO: { name: string; url: string } = { name: 'fnndsc', url: 'https://harbor-medical-ai.github.io/charts' };
 
 /** The chart's OpenShift values, shipped beside `dist/`. */
 export const CHRIS_VALUES: string = fileURLToPath(new URL('../../chris/values-openshift.yaml', import.meta.url));
