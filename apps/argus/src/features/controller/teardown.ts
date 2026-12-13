@@ -122,7 +122,6 @@ export class TdTeardown {
     const where: string | null = lockWhere_text(cluster.lock);
     if (where !== null) lock.append(el('span', 'tdc-prose tdc-quiet ss-lock-where', where.toUpperCase()));
     const commands: HTMLElement = el('div', 'tdc-commands');
-    if (this.face.reading !== null) commands.append(el('span', 'tdc-prose tdc-quiet tdc-reading', `READING AGAIN · the lock as the daemon now keeps it arrives when cluster status answers`));
     // loop: td-lock
     if (cluster.protected !== false) commands.append(this.face.linePill_make('LIFT THE LOCK', LINES.protect(cluster.name, false), 'quiet'));
     // loop: td-lock, td-teardown

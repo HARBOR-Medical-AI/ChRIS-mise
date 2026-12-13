@@ -103,6 +103,12 @@
 .takeover { --takeover-elbow: var(--october-sunset); }
 .takeover[data-first-lit='true'] { --takeover-elbow: var(--butter); }
 .takeover-main > .bar-panel > .bar-6 { background-color: var(--takeover-elbow); }
+/* The elbow's corner belongs to the column's first block, whatever it is: a
+ * view's seat, or the spacer when a screen shows no view (the VM controller
+ * while it reads the tenancy). Hung on the first seat's class alone, a column
+ * with no view lost its corner and ran square into the band. */
+.takeover-gutter > div:first-child > :first-child { border-top-left-radius: var(--elbow-radius); }
+.takeover-gutter > div:first-child > .panel-spacer:first-child { background-color: var(--takeover-elbow); }
 .takeover-main::before { background-image: linear-gradient(to right bottom, var(--takeover-elbow) 50%, #000 50%); }
 
 /* The stage is the page's own main under the body's band (argus.css: `main`
