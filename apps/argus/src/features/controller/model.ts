@@ -632,11 +632,11 @@ export interface ClusterTier {
 }
 
 /**
- * Why a tier of one control-plane node is not offered: stratus builds three,
- * one per availability domain, so COMPACT and BASIC stand greyed. The day it
- * builds one, this becomes null: the one line that offers them.
+ * Why a tier of one control-plane node is not offered, or null when it is:
+ * stratus installs a single node alone and adds its workers after the install
+ * (day-2), so COMPACT and BASIC are offered.
  */
-const SINGLE_PLANE_UNBUILT: string | null = 'one control-plane node: not built yet';
+const SINGLE_PLANE_UNBUILT: string | null = null;
 
 /**
  * A worker as every tier sizes it: the smallest node that runs one

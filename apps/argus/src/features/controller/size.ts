@@ -429,7 +429,7 @@ export class TdSizing {
     };
     return [
       group_make('CONTROL PLANE', LEVER_WHAT.controlPlane, [
-        lever_make({ id: 'pc', name: 'NODES', min: 3, max: 3, step: 1, value_read: (): number => spec.controlPlane.count, value_write: (): void => {}, note: 'ONE PER ZONE · FIXED' }),
+        lever_make({ id: 'pc', name: 'NODES', min: 1, max: 3, step: 2, value_read: (): number => spec.controlPlane.count, value_write: (value: number): void => { spec.controlPlane.count = value; }, note: '1 OR 3 · NEVER 2' }),
         lever_make({ id: 'pv', name: 'vCPU EACH', min: plane.vcpu, max: maxVcpu, step: 2, value_read: (): number => spec.controlPlane.vcpu, value_write: (value: number): void => { spec.controlPlane.vcpu = value; }, least: plane.vcpu, suggested: suggested.controlPlane.vcpu }),
         lever_make({ id: 'pr', name: 'GiB EACH', min: plane.ramGib, max: maxGib, step: 4, value_read: (): number => spec.controlPlane.ramGib, value_write: (value: number): void => { spec.controlPlane.ramGib = value; }, least: plane.ramGib, suggested: suggested.controlPlane.ramGib }),
       ]),

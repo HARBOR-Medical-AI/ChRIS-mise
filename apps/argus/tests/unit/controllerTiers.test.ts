@@ -63,11 +63,9 @@ const value = (body: HTMLElement, id: string): string | null => body.querySelect
 const pill = (body: HTMLElement, word: string): HTMLElement | undefined => [...body.querySelectorAll<HTMLElement>('.tdc-tier')].find((one: HTMLElement): boolean => one.textContent === word);
 
 describe('the tiers, as declared', () => {
-  it('offers STANDARD; COMPACT and BASIC wait on a one-node control plane; every worker is 4 vCPU and 40 GiB', () => {
+  it('offers every tier; every worker is 4 vCPU and 40 GiB', () => {
     expect(CLUSTER_TIERS.map((tier: ClusterTier): string => tier.label)).toEqual(['COMPACT', 'BASIC', 'STANDARD']);
-    expect(tier_get('compact').unbuilt).toBe('one control-plane node: not built yet');
-    expect(tier_get('basic').unbuilt).toBe('one control-plane node: not built yet');
-    expect(tier_get(TIER_START).unbuilt).toBeNull();
+    expect(CLUSTER_TIERS.every((tier: ClusterTier): boolean => tier.unbuilt === null)).toBe(true);
     expect(CLUSTER_TIERS.every((tier: ClusterTier): boolean => tier.workers.vcpu === 4 && tier.workers.ramGib === 40)).toBe(true);
     expect(tierShape_render(tier_get('standard'))).toBe('3 × 8 vCPU / 24 GiB · 3 WORKERS × 4 vCPU / 40 GiB');
     expect(tierShape_render(tier_get('compact'))).toBe('1 × 8 vCPU / 24 GiB · 1 WORKER × 4 vCPU / 40 GiB');
@@ -112,15 +110,15 @@ describe('SIZE with tiers', () => {
     controller.dispose(); controller.root.remove();
   });
 
-  it('an unoffered tier is greyed, says why, and pressing it does nothing', async () => {
+  it('COMPACT is offered: pressing it sets one control-plane node and one worker, and BUILD sends them', async () => {
     const { controller, body } = await sizeNew_open();
     const compact: HTMLElement | undefined = pill(body, 'COMPACT');
-    expect(compact?.classList.contains('vm-row-unoffered')).toBe(true);
-    expect(compact?.title).toBe('not offered: one control-plane node: not built yet');
+    expect(compact?.classList.contains('vm-row-unoffered')).toBe(false);
     compact?.click();
-    expect(lit(body)).toBe('STANDARD');
-    expect(value(body, 'wc')).toBe('3');
-    expect(body.querySelector('.tdc-tier-lines')?.textContent).toContain('ONE CONTROL-PLANE NODE: NOT BUILT YET');
+    expect(lit(body)).toBe('COMPACT');
+    expect(value(body, 'pc')).toBe('1');
+    expect(value(body, 'wc')).toBe('1');
+    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --plane 1x8/24 --workers 1x4/40');
     controller.dispose(); controller.root.remove();
   });
 
