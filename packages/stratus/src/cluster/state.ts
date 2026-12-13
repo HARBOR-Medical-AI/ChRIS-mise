@@ -44,37 +44,41 @@ export interface StepRecord {
 /**
  * What `state.json` holds.
  *
- * @property name - The cluster's name, its cluster's name and a DNS label.
- * @property created - When `cluster new` wrote it.
- * @property region - The region it is built in.
- * @property baseDomain - The DNS zone its cluster's names live under.
- * @property steps - Each step's history, by name.
- * @property ids - What the build recorded for later steps (the installer's ids, the stack's, the ISO object).
- * @property compartmentId - The compartment its resources live in, when known.
- * @property adopted - Where it was adopted from, and when: built elsewhere, never built on here.
- * @property gone - When its teardown removed what it built.
- * @property protected - Whether teardown is refused. A cluster is born
- *   protected; `cluster protect <name> off` lifts it, as its own line, so no
- *   single slip or replayed line removes a tenant. Absent reads as protected.
+ * @example
+ * const record: ClusterRecord = { name: 'harbor', created, region: 'us-ashburn-1', baseDomain: 'oci.example.org', steps: {}, ids: {}, protected: true };
  */
 export interface ClusterRecord {
+  /** The cluster's name, its cluster's name and a DNS label. */
   name: string;
+  /** When `cluster new` wrote it. */
   created: string;
+  /** The region it is built in. */
   region: string;
+  /** The DNS zone its cluster's names live under. */
   baseDomain: string;
+  /** Each step's history, by name. */
   steps: Record<string, StepRecord>;
+  /** What the build recorded for later steps (the installer's ids, the stack's, the ISO object, the workers installed with it). */
   ids: Record<string, string>;
   /** When the operator answered yes to the cost of the first billing step. */
   billingAccepted?: string;
   /** When the operator answered yes to what a build makes before it bills (the compartment, the records at Red Hat, the discovery ISO and its link, the plan). */
   buildAccepted?: string;
+  /** The compartment its resources live in, when known. */
   compartmentId?: string;
   /** When its spec was last declared again (`cluster new` on a kept cluster); after a build, the build has a change to plan. */
   declared?: string;
+  /** Where it was adopted from, and when: built elsewhere, never built on here. */
   adopted?: { from: string; at: string };
   /** The teardown, once one has started: when, and each of its steps as it begins and ends (resumed from the first not done). */
   teardown?: TeardownRecord;
+  /** When its teardown removed what it built. */
   gone?: string;
+  /**
+   * Whether teardown is refused. A cluster is born protected; `cluster
+   * protect <name> off` lifts it, as its own line, so no single slip or
+   * replayed line removes a tenant. Absent reads as protected.
+   */
   protected?: boolean;
   /** The last teardown refused for a reason of the world (its volumes unreadable), with when and why; cleared when a teardown starts, so a screen coming back shows it. */
   teardownRefused?: { at: string; why: string };

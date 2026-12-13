@@ -82,7 +82,7 @@ export interface SpecCodec<Spec> {
  * The files a kept folder holds beside its document: never `state.json`
  * (written only as the document) nor `spec.yaml` (a legacy file, folded in).
  */
-export type KeptFileName = 'plan.json' | 'manifests.json' | 'verify.json' | `plan-${string}.json` | `ssh/${string}`;
+export type KeptFileName = 'plan.json' | 'manifests.json' | 'verify.json' | 'workers.json' | `plan-${string}.json` | `ssh/${string}`;
 
 /** The document's file. */
 const STATE_FILE: string = 'state.json';

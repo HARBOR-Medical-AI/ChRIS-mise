@@ -22,7 +22,7 @@ import { teardownRun_make } from '../src/cluster/teardown.js';
 import { filesRate_words } from '../src/cluster/spend.js';
 import { FILES_STORAGE_CLASS, verify_run, type VerifyCheck, type VerifyContext } from '../src/cluster/verify.js';
 import { servicePrices_map, SERVICE_PARTS } from '../src/cloud/oci/prices.js';
-import { FakeKube, fakeChrisWork, fakeVerifyReach } from '../src/kube/fakeKube.js';
+import { FakeKube, fakeChrisWork, verifyReach_fake } from '../src/kube/fakeKube.js';
 import { KubeError, type KubeApi } from '../src/kube/kube.js';
 import { ClusterTree } from '../src/vfs/clusters.js';
 import type { ClusterCommandContext } from '../src/commands/cluster.js';
@@ -87,7 +87,7 @@ describe('a cluster file store over the fakes', () => {
     builder = new FakeCloudBuilder(world);
     deps = {
       store, builder, installer: new FakeInstaller(world), zones: 3, version: '4.22', pollMs: 0, hostsWaitMs: 1000, installWaitMs: 1000, verifyWaitMs: 0,
-      reach: fakeVerifyReach((kubeconfig: string) => world.hosts_now(/cluster-([a-z0-9-]+)/.exec(kubeconfig)?.[1] ?? '').map((host) => ({ name: host.name, zone: host.zone, shape: 'VM.Standard.E5.Flex' }))),
+      reach: verifyReach_fake((kubeconfig: string) => world.hosts_now(/cluster-([a-z0-9-]+)/.exec(kubeconfig)?.[1] ?? '').map((host) => ({ name: host.name, zone: host.zone, shape: 'VM.Standard.E5.Flex' }))),
       chris: fakeChrisWork,
     };
     surface = new AnsweringSurface(true);

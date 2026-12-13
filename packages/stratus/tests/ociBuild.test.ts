@@ -19,7 +19,7 @@ import { OciBuilder } from '../src/cloud/oci/builder.js';
 import { familyShape_resolve, stackVariables_build } from '../src/cloud/oci/stackVars.js';
 import { FakeDriver, fakeCloud_sample } from '../src/cloud/fake/driver.js';
 import { FakeBuildWorld, FakeCloudBuilder, FakeInstaller } from '../src/cloud/fake/builder.js';
-import { FakeKube, fakeVerifyReach } from '../src/kube/fakeKube.js';
+import { FakeKube, verifyReach_fake } from '../src/kube/fakeKube.js';
 import type { KubeApi } from '../src/kube/kube.js';
 import { SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../src/cluster/spec.js';
 import { ClusterStore, type ClusterRecord } from '../src/cluster/state.js';
@@ -192,7 +192,7 @@ describe('the OCI builder\'s build and teardown', () => {
     const bad = Object.fromEntries((await builder.preflight({ cluster: 'trial', spec: workers, region: 'us-ashburn-1', baseDomain: 'b.org', compartmentId: 'c' }, call())).map((check) => [check.name, check]));
     expect(bad['compartment']).toMatchObject({ ok: false, note: 'deleted' });
     expect(bad['attribution tag']?.ok).toBe(false);
-    expect(bad['spec']?.note).toContain('workers are not proven on OCI yet');
+    expect(bad['spec']).toMatchObject({ ok: true, note: 'E5, a control plane of 3 installed alone, 2 day-2 workers after the install' });
     expect(bad['load balancers']).toMatchObject({ ok: false, note: '3 needed, 2 free' });
     expect(bad['zone']?.note).toBe('b.org: OCI serves ns9, the world asks ns1.p68.dns.oraclecloud.net ns2.p68.dns.oraclecloud.net');
     const none = Object.fromEntries((await builder.preflight({ cluster: 'trial', spec: SPEC_DEFAULT, region: 'us-ashburn-1', baseDomain: 'b.org', compartmentId: '' }, call())).map((check) => [check.name, check]));
@@ -244,8 +244,9 @@ describe('the OCI builder\'s build and teardown', () => {
     expect(api.calls).toEqual(['unrecord api.trial.b.org', 'unrecord api-int.trial.b.org', 'unrecord *.apps.trial.b.org', 'unlink par-1', 'delete stratus-iso/trial-discovery.iso', 'volume vol-1', 'volume vol-2', 'delete bucket stratus-iso', 'delete compartment c']);
     expect(gone).toEqual(["the stack's resources (stack-1)", '3 DNS records', 'the image trial-discovery.iso and its link', '1 volumes the cluster made; 1 volumes left in the compartment with the attribution tag', 'the stack itself', 'the image bucket stratus-iso; the compartment clusters/trial']);
     // Each removal is a step, begun and ended on the call in the order they run.
-    expect(stepped.filter((one: string): boolean => one.endsWith(': running')).map((one: string): string => one.replace(': running', ''))).toEqual(['destroy', 'dns', 'image', 'volumes', 'stack', 'compartment']);
-    expect(stepped.filter((one: string): boolean => !one.endsWith(': running')).map((one: string): string => one.split(' ')[0])).toEqual(['destroy:', 'dns:', 'image:', 'volumes:', 'stack:', 'compartment:']);
+    expect(stepped.filter((one: string): boolean => one.endsWith(': running')).map((one: string): string => one.replace(': running', ''))).toEqual(['workers', 'destroy', 'dns', 'image', 'volumes', 'stack', 'compartment']);
+    expect(stepped.filter((one: string): boolean => !one.endsWith(': running')).map((one: string): string => one.split(' ')[0])).toEqual(['workers:', 'destroy:', 'dns:', 'image:', 'volumes:', 'stack:', 'compartment:']);
+    expect(stepped).toContain('workers: skipped (nothing of it to remove)');
     expect(stepped).toContain('volumes: done (1 volumes the cluster made; 1 volumes left in the compartment with the attribution tag)');
   });
 
@@ -257,7 +258,7 @@ describe('the OCI builder\'s build and teardown', () => {
     expect(api.calls).toEqual(['unrecord api.trial.b.org', 'unrecord api-int.trial.b.org', 'unrecord *.apps.trial.b.org', 'untag c mise-cluster']);
     expect(gone).toEqual(['3 DNS records', 'the stack itself', 'the tag mise-cluster=trial off the compartment harbor-oci']);
     // The step an earlier pass finished is said done, never run; one with nothing to remove is skipped.
-    expect(stepped[0]).toBe('destroy: done (done by an earlier pass)');
+    expect(stepped.slice(0, 3)).toEqual(['workers: running', 'workers: skipped (nothing of it to remove)', 'destroy: done (done by an earlier pass)']);
     expect(stepped).toContain('image: skipped (nothing of it to remove)');
   });
 
@@ -300,7 +301,7 @@ describe('cluster teardown', () => {
     const deps: BuildDeps = { store, builder, installer, zones: 3, version: '4.22', pollMs: 0, hostsWaitMs: 1000, installWaitMs: 1000 };
     const clusters: ClusterTree = new ClusterTree({ owner: (): string => 'r', now: (): Date => new Date(), store });
     const driver: FakeDriver = new FakeDriver(fakeCloud_sample());
-    const verifyReach = { ...fakeVerifyReach(() => []), kube_make: (): KubeApi => ({ ...new FakeKube({ nodes: [] }), json_get: async () => ({ items: [{ spec: { csi: { driver: 'blockvolume.csi.oraclecloud.com', volumeHandle: 'v1' } } }] }) }) as KubeApi };
+    const verifyReach = { ...verifyReach_fake(() => []), kube_make: (): KubeApi => ({ ...new FakeKube({ nodes: [] }), json_get: async () => ({ items: [{ spec: { csi: { driver: 'blockvolume.csi.oraclecloud.com', volumeHandle: 'v1' } } }] }) }) as KubeApi };
     context = { clusters, driver, region: (): string => 'r', clustersPath: (): string => '/d', build: { clusters, store, driver, region: (): string => 'r', deps, builder, baseDomain: 'b', verifyReach } };
     surface = Object.assign(new HeadlessSurface(), { answer: 'trial' });
     (surface.capabilities as { tasks?: boolean }).tasks = true;

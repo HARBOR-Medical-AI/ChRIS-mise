@@ -70,6 +70,27 @@ describe('the Assisted Installer', () => {
     expect(highAvailabilityMode_derive(1)).toBe('None');
   });
 
+  it('adds hosts to an installed cluster: imports it as a day-2 cluster, makes its infra-env, installs a host, and reads hosts joined', async () => {
+    answers[`GET ${ASSISTED_API}/clusters/c-1`] = { status: 200, body: { status: 'installed', openshift_cluster_id: '1b2c3d4e-0000-4000-8000-000000000001', openshift_version: '4.22.3' } };
+    answers[`POST ${ASSISTED_API}/clusters/import`] = { status: 201, body: { id: 'day2-1' } };
+    answers[`POST ${ASSISTED_API}/infra-envs`] = { status: 201, body: { id: 'ie-2' } };
+    answers[`POST ${ASSISTED_API}/infra-envs/ie-2/hosts/h9/actions/install`] = { status: 202, body: { id: 'h9' } };
+    expect(await installer.dayTwo_import(IDS, { name: 'solo', baseDomain: 'oci.example.org' })).toEqual({ clusterId: 'day2-1', version: '4.22.3' });
+    expect(JSON.parse(calls.find((call) => call.url === `${ASSISTED_API}/clusters/import`)?.body ?? '{}')).toEqual({
+      name: 'solo', api_vip_dnsname: 'api.solo.oci.example.org', openshift_cluster_id: '1b2c3d4e-0000-4000-8000-000000000001', openshift_version: '4.22.3',
+    });
+    expect(await installer.dayTwoEnv_create({ clusterId: 'day2-1', name: 'solo', version: '4.22.3' })).toBe('ie-2');
+    expect(JSON.parse(calls.findLast((call) => call.url === `${ASSISTED_API}/infra-envs`)?.body ?? '{}')).toMatchObject({ name: 'solo-day2-infra-env', cluster_id: 'day2-1', image_type: 'minimal-iso', openshift_version: '4.22.3' });
+    const day2 = { clusterId: 'day2-1', infraEnvId: 'ie-2' };
+    await installer.host_install(day2, { id: 'h9', name: 'solo-compute-1', zone: '', role: 'worker', registered: '', ready: true });
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: `${ASSISTED_API}/infra-envs/ie-2/hosts/h9/actions/install` });
+    answers[`GET ${ASSISTED_API}/infra-envs/ie-2/hosts`] = { status: 200, body: [
+      { id: 'h9', requested_hostname: 'solo-compute-1', status: 'added-to-existing-cluster', role: 'worker' },
+      { id: 'h10', requested_hostname: 'solo-compute-2', status: 'error', role: 'worker' },
+    ] };
+    expect((await installer.hosts_list(day2)).map((host) => [host.name, host.joined, host.failed])).toEqual([['solo-compute-1', true, undefined], ['solo-compute-2', false, 'error']]);
+  });
+
   it('refuses a cluster of that name it did not record, and an account with no pull secret', async () => {
     answers[`GET ${ASSISTED_API}/clusters`] = { status: 200, body: [{ id: 'x', name: 'trial', base_dns_domain: 'oci.example.org' }] };
     await expect(installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3 })).rejects.toThrow('already exists at Red Hat');
@@ -92,8 +113,8 @@ describe('the Assisted Installer', () => {
     ] };
     const hosts = await installer.hosts_list(IDS);
     expect(hosts).toEqual([
-      { id: 'h1', name: 'trial-cp-0', zone: '', role: 'master', registered: 't1', ready: true },
-      { id: 'h2', name: 'trial-cp-1', zone: '', role: 'auto', registered: 't2', ready: false },
+      { id: 'h1', name: 'trial-cp-0', zone: '', role: 'master', registered: 't1', ready: true, joined: false },
+      { id: 'h2', name: 'trial-cp-1', zone: '', role: 'auto', registered: 't2', ready: false, joined: false },
     ]);
     answers[`PATCH ${ASSISTED_API}/infra-envs/ie-1/hosts/h2`] = { status: 200, body: {} };
     await installer.role_set(IDS, hosts[1]!, 'master');

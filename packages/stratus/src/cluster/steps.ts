@@ -32,24 +32,30 @@
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 
 import { clusterFiles_build, filesClass_ensure, filesHandle_read } from './files.js';
-import { specNodes_build, type ClusterSpec, type SpecNode } from './spec.js';
+import { specInstall_derive, specNodes_build, type ClusterSpec, type SpecNode } from './spec.js';
 import type { ClusterRecord, ClusterStore, StepRecord } from './state.js';
 import { verify_run, verifyChecks_keep, type VerifyCheck } from './verify.js';
+import { workersInstalled_read, workersStep_run, workersUnaccepted_count } from './workers.js';
 import { infraPlan_read, planCounts_alter, plan_count, planCounts_words, type BuildCall, type CloudBuilder, type InfraOutputs, type InfraPlan, type PreflightCheck } from '../cloud/builder.js';
 import type { VerifyReach } from '../commands/verify.js';
 import { platformManifests_read, type Installer, type InstallerHost, type InstallerIds, type InstallStatus, type PlatformManifest } from '../installer/installer.js';
 import type { ChrisWaits, ChrisWork, HostRun } from '../kube/chris.js';
+import type { KubeApi } from '../kube/kube.js';
 
 /**
  * The build's steps, in order: the machine, up to `verify`. ChRIS on it is a
  * thing of its own (`chris deploy <name> --on <cluster>`, docs/stratus.adoc
  * d18-split); a record that still carries the steps a build once ran after
- * `verify` keeps them, and they are never read.
+ * `verify` keeps them, and they are never read. `workers` adds the day-2
+ * workers the install could not take (`workers.ts`); `cluster grow` runs it again.
  */
-export const BUILD_STEPS: ReadonlyArray<string> = ['compartment', 'preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'files', 'dns', 'manifests', 'hosts', 'run', 'postinstall', 'verify'];
+export const BUILD_STEPS: ReadonlyArray<string> = ['compartment', 'preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'files', 'dns', 'manifests', 'hosts', 'run', 'postinstall', 'workers', 'verify'];
 
 /** The first step that bills: the run stops before it until the cost is accepted. */
 export const FIRST_BILLING_STEP: string = 'infra-apply';
+
+/** The step that adds day-2 workers: it bills for them, so the run stops before it until their cost is accepted. */
+export const WORKERS_STEP: string = 'workers';
 
 /** The steps this session has; the run stops before any other. */
 export const STEPS_WRITTEN: ReadonlyArray<string> = BUILD_STEPS;
@@ -112,13 +118,37 @@ export function teardownJob_id(cluster: string): string {
 }
 
 /**
- * The first step not done.
+ * The first step not done. A cluster verified before the `workers` step
+ * existed has no record of it and needs none: it is passed over there until
+ * `cluster grow` asks it by name.
  *
  * @param record - The cluster's state.
  * @returns The step, or null when every step is done.
+ *
+ * @example
+ * ```ts
+ * stepNext_find(record); // 'infra-apply'
+ * ```
  */
 export function stepNext_find(record: ClusterRecord): string | null {
-  return BUILD_STEPS.find((step: string): boolean => record.steps[step]?.state !== 'done') ?? null;
+  const settled: boolean = !(WORKERS_STEP in record.steps) && stepRecord_read(record, 'verify')?.state === 'done';
+  return BUILD_STEPS.find((step: string): boolean => stepRecord_read(record, step)?.state !== 'done' && !(step === WORKERS_STEP && settled)) ?? null;
+}
+
+/**
+ * A step's history on the record, or undefined when the record holds none: the steps are a map read by key.
+ *
+ * @param record - The cluster's state.
+ * @param step - The step.
+ * @returns Its history, or undefined.
+ *
+ * @example
+ * ```ts
+ * stepRecord_read(record, 'run')?.state; // 'done'
+ * ```
+ */
+export function stepRecord_read(record: Pick<ClusterRecord, 'steps'>, step: string): StepRecord | undefined {
+  return Object.hasOwn(record.steps, step) ? record.steps[step] : undefined;
 }
 
 /** What a step is handed. */
@@ -229,6 +259,25 @@ async function postinstallStep_run(call: StepCall): Promise<string> {
   return filesClass_ensure(call.deps.reach.kube_make(kubeconfig_need(call)), record);
 }
 
+/**
+ * The `workers` step: the day-2 workers, over the cluster through its kubeconfig.
+ *
+ * @param call - The step.
+ * @returns The step's note.
+ */
+function workersStep_make(call: StepCall): Promise<string> {
+  return workersStep_run({
+    name: call.name, spec: call.spec, store: call.deps.store, builder: call.deps.builder, installer: call.deps.installer,
+    kube_make: (): KubeApi => {
+      if (call.deps.reach === undefined) throw new Error('this session cannot reach a cluster');
+      return call.deps.reach.kube_make(kubeconfig_need(call));
+    },
+    log: call.log, signal: call.signal,
+    pollMs: call.deps.pollMs, hostsWaitMs: call.deps.hostsWaitMs, installWaitMs: call.deps.installWaitMs,
+    progress_set: (current: number, total: number): void => { call.progress({ current, total, unit: 'nodes' }); },
+  });
+}
+
 /** Each step's work. */
 const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> = {
   compartment: async (call: StepCall): Promise<string> => {
@@ -265,15 +314,17 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
   },
   'infra-plan': async (call: StepCall): Promise<string> => {
     const record: ClusterRecord = call.record();
+    // The install's spec: the control plane alone, every worker left to the `workers` step; the count installed is pinned.
+    const install: ClusterSpec = specInstall_derive(call.spec, workersInstalled_read(record, call.spec));
     const plan: InfraPlan = await call.deps.builder.infra_plan({
-      cluster: call.name, spec: call.spec, region: record.region, isoObject: id_need(record, 'isoObject', 'iso'),
+      cluster: call.name, spec: install, region: record.region, isoObject: id_need(record, 'isoObject', 'iso'),
       baseDomain: record.baseDomain, isoLink: call.deps.store.secret_read(call.name, 'iso-link') ?? '',
       ...(record.compartmentId !== undefined ? { compartmentId: record.compartmentId } : {}),
       ...(record.ids['stackRef'] !== undefined ? { stackRef: record.ids['stackRef'] } : {}),
     }, call);
     const counts = plan_count(plan);
     call.deps.store.file_write(call.name, 'plan.json', `${JSON.stringify(plan, null, 2)}\n`);
-    call.remember({ planRef: plan.ref, ...(plan.stackRef !== undefined ? { stackRef: plan.stackRef } : {}) });
+    call.remember({ planRef: plan.ref, installWorkers: String(install.workers.count), ...(plan.stackRef !== undefined ? { stackRef: plan.stackRef } : {}) });
     if (planCounts_alter(counts)) throw new Error(`the plan touches what exists (${planCounts_words(counts)}): refused`);
     return planCounts_words(counts);
   },
@@ -307,7 +358,8 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
   },
   hosts: async (call: StepCall): Promise<string> => {
     const ids: InstallerIds = ids_need(call.record());
-    const nodes: SpecNode[] = specNodes_build(call.name, call.spec, call.deps.zones);
+    // The machines the install takes: day-2 workers register later, with an infra-env of their own.
+    const nodes: SpecNode[] = specNodes_build(call.name, specInstall_derive(call.spec, workersInstalled_read(call.record(), call.spec)), call.deps.zones);
     const deadline: number = Date.now() + call.deps.hostsWaitMs;
     const assigned: Set<string> = new Set();
     let seen: number = -1;
@@ -354,6 +406,8 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
     return 'stopped while installing';
   },
   postinstall: postinstallStep_run,
+  // The day-2 workers: what the install could not take, and what `cluster grow` adds (workers.ts).
+  workers: workersStep_make,
   verify: async (call: StepCall): Promise<string> => {
     if (call.deps.reach === undefined) throw new Error('this session cannot reach a cluster');
     const reach: VerifyReach = call.deps.reach;
@@ -488,9 +542,11 @@ function stepOutcome_record(
  * @param name - The cluster's name.
  * @param record - The cluster's record.
  * @param context - The job context.
+ * @param deps - What the steps run over: the clusters, which say with the spec whether day-2 workers wait on the operator.
+ * @param spec - The cluster's spec.
  * @returns True when `step` is non-null and ready to run.
  */
-function stepGate_check(step: string | null, name: string, record: ClusterRecord, context: JobContext): step is string {
+function stepGate_check(step: string | null, name: string, record: ClusterRecord, context: JobContext, deps: BuildDeps, spec: ClusterSpec): step is string {
   if (step === null) { context.log_write('every step is done'); return false; }
   if (!STEPS_WRITTEN.includes(step)) {
     context.log_write(`stopping before ${step}: not a step this session has yet`);
@@ -499,6 +555,12 @@ function stepGate_check(step: string | null, name: string, record: ClusterRecord
   }
   if (step === FIRST_BILLING_STEP && record.billingAccepted === undefined) {
     context.log_write(`stopping before ${step}: it starts billing, and waits on the operator's answer (cluster build ${name})`);
+    context.data_set('stoppedBefore', step);
+    return false;
+  }
+  const unaccepted: number = step === WORKERS_STEP ? workersUnaccepted_count(deps.store, record, spec) : 0;
+  if (unaccepted > 0) {
+    context.log_write(`stopping before ${step}: ${String(unaccepted)} day-2 worker${unaccepted === 1 ? '' : 's'} would bill, and wait${unaccepted === 1 ? 's' : ''} on the operator's answer (cluster build ${name})`);
     context.data_set('stoppedBefore', step);
     return false;
   }
@@ -521,7 +583,7 @@ export function buildRun_make(name: string, through: string | undefined, deps: B
       const record: ClusterRecord | null = deps.store.record_read(name);
       if (record === null) throw new Error(`${name}: no such cluster`);
       const step: string | null = stepNext_find(record);
-      if (!stepGate_check(step, name, record, context)) return;
+      if (!stepGate_check(step, name, record, context, deps, spec)) return;
       const call: StepCall = stepCall_start(name, step, spec, deps, context);
       let note: string;
       try {
@@ -550,8 +612,9 @@ export function planRun_make(name: string, builder: CloudBuilder, store: Cluster
     if (record === null || spec === null) throw new Error(`${name}: no such cluster, or its spec.yaml does not read`);
     const stackRef: string | undefined = record.ids['stackRef'];
     if (stackRef === undefined) throw new Error(`${name}: no stack yet`);
+    // Planned at the install's spec: day-2 workers stand in stacks of their own, never the cluster's.
     const plan: InfraPlan = await builder.infra_plan(
-      { cluster: name, spec, region: record.region, isoObject: record.ids['isoObject'] ?? '', stackRef },
+      { cluster: name, spec: specInstall_derive(spec, workersInstalled_read(record, spec)), region: record.region, isoObject: record.ids['isoObject'] ?? '', stackRef },
       { log: (line: string): void => context.log_write(line), signal: context.signal },
     );
     if (context.signal.aborted) return;

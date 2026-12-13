@@ -15,7 +15,7 @@
  */
 import { z } from 'zod';
 
-import type { Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from './installer.js';
+import type { DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from './installer.js';
 import { json_read, jsonRows_read } from '../read.js';
 
 /**
@@ -35,7 +35,14 @@ export const ASSISTED_ANSWERS = {
   host: z.looseObject({ id: z.string(), requested_hostname: z.string().nullish(), status: z.string(), role: z.string().nullish(), created_at: z.string().nullish() }),
   cluster: z.looseObject({ status: z.string(), status_info: z.string().nullish(), progress: z.looseObject({ total_percentage: z.number().nullish() }).nullish() }),
   credentials: z.looseObject({ username: z.string(), password: z.string(), console_url: z.string() }),
+  installed: z.looseObject({ openshift_cluster_id: z.string(), openshift_version: z.string() }),
 };
+
+/** The host statuses a day-2 host reads as joined: written to disk and handed to the cluster. */
+const JOINED_STATUSES: ReadonlyArray<string> = ['added-to-existing-cluster', 'installed'];
+
+/** The host statuses a host's install has failed in. */
+const FAILED_STATUSES: ReadonlyArray<string> = ['error', 'cancelled'];
 
 /** Red Hat's token endpoint. */
 export const RED_HAT_SSO_URL: string = 'https://sso.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token';
@@ -226,6 +233,8 @@ export class AssistedInstaller implements Installer {
       role: host.role === 'master' || host.role === 'worker' ? host.role : 'auto',
       registered: host.created_at ?? '',
       ready: host.status === 'known',
+      joined: JOINED_STATUSES.includes(host.status),
+      ...(FAILED_STATUSES.includes(host.status) ? { failed: host.status } : {}),
     })).sort((a: InstallerHost, b: InstallerHost): number => a.name.localeCompare(b.name));
   }
 
@@ -255,6 +264,54 @@ export class AssistedInstaller implements Installer {
   async credentials_get(ids: InstallerIds): Promise<InstallerCredentials> {
     const credentials = json_read(await this.call('GET', `${ASSISTED_API}/clusters/${ids.clusterId}/credentials`, [200]), ASSISTED_ANSWERS.credentials, 'GET /clusters/…/credentials');
     return { username: credentials.username, password: credentials.password, consoleUrl: credentials.console_url };
+  }
+
+  /**
+   * Imports the installed cluster as a day-2 cluster (kind `AddHostsCluster`),
+   * the documented way to add hosts to a cluster the Assisted Installer made:
+   * `POST /v2/clusters/import` with the cluster's name, its API's DNS name and
+   * the installed cluster's own id (`openshift_cluster_id`, which the
+   * installer keeps on the day-1 cluster), whose installer answers 201 with
+   * the day-2 cluster. Sources: assisted-service `swagger.yaml`
+   * (`v2ImportCluster`, `import-cluster-params`),
+   * https://github.com/openshift/assisted-service/blob/master/swagger.yaml, and
+   * Red Hat's "Adding hosts with the API",
+   * https://docs.redhat.com/en/documentation/openshift_container_platform_installation/4.13/html/installing_openshift_container_platform_with_the_assisted_installer/expanding-the-cluster
+   *
+   * @param ids - The installed cluster's ids.
+   * @param request - Its name and DNS zone.
+   * @returns The day-2 cluster and the version it runs.
+   *
+   * @example
+   * ```ts
+   * const imported: DayTwoImport = await installer.dayTwo_import(ids, { name: 'solo', baseDomain: 'oci.example.org' });
+   * ```
+   */
+  async dayTwo_import(ids: InstallerIds, request: DayTwoImportRequest): Promise<DayTwoImport> {
+    const installed = json_read(await this.call('GET', `${ASSISTED_API}/clusters/${ids.clusterId}`, [200]), ASSISTED_ANSWERS.installed, 'GET /clusters/…');
+    // Red Hat's names for the import's fields (`import-cluster-params`).
+    const body: Record<string, string> = Object.fromEntries([
+      ['name', request.name], ['api_vip_dnsname', `api.${request.name}.${request.baseDomain}`],
+      ['openshift_cluster_id', installed.openshift_cluster_id], ['openshift_version', installed.openshift_version],
+    ]);
+    const made = json_read(await this.call('POST', `${ASSISTED_API}/clusters/import`, [201], body), ASSISTED_ANSWERS.made, 'POST /clusters/import');
+    return { clusterId: made.id, version: installed.openshift_version };
+  }
+
+  async dayTwoEnv_create(request: DayTwoEnvRequest): Promise<string> {
+    const pullSecret: string = await this.pullSecret_get();
+    // Red Hat's names for an infra-env's fields, as the install's own infra-env is made.
+    const body: Record<string, string> = Object.fromEntries([
+      ['name', `${request.name}-day2-infra-env`], ['cluster_id', request.clusterId], ['pull_secret', pullSecret], ['ssh_authorized_key', this.options.sshPublicKey().trim()],
+      ['image_type', 'minimal-iso'], ['cpu_architecture', 'x86_64'], ['openshift_version', request.version],
+    ]);
+    const infraEnv = json_read(await this.call('POST', `${ASSISTED_API}/infra-envs`, [201], body), ASSISTED_ANSWERS.made, 'POST /infra-envs');
+    return infraEnv.id;
+  }
+
+  async host_install(ids: InstallerIds, host: InstallerHost): Promise<void> {
+    // `v2InstallHost`: a day-2 host is installed one at a time, once it reads `known`.
+    await this.call('POST', `${ASSISTED_API}/infra-envs/${ids.infraEnvId}/hosts/${host.id}/actions/install`, [202]);
   }
 
   async cluster_delete(ids: InstallerIds): Promise<void> {

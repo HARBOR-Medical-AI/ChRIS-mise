@@ -43,7 +43,7 @@ export function familyShape_resolve(family: string): { shape: string; vcpuPerOcp
  * @returns The variables.
  * @throws Error - When the vCPU is not whole OCPUs, or the tier is unknown.
  */
-function pool_variables(prefix: string, pool: NodePool, family: string): Record<string, string> {
+export function pool_variables(prefix: string, pool: NodePool, family: string): Record<string, string> {
   const { shape, vcpuPerOcpu } = familyShape_resolve(family);
   if (pool.vcpu % vcpuPerOcpu !== 0) throw new Error(`${prefix}: ${pool.vcpu} vCPU is not whole OCPUs on ${family} (${vcpuPerOcpu} vCPU an OCPU)`);
   const vpus: number | undefined = TIER_VPUS[pool.bootTier];

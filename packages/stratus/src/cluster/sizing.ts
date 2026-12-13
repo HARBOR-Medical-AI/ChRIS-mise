@@ -105,6 +105,34 @@ export function specCostWhole_compute(spec: ClusterSpec, shape: CloudShape | und
 }
 
 /**
+ * What a number of workers at a spec's worker size cost an hour: their
+ * compute and memory, and their boot volumes at their tier when the list
+ * prices storage. What a day-2 batch adds to a cluster's bill.
+ *
+ * @param spec - The spec: the workers' size.
+ * @param count - How many workers.
+ * @param shape - Its family's shape.
+ * @param prices - The shapes' price list.
+ * @param services - Storage prices, or null.
+ * @returns The cost, or null when the shape is not priced.
+ *
+ * @example
+ * ```ts
+ * const added: SpecCost | null = workersCost_compute(spec, 2, shape, prices, services);
+ * ```
+ */
+export function workersCost_compute(spec: ClusterSpec, count: number, shape: CloudShape | undefined, prices: ReadonlyArray<CloudPrice>, services: ServicePrices | null): SpecCost | null {
+  const price: CloudPrice | undefined = shape === undefined ? undefined : prices.find((entry: CloudPrice): boolean => entry.shape === shape.name);
+  if (price === undefined) return null;
+  const vcpu: number = count * spec.workers.vcpu;
+  const gib: number = count * spec.workers.ramGib;
+  const bootGib: number = count * spec.workers.bootGib;
+  const boot: number = services === null ? 0 : (bootGib * (services.volumeGibMonth + (TIER_VPUS[spec.workers.bootTier] ?? 10) * services.vpuGibMonth)) / HOURS_A_MONTH;
+  const covers: string = `${String(count)} worker${count === 1 ? '' : 's'}: compute and memory (${String(vcpu)} vCPU, ${String(gib)} GiB)${services === null ? '' : `, ${String(bootGib)} GiB of boot volume`}`;
+  return { hourly: vcpu * price.vcpuHour + gib * price.gibHour + boot, currency: price.currency, covers };
+}
+
+/**
  * Money as the operator reads it.
  *
  * @param cost - The cost.

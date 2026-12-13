@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { HeadlessSurface, surface_set, type CommandEnvelope } from '@fnndsc/brasa/core';
 import { ansi_strip } from '@fnndsc/menu';
 import { kubeconfig_read, KubeError, type KubeApi } from '../src/kube/kube.js';
-import { FakeKube, fakeVerifyReach, type FakeNode } from '../src/kube/fakeKube.js';
+import { FakeKube, verifyReach_fake, type FakeNode } from '../src/kube/fakeKube.js';
 import { cpuFree_read, cpuQuantity_parse, verify_run, type VerifyContext } from '../src/cluster/verify.js';
 import { FakeDriver, fakeCloud_sample } from '../src/cloud/fake/driver.js';
 import { ClusterStore } from '../src/cluster/state.js';
@@ -23,7 +23,7 @@ const NODES: FakeNode[] = [0, 1, 2].map((n: number): FakeNode => ({ name: `harbo
 
 /** A context over a cluster, the fake world's DNS and console. */
 function context_of(kube: KubeApi, probe: boolean, extra: Partial<VerifyContext> = {}): VerifyContext {
-  const reach = fakeVerifyReach((): FakeNode[] => NODES);
+  const reach = verifyReach_fake((): FakeNode[] => NODES);
   return {
     kube, resolve: reach.resolve, https_status: reach.https_status, cluster: 'harbor', baseDomain: 'oci.example.org', shape: 'VM.Standard.E5.Flex', expectedNodes: 3,
     addresses: { api: '10.0.0.10', apiInt: '10.0.0.11', apps: '10.0.0.12' }, probe, probeTimeoutMs: 1000, pollMs: 0, ...extra,
@@ -104,7 +104,7 @@ describe('cluster verify', () => {
     store = new ClusterStore(join(root, 'clusters'));
     const clusters: ClusterTree = new ClusterTree({ owner: (): string => 'r', now: (): Date => new Date(), store });
     const driver: FakeDriver = new FakeDriver(fakeCloud_sample());
-    const verifyReach = fakeVerifyReach((): FakeNode[] => NODES);
+    const verifyReach = verifyReach_fake((): FakeNode[] => NODES);
     context = { clusters, driver, region: (): string => 'us-ashburn-1', clustersPath: (): string => '/d', build: { clusters, store, driver, region: (): string => 'us-ashburn-1', deps: null, builder: null, baseDomain: 'oci.example.org', verifyReach } };
     store.create({ name: 'harbor', created: 'now', region: 'us-ashburn-1', baseDomain: 'oci.example.org', steps: {}, ids: { apiIp: '10.0.0.10', apiIntIp: '10.0.0.11', appsIp: '10.0.0.12' } }, SPEC_DEFAULT);
     surface_set(new HeadlessSurface());

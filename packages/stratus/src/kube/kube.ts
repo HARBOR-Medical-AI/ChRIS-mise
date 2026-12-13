@@ -43,6 +43,8 @@ export interface KubeApi {
   json_post(path: string, body: unknown): Promise<unknown>;
   /** Deletes the object at a path. */
   delete(path: string): Promise<void>;
+  /** Replaces the object at a path (a certificate signing request's `/approval`). */
+  json_put?(path: string, body: unknown): Promise<unknown>;
 }
 
 /** The parts of a kubeconfig read. */

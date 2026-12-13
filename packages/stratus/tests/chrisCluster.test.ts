@@ -22,7 +22,7 @@ import type { ClusterRecord, ClusterStore } from '../src/cluster/state.js';
 import { STEPS_SOURCE, type BuildDeps } from '../src/cluster/steps.js';
 import { builtCluster_read, type ShownCluster } from '../src/cluster/view.js';
 import type { ChrisCommandContext } from '../src/commands/chris.js';
-import { fakeChrisWork, fakeVerifyReach } from '../src/kube/fakeKube.js';
+import { fakeChrisWork, verifyReach_fake } from '../src/kube/fakeKube.js';
 import type { ChrisCall, ChrisWork } from '../src/kube/chris.js';
 import { NetStore } from '../src/net/state.js';
 import { VmStore } from '../src/vm/state.js';
@@ -67,7 +67,7 @@ describe('chris deploy <name> --on <cluster>', () => {
     world = new FakeBuildWorld(0);
     work = new CountedWork();
     const builder: FakeCloudBuilder = new FakeCloudBuilder(world);
-    const deps: BuildDeps = { store: clusters, builder, installer: new FakeInstaller(world), zones: 3, version: '4.22', pollMs: 0, hostsWaitMs: 0, installWaitMs: 0, reach: fakeVerifyReach(() => []), chris: work };
+    const deps: BuildDeps = { store: clusters, builder, installer: new FakeInstaller(world), zones: 3, version: '4.22', pollMs: 0, hostsWaitMs: 0, installWaitMs: 0, reach: verifyReach_fake(() => []), chris: work };
     context = {
       vms: new VmStore(join(root, 'vms')), nets: new NetStore(join(root, 'nets')), builder,
       resolve: async (): Promise<string[]> => [], nameservers_get: async (): Promise<string[]> => [], registrar: null, status_get: async (): Promise<number | null> => 200,
