@@ -12,20 +12,20 @@
 #   cube.enablePodAffinityWorkaround  true only when the storebase claim is
 #                                     ReadWriteOnce, with the pin below
 #   pfcon.nodeSelector                kubernetes.io/hostname=<the pinned node>
-#   pfcon.pman.extraEnv.NODE_SELECTOR (the same node, for plugin jobs: in
-#                                     fnndsc/chris 1.0.8, pfcon 5.2.3 still
-#                                     schedules through pman 6.1.0, a second
-#                                     container in pfcon's pod, and
-#                                     pfcon.pman is the chart's key for it;
-#                                     pman's merge into pfcon 6 is not in
-#                                     this chart)
+#   pfcon.jobs.nodeSelector           the same node, for plugin jobs: in
+#                                     fnndsc/chris 1.1.0 pfcon 5.3.1 is one
+#                                     container that makes the plugin Jobs
+#                                     itself, under a Role in the release's
+#                                     namespace, and reads this selector as
+#                                     NODE_SELECTOR
 #   pfcon.storage.size, postgresql.primary.persistence.size,
 #   rabbitmq.persistence.size         the spec's chris sizes
 #
-# The chart's Bitnami subcharts pin docker.io/bitnami tags that now live only
-# under docker.io/bitnamilegacy; one is hard-coded in the heart pod's init
-# container, so values cannot fix it. chris-deploy applies a cluster-wide
-# ImageTagMirrorSet instead.
+# The chart pulls its postgresql, rabbitmq and nats images, and the heart
+# pod's init container, from docker.io/bitnamilegacy (with
+# global.security.allowInsecureImages, the chart's own default), so no image
+# mirror is needed. No pfcon.pman key may be set: the chart fails its render
+# on one.
 
 global:
   # Bitnami subcharts (postgresql, rabbitmq, nats): drop the charts' fixed

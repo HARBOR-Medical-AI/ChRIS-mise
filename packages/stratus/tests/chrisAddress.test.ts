@@ -18,7 +18,7 @@ import { object_apply } from '../src/kube/objects.js';
 const APPS: string = 'apps.harbor.oci.chrisproject.org';
 const ZONE: string = 'oci.chrisproject.org';
 const APPS_IP: string = '203.0.113.12';
-const WAITS: ChrisWaits = { pollMs: 0, mirrorReactMs: 0, mirrorWaitMs: 0, rolloutWaitMs: 0, seedWaitMs: 0, dnsWaitMs: 50, operatorWaitMs: 50, certificateWaitMs: 50 };
+const WAITS: ChrisWaits = { pollMs: 0, rolloutWaitMs: 0, seedWaitMs: 0, dnsWaitMs: 50, operatorWaitMs: 50, certificateWaitMs: 50 };
 const LE_ISSUER: string = 'C=US, O=Let\'s Encrypt, CN=R11';
 
 /** A cluster that answers from what was made, and from a table for what the operator and cert-manager would make. */
