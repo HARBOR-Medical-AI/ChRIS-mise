@@ -16,7 +16,7 @@
 import { afterEach, describe, it, expect, jest } from '@jest/globals';
 import type { QuietAnswer, ScriptHooks } from '../../src/features/script/hooks.js';
 import { VmScreen } from '../../src/features/vm/screen.js';
-import { DOMAIN_GLYPHS, DOMAIN_TYPES } from '../../src/features/vm/machines.js';
+import { DOMAIN_GLYPHS, DOMAIN_TYPES, hostLocalName_pick } from '../../src/features/vm/machines.js';
 import { leverFloor_derive, serviceDraft_why, vmServices_change, vmServices_read } from '../../src/features/vm/model.js';
 import { chrisQuestion_plain } from '../../src/features/vm/run.js';
 import type { AskAbout } from '../../src/features/script/model.js';
@@ -857,7 +857,7 @@ describe('the VM controller', () => {
       ['COMPLETE', 'minimal + Orthanc, pfdcm, oxidicom (the PACS side)', 'floor to be set', 'not built yet'],
     ]);
     const complete: HTMLElement = [...screen.root.querySelectorAll<HTMLElement>('.vm-profile-listing .listing-row')][1] as HTMLElement;
-    expect(complete.classList.contains('vm-profile-unoffered')).toBe(true);
+    expect(complete.classList.contains('vm-row-unoffered')).toBe(true);
     complete.click();
     await settle();
     expect(screen.root.querySelector('.vm-chris .ss-line-text')?.textContent).not.toContain('--profile complete');
@@ -1856,12 +1856,60 @@ describe('TYPE, a new Trusted Domain\'s first decision', () => {
     await settle();
     const rows: HTMLElement[] = typeRows(screen.root);
     expect(rows.map((row: HTMLElement): string => row.querySelector('.vm-cell-name')?.textContent ?? '')).toEqual(DOMAIN_TYPES.map((type) => type.label));
-    expect(rows.map((row: HTMLElement): string => row.querySelector('.vm-cell-runs')?.textContent ?? '')).toEqual(['Compose', 'Kubernetes']);
+    expect(rows.map((row: HTMLElement): string => row.querySelector('.vm-cell-runs')?.textContent ?? '')).toEqual(['Compose', 'Kubernetes', 'Docker / Podman']);
     expect(rows.map((row: HTMLElement): string => row.querySelector('.vm-cell-what')?.textContent ?? '')).toEqual(DOMAIN_TYPES.map((type) => type.what));
-    // Only what can be built is drawn.
-    expect(screen.root.querySelector('.vm-types-listing')?.textContent).not.toContain('METAL');
+    // Each type's TYPE is the listing's pill, the TRUSTED DOMAINS name's capsule; the command-line note is gone.
+    expect(rows.map((row: HTMLElement): string => row.querySelector('.vm-cell-name .listing-press.listing-capsule')?.textContent ?? '')).toEqual(['VM', 'OPENSHIFT', 'HOST']);
+    expect(screen.root.querySelector('.vm-types')?.textContent).not.toContain('declared on the command line');
     screen.dispose();
     screen.root.remove();
+  });
+
+  it('HOST declares this machine at a press, reads the hosts again, and shows TRUSTED DOMAINS with it', async () => {
+    const { screen, sent } = emptyScreen_make();
+    try {
+      await screen.vm_open('');
+      await settle();
+      HOSTS_ANSWER = { hosts: [{ ...LAB_HOST, name: 'local', reach: 'local', address: 'localhost', user: null }] };
+      typeRow(screen.root, 'HOST')?.querySelector<HTMLButtonElement>('.listing-press')?.click();
+      await settle(16);
+      expect(sent).toEqual(['host new local --local']);
+      expect(screen.view_get()).toBe('machines');
+      expect([...screen.root.querySelectorAll('.vm-machines-listing .vm-row-kind-metal .vm-cell-name')].map((cell) => cell.textContent)).toEqual(['local']);
+    } finally {
+      HOSTS_ANSWER = null;
+      screen.dispose();
+      screen.root.remove();
+    }
+  });
+
+  it('HOST on a machine declared already stands greyed, says as what, wears no pill, and a press sends nothing', async () => {
+    HOSTS_ANSWER = { hosts: [{ ...LAB_HOST, name: 'laptop', reach: 'local', address: 'localhost', user: null }] };
+    const { screen, sent } = emptyScreen_make();
+    try {
+      await screen.vm_open('');
+      await settle();
+      button_named(screen.root, 'TYPE')?.click();
+      await settle();
+      const host: HTMLElement | undefined = typeRow(screen.root, 'HOST');
+      expect(host?.classList.contains('vm-row-unoffered')).toBe(true);
+      expect(host?.classList.contains('listing-activatable')).toBe(false);
+      expect(host?.querySelector('.vm-cell-what')?.textContent).toBe('declared as laptop');
+      expect(host?.querySelector('.listing-press')).toBeNull();
+      host?.click();
+      await settle();
+      expect(sent).toEqual([]);
+      expect(screen.view_get()).toBe('type');
+    } finally {
+      HOSTS_ANSWER = null;
+      screen.dispose();
+      screen.root.remove();
+    }
+  });
+
+  it('HOST names this machine local, or local-2 when a host reached over ssh holds the name', () => {
+    expect(hostLocalName_pick([])).toBe('local');
+    expect(hostLocalName_pick([{ ...LAB_HOST, name: 'local' }, { ...LAB_HOST, name: 'local-2' }] as unknown as Parameters<typeof hostLocalName_pick>[0])).toBe('local-3');
   });
 
   it('VM opens the new machine\'s NEW · SPEC', async () => {

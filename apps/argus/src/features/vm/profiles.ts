@@ -98,7 +98,7 @@ export class ChrisSettings {
           this.face.screen_draw();
         },
         row: {
-          className: (row: ProfileRow): string => `vm-profile-row${row.chosen ? ' vm-profile-chosen' : ''}${row.why !== null ? ' vm-profile-unoffered' : ''}`,
+          className: (row: ProfileRow): string => `vm-profile-row${row.chosen ? ' vm-profile-chosen' : ''}${row.why !== null ? ' vm-row-unoffered' : ''}`,
           decorate: (element: HTMLElement, row: ProfileRow): void => { element.title = row.why !== null ? `not offered: ${row.why}` : row.chosen ? 'the profile the line declares' : `chooses ${row.name}`; },
         },
         empty: (): HTMLElement => el('p', 'tdc-prose tdc-quiet', 'stratus knows no ChRIS profile.'),

@@ -1,12 +1,13 @@
 /**
- * @file The door of the controller (docs/stratus.adoc, D17 revised, and the D18 amendment): TRUSTED DOMAINS, every Trusted Domain the tenancy holds as an ARGUS listing (its mount kept across draws, so its caps, widths and order are), each naming the kind it stands on (VM, OPENSHIFT, METAL with its engine: a declared host and the CUBEs found on it, read-only, `hosts.ts`), with + NEW TRUSTED DOMAIN; TYPE, the first decision of a new Trusted Domain (the operator, 2026-12-12), the types it can be as a listing over the same markup, each one entry of `DOMAIN_TYPES` so a type added later (k8s, slurm) is one more entry, and only a type this surface can build listed (METAL, k8s and slurm are not drawn: a control offers only what can be done; a host is declared with `host new` on the command line); and MACHINE, the facts of a machine this session can only see. Built and held by the controller; reached through its face.
+ * @file The door of the controller (docs/stratus.adoc, D17 revised, and the D18 amendment): TRUSTED DOMAINS, every Trusted Domain the tenancy holds as an ARGUS listing (its mount kept across draws, so its caps, widths and order are), each naming the kind it stands on (VM, OPENSHIFT, METAL with its engine: a declared host and the CUBEs found on it, read-only, `hosts.ts`), with + NEW TRUSTED DOMAIN; TYPE, the first decision of a new Trusted Domain (the operator, 2026-12-12), the types it can be as a listing over the same markup, each one entry of `DOMAIN_TYPES` so a type added later (k8s, slurm) is one more entry, and only a type this surface can make listed (k8s and slurm are not drawn: a control offers only what can be done); HOST declares this machine's Docker or Podman at a press (`host new <name> --local`) and stands greyed, opening nothing, once this machine is declared; each type's TYPE is the listing's pressable pill; and MACHINE, the facts of a machine this session can only see. Built and held by the controller; reached through its face.
  *
  * Key components:
  * `VmMachines`: TRUSTED DOMAINS as a listing, MACHINE's facts.
  * `DomainRow`, `domainRows_make`: one Trusted Domain as the listing reads it.
  * `DOMAIN_CONTROL`, `DOMAIN_GLYPHS`, `domain_opens`: its row's control, the kind's glyph, a capsule when the row opens.
  * `DomainType`, `DOMAIN_TYPES`: the types a new Trusted Domain can be, declared.
- * `VmTypes`: TYPE as a listing, a press on a row opening that type's NEW.
+ * `hostLocal_find`, `hostLocalName_pick`, `hostLocal_declare`: HOST, this machine declared as a host.
+ * `VmTypes`: TYPE as a listing, a press on a row opening that type's NEW (or, for HOST, declaring it).
  *
  * Typical usage:
  * ```ts
@@ -21,7 +22,7 @@ import type { ClusterSummary, HostSummary, VmCostRate, VmStatusRow } from '@fnnd
 
 import type { VmFace } from './face.js';
 import { hostCubes_words, hostKind_words, hostRead_words, hostRow_title, hostState_words } from './hosts.js';
-import { TYPE_KEY, vmCondition_derive } from './model.js';
+import { MACHINES_KEY, TYPE_KEY, vmCondition_derive } from './model.js';
 import { indexTrack_fold } from './parts.js';
 import { HOURS_PER_MONTH, money_text } from '../controller/model.js';
 import { Listing } from '../roster/listing.js';
@@ -311,8 +312,8 @@ export class VmMachines {
   }
 }
 
-/** What a type's row opens through: a new machine here, or a new cluster in the cluster controller. */
-export type DomainTypeFace = Pick<VmFace, 'vmNew_open' | 'clusterNew_open'>;
+/** What a type's row opens through: a new machine here, a new cluster in the cluster controller, or this machine declared as a host and the hosts read again. */
+export type DomainTypeFace = Pick<VmFace, 'vmNew_open' | 'clusterNew_open' | 'hosts' | 'hosts_read' | 'line_send' | 'view_press'>;
 
 /**
  * One type a new Trusted Domain can be: the kind it stands on, its name on
@@ -333,11 +334,74 @@ export interface DomainType {
   what: string;
   /** What runs ChRIS on it. */
   runtime: string;
-  /** Opens its NEW. */
+  /** Why its row opens nothing, read from the hosts declared here (`declared as local`); absent, or null, it opens. */
+  held_read?(hosts: ReadonlyArray<HostSummary>): string | null;
+  /** Opens its NEW, or makes it at once. */
   seat_open(face: DomainTypeFace): void;
 }
 
-/** The types a new Trusted Domain can be, in the order TYPE lists them. Only what can be built is here. */
+/**
+ * The host declared as this machine, if one is: the hosts `host status` read, reached locally.
+ *
+ * @param hosts - The hosts declared here.
+ * @returns The local host, or null.
+ *
+ * @example
+ * ```ts
+ * const local: HostSummary | null = hostLocal_find(face.hosts);
+ * ```
+ */
+export function hostLocal_find(hosts: ReadonlyArray<HostSummary>): HostSummary | null {
+  return hosts.find((host: HostSummary): boolean => host.reach === 'local') ?? null;
+}
+
+/**
+ * Why HOST opens nothing: this machine is declared already, and as what.
+ *
+ * @param hosts - The hosts declared here.
+ * @returns `declared as <name>`, or null when this machine is not declared.
+ */
+function hostLocalHeld_read(hosts: ReadonlyArray<HostSummary>): string | null {
+  const local: HostSummary | null = hostLocal_find(hosts);
+  return local === null ? null : `declared as ${local.name}`;
+}
+
+/**
+ * The name HOST declares this machine as: `local`, or `local-2` and on when a host of that name is declared (reached over ssh), so a press never redeclares another host.
+ *
+ * @param hosts - The hosts declared here.
+ * @returns The name, within `host new`'s `^[a-z][a-z0-9-]{0,31}$`.
+ *
+ * @example
+ * ```ts
+ * hostLocalName_pick([]); // 'local'
+ * ```
+ */
+export function hostLocalName_pick(hosts: ReadonlyArray<HostSummary>): string {
+  const taken: Set<string> = new Set(hosts.map((host: HostSummary): string => host.name));
+  let name: string = 'local';
+  for (let count: number = 2; taken.has(name); count++) name = `local-${String(count)}`;
+  return name;
+}
+
+/**
+ * HOST pressed: this machine declared with `host new <name> --local`, run through the console as every seat's line is; the hosts read again, and on a declaration done, TRUSTED DOMAINS, where the host and the CUBEs found on it list.
+ *
+ * @param face - The controller's lines, hosts and seats.
+ * @returns When the hosts are read again.
+ *
+ * @example
+ * ```ts
+ * void hostLocal_declare(face);
+ * ```
+ */
+export async function hostLocal_declare(face: DomainTypeFace): Promise<void> {
+  const done: boolean = await face.line_send(`host new ${hostLocalName_pick(face.hosts)} --local`, null);
+  await face.hosts_read();
+  if (done) face.view_press(MACHINES_KEY);
+}
+
+/** The types a new Trusted Domain can be, in the order TYPE lists them. Only what can be made here is here: built (VM, OPENSHIFT), or declared at a press (HOST). */
 export const DOMAIN_TYPES: ReadonlyArray<DomainType> = [
   {
     kind: 'VM',
@@ -352,6 +416,14 @@ export const DOMAIN_TYPES: ReadonlyArray<DomainType> = [
     what: 'An OpenShift cluster sized in the tenancy, ChRIS deployed onto it.',
     runtime: 'Kubernetes',
     seat_open(face: DomainTypeFace): void { face.clusterNew_open(); },
+  },
+  {
+    kind: 'METAL',
+    label: 'HOST',
+    what: 'This machine\'s Docker or Podman; the CUBEs already running on it list as found.',
+    runtime: 'Docker / Podman',
+    held_read(hosts: ReadonlyArray<HostSummary>): string | null { return hostLocalHeld_read(hosts); },
+    seat_open(face: DomainTypeFace): void { void hostLocal_declare(face); },
   },
 ];
 
@@ -376,16 +448,6 @@ function typeLabel_read(type: DomainType): string {
 }
 
 /**
- * What a type is, in one plain line.
- *
- * @param type - The type.
- * @returns Its line.
- */
-function typeWhat_read(type: DomainType): string {
-  return type.what;
-}
-
-/**
  * What runs ChRIS on a type.
  *
  * @param type - The type.
@@ -393,26 +455,6 @@ function typeWhat_read(type: DomainType): string {
  */
 function typeRuntime_read(type: DomainType): string {
   return type.runtime;
-}
-
-/**
- * A type's row classes, in the door's markup.
- *
- * @param type - The type.
- * @returns The classes.
- */
-function typeRow_class(type: DomainType): string {
-  return `vm-row vm-row-type vm-row-kind-${type.kind.toLowerCase()}`;
-}
-
-/**
- * A type's row title: what a press makes.
- *
- * @param element - The row.
- * @param type - The type.
- */
-function typeRow_decorate(element: HTMLElement, type: DomainType): void {
-  element.title = `a new ${type.label} Trusted Domain`;
 }
 
 /**
@@ -471,7 +513,7 @@ export class VmTypes {
   private typeListingMount: HTMLElement | null = null;
 
   /**
-   * TYPE: a row per type a new Trusted Domain can be, a press on the row opening that type's NEW.
+   * TYPE: a row per type a new Trusted Domain can be, its TYPE a pill, a press on the row opening that type's NEW; HOST, once this machine is declared, greyed and opening nothing.
    *
    * @returns The seat's section.
    *
@@ -487,16 +529,16 @@ export class VmTypes {
       this.typeListingMount.setAttribute('aria-label', 'The types a new Trusted Domain can be');
       this.typeListing = new Listing<DomainType>({
         mount: this.typeListingMount,
-        traits: VmTypes.typeTraits_declare(),
+        traits: this.typeTraits_declare(),
         key: typeKey_read,
         caps: 'root',
         activate: this.type_open.bind(this),
-        row: { className: typeRow_class, decorate: typeRow_decorate },
+        activatable: this.type_opens.bind(this),
+        row: { className: this.typeRow_class.bind(this), decorate: this.typeRow_decorate.bind(this) },
         empty: typesNone_make,
       });
     }
-    // A host that runs Docker or Podman is not built here: it is declared, and its CUBEs then list as found.
-    list.append(this.typeListingMount, el('p', 'tdc-prose tdc-quiet', 'A host that already runs Docker or Podman is declared on the command line: host new.'));
+    list.append(this.typeListingMount);
     this.typeListing?.rows_set([{ key: 'types', rows: [...DOMAIN_TYPES] }], { field: 'types' });
     indexTrack_fold(this.typeListingMount);
     return [list];
@@ -508,20 +550,72 @@ export class VmTypes {
    * @param type - The row pressed.
    */
   private type_open(type: DomainType): void {
-    if (this.face.busy !== null) return;
+    if (this.face.busy !== null || !this.type_opens(type)) return;
     this.face.hooks.voice.pill(type.label);
     type.seat_open(this.face);
   }
 
   /**
-   * The listing's columns: the type, what it is, what runs ChRIS on it.
+   * Why a type's row opens nothing, as the hosts read now say: HOST once this machine is declared.
+   *
+   * @param type - The type.
+   * @returns The why, or null when the row opens.
+   */
+  private typeHeld_read(type: DomainType): string | null {
+    return type.held_read?.(this.face.hosts) ?? null;
+  }
+
+  /**
+   * What a type is, in one plain line; on a held row, why it opens nothing.
+   *
+   * @param type - The type.
+   * @returns Its line.
+   */
+  private typeWhat_read(type: DomainType): string {
+    return this.typeHeld_read(type) ?? type.what;
+  }
+
+  /**
+   * Whether a type's row opens: its pill, a press on the row.
+   *
+   * @param type - The type.
+   * @returns True unless the type is held.
+   */
+  private type_opens(type: DomainType): boolean {
+    return this.typeHeld_read(type) === null;
+  }
+
+  /**
+   * A type's row classes, in the door's markup: a held row greyed, as a profile not offered is.
+   *
+   * @param type - The type.
+   * @returns The classes.
+   */
+  private typeRow_class(type: DomainType): string {
+    return `vm-row vm-row-type vm-row-kind-${type.kind.toLowerCase()}${this.type_opens(type) ? '' : ' vm-row-unoffered'}`;
+  }
+
+  /**
+   * A type's row title: what a press makes, or why it makes nothing.
+   *
+   * @param element - The row.
+   * @param type - The type.
+   */
+  private typeRow_decorate(element: HTMLElement, type: DomainType): void {
+    const held: string | null = this.typeHeld_read(type);
+    element.title = held === null ? `a new ${type.label} Trusted Domain` : `this machine is ${held}`;
+  }
+
+  /**
+   * The listing's columns: the type (a pill on a row that opens), what it is (or, on a held row, why it opens nothing), what runs ChRIS on it.
    *
    * @returns The columns.
    */
-  private static typeTraits_declare(): ReadonlyArray<ListingTrait<DomainType>> {
+  private typeTraits_declare(): ReadonlyArray<ListingTrait<DomainType>> {
+    const type_opens: (type: DomainType) => boolean = this.type_opens.bind(this);
     return [
-      { key: 'type', label: 'TYPE', className: 'vm-cell-name', width: 'minmax(7em, 9em)', cell: typeLabel_read },
-      { key: 'what', label: 'WHAT IT IS', className: 'vm-cell-what', width: 'minmax(16em, 1fr)', cell: typeWhat_read },
+      { key: 'type', label: 'TYPE', className: 'vm-cell-name', width: 'minmax(7em, 9em)', cell: typeLabel_read, press: { row_opens(type: DomainType): boolean { return type_opens(type); } } },
+      { key: 'what', label: 'WHAT IT IS', className: 'vm-cell-what', width: 'minmax(16em, 1fr)', cell: this.typeWhat_read.bind(this) },
       { key: 'runs', label: 'RUNS', className: 'vm-cell-runs', width: 'minmax(7em, 9em)', shed: 1, cell: typeRuntime_read },
     ];
   }

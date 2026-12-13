@@ -90,9 +90,6 @@ body[data-takeover='vm'] > *:not(#vm-controller) { visibility: hidden; }
 .vm-listing { display: flex; flex-direction: column; flex: none; }
 .vm-listing > .listing-field { flex: none; overflow: visible; }
 .vm-listing > .roster-order { position: static; z-index: auto; flex: none; }
-.vm-row { cursor: pointer; }
-/* A host's row is read-only: found, never built here; it opens nothing. */
-.vm-row.vm-row-kind-metal { cursor: default; }
 .vm-cell-name { color: var(--butter); font-size: 1.05rem; letter-spacing: 0.06em; }
 .vm-cell-state { color: var(--harvestgold); font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; }
 .vm-cell-address, .vm-cell-size, .vm-cell-data, .vm-cell-chris, .vm-cell-cost, .vm-cell-read { font-family: var(--face-data); font-size: 0.8rem; color: var(--honey); }
@@ -174,7 +171,8 @@ body[data-takeover='vm'] > *:not(#vm-controller) { visibility: hidden; }
 .vm-cell-field { color: var(--orange); letter-spacing: 0.12em; }
 .vm-cell-set, .vm-cell-runs { font-family: var(--face-data); font-size: 0.9rem; color: var(--honey); }
 .vm-chris-profiles-head { display: flex; align-items: baseline; gap: 1rem; }
-.vm-profile-unoffered { opacity: 0.55; cursor: default; }
+/* A row offered nothing (a profile not offered, TYPE's HOST on a machine declared already): greyed, pressing nothing. */
+.vm-row-unoffered { opacity: 0.55; cursor: default; }
 .vm-profile-chosen .vm-cell-name, .vm-profile-chosen .vm-cell-state { color: var(--butter); }
 
 /* The VM LOG folds (the operator, 2026-11-07): shut, it keeps its newest line; its strip opens it. */
