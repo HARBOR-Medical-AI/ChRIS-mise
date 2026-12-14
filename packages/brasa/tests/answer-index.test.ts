@@ -242,7 +242,8 @@ describe('a listing handed on whole (#1103)', () => {
 
   it('${listing} is the held listing\'s leaf rows, and nothing before anything listed', async () => {
     answer_forget();
-    expect(await reference_resolve('listing')).toBeNull();
+    // Nothing there: no values, which a bare ${listing} refuses and ${listing:-…} reads as not given.
+    expect(await reference_resolve('listing')).toEqual({ values: [] });
     answer_note('pacs.query', pacs, 'query x');
     expect(await reference_resolve('listing')).toEqual({ values: ['/q/st1/se1', '/q/st1/se2'] });
   });

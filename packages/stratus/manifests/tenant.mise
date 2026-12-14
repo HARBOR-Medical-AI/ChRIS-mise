@@ -17,13 +17,14 @@
 # CUBE's public host: a host name (blt.chrisproject.org), or one label under
 # the cluster's apps domain (`cube` is the cluster's own cube.apps.<name>.<zone>).
 # ACME_EMAIL is the Let's Encrypt account a trusted certificate for that host
-# is asked for by; ISSUER is staging or production (the default). Each one not
-# given is `kept`: the ChRIS keeps what its record holds, so a replay never
-# moves a chosen host back, and a first deploy takes the cluster's own host
-# behind the router's certificate.
-@param        CUBE_HOST = kept
-@param        ACME_EMAIL = kept
-@param        ISSUER = kept
+# is asked for by; ISSUER is staging or production (the default). Each one is
+# empty unless given, and an empty one leaves its option off the deploy line
+# (${X:+…}): the ChRIS keeps what its record holds, so a replay never moves a
+# chosen host back, and a first deploy takes the cluster's own host behind the
+# router's certificate.
+@param        CUBE_HOST =
+@param        ACME_EMAIL =
+@param        ISSUER =
 @answers      TENANT
 
 # Only a cluster built here is built on; an adopted one is planned against.
@@ -37,6 +38,6 @@ expect cluster ${NAME} verify eq 10
 
 # ChRIS on it is a thing of its own, named as the cluster is: deploy, seed and
 # smoke, one task that resumes at the phase that failed, at CUBE_HOST.
-chris deploy ${NAME} --on ${NAME} --profile minimal --cube-host ${CUBE_HOST} --acme-email ${ACME_EMAIL} --issuer ${ISSUER}
+chris deploy ${NAME} --on ${NAME} --profile minimal ${CUBE_HOST:+--cube-host ${CUBE_HOST}} ${ACME_EMAIL:+--acme-email ${ACME_EMAIL}} ${ISSUER:+--issuer ${ISSUER}}
 
 TENANT=$(cluster ${NAME})

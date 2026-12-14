@@ -286,6 +286,15 @@ describe('command_dispatchEnvelope: dispatch by word', () => {
     expect(mockLs).toHaveBeenCalledWith(expect.objectContaining({ operands: { path: ['/home/chris/data with spaces'] }, options: expect.objectContaining({ long: true }) }));
   });
 
+  it('refuses a line whose command word expands to nothing: ${X:+verb} is not a branch', async () => {
+    delete process.env.MISE_DISPATCH_UNSET;
+    const { errorStack } = await import('@fnndsc/cumin');
+    const envelope: CommandEnvelope | null = await command_executeToEnvelope('${MISE_DISPATCH_UNSET:+ls} -l', 0, false);
+    expect(envelope?.status).toBe('error');
+    expect(errorStack.stack_push).toHaveBeenCalledWith('error', '${MISE_DISPATCH_UNSET:+ls}: the command word expands to nothing; a line names its command');
+    expect(mockLs).not.toHaveBeenCalled();
+  });
+
   it('runs an exact /bin plugin match via builtin_executePlugin', async () => {
     mockDataGet.mockResolvedValue(Ok([{ name: 'pl-dircopy', type: 'plugin' }]));
     await command_dispatchEnvelope('pl-dircopy', ['--dir', '/a']);

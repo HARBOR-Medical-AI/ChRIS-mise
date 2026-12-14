@@ -69,7 +69,7 @@ pacs query PatientID:${MRN}
 expect pacs series gt 0
 ----
 
-`@param NAME` declares a required parameter; `@param NAME = value` gives it a default. Play refuses before running a single line if a required parameter was not supplied — a manifest never gets half way in and then asks.
+`@param NAME` declares a required parameter; `@param NAME = value` gives it a default, and `@param NAME =` an empty one: a setting that is optional, read with `${NAME:+…}` (<<not-given>>). Play refuses before running a single line if a required parameter was not supplied — a manifest never gets half way in and then asks.
 
 === Substitution
 
@@ -88,6 +88,29 @@ What a row hands over differs by kind: a series its path; a file or folder its p
 Three sources answer, in order: the session's *built-ins* (its reserved names, read-only), then *variables* (what a line set with `NAME=$(command)` or `NAME=word`, and inside a play the manifest's parameters, read-only), then the *environment*. A variable holds the command's answer, its model, not its printed text: `${A.instanceId}` is a field of that model by the name the model gives it, a field holding a list reaches through it one operand per element, and a bare `${A}` is its rows or refuses by name when the answer is one thing with several fields (issue #1208). A bare `${A}` gives the operands a pipe would hand on: a listing's leaf rows, each once, never the patient or study rows a filter kept as context. Written as an argument a variable becomes words; standing alone at the head of a pipe it hands on its model, as the command that made it would: `${T1} | grep -i sag | gather add` (issue #1226). A manifest that declares a `@param` with a reserved name is refused when the file is read, because `${gather}` meaning two things is a language with a hole in it.
 
 A reference nothing answers *refuses the line* — it does not expand to nothing and does not stand as text. `rm -rf ${DIR}/scratch` with `DIR` unset is how a script deletes the wrong thing. The refusal names the reference and where it looked. The single exception is a dry run, which has run nothing and so leaves a reference to what a later line would produce standing as written.
+
+[[not-given]]
+*A setting not given* is said with two forms of POSIX parameter expansion, and only these two. They are expansion, not control flow: a line still runs, whole, every time.
+
+[cols="1,3"]
+|===
+| `${X:-word}` | X's value when X is set and not empty; else `word`.
+| `${X:+word}` | `word` when X is set and not empty; else nothing.
+|===
+
+"Not set" is a name nothing answers; "empty" is a parameter or variable holding nothing, or a list with no members. `word` is read as words of a line and may itself hold references, a `${…}` of either form among them: `${CUBE_HOST:+--cube-host ${CUBE_HOST}}`. A plain reference inside `word` keeps its own rule, so `${A:-${B}}` with B empty still refuses.
+
+Quoting decides what nothing becomes, as in a shell. Bare, the expansion is split where `word`'s own unquoted spaces split it (`${H:+--host ${H}}` is two operands), each reference in it expands as a bare one does, and an expansion of nothing leaves no operand at all: an argument that was only `${H:+…}` drops out of the line, as an unquoted empty expansion does in a shell. Joined to text, it joins as a shell joins fields: `pre${X:+a b}` is `prea` and `b`. In double quotes the expansion is one operand, an empty one when nothing is there; in single quotes it is text. A value with a space in it stays one operand, as everywhere in this language: values are never split on spaces. A line whose command word expands to nothing is refused: `${X:+verb} …` would run one line or another by a value, which is a branch.
+
+So a manifest's optional setting is a parameter with an empty default and an option that appears only when it is given:
+
+[source]
+----
+@param        CUBE_HOST =
+chris deploy ${NAME} --on ${NAME} ${CUBE_HOST:+--cube-host ${CUBE_HOST}}
+----
+
+Played without `--param CUBE_HOST=…`, the line has no `--cube-host`, and the verb does what it does for an option left out. No other expansion is read: `:=`, `:?`, `#`, `%` and arithmetic stay text, as an unclosed `${X:-…}` does.
 
 A manifest names what its own lines made: `A=$(pl-dcm2niix-v1.0.2)` holds that run's answer (`instanceId`, `feedId`, `newFeed`, `outputPath`, `status`), and `${A.outputPath}` is where it wrote. A failed command fails its line and leaves the name as it was, so the play stops there. `@answers NAME` declares what the manifest hands back: `X=$(play f)` holds that variable's model, and a play that ends without setting it is refused. Beyond what it names itself, a manifest reads session truth through a few *built-ins*, read-only, each a thing the kernel already holds:
 

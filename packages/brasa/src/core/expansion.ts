@@ -20,7 +20,10 @@
  * A name nothing answers refuses the LINE rather than expanding to nothing
  * or standing as text: `rm -rf ${DIR}/scratch` with `DIR` unset is how a
  * script deletes the wrong thing, and this stack does not do silent
- * workarounds.
+ * workarounds. The resolver says "nothing there" (unset, or empty) as no
+ * values and keeps null for a refusal of its own; the expander refuses a
+ * plain `${DIR}` with nothing there, and only `${X:-word}` and `${X:+word}`
+ * read it as not given (lib/parser.ts).
  *
  * @module
  */
@@ -57,12 +60,13 @@ let fieldRefusal: string | null = null;
  * Turns a reading into what the resolver returns, keeping the refusal.
  *
  * @param reading - What reading the variable or built-in gave.
- * @returns Its operands, or null with the reason recorded.
+ * @returns Its operands; none, the reason recorded, when nothing is there;
+ *   null, the reason recorded, when it is refused for another.
  */
 export function fieldReading_value(reading: FieldReading): ReferenceValue {
   if ('refused' in reading) {
     fieldRefusal = reading.refused;
-    return null;
+    return reading.empty === true ? { values: [] } : null;
   }
   return { values: reading.values };
 }
@@ -229,7 +233,8 @@ function index_resolve(name: string): ReferenceValue {
  * then the environment.
  *
  * @param name - The reference's name.
- * @returns What it refers to, or null when nothing does.
+ * @returns What it refers to; no values when nothing is there; null when
+ *   it is refused for a reason of its own.
  */
 export async function reference_resolve(name: string): Promise<ReferenceValue> {
   fieldRefusal = null;
@@ -237,10 +242,7 @@ export async function reference_resolve(name: string): Promise<ReferenceValue> {
 
   if (name === CORE_REFERENCE) return { values: [await session.getCWD()] };
   // The held listing as it stands, its leaf rows (#1103).
-  if (name === LISTING_REFERENCE) {
-    const operands: string[] | null = heldListingOperands_get();
-    return operands === null || operands.length === 0 ? null : { values: operands };
-  }
+  if (name === LISTING_REFERENCE) return { values: heldListingOperands_get() ?? [] };
 
   const stem: string = name.split('.')[0];
   for (const source of referenceSources_get()) {
@@ -253,7 +255,7 @@ export async function reference_resolve(name: string): Promise<ReferenceValue> {
   if (variable !== undefined) return fieldReading_value(answer_read(variable.answer, stem, name.split('.').slice(1)));
 
   const environment: string | undefined = process.env[name];
-  return environment === undefined ? null : { values: [environment] };
+  return { values: environment === undefined ? [] : [environment] };
 }
 
 /**

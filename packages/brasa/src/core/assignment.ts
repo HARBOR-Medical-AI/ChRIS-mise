@@ -59,6 +59,8 @@ async function literal_expand(name: string, value: string): Promise<{ word: stri
   if (words.length > 1) return { refused: `${name}=…: a value is one word; quote it: ${name}='${value}'` };
   const expanded: ReferenceExpansion = await shellWords_referencesExpand(words, reference_resolve, unresolvedStands_get());
   if (!expanded.ok) return { refused: reference_refusal(expanded.missing) };
+  // `X=${Y:+word}` with Y empty sets X empty, as the shell does.
+  if (expanded.words.length === 0) return { word: '' };
   if (expanded.words.length !== 1) return { refused: `${name}=…: ${value} expands to ${expanded.words.length} words; a value is one word, so quote it: ${name}="${value}"` };
   return { word: (expanded.words[0] as ShellWord).value };
 }

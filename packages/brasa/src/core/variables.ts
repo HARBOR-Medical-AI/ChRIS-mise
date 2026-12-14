@@ -174,8 +174,36 @@ export function answerOperands_register(kind: string, reader: AnswerOperands): v
   operandReaders.set(kind, reader);
 }
 
-/** What reading a variable gave: operands, or a refusal an operator can act on. */
-export type FieldReading = { values: string[] } | { refused: string };
+/**
+ * What reading a variable gave: operands, or a refusal an operator can act
+ * on. A refusal marked `empty` says nothing is there, which a bare `${X}`
+ * refuses and `${X:-word}` and `${X:+word}` read as not given.
+ */
+export type FieldReading = FieldValues | FieldRefusal;
+
+/** A reading that gave operands. */
+interface FieldValues {
+  /** The operands. */
+  values: string[];
+}
+
+/** A reading that refused. */
+interface FieldRefusal {
+  /** Why, in words an operator can act on. */
+  refused: string;
+  /** Set when the reason is that nothing is there. */
+  empty?: true;
+}
+
+/**
+ * The reading of a name with nothing there.
+ *
+ * @param trail - The name as far as it went.
+ * @returns The refusal, marked empty.
+ */
+function emptyReading_make(trail: string): FieldReading {
+  return { refused: `${trail} is empty`, empty: true };
+}
 
 /**
  * A value's own field names, for a refusal that says what can be named.
@@ -206,10 +234,10 @@ function scalar_is(value: unknown): value is string | number | boolean {
  * @returns Its operands, or why it has none.
  */
 function leaf_read(value: unknown, trail: string, kind: string | null): FieldReading {
-  if (value === null || value === undefined) return { refused: `${trail} is empty` };
+  if (value === null || value === undefined) return emptyReading_make(trail);
   if (scalar_is(value)) return { values: [String(value)] };
   if (Array.isArray(value)) {
-    if (value.length === 0) return { refused: `${trail} is empty` };
+    if (value.length === 0) return emptyReading_make(trail);
     if (value.every(scalar_is)) return { values: value.map((element: string | number | boolean): string => String(element)) };
     const first: unknown = value.find((element: unknown): boolean => element !== null && typeof element === 'object');
     return { refused: `${trail} holds records; name a field: ${first === undefined ? '' : fields_format(first as object)}` };
@@ -234,10 +262,11 @@ function fields_walk(value: unknown, fields: ReadonlyArray<string>, trail: strin
     const values: string[] = [];
     for (const element of value) {
       const reading: FieldReading = fields_walk(element, fields, trail, null);
-      if ('refused' in reading) return reading;
+      // One member with nothing there is not the whole list empty: it refuses, whatever the form.
+      if ('refused' in reading) return { refused: reading.refused };
       values.push(...reading.values);
     }
-    if (values.length === 0) return { refused: `${trail} is empty` };
+    if (values.length === 0) return emptyReading_make(trail);
     return { values };
   }
   if (value === null || typeof value !== 'object') return { refused: `${trail} is a value; it has no field ${field}` };
@@ -271,7 +300,7 @@ export function answer_read(answer: SessionAnswer, name: string, fields: Readonl
   if (answer.kind === TEXT_KIND) {
     if (fields.length > 0) return { refused: `${name} is text; it has no field ${fields[0]}` };
     const lines: string[] = lines_split(typeof answer.data === 'string' ? answer.data : '');
-    return lines.length === 0 ? { refused: `${name} is empty` } : { values: lines };
+    return lines.length === 0 ? emptyReading_make(name) : { values: lines };
   }
   if (fields.length > 0) return fields_walk(answer.data, fields, name, answer.kind);
   const rows: AnswerRow[] | null = answerRows_derive(answer.kind, answer.data);
@@ -279,10 +308,10 @@ export function answer_read(answer: SessionAnswer, name: string, fields: Readonl
     // The operands a pipe would hand on: a group's row (a patient, a study)
     // is context a filter kept, not a pick, and each value counts once.
     const values: string[] = rowOperands_extract(rows);
-    return values.length === 0 ? { refused: `${name} is empty` } : { values };
+    return values.length === 0 ? emptyReading_make(name) : { values };
   }
   const operands: string[] | null = operandReaders.get(answer.kind)?.(answer.data) ?? null;
-  if (operands !== null) return operands.length === 0 ? { refused: `${name} is empty` } : { values: operands };
+  if (operands !== null) return operands.length === 0 ? emptyReading_make(name) : { values: operands };
   return leaf_read(answer.data, name, answer.kind);
 }
 
