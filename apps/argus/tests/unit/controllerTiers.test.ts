@@ -63,19 +63,19 @@ const value = (body: HTMLElement, id: string): string | null => body.querySelect
 const pill = (body: HTMLElement, word: string): HTMLElement | undefined => [...body.querySelectorAll<HTMLElement>('.tdc-tier')].find((one: HTMLElement): boolean => one.textContent === word);
 
 describe('the tiers, as declared', () => {
-  it('offers every tier; every worker is 4 vCPU and 40 GiB', () => {
+  it('offers every tier; every worker is 8 vCPU and 40 GiB', () => {
     expect(CLUSTER_TIERS.map((tier: ClusterTier): string => tier.label)).toEqual(['COMPACT', 'BASIC', 'STANDARD']);
     expect(CLUSTER_TIERS.every((tier: ClusterTier): boolean => tier.unbuilt === null)).toBe(true);
-    expect(CLUSTER_TIERS.every((tier: ClusterTier): boolean => tier.workers.vcpu === 4 && tier.workers.ramGib === 40)).toBe(true);
-    expect(tierShape_render(tier_get('standard'))).toBe('3 × 8 vCPU / 24 GiB · 3 WORKERS × 4 vCPU / 40 GiB');
-    expect(tierShape_render(tier_get('compact'))).toBe('1 × 8 vCPU / 24 GiB · 1 WORKER × 4 vCPU / 40 GiB');
+    expect(CLUSTER_TIERS.every((tier: ClusterTier): boolean => tier.workers.vcpu === 8 && tier.workers.ramGib === 40)).toBe(true);
+    expect(tierShape_render(tier_get('standard'))).toBe('3 × 8 vCPU / 24 GiB · 3 WORKERS × 8 vCPU / 40 GiB');
+    expect(tierShape_render(tier_get('compact'))).toBe('1 × 8 vCPU / 24 GiB · 1 WORKER × 8 vCPU / 40 GiB');
   });
 
   it('sets a spec\'s pools to a tier, keeping its family and volumes, and reads a spec back as its tier or CUSTOM', () => {
     const spec: ClusterSpecModel = spec_copy(START);
     expect(tierKey_derive(spec)).toBe(TIER_CUSTOM);
     tier_apply(spec, tier_get('standard'));
-    expect(spec).toMatchObject({ family: 'E5', controlPlane: { count: 3, vcpu: 8, ramGib: 24, bootGib: 200 }, workers: { count: 3, vcpu: 4, ramGib: 40, bootGib: 120 }, chris: START.chris });
+    expect(spec).toMatchObject({ family: 'E5', controlPlane: { count: 3, vcpu: 8, ramGib: 24, bootGib: 200 }, workers: { count: 3, vcpu: 8, ramGib: 40, bootGib: 120 }, chris: START.chris });
     expect(tierKey_derive(spec)).toBe('standard');
     spec.workers.count = 4;
     expect(tierKey_derive(spec)).toBe(TIER_CUSTOM);
@@ -86,10 +86,10 @@ describe('SIZE with tiers', () => {
   it('opens NEW on STANDARD, its values in the levers, every lever editable', async () => {
     const { controller, body } = await sizeNew_open();
     expect(lit(body)).toBe('STANDARD');
-    expect([['pv', '8'], ['pr', '24'], ['wc', '3'], ['wv', '4'], ['wr', '40']].map(([id]) => [id, value(body, id as string)])).toEqual([['pv', '8'], ['pr', '24'], ['wc', '3'], ['wv', '4'], ['wr', '40']]);
+    expect([['pv', '8'], ['pr', '24'], ['wc', '3'], ['wv', '8'], ['wr', '40']].map(([id]) => [id, value(body, id as string)])).toEqual([['pv', '8'], ['pr', '24'], ['wc', '3'], ['wv', '8'], ['wr', '40']]);
     for (const id of ['pv', 'pr', 'wc', 'wv', 'wr', 'cd', 'cb']) expect((body.querySelector(`#tdc-${id}`) as HTMLInputElement).disabled).toBe(false);
     expect([...body.querySelectorAll('.tdc-tier')].map((one: Element): string => one.textContent ?? '')).toEqual(['COMPACT', 'BASIC', 'STANDARD', 'CUSTOM']);
-    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --workers 3x4/40');
+    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --workers 3x8/40');
     controller.dispose(); controller.root.remove();
   });
 
@@ -118,7 +118,7 @@ describe('SIZE with tiers', () => {
     expect(lit(body)).toBe('COMPACT');
     expect(value(body, 'pc')).toBe('1');
     expect(value(body, 'wc')).toBe('1');
-    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --plane 1x8/24 --workers 1x4/40');
+    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --plane 1x8/24 --workers 1x8/40');
     controller.dispose(); controller.root.remove();
   });
 
