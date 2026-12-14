@@ -1,4 +1,4 @@
-= tug: TUG Unlocks Ground
+= tug
 :toc: left
 :toclevels: 2
 :sectnums:
@@ -7,7 +7,7 @@
 
 == Abstract
 
-tug is the operator's entry to stratus: one stratus session for the account that started it, on that account's own cloud credentials, served on this machine's loopback with no ChRIS behind it. It is porter's own code run in a mode that knows only stratus (`porter --tug`), and `@fnndsc/tug` is the thin command that starts it (`npx @fnndsc/tug`). porter carries people to a ChRIS; tug moves a ChRIS onto its ground and off it. The decision is architecture record 0023 (two logins); the bootstrap case it serves is record 0019.
+tug is the operator's entry to stratus: one stratus session for the account that started it, on that account's own cloud credentials, served on this machine's loopback with no ChRIS behind it. It is porter's own code run in a mode that knows only stratus (`porter --tug`), and `@fnndsc/tug` is the thin command that starts it (`npx @fnndsc/tug`). porter carries people to a ChRIS; tug moves a ChRIS onto its ground and off it, as a harbour tug moves a ship into its berth and out again. The name is the word, not an acronym. The decision is architecture record 0023 (two logins); the bootstrap case it serves is record 0019.
 
 [[two-logins]]
 == Two logins
