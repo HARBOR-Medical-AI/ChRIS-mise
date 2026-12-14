@@ -35,6 +35,8 @@ interface GreeterShell {
   body: string;
   /** The page's own script, run as a module after the shared ones load. */
   script: string;
+  /** The frame's heading: ChRIS at a porter, TUG at a tug. */
+  heading?: string;
 }
 
 /**
@@ -86,7 +88,7 @@ function shell_render(shell: GreeterShell): string {
 </head>
 <body>
 <main>
-  <header><h1>ChRIS</h1><div class="cube" id="cube"></div></header>
+  <header><h1>${attribute_escape(shell.heading ?? 'ChRIS')}</h1><div class="cube" id="cube"></div></header>
   <pre id="brain" aria-hidden="true"></pre>
   ${shell.body}
 </main>
@@ -166,13 +168,21 @@ brain_draw(0, true);`,
 /**
  * The greet: the brain awake, the boot rows arriving, the hand-off.
  *
- * @param cubeUrl - The CUBE the session is booting against.
+ * @param cubeUrl - The CUBE the session is booting against (at a tug, the machine its session runs on).
  * @param key - The session's key: where its boot streams from and where it will be mounted.
+ * @param heading - The frame's heading: ChRIS at a porter, TUG at a tug.
+ * @param enter - The query the session is entered with: `?door`, and at a tug `?door&land=domains` (the operator's view).
  * @returns The page.
+ *
+ * @example
+ * ```ts
+ * greetPage_render('me@host · stratus', key, 'TUG', '?door&land=domains');
+ * ```
  */
-export function greetPage_render(cubeUrl: string, key: string): string {
+export function greetPage_render(cubeUrl: string, key: string, heading: string = 'ChRIS', enter: string = '?door'): string {
   return shell_render({
-    title: 'ChRIS · starting your session',
+    heading,
+    title: `${heading} · starting your session`,
     root: '../',
     body: `<div id="state">starting your session</div>
   <pre id="rows"></pre>
@@ -207,7 +217,7 @@ const settle = (name, reason) => {
   state.textContent = name === 'ready' ? 'your session is ready' : ('your session did not start' + (reason ? ' — ' + reason : ''));
   state.className = name;
   if (name === 'ready') {
-    setTimeout(() => { window.location.assign(${JSON.stringify(`../s/${key}/?door`)}); }, 700);
+    setTimeout(() => { window.location.assign(${JSON.stringify(`../s/${key}/${enter}`)}); }, 700);
   } else {
     again.hidden = false;
   }
@@ -215,5 +225,29 @@ const settle = (name, reason) => {
 feed.addEventListener('ready', () => settle('ready', null));
 feed.addEventListener('failed', (event) => settle('failed', JSON.parse(event.data).reason));
 feed.onerror = () => { if (state.className === '') settle('failed', 'the boot stream closed'); };`,
+  });
+}
+
+/**
+ * A tug page that only says something: why the address was refused, or that the browser has left.
+ *
+ * @param where - The machine the tug serves, shown under the heading.
+ * @param said - What the page says.
+ * @returns The page.
+ *
+ * @example
+ * ```ts
+ * tugPage_render('rudolph@pangea', 'this address was used already: run tug again for a new one');
+ * ```
+ */
+export function tugPage_render(where: string, said: string): string {
+  return shell_render({
+    heading: 'TUG',
+    title: 'TUG',
+    root: './',
+    body: `<p class="reason" id="said"></p>`,
+    script: `document.getElementById('cube').textContent = ${JSON.stringify(where)};
+document.getElementById('said').textContent = ${JSON.stringify(said)};
+brain_draw(0, true);`,
   });
 }

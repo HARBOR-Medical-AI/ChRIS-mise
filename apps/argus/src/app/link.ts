@@ -145,3 +145,18 @@ export async function linkLine_copy(line: HTMLElement, clipboard: Pick<Clipboard
   }, LINK_ANNOUNCE_MS);
   return copied;
 }
+
+/**
+ * Whether a page's address asks it to land on the Trusted Domains (`land=domains`).
+ *
+ * @param search - The address's query (`location.search`).
+ * @returns True when it does.
+ *
+ * @example
+ * ```ts
+ * landing_isDomains('?door&land=domains'); // true
+ * ```
+ */
+export function landing_isDomains(search: string): boolean {
+  return new URLSearchParams(search).get('land') === 'domains';
+}

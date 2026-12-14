@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { berth_pathIn, berthKey_compute } from '@fnndsc/calypso/berth';
 import type { BerthLiveness } from '@fnndsc/calypso/berth';
 import { ansi_strip } from '@fnndsc/menu';
-import { ProcessHost, BOOT_LINES_KEPT, identityFile_write, bootRow_parse, type SpawnedSession, type SessionSpawn } from '../../src/host/processHost.js';
+import { ProcessHost, BOOT_LINES_KEPT, elevationEnv_build, identityFile_write, bootRow_parse, type SpawnedSession, type SessionSpawn } from '../../src/host/processHost.js';
 import { restartLine_render, type BootLine } from '../../src/host/sessionHost.js';
 
 const IDENTITY: string = 'chris@https://cube.example.org/api/v1/';
@@ -694,6 +694,19 @@ describe('a stratus session', () => {
     // A porter restarted adopts it under the session's identity, not the cloud's.
     const again: ProcessHost = new ProcessHost({ stateDir, chellEntry: '/opt/chell/dist/index.js', alive: async (): Promise<BerthLiveness> => 'live' });
     expect((await again.sessions_adopt()).map((sighting) => sighting.identity)).toContain(STRATUS);
+  });
+
+  it('starts tug\'s session read-only with no config, its own words, the operator\'s home, and the local door', async () => {
+    const host: ProcessHost = new ProcessHost({ stateDir, chellEntry: '/opt/chell/dist/index.js', stratusEntry: '/opt/stratus/dist/stratus.js', stratusArgs: ['--fake'], sessionHome: '/home/me', spawn, alive: async (): Promise<BerthLiveness> => 'dead', bootTimeoutMs: 200, pollMs: 20 });
+    host.stratus_begin('stratus:oci@me@tug', null, false, false, { confirm: true, user: 'me' });
+    for (let i = 0; i < 20 && spawnCalls.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    // No --config (this machine has none), no tasks tier: MANAGE is asked for in the session, by confirmation.
+    expect(spawnCalls[0]?.args).toEqual(['/opt/stratus/dist/stratus.js', '--fake']);
+    expect(spawnCalls[0]?.env['HOME']).toBe('/home/me');
+    expect(spawnCalls[0]?.env['CALYPSO_ELEVATION_CONFIRM']).toBe('me');
+    expect(spawnCalls[0]?.env['CALYPSO_ELEVATION_URL']).toBeUndefined();
+    expect(elevationEnv_build({ cubeUrl: 'https://cube.example.org/api/v1/', user: 'rudolph' })).toEqual({ CALYPSO_ELEVATION_URL: 'https://cube.example.org/api/v1/', CALYPSO_ELEVATION_USER: 'rudolph' });
+    expect(host.stratus_armed('stratus:oci@me@tug')).toBe(false);
   });
 
   it('refuses to start when this porter carries no stratus', async () => {

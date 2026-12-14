@@ -24,7 +24,7 @@ import { cyclerNames_seed } from './cycler.js';
 import { SPLASH_BRAIN, SPLASH_TD, TD_FAVICON, FRAME_FAVICON, favicon_set, SURFACE_NAME, aboutFace_fill } from './frameMarks.js';
 import { greeting_ask } from './greeting.js';
 import { cohortStage_install, voice_say, cascade } from './headerChrome.js';
-import { linkLanding_parse } from './link.js';
+import { landing_isDomains, linkLanding_parse } from './link.js';
 import { paneInstance_get } from './panes.js';
 import { restart_wire, type SurfaceSeen } from './restart.js';
 import { shareSheet_open, viewLink_parse, viewScript_compose } from './shareView.js';
@@ -37,6 +37,7 @@ import { ArgusProgress } from '../console/progress.js';
 import { promptHome_take } from '../console/promptBar.js';
 import type { TerminalScreen } from '../console/terminalScreen.js';
 import { listingNumbering_set } from '../features/roster/numbering.js';
+import { raiseBy_set } from '../features/takeover/raise.js';
 import { element_require } from '../frame/dom.js';
 
 /**
@@ -388,6 +389,8 @@ export function surfaceAttach_apply(s: Pick<SurfaceState, 'attached' | 'backend'
   // The door's answer, for the stratus takeovers: MANAGE is the daemon's `tasks` tier, fixed when the session was entered (D14).
   s.manageTier = s.backend === 'stratus' ? (s.attached.attach.hostControl ?? []).includes('tasks') : null;
   s.elevationOffered = s.attached.attach.elevation === true;
+  // How the door raises: the person's password, or their YES at a local door (tug's).
+  raiseBy_set(s.attached.attach.elevationBy ?? 'password');
   s.statusBar.mode_show(s.manageTier);
   s.daemonStale = s.attached.attach.stale === true;
   s.buildWatch.attach_take(s.attached.attach);
@@ -505,7 +508,9 @@ export function surfaceSession_begin(s: Pick<SurfaceState, 'argusHost' | 'backen
  * surfaceLinks_land(surface);
  * ```
  */
-export function surfaceLinks_land(s: Pick<SurfaceState, 'argusHost' | 'dagPanel' | 'dir_open' | 'landing' | 'runs_show' | 'terminal' | 'viewed'>): void {
+export function surfaceLinks_land(s: Pick<SurfaceState, 'argusHost' | 'dagPanel' | 'dir_open' | 'landing' | 'runs_show' | 'stratus' | 'terminal' | 'viewed' | 'vmController'>): void {
+  // A stratus session entered at `?land=domains` (tug's door, docs/tug.adoc) opens on the operator's view: TRUSTED DOMAINS.
+  if (s.stratus && landing_isDomains(window.location.search)) void s.vmController.open('');
   // A link (`url` in chell, LINK on a graph) lands where it points, once:
   // a feed or node in RUNS, anything else in FILES. The fragment is then
   // dropped, so a reload does not land again.

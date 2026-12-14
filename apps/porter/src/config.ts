@@ -67,7 +67,28 @@ export interface PorterConfig {
    * turns it on; with it, where the launcher listens and the file holding
    * the secret porter carries to it.
    */
-  berths: { mode: 'local' } | { mode: 'launcher'; listen: string; secretFile: string };
+  berths: BerthsConfig;
+  /** The name the door's cookie goes by: porter's own when unsaid; tug's (`tug_session`) in tug. */
+  cookieName?: string;
+}
+
+/** Where sessions run: beside this porter, or in berths the launcher starts. */
+export type BerthsConfig = LocalBerths | LauncherBerths;
+
+/** Sessions beside this porter. */
+interface LocalBerths {
+  /** Beside this porter. */
+  mode: 'local';
+}
+
+/** Sessions in berths the berth launcher starts. */
+interface LauncherBerths {
+  /** In berths. */
+  mode: 'launcher';
+  /** Where the launcher listens. */
+  listen: string;
+  /** The file holding the secret porter carries to it. */
+  secretFile: string;
 }
 
 /** The environment a porter reads: the deploy contract's names (menu) and where its state goes by default. */

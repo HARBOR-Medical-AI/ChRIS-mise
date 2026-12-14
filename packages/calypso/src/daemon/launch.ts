@@ -458,7 +458,9 @@ export async function daemon_launch(
   let codeWatch: CodeWatch | null = null;
   const elevation: ElevationDoor | null = elevation_read(process.env);
   const daemon: CalypsoDaemon = launchDaemon_make(engine, { token, bindHost, webRoot, backend, hostControl, surfaceBuild, elevation }, (): void => { void codeWatch?.check().catch((): void => undefined); });
-  if (elevation !== null) console.log(chalk.gray(`    MANAGE by password: ${elevation.user} may raise a surface of this session with their ChRIS password`));
+  if (elevation !== null) console.log(chalk.gray(elevation.by === 'confirm'
+    ? `    MANAGE by confirmation: ${elevation.user}, at this machine, may raise a surface of this session by saying yes`
+    : `    MANAGE by password: ${elevation.user} may raise a surface of this session with their ChRIS password`));
   codeWatch = await codeWatch_start((stale: boolean): void => { daemon.stale_set(stale); }).catch((): null => null);
   engine.sink_install(new DaemonSink(daemon));
   engine.surface_install(daemonSurface_create(daemon, hostControl));

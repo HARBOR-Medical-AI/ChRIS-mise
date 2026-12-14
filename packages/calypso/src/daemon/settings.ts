@@ -11,6 +11,7 @@
  * - WEB_ROOT_ENV, NO_PTY_ENV, UPLOAD_HELD_ENV, BIND_ENV: the daemon's own settings, by name.
  * - OPERATOR_SETTINGS_ENV: the settings a porter passes through to a session as they are.
  * - ELEVATION_URL_ENV, ELEVATION_USER_ENV: the door a porter names for a session it starts.
+ * - ELEVATION_CONFIRM_ENV: the local door tug names instead, raised by a confirmation.
  *
  * Typical usage:
  * ```ts
@@ -47,3 +48,9 @@ export const ELEVATION_URL_ENV: string = 'CALYPSO_ELEVATION_URL';
 
 /** The person, as that door knows them. */
 export const ELEVATION_USER_ENV: string = 'CALYPSO_ELEVATION_USER';
+
+/**
+ * The local door a host names when the person at the browser is the account the daemon runs as (tug): its value is
+ * that account's name, and a surface is raised by a confirmation, with no password, since nothing is left to check.
+ */
+export const ELEVATION_CONFIRM_ENV: string = 'CALYPSO_ELEVATION_CONFIRM';

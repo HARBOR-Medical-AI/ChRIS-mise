@@ -1,0 +1,86 @@
+= tug: TUG Unlocks Ground
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectanchors:
+:icons: font
+
+== Abstract
+
+tug is the operator's entry to stratus: one stratus session for the account that started it, on that account's own cloud credentials, served on this machine's loopback with no ChRIS behind it. It is porter's own code run in a mode that knows only stratus (`porter --tug`), and `@fnndsc/tug` is the thin command that starts it (`npx @fnndsc/tug`). porter carries people to a ChRIS; tug moves a ChRIS onto its ground and off it. The decision is architecture record 0023 (two logins); the bootstrap case it serves is record 0019.
+
+[[two-logins]]
+== Two logins
+
+There are two sign-ins, and neither unlocks the other.
+
+* The *ChRIS login* is porter's: public, for people, data and analyses, checked against CUBE's own accounts.
+* The *stratus login* is tug's, and it is the ground's own credential: being the local user who started tug, the SSH key that reaches the machine, the cloud key in `~/.oci/config`. tug keeps no accounts and asks no password: the provider's own system says who the operator is.
+
+No account, session or token of a ChRIS reaches tug, and tug's cookie is worth nothing at a porter. They use different cookies (`porter_session`, `tug_session`), so a porter and a tug on one machine never overwrite each other's (a browser keeps cookies by host, not by port).
+
+porter keeps its `/switch` to a person's stratus session until tug works; it is removed from porter's ChRIS sessions then, not before.
+
+[[local]]
+== Local only
+
+tug binds loopback (`127.0.0.1` by default; `::1` and `localhost` are taken) and refuses any other address before a port is opened. It is never given a public name. Its port is 4182 unless `--port` says otherwise.
+
+From another machine, forward the port over SSH and open the address there:
+
+----
+ssh -L 4182:localhost:4182 <host>
+----
+
+The SSH key that reaches the host is then the credential, as the provider's key is on the host itself.
+
+[[door]]
+== The door: a one-time address, then a cookie
+
+tug has no login screen. Started, it prints an address with a one-time pass on it:
+
+----
+http://127.0.0.1:4182/?token=<pass>
+----
+
+The first load takes the pass: tug sets an HttpOnly, SameSite=Strict cookie (`tug_session`) whose grant names the session, and answers `303` to the greet, so the pass leaves the address bar and a reload asks nothing again. The pass is gone once taken: a second use is refused, and so is one older than ten minutes. tug keeps only the pass's SHA-256, never the pass. The answers that carry or follow a pass are `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+
+The pass exists because loopback is not private. Other accounts on a shared host reach it, and any web page in the operator's own browser can send a request to it. Two more checks close what the pass does not:
+
+* *Host.* Every request, the session's WebSocket upgrade included, must name tug's own loopback at its port in its `Host` (`127.0.0.1:<port>`, `localhost:<port>`, `[::1]:<port>`). A page whose own name was pointed at 127.0.0.1 (DNS rebinding) sends its own name, and is refused.
+* *Origin.* A request that says where it came from must say the same address; one that changes something while carrying tug's cookie must say where it came from at all.
+
+The cookie's signing key is made for each run, so a cookie dies with the tug that set it.
+
+*A second `tug`.* A tug that listens writes `tug.json` in its state folder (mode 0600, this account's own): its pid, port, instance and a key. Run again while one is up, `tug` reads the record, asks the port whether that instance answers (`/healthz`), and asks it for a fresh pass with the key (`POST /tug/pass`); it prints that address and starts nothing. Only this account can read the key, so only this account's `tug` is given a pass that way.
+
+*The browser.* tug prints the address and does not start a browser. Starting a program is a host write the repository's lint holds to review (`lint:host-writes`), and no sanctioned helper starts a browser; opening one is a ruling for the operator.
+
+[[session]]
+== What is behind the door
+
+One stratus session, `stratus:oci@<account>@tug`, with none of porter's ChRIS routes: no CUBE login, no door tokens or device codes, no berths, no `/switch`. ARGUS enters it at `?door&land=domains` and opens on the operator's view, TRUSTED DOMAINS; RESTART and LOG OUT work as at porter (LOG OUT ends the cookie's grant; the session goes on until tug stops).
+
+The session acts with this account's credentials: `~/.oci/config` when there is one, or the file `--oci-config` names, with `--profile` passed on. With none, stratus still runs and reads this machine's hosts only. Its HOME is the account's own, so `~` in the OCI config, the SSH key and the Red Hat account resolve as they do for the operator; its runtime, state, cache and temporary folders are tug's, under `$XDG_STATE_HOME/tug` (or `TUG_STATE_DIR`), never porter's. `--fake` runs it over the fake cloud, for tests and walks. Stopping tug (Ctrl-C) ends the session.
+
+[[tier]]
+== The tier
+
+tug starts the session read-only, always: its daemon is never started with the tasks tier. Raising to MANAGE, which may change and bill the cloud, is an explicit act in the session, as at porter (stratus.adoc D14), with one difference at the door.
+
+At porter, the session's daemon is told where to check a password: `CALYPSO_ELEVATION_URL` and `CALYPSO_ELEVATION_USER`, the person's CUBE. A surface sends `elevate` with the password; the daemon asks CUBE's `auth-token/`, and on a yes grants the tasks tier to that surface alone, for as long as it is attached.
+
+At tug the local user is the credential, so there is nothing for a password to prove. tug names a local door instead: `CALYPSO_ELEVATION_CONFIRM=<account>`. The daemon says on attach that it raises by confirmation (`elevationBy: "confirm"`), and ARGUS draws the same door in the same places with no field: MANAGE, TO <THE LINE>, what MANAGE does, YES · MANAGE and CANCEL (in the console, a yes or no). Only YES raises; it sends the confirmation word, which is all the local door takes, and the grant is the same: the tasks tier for that surface while it is attached. Nothing raises by itself, and a restart starts read-only again.
+
+[[commands]]
+== The command
+
+----
+tug                       print this machine's stratus session's one-time address
+tug --port <n>            another port; loopback only, always
+tug --host <loopback>     127.0.0.1 (the default), ::1 or localhost
+tug --oci-config <file>   the OCI config the session acts with
+tug --profile <name>      that config's profile
+tug --fake                the fake cloud
+porter --tug …            the same, from porter
+----

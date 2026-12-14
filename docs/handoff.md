@@ -7,6 +7,8 @@ This file is the handoff between sessions and between models. It says where the 
 
 ## The truth, 2026-12-13
 
+**tug, first slice (this PR, not merged, not published):** `porter --tug` and `@fnndsc/tug` (`apps/tug`, a thin bin over `@fnndsc/porter/tug`) serve one stratus session for the local account on loopback (port 4182), opened by a one-time address taken for a `tug_session` cookie (HttpOnly, SameSite=Strict), Host and Origin held to loopback, none of porter's ChRIS routes, ARGUS landing on TRUSTED DOMAINS, the session read-only with MANAGE raised by a confirmation at the local door (`CALYPSO_ELEVATION_CONFIRM`, `elevationBy: "confirm"`). Design: [tug.adoc](tug.adoc); records 0019 and 0023. porter's ChRIS mode is unchanged and keeps `/switch` until tug works. Open: opening a browser (needs the operator's ruling: no sanctioned launcher; tug prints the address); `tug console` and `tug console --play` (the terminal form, asked 2026-12-13, its own PR); whether tug's session should share `~/.local/state/stratus` (today its state is tug's own); the first publish of `@fnndsc/tug` needs its trusted publisher on npmjs.com, and `make verify-npm` reports it missing until then.
+
 **Merged 2026-12-13, #1652–#1660, published and deployed nowhere yet; proven on the fake cloud and unit tests only, no live OCI walk:**
 - OpenShift tiers on the TD controller's SIZE: COMPACT, BASIC, STANDARD (#1652, #1655, #1658).
 - A cluster's NFS file store: OCI File Storage (`oci-fss`), ChRIS's storebase on it with `fslink`, the file system kept at teardown (#1653; `stratus.adoc` D19).
@@ -138,6 +140,8 @@ A publish run before the Release run opened Version Packages finds nothing and t
 **Acting on the store** (on the operator's word only): a private MANAGE stratus over the operator's REAL records (`~/.local/state/stratus`, own TMPDIR/XDG_RUNTIME_DIR), driven by a pty script; the pattern was `scratchpad/store-replay/drive.py` in the 2026-11-06 session. A deploy replay reuses the kept secrets (`--admin-password-file` is read only on a first deploy). The line is the one in `~/src/infra/chrisproject/store.mise`. The driver ends when the prompt comes back after `ChRIS minimal at`, answers `[y/N]` with `y`, and never waits for output after the last prompt (the 2026-11-11 driver hung there and was stopped by its pid).
 
 **A private stratus over the fake**: `node packages/stratus/dist/stratus.js --fake --host-control=shell,tasks` with own TMPDIR/XDG_*/HOME; `STRATUS_FAKE_TICK_MS`, `STRATUS_FAKE_APPLY_TICKS` slow the applies.
+
+**A private tug over the fake**: `node apps/tug/dist/tug.js --fake --port <free port, never 4180/4181>` with own TMPDIR/XDG_*/HOME and `env -u CALYPSO_ELEVATION_URL`; it prints the one-time address (never paste it anywhere); `tug` again prints a fresh one; stop it by its pid (`tug.json` in its state folder), which ends its stratus child.
 
 **Screenshots**: `SMOKE_CHROME_BIN=$HOME/.cache/ms-playwright/chromium-1080/chrome-linux/chrome SMOKE_CHROME_FLAGS="--no-sandbox --user-data-dir=<fresh dir>"`; delete the profile after.
 

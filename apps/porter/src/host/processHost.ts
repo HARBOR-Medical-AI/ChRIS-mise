@@ -20,10 +20,10 @@ import { spawn as childSpawn, type ChildProcess } from 'node:child_process';
 import { closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, existsSync, realpathSync, type Dirent, type Stats } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { berthFolder_pathIn, berthFolder_read, berthInstance_probe, berthKey_compute, closing_write, porterSessionRuntime_path, trustedRoot_settle, type BerthLiveness, type LocatedBerth, type OwnFolder, type OwnRefusal } from '@fnndsc/calypso/berth';
-import { ELEVATION_URL_ENV, ELEVATION_USER_ENV } from '@fnndsc/calypso/settings';
+import { ELEVATION_CONFIRM_ENV, ELEVATION_URL_ENV, ELEVATION_USER_ENV } from '@fnndsc/calypso/settings';
 import { recordFile_write } from '@fnndsc/fond';
 import { sessionEnv_build } from './sessionEnv.js';
-import { restartLine_render, type Berth, type BootLine, type BootListener, type BootReport, type RestartWhy, type SessionHost, type SessionSighting } from './sessionHost.js';
+import { restartLine_render, type Berth, type BootLine, type BootListener, type BootReport, type ElevationDoorInfo, type RestartWhy, type SessionHost, type SessionSighting } from './sessionHost.js';
 import { bootLine_note } from './bootLines.js';
 
 // The boot lines' parse, the token taken out, and how many are kept are shared with the launcher's host.
@@ -105,6 +105,13 @@ export interface ProcessHostOptions {
   chellEntry: string;
   /** The stratus entry, when this porter can start a stratus session (`:stratus oci`). */
   stratusEntry?: string | null;
+  /** Words every stratus session is started with besides its config and tier (tug's `--fake`, `--profile <name>`). */
+  stratusArgs?: ReadonlyArray<string>;
+  /**
+   * The HOME a session is given in place of its own folder's (tug: the operator's own, where `~` in their OCI
+   * config, their SSH key and their Red Hat account resolve); every session gets its own when unsaid.
+   */
+  sessionHome?: string;
   /** The spawner; `child_process.spawn` by default. */
   spawn?: SessionSpawn;
   /** The liveness probe; the berth's instance proof by default (`berthInstance_probe`). */
@@ -130,15 +137,33 @@ export interface ProcessHostOptions {
  * What a session is started as: a chell daemon for a ChRIS login, or a
  * stratus daemon for the same person's cloud.
  */
-export type SessionLaunch =
-  | { kind: 'chris'; user: string; cubeUrl: string; token: string | null }
-  | { kind: 'stratus'; configPath: string; spend: boolean; door?: ElevationDoorInfo };
+export type SessionLaunch = ChrisLaunch | StratusLaunch;
 
-/** The door a stratus session can be raised at: the person's CUBE, where their password is checked (D14). */
-export interface ElevationDoorInfo {
-  cubeUrl: string;
+/** A chell daemon for a ChRIS login. */
+interface ChrisLaunch {
+  /** Its kind. */
+  kind: 'chris';
+  /** The CUBE user. */
   user: string;
+  /** The CUBE. */
+  cubeUrl: string;
+  /** The token the door minted, or null to boot on the one the session saved. */
+  token: string | null;
 }
+
+/** A stratus daemon for the same person's cloud, or tug's. */
+interface StratusLaunch {
+  /** Its kind. */
+  kind: 'stratus';
+  /** The OCI config, or null for none. */
+  configPath: string | null;
+  /** Whether it has the tasks tier. */
+  spend: boolean;
+  /** Where a READ session is raised. */
+  door?: ElevationDoorInfo;
+}
+
+export type { ElevationDoorInfo };
 
 interface SessionRecord {
   identity: string;
@@ -581,11 +606,29 @@ async function berths_judge(berths: Berth[], probe: LivenessProbe): Promise<Judg
   return unverified ?? dead;
 }
 
+/**
+ * The environment naming a stratus session's door: a READ session asks the person's password once at their CUBE
+ * (D14), or, at tug's local door, asks them to confirm; MANAGE after, until they leave it.
+ *
+ * @param door - The door.
+ * @returns The variables calypso reads (`elevation_read`).
+ *
+ * @example
+ * ```ts
+ * elevationEnv_build({ confirm: true, user: 'me' }); // { CALYPSO_ELEVATION_CONFIRM: 'me' }
+ * ```
+ */
+export function elevationEnv_build(door: ElevationDoorInfo): Record<string, string> {
+  return 'confirm' in door ? { [ELEVATION_CONFIRM_ENV]: door.user } : { [ELEVATION_URL_ENV]: door.cubeUrl, [ELEVATION_USER_ENV]: door.user };
+}
+
 /** Sessions as child processes on this host. */
 export class ProcessHost implements SessionHost {
   private readonly stateDir: string;
   private readonly chellEntry: string;
   private readonly stratusEntry: string | null;
+  private readonly stratusArgs: ReadonlyArray<string>;
+  private readonly sessionHome: string | undefined;
   private readonly spawner: SessionSpawn;
   /** Whether each stratus session was started with the tasks tier. */
   private readonly armed: Map<string, boolean> = new Map();
@@ -603,6 +646,8 @@ export class ProcessHost implements SessionHost {
     this.stateDir = options.stateDir;
     this.chellEntry = options.chellEntry;
     this.stratusEntry = options.stratusEntry ?? null;
+    this.stratusArgs = options.stratusArgs ?? [];
+    this.sessionHome = options.sessionHome;
     this.spawner = options.spawn ?? spawn_real;
     this.alive = options.alive ?? berthInstance_probe;
     this.bootTimeoutMs = options.bootTimeoutMs ?? 120_000;
@@ -807,7 +852,7 @@ export class ProcessHost implements SessionHost {
   }
 
   /** @inheritdoc */
-  public stratus_begin(identity: string, configPath: string, spend: boolean, replace: boolean, door?: ElevationDoorInfo): void {
+  public stratus_begin(identity: string, configPath: string | null, spend: boolean, replace: boolean, door?: ElevationDoorInfo): void {
     const existing: SessionRecord | undefined = this.sessions.get(identity);
     if (existing?.starting) return;
     const launch: SessionLaunch = { kind: 'stratus', configPath, spend, ...(door === undefined ? {} : { door }) };
@@ -855,7 +900,7 @@ export class ProcessHost implements SessionHost {
     const fs: SettleFs = this.settleFs ?? SETTLE_FS;
     const dirs: SessionDirs = this.dirs_build(identity);
     const root: string = join(this.stateDir, berthKey_compute(identity));
-    const own: Record<string, string> = { HOME: join(root, 'home'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data') };
+    const own: Record<string, string> = { HOME: this.sessionHome ?? join(root, 'home'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data') };
     const rootId: FolderId = sessionDir_settle(root, this.stateDir, fs);
     // The root stays open while everything in it is made, and everything is made through it: on Linux a
     // name under /proc/self/fd/<root> resolves inside the folder that was opened, whatever has since been
@@ -910,7 +955,8 @@ export class ProcessHost implements SessionHost {
       return { argv, stdin };
     }
     if (this.stratusEntry === null) return this.boot_end(record, 'failed', 'this porter has no stratus to start');
-    const argv: string[] = [this.stratusEntry, '--config', launch.configPath, ...(launch.spend ? ['--host-control=tasks'] : [])];
+    const config: string[] = launch.configPath === null ? [] : ['--config', launch.configPath];
+    const argv: string[] = [this.stratusEntry, ...config, ...this.stratusArgs, ...(launch.spend ? ['--host-control=tasks'] : [])];
     this.armed.set(record.identity, launch.spend);
     return { argv, stdin: '' };
   }
@@ -927,11 +973,7 @@ export class ProcessHost implements SessionHost {
     const unverified: string | null = await this.unverified_read(record.identity);
     if (unverified !== null) return this.boot_end(record, 'failed', unverified);
     const { dirs, own }: SettledFolders = this.folders_take(record, launch);
-    if (launch.kind === 'stratus' && launch.door !== undefined) {
-      // The door the session can be raised at: a READ session asks the person's password once and is MANAGE after (D14).
-      own[ELEVATION_URL_ENV] = launch.door.cubeUrl;
-      own[ELEVATION_USER_ENV] = launch.door.user;
-    }
+    if (launch.kind === 'stratus' && launch.door !== undefined) Object.assign(own, elevationEnv_build(launch.door));
     // Never porter's own environment: it holds the key that signs every door cookie (sessionEnv.ts).
     const env: NodeJS.ProcessEnv = sessionEnv_build(process.env, {
       XDG_CONFIG_HOME: dirs.config,

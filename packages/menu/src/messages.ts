@@ -537,6 +537,8 @@ export const attachedMessageSchema = z.object({
   stale: z.boolean().optional(),
   /** Whether this session can be raised to MANAGE with the person's password (`elevate`); absent from daemons without a door. */
   elevation: z.boolean().optional(),
+  /** How a door raises it: `password` (a CUBE's), or `confirm` (the local door, tug's: the person's YES); absent from older daemons, which raise by password. */
+  elevationBy: z.enum(['password', 'confirm']).optional(),
   /** Whether the daemon offers terminals (`terminalOpen`); absent from older daemons, which do not. */
   terminals: z.boolean().optional(),
 });
