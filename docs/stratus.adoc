@@ -59,6 +59,8 @@ Three control-plane nodes take one availability domain each, as Oracle's `create
 
 A single node installs alone. The Assisted Installer refuses workers beside one control-plane node at install time ("Single-node clusters must have a single control plane node and no workers"), and workers join a single-node cluster only after it is installed, on OpenShift 4.11 and later (https://docs.redhat.com/en/documentation/openshift_container_platform/4.13/html/nodes/worker-nodes-for-single-node-openshift-clusters[Worker nodes for single-node OpenShift clusters]). So every control plane installs alone, one node or three, and every worker is a day-2 worker (<<day2-workers>>): `cluster new solo --plane 1x8/24 --workers 1x4/40` is the COMPACT tier (one node and one worker), `--workers 2x4/40` the BASIC (one node and two), and `--plane 3x8/24 --workers 3x4/40` the STANDARD (three and three), each built by one `cluster build` that installs the control plane alone and then adds its workers. Oracle's stack makes its three load balancers (API, internal API, apps) for a single node as for three, and the cost counts all three.
 
+A single node takes at most two workers, Red Hat's tested maximum ("When adding worker nodes to single-node OpenShift clusters, a tested maximum of two worker nodes is recommended", openshift-docs 4.17, `nodes/nodes/nodes-sno-worker-nodes.adoc`). `cluster new` and `cluster grow` refuse a third, with no `--force`, by the operator's ruling of 2026-12-13: a single control-plane node cannot become three, and all ingress stays on it, so more workers means a STANDARD cluster, whose kept file store carries ChRIS's files over.
+
 [[day2-workers]]
 ==== Workers after the install
 

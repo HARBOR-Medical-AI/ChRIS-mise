@@ -27,7 +27,7 @@ import { envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, type CommandEnve
 import chalk from 'chalk';
 
 import { buildPass_follow, builtCluster_need, workersBill_confirm, type BuildCommandContext, type VerbRefusal } from './build.js';
-import { poolArg_parse, spec_copy, type ClusterSpec, type NodePool } from '../cluster/spec.js';
+import { poolArg_parse, spec_copy, specPlane_check, type ClusterSpec, type NodePool } from '../cluster/spec.js';
 import type { ClusterRecord, StepRecord } from '../cluster/state.js';
 import { stepNext_find, stepRecord_read, WORKERS_STEP, type BuildDeps } from '../cluster/steps.js';
 import { workersInstalled_read } from '../cluster/workers.js';
@@ -96,7 +96,8 @@ export function growAsk_check(name: string, spec: ClusterSpec, asked: NodePool):
   if (have.count > 0 && (asked.vcpu !== have.vcpu || asked.ramGib !== have.ramGib)) {
     return `${name}'s workers are ${String(have.vcpu)} vCPU ${String(have.ramGib)} GiB: workers are one size (--workers ${String(asked.count)} adds them at it)`;
   }
-  return null;
+  const plane: string | null = specPlane_check({ ...spec, workers: asked });
+  return plane === null ? null : `${name}: ${plane}`;
 }
 
 /**

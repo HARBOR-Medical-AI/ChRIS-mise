@@ -53,6 +53,16 @@ export const SPEC_DEFAULT: ClusterSpec = {
  */
 export const PLANE_COUNTS: ReadonlyArray<number> = [1, 3];
 
+/**
+ * The most workers a single control-plane node takes: Red Hat's tested
+ * maximum ("When adding worker nodes to single-node OpenShift clusters, a
+ * tested maximum of two worker nodes is recommended", openshift-docs 4.17,
+ * nodes/nodes/nodes-sno-worker-nodes.adoc). The operator ruled it a refusal,
+ * not a warning (2026-12-13): a single node cannot become three, so more
+ * workers mean a STANDARD cluster, whose file store carries ChRIS's files over.
+ */
+export const SINGLE_PLANE_WORKERS_MAX: number = 2;
+
 /** The sections a spec holds, and the numbers each takes. */
 const SECTIONS: Readonly<Record<string, ReadonlyArray<string>>> = {
   controlPlane: ['count', 'vcpu', 'ramGib', 'bootGib', 'bootTier'],
@@ -109,6 +119,8 @@ const PLANE_NOTES: ReadonlyMap<number, string> = new Map<number, string>([
  * ({@link specInstall_derive}, `cluster/workers.ts`). See
  * https://docs.redhat.com/en/documentation/openshift_container_platform/4.13/html/nodes/worker-nodes-for-single-node-openshift-clusters
  *
+ * A single node takes at most {@link SINGLE_PLANE_WORKERS_MAX} workers.
+ *
  * @param spec - The spec.
  * @returns Why the control plane cannot be built, or null when it can.
  *
@@ -121,6 +133,9 @@ export function specPlane_check(spec: ClusterSpec): string | null {
   const count: number = spec.controlPlane.count;
   if (!PLANE_COUNTS.includes(count)) {
     return `the control plane is 1 or 3 nodes, not ${String(count)}: etcd keeps going only while most of its members are up, so 3 ride out losing one, and 2 stop when either fails`;
+  }
+  if (count === 1 && spec.workers.count > SINGLE_PLANE_WORKERS_MAX) {
+    return `a single control-plane node takes at most ${String(SINGLE_PLANE_WORKERS_MAX)} workers (Red Hat's tested maximum), not ${String(spec.workers.count)}: for more, build a STANDARD cluster (3 control-plane nodes); its file store carries ChRIS's files over`;
   }
   return null;
 }
