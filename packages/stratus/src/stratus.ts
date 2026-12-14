@@ -122,7 +122,7 @@ async function stratus_start(): Promise<void> {
     region: parsed.args.region,
     ...(parsed.args.fake
       ? {
-        builder: new FakeCloudBuilder(world), installer: new FakeInstaller(world), baseDomain: 'fake.example', waits: { pollMs: tickMs, hostsWaitMs: tickMs * 60, installWaitMs: tickMs * 120, verifyWaitMs: tickMs * 30, chrisWaits: { pollMs: 0, mirrorReactMs: 0, mirrorWaitMs: 0, rolloutWaitMs: 0, seedWaitMs: 0, dnsWaitMs: 0, operatorWaitMs: 0, certificateWaitMs: 0 } },
+        builder: new FakeCloudBuilder(world), installer: new FakeInstaller(world), baseDomain: 'fake.example', waits: { pollMs: tickMs, hostsWaitMs: tickMs * 60, installWaitMs: tickMs * 120, verifyWaitMs: tickMs * 30, chrisWaits: { pollMs: 0, rolloutWaitMs: 0, seedWaitMs: 0, dnsWaitMs: 0, operatorWaitMs: 0, certificateWaitMs: 0 } },
         chris: fakeChrisWork,
         // ChRIS on a fake VM: the VM answers the deploy's lines, CUBE's API its accounts; no DNS is written.
         chrisReach: chrisReach_fake(new FakeChrisFleet(tickMs), tickMs),

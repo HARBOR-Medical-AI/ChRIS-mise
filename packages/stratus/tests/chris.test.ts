@@ -1,5 +1,5 @@
 /**
- * @file ChRIS on a cluster: deploy (mirror, project, pin, helm,
+ * @file ChRIS on a cluster: deploy (project, pin, helm,
  * rollouts), seed (secret, job, summary) and smoke (uv, then the journey)
  * over a scripted cluster and host, and the 429 a settling API answers.
  */
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KubeError, type KubeApi } from '../src/kube/kube.js';
 import { busyWait_parse } from '../src/kube/kubeHttp.js';
-import { CHRIS_RELEASE, CHRIS_VALUES, chrisomaticConfig_render, smokeVerdict_words, chrisWork_cluster, helmInstall_args, rollout_done, TEST_PASSWORD_FILE, type ChrisCall, type HostResult, type HostRunOptions } from '../src/kube/chris.js';
+import { CHRIS_RELEASE, CHRIS_VALUES, chrisomaticConfig_render, smokeVerdict_words, chrisWork_cluster, helmInstall_args, placement_args, rollout_done, TEST_PASSWORD_FILE, type ChrisCall, type HostResult, type HostRunOptions } from '../src/kube/chris.js';
 import { SPEC_DEFAULT } from '../src/cluster/spec.js';
 import { load } from 'js-yaml';
 
@@ -72,7 +72,7 @@ describe('ChRIS on a cluster', () => {
     },
     spec: SPEC_DEFAULT,
     release: CHRIS_RELEASE,
-    waits: { pollMs: 0, mirrorReactMs: 0, mirrorWaitMs: 1000, rolloutWaitMs: 1000, seedWaitMs: 1000, dnsWaitMs: 0, operatorWaitMs: 0, certificateWaitMs: 0 },
+    waits: { pollMs: 0, rolloutWaitMs: 1000, seedWaitMs: 1000, dnsWaitMs: 0, operatorWaitMs: 0, certificateWaitMs: 0 },
     secret_read: (file: string): string | null => secrets.get(file) ?? null,
     secret_write: (file: string, text: string): void => { secrets.set(file, text); },
     secret_path: (file: string): string => `/host/quay/auth/${file}`,
@@ -91,11 +91,9 @@ describe('ChRIS on a cluster', () => {
   });
   afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
-  it('deploys: the mirror and project made, pinned to the freest node, the chart installed, every workload waited on', async () => {
-    let pool: number = 0;
+  it('deploys: the project made and no image mirror, pinned to the freest node, the chart installed, every workload waited on', async () => {
     const apps: string = '/apis/apps/v1/namespaces/chris';
     const kube: ScriptedKube = new ScriptedKube({
-      '/apis/machineconfiguration.openshift.io/v1/machineconfigpools/master': () => ({ status: { conditions: [{ type: 'Updating', status: pool++ === 0 ? 'True' : 'False' }] } }),
       '/api/v1/nodes': () => NODES,
       '/api/v1/pods': () => PODS,
       ...Object.fromEntries(['heart', 'server', 'worker-mains', 'worker-periodic'].map((name: string) => [`${apps}/deployments/chris-${name}`, ROLLED])),
@@ -106,17 +104,16 @@ describe('ChRIS on a cluster', () => {
     const pfcon = (): unknown => { if (pfconReads++ === 0) throw new KubeError(404, 'none'); return ROLLED(); };
     (kube as unknown as { answers: Record<string, () => unknown> }).answers[`${apps}/deployments/chris-pfcon`] = pfcon;
     const note: string = await chrisWork_cluster.deploy(call_make(kube));
-    expect(note).toBe('fnndsc/chris 1.0.8 at https://cube.apps.quay.oci.example.org/api/v1/, pinned to quay-cp-b');
-    expect(kube.made.map((entry) => entry.path)).toEqual(['/apis/config.openshift.io/v1/imagetagmirrorsets', '/apis/project.openshift.io/v1/projectrequests']);
+    expect(note).toBe('fnndsc/chris 1.1.0 at https://cube.apps.quay.oci.example.org/api/v1/, pinned to quay-cp-b');
+    expect(kube.made.map((entry) => entry.path)).toEqual(['/apis/project.openshift.io/v1/projectrequests']);
     expect(ran.map((entry) => entry.args[0])).toEqual(['repo', '--kubeconfig=/host/quay/auth/kubeconfig']);
-    expect(log).toContain('the nodes are taking the mirror, one at a time');
     expect(log).toContain('chris-pfcon rolled out');
     expect(log.some((line: string): boolean => line.startsWith('pin chosen by unrequested CPU: quay-cp-a 2.0, quay-cp-b 8.0, quay-cp-c 5.0'))).toBe(true);
   });
 
   /**
-   * A cluster with a file store, ready for a deploy: the mirror's pool
-   * settled, pfcon and the rest rolled out, the storebase claim as given.
+   * A cluster with a file store, ready for a deploy: pfcon and the rest
+   * rolled out, the storebase claim as given.
    *
    * @param claimClass - The class of a storebase claim already made, or null for none.
    * @returns The cluster.
@@ -124,9 +121,7 @@ describe('ChRIS on a cluster', () => {
   const filesCluster_make = (claimClass: string | null): ScriptedKube => {
     const apps: string = '/apis/apps/v1/namespaces/chris';
     return new ScriptedKube({
-      '/apis/machineconfiguration.openshift.io/v1/machineconfigpools/master': () => ({ status: { conditions: [{ type: 'Updating', status: 'False' }] } }),
       '/api/v1/namespaces/chris': () => ({}),
-      '/apis/config.openshift.io/v1/imagetagmirrorsets/bitnami-legacy': () => ({}),
       ...(claimClass !== null ? { '/api/v1/namespaces/chris/persistentvolumeclaims/chris-storebase': () => ({ spec: { storageClassName: claimClass } }) } : {}),
       [`${apps}/deployments/chris-pfcon`]: () => ({ ...(ROLLED() as object), spec: { replicas: 1, template: { spec: { nodeSelector: { 'kubernetes.io/hostname': 'quay-cp-a' } } } } }),
       ...Object.fromEntries(['heart', 'server', 'worker-mains', 'worker-periodic'].map((name: string) => [`${apps}/deployments/chris-${name}`, ROLLED])),
@@ -138,7 +133,7 @@ describe('ChRIS on a cluster', () => {
   it('frees every pod and plugin job on a ReadWriteMany storebase: no pod affinity, no node pin', async () => {
     const kube: ScriptedKube = filesCluster_make(null);
     const note: string = await chrisWork_cluster.deploy({ ...call_make(kube), files: FILES });
-    expect(note).toBe('fnndsc/chris 1.0.8 at https://cube.apps.quay.oci.example.org/api/v1/, on any node');
+    expect(note).toBe('fnndsc/chris 1.1.0 at https://cube.apps.quay.oci.example.org/api/v1/, on any node');
     const helm: ReadonlyArray<string> = ran.find((entry) => entry.args[0] === '--kubeconfig=/host/quay/auth/kubeconfig')?.args ?? [];
     expect(helm).toEqual(expect.arrayContaining(['cube.enablePodAffinityWorkaround=false', 'pfcon.storage.storageClass=oci-fss', 'pfcon.storage.accessModes={ReadWriteMany}']));
     expect(helm.some((arg: string): boolean => arg.includes('nodeSelector') || arg.includes('NODE_SELECTOR'))).toBe(false);
@@ -148,10 +143,10 @@ describe('ChRIS on a cluster', () => {
   it('keeps the pin and the pod affinity for a storebase claim kept on a ReadWriteOnce block volume', async () => {
     const kube: ScriptedKube = filesCluster_make('oci-bv');
     const note: string = await chrisWork_cluster.deploy({ ...call_make(kube), files: FILES });
-    expect(note).toBe('fnndsc/chris 1.0.8 at https://cube.apps.quay.oci.example.org/api/v1/, pinned to quay-cp-a');
+    expect(note).toBe('fnndsc/chris 1.1.0 at https://cube.apps.quay.oci.example.org/api/v1/, pinned to quay-cp-a');
     const helm: ReadonlyArray<string> = ran.find((entry) => entry.args[0] === '--kubeconfig=/host/quay/auth/kubeconfig')?.args ?? [];
     expect(helm).toEqual(expect.arrayContaining([
-      'cube.enablePodAffinityWorkaround=true', 'pfcon.nodeSelector.kubernetes\\.io/hostname=quay-cp-a', 'pfcon.pman.extraEnv.NODE_SELECTOR=kubernetes.io/hostname=quay-cp-a',
+      'cube.enablePodAffinityWorkaround=true', 'pfcon.nodeSelector.kubernetes\\.io/hostname=quay-cp-a', 'pfcon.jobs.nodeSelector.kubernetes\\.io/hostname=quay-cp-a',
     ]));
     expect(helm.some((arg: string): boolean => arg.includes('oci-fss'))).toBe(false);
     expect(log).toContain('pin kept: quay-cp-a (its volume cannot move)');
@@ -160,14 +155,18 @@ describe('ChRIS on a cluster', () => {
   it('keeps a pin a deploy already made, and builds helm\'s arguments from the spec', async () => {
     const args: string[] = helmInstall_args({ kubeconfigPath: '/k', release: CHRIS_RELEASE, cubeHost: 'cube.apps.quay.x', spec: SPEC_DEFAULT }, 'quay-cp-c');
     expect(args).toEqual([
-      '--kubeconfig=/k', 'upgrade', '--install', 'chris', 'fnndsc/chris', '--version', '1.0.8', '--namespace', 'chris', '--values', CHRIS_VALUES,
+      '--kubeconfig=/k', 'upgrade', '--install', 'chris', 'fnndsc/chris', '--version', '1.1.0', '--namespace', 'chris', '--values', CHRIS_VALUES,
       '--set-string', 'route.host=cube.apps.quay.x',
       '--set', 'cube.enablePodAffinityWorkaround=true',
       '--set-string', 'pfcon.nodeSelector.kubernetes\\.io/hostname=quay-cp-c',
-      '--set-string', 'pfcon.pman.extraEnv.NODE_SELECTOR=kubernetes.io/hostname=quay-cp-c',
+      '--set-string', 'pfcon.jobs.nodeSelector.kubernetes\\.io/hostname=quay-cp-c',
       '--set-string', 'pfcon.storage.size=20Gi', '--set-string', 'postgresql.primary.persistence.size=5Gi', '--set-string', 'rabbitmq.persistence.size=1Gi',
     ]);
+    // fnndsc/chris 1.1.0 fails its render on any pfcon.pman key: pfcon 5.3.1 makes the plugin Jobs itself.
+    expect(args.some((arg: string): boolean => arg.includes('pman'))).toBe(false);
+    expect(placement_args(null).some((arg: string): boolean => arg.includes('pman') || arg.includes('nodeSelector'))).toBe(false);
     expect(CHRIS_VALUES.endsWith('chris/values-openshift.yaml')).toBe(true);
+    expect(readFileSync(CHRIS_VALUES, 'utf-8')).not.toMatch(/^\s*pman:/m);
     expect(readFileSync(CHRIS_VALUES, 'utf-8')).not.toMatch(/^\s*enablePodAffinityWorkaround:/m);
     // Sign-up is off on a cluster as on a VM: CUBE's public registration endpoint makes no account.
     expect((load(readFileSync(CHRIS_VALUES, 'utf-8')) as { cube: { config: Record<string, string> } }).cube.config['DISABLE_USER_ACCOUNT_CREATION']).toBe('true');

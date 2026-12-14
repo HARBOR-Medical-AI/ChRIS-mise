@@ -68,7 +68,7 @@ export interface ChrisRelease {
 export const CHRIS_RELEASE: ChrisRelease = {
   namespace: 'chris',
   release: 'chris',
-  chartVersion: '1.0.8',
+  chartVersion: '1.1.0',
   chrisomaticImage: 'ghcr.io/fnndsc/chrisomatic:1.0.0',
   testUser: 'smoke',
   smokeSource: 'git+https://github.com/FNNDSC/miniChRIS-OKD@bc27e67faf76c859f0eb3365a52d58aa02834376#subdirectory=smoke',
@@ -82,9 +82,6 @@ export const CHRIS_VALUES: string = fileURLToPath(new URL('../../chris/values-op
 
 /** The label a node's name is selected by. */
 const HOSTNAME_LABEL: string = 'kubernetes.io/hostname';
-
-/** The cluster-wide mirror that serves the chart's removed Bitnami tags from `bitnamilegacy`. */
-const BITNAMI_MIRROR: { name: string; path: string } = { name: 'bitnami-legacy', path: '/apis/config.openshift.io/v1/imagetagmirrorsets' };
 
 /** The superuser the chart makes, and the compute resource it registers. */
 const CHRIS_SUPERUSER: string = 'chris';
@@ -124,10 +121,6 @@ export type HostRun = (command: string, args: ReadonlyArray<string>, options?: H
 /** How long the waits are, in milliseconds. */
 export interface ChrisWaits {
   readonly pollMs: number;
-  /** For the nodes to start taking the mirror; a pool that never starts needed no rollout. */
-  readonly mirrorReactMs: number;
-  /** For the nodes to take the mirror. */
-  readonly mirrorWaitMs: number;
   /** For every workload to roll out; the first pulls images and migrates the database. */
   readonly rolloutWaitMs: number;
   /** For the seed job. */
@@ -142,7 +135,7 @@ export interface ChrisWaits {
 
 /** `harbor-oci`'s waits, and the certificate's. */
 export const CHRIS_WAITS: ChrisWaits = {
-  pollMs: 5_000, mirrorReactMs: 120_000, mirrorWaitMs: 20 * 60_000, rolloutWaitMs: 45 * 60_000, seedWaitMs: 15 * 60_000,
+  pollMs: 5_000, rolloutWaitMs: 45 * 60_000, seedWaitMs: 15 * 60_000,
   dnsWaitMs: 30 * 60_000, operatorWaitMs: 15 * 60_000, certificateWaitMs: 15 * 60_000,
 };
 
@@ -248,40 +241,6 @@ async function host_need(call: ChrisCall, command: string, args: ReadonlyArray<s
   return result.stdout;
 }
 
-/** A resource's conditions, by type. */
-function conditions_map(conditions: Array<{ type: string; status: string }> | undefined): Record<string, string> {
-  return Object.fromEntries((conditions ?? []).map((condition): [string, string] => [condition.type, condition.status]));
-}
-
-/**
- * Makes the Bitnami tag mirror unless it is there, and waits for the nodes
- * to take it (the machine-config pool updates; nodes are not rebooted).
- *
- * @param call - The step.
- */
-async function mirror_ensure(call: ChrisCall): Promise<void> {
-  if (await object_find(call.kube, `${BITNAMI_MIRROR.path}/${BITNAMI_MIRROR.name}`) !== null) {
-    call.log('bitnami mirror already there');
-    return;
-  }
-  await call.kube.json_post(BITNAMI_MIRROR.path, {
-    apiVersion: 'config.openshift.io/v1', kind: 'ImageTagMirrorSet', metadata: { name: BITNAMI_MIRROR.name },
-    spec: { imageTagMirrors: [{ source: 'docker.io/bitnami', mirrors: ['docker.io/bitnamilegacy'] }] },
-  });
-  call.log('bitnami mirror made: docker.io/bitnami pulls fall back to docker.io/bitnamilegacy');
-  const pool: string = '/apis/machineconfiguration.openshift.io/v1/machineconfigpools/master';
-  const started: number = Date.now();
-  let updating: boolean = false;
-  while (!call.signal.aborted && Date.now() - started < call.waits.mirrorWaitMs) {
-    const state: string | undefined = conditions_map((await call.kube.json_get(pool) as { status?: { conditions?: Array<{ type: string; status: string }> } }).status?.conditions)['Updating'];
-    if (state === 'True' && !updating) { updating = true; call.log('the nodes are taking the mirror, one at a time'); }
-    if (updating && state === 'False') { call.log(`the nodes took the mirror in ${Math.round((Date.now() - started) / 1000)}s`); return; }
-    if (!updating && Date.now() - started >= call.waits.mirrorReactMs) return;
-    await pause_wait(call.waits.pollMs * 3, call.signal);
-  }
-  if (updating && !call.signal.aborted) throw new Error(`the machine-config pool was still updating after ${Math.round(call.waits.mirrorWaitMs / 60_000)} minutes`);
-}
-
 /**
  * The node ChRIS is pinned to: the pin a deploy already made, else the node
  * with the most unrequested CPU.
@@ -305,16 +264,15 @@ async function pinNode_choose(call: ChrisCall): Promise<string> {
 
 /**
  * The chart's values that place ChRIS's pods. Pinned to a node: the chart's
- * RWO workaround (fnndsc/chris 1.0.8 `values.yaml`, "Use inter-pod affinity
+ * RWO workaround (fnndsc/chris 1.1.0 `values.yaml`, "Use inter-pod affinity
  * as a workaround for using a ReadWriteOnce PersistentVolumeClaim";
  * `_cube_snippets.tpl` `cube.podAffinityWorkaround` gives CUBE's pods a
  * required pod affinity to pfcon on `kubernetes.io/hostname`; chrisproject.org
  * `run/helm.md`, "RWO Volume Workarounds"), pfcon's node selector, and the
- * plugin jobs' through `pfcon.pman`: in fnndsc/chris 1.0.8 pfcon 5.2.3 still
- * schedules through pman 6.1.0, a second container in pfcon's pod, and
- * `pfcon.pman` is the chart's key for it (pman's merge into pfcon 6 is not
- * in this chart). Free: the workaround off and no selector, so every pod and
- * plugin job lands on any worker.
+ * plugin jobs' through `pfcon.jobs.nodeSelector`: pfcon 5.3.1 is one
+ * container that makes the plugin Jobs itself, and the pfcon chart 2.0.0
+ * hands that selector to it as `NODE_SELECTOR`. Free: the workaround off and
+ * no selector, so every pod and plugin job lands on any worker.
  *
  * @param node - The pinned node, or null when the storebase claim is shared.
  * @returns The `helm` arguments.
@@ -327,7 +285,7 @@ export function placement_args(node: string | null): string[] {
   return [
     '--set', 'cube.enablePodAffinityWorkaround=true',
     '--set-string', `pfcon.nodeSelector.kubernetes\\.io/hostname=${node}`,
-    '--set-string', `pfcon.pman.extraEnv.NODE_SELECTOR=${HOSTNAME_LABEL}=${node}`,
+    '--set-string', `pfcon.jobs.nodeSelector.kubernetes\\.io/hostname=${node}`,
   ];
 }
 
@@ -737,7 +695,6 @@ async function smokeTrust_env(call: ChrisCall): Promise<Record<string, string>> 
 /** ChRIS on a real cluster. */
 export const chrisWork_cluster: ChrisWork = {
   async deploy(call: ChrisCall): Promise<string> {
-    await mirror_ensure(call);
     await project_ensure(call.kube, call.release.namespace, call.log);
     call.log(`address: ${await cubeAddress_ensure(call)}`);
     const storage: StorebaseStorage = await storebaseStorage_ensure({
