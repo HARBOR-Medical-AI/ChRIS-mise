@@ -30,11 +30,11 @@ function settlements_track(asked: Promise<string | null>, into: Array<string | n
 
 const flush = async (): Promise<void> => { for (let i: number = 0; i < 4; i++) await Promise.resolve(); };
 
-/** Presses the door's CONTINUE with a password. */
+/** Presses the door's SWITCH TO MANAGE with a password. */
 function door_answer(value: string): void {
   const door: HTMLElement = document.querySelector('.raise-sheet .vm-raise') as HTMLElement;
   (door.querySelector('#ss-errand-input') as HTMLInputElement).value = value;
-  ([...door.querySelectorAll('button')].find((button) => button.textContent === 'CONTINUE') as HTMLButtonElement).click();
+  ([...door.querySelectorAll('button')].find((button) => button.textContent === 'SWITCH TO MANAGE') as HTMLButtonElement).click();
 }
 
 describe('the question sheet', () => {

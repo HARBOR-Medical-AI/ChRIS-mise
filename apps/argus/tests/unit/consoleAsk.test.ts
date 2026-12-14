@@ -89,8 +89,8 @@ describe('the door in the transcript', () => {
     await expect(session).resolves.toBe('dummy');
     const own: Promise<string | null> = terminal.ask_open({ message: 'MANAGE · your password, for: vm build store · type it here', kind: 'secret', raise: 'vm build store' });
     const door: HTMLElement = document.querySelector('.argus-raise') as HTMLElement;
-    expect(door.querySelector('.vm-raise-title')?.textContent).toBe('YOUR PASSWORD, TO VM BUILD STORE');
-    expect(door.textContent).toContain('This session can only read.');
+    expect(door.querySelector('.vm-raise-title')?.textContent).toBe('THIS NEEDS MANAGE MODE');
+    expect(door.textContent).toContain('vm build store changes the cloud and can bill. This session is in READ mode, which only looks.');
     expect(door.textContent).not.toContain('type it here');
     expect(terminal.ask_settle('dummy')).toBe(true);
     await expect(own).resolves.toBe('dummy');

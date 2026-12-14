@@ -138,6 +138,7 @@ body[data-takeover='vm'] > *:not(#vm-controller) { visibility: hidden; }
 .vm-raise { display: flex; flex-direction: column; gap: 0.6rem; align-items: stretch; }
 .vm-raise-words { display: flex; flex-direction: column; gap: 0.25rem; }
 .vm-raise-title { font-size: 1.1rem; letter-spacing: 0.1em; color: var(--butter); }
+.vm-raise-line { font-family: var(--face-data); color: var(--butter); }
 .vm-raise-row { display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap; }
 .vm-raise-input { flex: 1 1 18rem; min-width: 12rem; font-size: 1.1rem; padding: 0.55rem 0.9rem; border-radius: 1.2rem; border: 2px solid var(--harvestgold); background: #000; color: var(--butter); font-family: var(--face-data); }
 .vm-raise-input:focus { outline: none; border-color: var(--butter); }

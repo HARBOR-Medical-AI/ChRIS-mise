@@ -95,6 +95,11 @@ export interface TugConfig {
   readonly user: string;
   /** That account's home: the session's HOME, where `~` in the OCI config and the SSH key resolve. */
   readonly home: string;
+  /**
+   * That account's XDG_STATE_HOME: the session's, so its stratus keeps its records in the operator's own
+   * `$XDG_STATE_HOME/stratus`, shared with a stratus started by hand. Only tug's door state is under `stateDir`.
+   */
+  readonly stateHome: string;
 }
 
 /** The flags that take a value, to the field of the ask they fill. */
@@ -201,8 +206,19 @@ export function host_isLoopback(host: string): boolean {
 export function tugStateDir_resolve(env: NodeJS.ProcessEnv, home: string): string {
   const named: string | undefined = env['TUG_STATE_DIR'];
   if (named !== undefined && named !== '') return resolve(named);
+  return join(stateHome_resolve(env, home), 'tug');
+}
+
+/**
+ * The account's XDG_STATE_HOME: the environment's, else `~/.local/state`.
+ *
+ * @param env - The environment.
+ * @param home - The account's home.
+ * @returns The folder.
+ */
+function stateHome_resolve(env: NodeJS.ProcessEnv, home: string): string {
   const xdg: string | undefined = env['XDG_STATE_HOME'];
-  return join(xdg !== undefined && xdg !== '' ? xdg : join(home, '.local', 'state'), 'tug');
+  return xdg !== undefined && xdg !== '' ? xdg : join(home, '.local', 'state');
 }
 
 /**
@@ -248,6 +264,7 @@ export function tugConfig_resolve(ask: TugServeAsk, env: NodeJS.ProcessEnv, home
     host,
     port: ask.port ?? TUG_DEFAULT_PORT,
     stateDir: tugStateDir_resolve(env, home),
+    stateHome: stateHome_resolve(env, home),
     // The fake cloud reads no credential: a walk over it never touches the account's own.
     ociConfig: ask.fake ? null : ociConfig_resolve(ask.ociConfig, home),
     stratusArgs,

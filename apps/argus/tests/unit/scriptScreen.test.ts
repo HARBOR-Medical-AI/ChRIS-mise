@@ -502,10 +502,10 @@ describe('the script screen', () => {
     expect(await session).toBe('dummy');
     const own: Promise<string | null> = screen.ask_take('MANAGE · your password, for: vm build store · type it here', 'secret', { mine: false, line: null, purpose: 'argus.raise', subject: { line: 'vm build store' }, raise: 'vm build store' });
     const door: HTMLElement = screen.root.querySelector('.vm-raise') as HTMLElement;
-    expect(door.querySelector('.vm-raise-title')?.textContent).toBe('YOUR PASSWORD, TO VM BUILD STORE');
+    expect(door.querySelector('.vm-raise-title')?.textContent).toBe('THIS NEEDS MANAGE MODE');
     expect(door.textContent).not.toContain('type it here');
     (door.querySelector('#ss-errand-input') as HTMLInputElement).value = 'dummy';
-    button_named(door, 'CONTINUE')?.click();
+    button_named(door, 'SWITCH TO MANAGE')?.click();
     expect(await own).toBe('dummy');
     screen.dispose();
     screen.root.remove();

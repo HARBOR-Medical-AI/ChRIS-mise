@@ -58,7 +58,7 @@ let config: TugConfig;
  * @returns The facts.
  */
 function config_make(port: number): TugConfig {
-  return { host: '127.0.0.1', port, stateDir: mkdtempSync(join(tmpdir(), 'tug-')), ociConfig: null, stratusArgs: ['--fake'], user: 'me', home: '/home/me' };
+  return { host: '127.0.0.1', port, stateDir: mkdtempSync(join(tmpdir(), 'tug-')), ociConfig: null, stratusArgs: ['--fake'], user: 'me', home: '/home/me', stateHome: '/home/me/.local/state' };
 }
 
 /**
@@ -108,6 +108,9 @@ describe('tug binds loopback only', () => {
     expect(tugArgs_parse(['--help'])).toEqual({ mode: 'help' });
     expect(tugStateDir_resolve({ XDG_STATE_HOME: '/s' }, '/home/me')).toBe('/s/tug');
     expect(tugStateDir_resolve({}, '/home/me')).toBe('/home/me/.local/state/tug');
+    // The session's records are the operator's own stratus records; only tug's door state is under tug/.
+    expect(tugConfig_resolve({ mode: 'serve', fake: true }, { XDG_STATE_HOME: '/s' }, '/home/me', 'me')).toMatchObject({ stateDir: '/s/tug', stateHome: '/s' });
+    expect(tugConfig_resolve({ mode: 'serve', fake: true }, {}, '/home/me', 'me').stateHome).toBe('/home/me/.local/state');
     expect(() => tugConfig_resolve({ mode: 'serve', fake: false, ociConfig: '/nowhere/config' }, {}, '/home/me', 'me')).toThrow(/no such file/);
   });
 });

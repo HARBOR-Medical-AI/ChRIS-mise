@@ -112,6 +112,11 @@ export interface ProcessHostOptions {
    * config, their SSH key and their Red Hat account resolve); every session gets its own when unsaid.
    */
   sessionHome?: string;
+  /**
+   * The XDG_STATE_HOME a session is given in place of its own folder's (tug: the operator's own, so its stratus keeps
+   * its records where a stratus started by hand does, `$XDG_STATE_HOME/stratus`); its own when unsaid.
+   */
+  sessionStateHome?: string;
   /** The spawner; `child_process.spawn` by default. */
   spawn?: SessionSpawn;
   /** The liveness probe; the berth's instance proof by default (`berthInstance_probe`). */
@@ -629,6 +634,7 @@ export class ProcessHost implements SessionHost {
   private readonly stratusEntry: string | null;
   private readonly stratusArgs: ReadonlyArray<string>;
   private readonly sessionHome: string | undefined;
+  private readonly sessionStateHome: string | undefined;
   private readonly spawner: SessionSpawn;
   /** Whether each stratus session was started with the tasks tier. */
   private readonly armed: Map<string, boolean> = new Map();
@@ -648,6 +654,7 @@ export class ProcessHost implements SessionHost {
     this.stratusEntry = options.stratusEntry ?? null;
     this.stratusArgs = options.stratusArgs ?? [];
     this.sessionHome = options.sessionHome;
+    this.sessionStateHome = options.sessionStateHome;
     this.spawner = options.spawn ?? spawn_real;
     this.alive = options.alive ?? berthInstance_probe;
     this.bootTimeoutMs = options.bootTimeoutMs ?? 120_000;
@@ -900,7 +907,7 @@ export class ProcessHost implements SessionHost {
     const fs: SettleFs = this.settleFs ?? SETTLE_FS;
     const dirs: SessionDirs = this.dirs_build(identity);
     const root: string = join(this.stateDir, berthKey_compute(identity));
-    const own: Record<string, string> = { HOME: this.sessionHome ?? join(root, 'home'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data') };
+    const own: Record<string, string> = { HOME: this.sessionHome ?? join(root, 'home'), XDG_STATE_HOME: this.sessionStateHome ?? join(root, 'state'), XDG_DATA_HOME: join(root, 'data') };
     const rootId: FolderId = sessionDir_settle(root, this.stateDir, fs);
     // The root stays open while everything in it is made, and everything is made through it: on Linux a
     // name under /proc/self/fd/<root> resolves inside the folder that was opened, whatever has since been

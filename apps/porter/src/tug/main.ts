@@ -53,7 +53,7 @@ function address_print(url: string, config: TugConfig, already: boolean): void {
  */
 function banner_print(config: TugConfig, root: string): void {
   console.log(`[+] TUG at http://127.0.0.1:${String(config.port)}/ for ${config.user}: stratus, on this machine only`);
-  console.log(`    state:  ${root}`);
+  console.log(`    state:  ${root} (the door's); the session's records: ${config.stateHome}/stratus`);
   console.log(`    cloud:  ${cloud_describe(config)}`);
   console.log('    tier:   read-only; MANAGE is asked for in the session, and confirmed there');
 }
@@ -121,7 +121,7 @@ export async function tug_start(argv: ReadonlyArray<string>, env: NodeJS.Process
   if (!root.ok) { console.error(root.said); return process.exit(1); }
   const running: string | null = await tugRunning_ask(root.path);
   if (running !== null) { address_print(running, config, true); return; }
-  const host: ProcessHost = new ProcessHost({ stateDir: root.path, chellEntry: chellEntry_locate(), stratusEntry: stratusEntry_locate(), stratusArgs: config.stratusArgs, sessionHome: config.home });
+  const host: ProcessHost = new ProcessHost({ stateDir: root.path, chellEntry: chellEntry_locate(), stratusEntry: stratusEntry_locate(), stratusArgs: config.stratusArgs, sessionHome: config.home, sessionStateHome: config.stateHome });
   const refusal: string | null = host.stratus_refusal();
   if (refusal !== null) { console.error(`[!] tug: ${refusal}`); return process.exit(1); }
   const tug: TugApp = await tugApp_build({ config: { ...config, stateDir: root.path }, host, line_say: (line: string): void => { console.log(`[+] ${line}`); } });

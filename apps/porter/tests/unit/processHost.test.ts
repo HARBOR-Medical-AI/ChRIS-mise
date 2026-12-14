@@ -697,12 +697,15 @@ describe('a stratus session', () => {
   });
 
   it('starts tug\'s session read-only with no config, its own words, the operator\'s home, and the local door', async () => {
-    const host: ProcessHost = new ProcessHost({ stateDir, chellEntry: '/opt/chell/dist/index.js', stratusEntry: '/opt/stratus/dist/stratus.js', stratusArgs: ['--fake'], sessionHome: '/home/me', spawn, alive: async (): Promise<BerthLiveness> => 'dead', bootTimeoutMs: 200, pollMs: 20 });
+    const host: ProcessHost = new ProcessHost({ stateDir, chellEntry: '/opt/chell/dist/index.js', stratusEntry: '/opt/stratus/dist/stratus.js', stratusArgs: ['--fake'], sessionHome: '/home/me', sessionStateHome: '/home/me/.local/state', spawn, alive: async (): Promise<BerthLiveness> => 'dead', bootTimeoutMs: 200, pollMs: 20 });
     host.stratus_begin('stratus:oci@me@tug', null, false, false, { confirm: true, user: 'me' });
     for (let i = 0; i < 20 && spawnCalls.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
     // No --config (this machine has none), no tasks tier: MANAGE is asked for in the session, by confirmation.
     expect(spawnCalls[0]?.args).toEqual(['/opt/stratus/dist/stratus.js', '--fake']);
     expect(spawnCalls[0]?.env['HOME']).toBe('/home/me');
+    // The operator's own stratus records, shared with a stratus started by hand.
+    expect(spawnCalls[0]?.env['XDG_STATE_HOME']).toBe('/home/me/.local/state');
+    expect(spawnCalls[0]?.env['XDG_RUNTIME_DIR']).not.toContain('/home/me');
     expect(spawnCalls[0]?.env['CALYPSO_ELEVATION_CONFIRM']).toBe('me');
     expect(spawnCalls[0]?.env['CALYPSO_ELEVATION_URL']).toBeUndefined();
     expect(elevationEnv_build({ cubeUrl: 'https://cube.example.org/api/v1/', user: 'rudolph' })).toEqual({ CALYPSO_ELEVATION_URL: 'https://cube.example.org/api/v1/', CALYPSO_ELEVATION_USER: 'rudolph' });

@@ -45,7 +45,7 @@ import { runLine_compose, runLine_executable, runLine_hasTitle, runLine_titleApp
 import type { GatherSeries } from '../features/gather/panel.js';
 import { PacsPanel } from '../features/pacs/panel.js';
 import { more_wire } from '../features/roster/more.js';
-import { RAISE_CONFIRM_WORD, raiseBy_get } from '../features/takeover/raise.js';
+import { RAISE_CONFIRM_WORD, RAISE_TITLE, raiseBy_get, raiseHow_say, raiseNeed_say } from '../features/takeover/raise.js';
 import { UniversePanel } from '../features/universe/panel.js';
 import { ViewerPanel } from '../features/view/panel.js';
 import { element_require, template_stamp, pane_find } from '../frame/dom.js';
@@ -149,9 +149,8 @@ export function surfaceContext_make(s: Pick<SurfaceState, 'client' | 'consoleClo
     if (s.manageTier === true) return true;
     if (!s.elevationOffered) { s.terminal.line_note(`${line}: entered as READ, and this session cannot be raised: it was started without a door to ask`); return false; }
     const confirming: boolean = raiseBy_get() === 'confirm';
-    const message: string = confirming
-      ? `MANAGE · for: ${line} · this session was entered as READ; YES makes it MANAGE until you leave it, so it may change the cloud and bill (you are this machine's own user: no password is asked); NO, or nothing, keeps READ`
-      : `MANAGE · your password, for: ${line} · this session was entered as READ; your password, checked at the door you logged in by, makes it MANAGE until you leave it (it crosses once, kept nowhere); NO, or nothing, keeps READ`;
+    // For the transcript's record: the door's own words, the same at every door but how to switch.
+    const message: string = `${RAISE_TITLE} · ${raiseNeed_say(line)} ${raiseHow_say()}`;
     // Marked as this page's own where it is made: only this question is drawn as the door, never one the session sends.
     const request: SurfaceAsk = raiseAsk_make(line, message);
     const said: string | null = s.tdController.active_is() ? await s.tdController.ask(request)

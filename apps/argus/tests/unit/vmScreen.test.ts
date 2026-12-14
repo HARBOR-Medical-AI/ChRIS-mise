@@ -252,20 +252,21 @@ describe('the VM controller', () => {
     }
   });
 
-  it('the password that raises a READ session is asked in plain words, in a field wide enough, CONTINUE or CANCEL', async () => {
+  it('the password that raises a READ session is asked in plain words, in a field wide enough, SWITCH TO MANAGE or CANCEL', async () => {
     const { screen } = screen_make();
     await screen.vm_open('store');
     await settle();
     const answered: Promise<string | null> = screen.ask_take('MANAGE · your password, for: vm build store · this session was entered as READ; your password, checked at the door you logged in by, makes it MANAGE until you leave it (it crosses once, kept nowhere); NO, or nothing, keeps READ', 'secret', askAbout_read(raiseAsk_make('vm build store', 'MANAGE · your password, for: vm build store · this session was entered as READ; your password, checked at the door you logged in by, makes it MANAGE until you leave it (it crosses once, kept nowhere); NO, or nothing, keeps READ'), null));
     await settle();
     const bar: HTMLElement = screen.root.querySelector('.vm-raise') as HTMLElement;
-    expect(bar.querySelector('.vm-raise-title')?.textContent).toBe('YOUR PASSWORD, TO VM BUILD STORE');
-    expect(bar.textContent).toContain('This session can only read.');
+    expect(bar.querySelector('.vm-raise-title')?.textContent).toBe('THIS NEEDS MANAGE MODE');
+    expect(bar.textContent).toContain('vm build store changes the cloud and can bill. This session is in READ mode, which only looks.');
+    expect(bar.textContent).toContain('Enter your ChRIS password to switch to MANAGE until you leave.');
     expect(bar.textContent).not.toContain('door you logged in by');
     const field: HTMLInputElement = bar.querySelector('#ss-errand-input') as HTMLInputElement;
     expect(field.type).toBe('password');
     field.value = 'a password';
-    button_named(bar, 'CONTINUE')?.click();
+    button_named(bar, 'SWITCH TO MANAGE')?.click();
     await expect(answered).resolves.toBe('a password');
     expect(field.value).toBe('');
     screen.dispose();
@@ -289,7 +290,7 @@ describe('the VM controller', () => {
     // This page's own, reworded entirely: the door, for the line it was marked with.
     const own: Promise<string | null> = screen.ask_take('reworded', 'secret', askAbout_read(raiseAsk_make('vm build store', 'reworded'), null));
     await settle();
-    expect(screen.root.querySelector('.vm-raise .vm-raise-title')?.textContent).toBe('YOUR PASSWORD, TO VM BUILD STORE');
+    expect(screen.root.querySelector('.vm-raise .vm-raise-title')?.textContent).toBe('THIS NEEDS MANAGE MODE');
     button_named(screen.root.querySelector('.vm-raise') as HTMLElement, 'CANCEL')?.click();
     await expect(own).resolves.toBe('');
     screen.dispose();

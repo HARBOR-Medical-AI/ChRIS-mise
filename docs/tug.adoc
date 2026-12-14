@@ -61,7 +61,7 @@ The cookie's signing key is made for each run, so a cookie dies with the tug tha
 
 One stratus session, `stratus:oci@<account>@tug`, with none of porter's ChRIS routes: no CUBE login, no door tokens or device codes, no berths, no `/switch`. ARGUS enters it at `?door&land=domains` and opens on the operator's view, TRUSTED DOMAINS; RESTART and LOG OUT work as at porter (LOG OUT ends the cookie's grant; the session goes on until tug stops).
 
-The session acts with this account's credentials: `~/.oci/config` when there is one, or the file `--oci-config` names, with `--profile` passed on. With none, stratus still runs and reads this machine's hosts only. Its HOME is the account's own, so `~` in the OCI config, the SSH key and the Red Hat account resolve as they do for the operator; its runtime, state, cache and temporary folders are tug's, under `$XDG_STATE_HOME/tug` (or `TUG_STATE_DIR`), never porter's. `--fake` runs it over the fake cloud, for tests and walks. Stopping tug (Ctrl-C) ends the session.
+The session acts with this account's credentials: `~/.oci/config` when there is one, or the file `--oci-config` names, with `--profile` passed on. With none, stratus still runs and reads this machine's hosts only. Its HOME and its `XDG_STATE_HOME` are the account's own. `~` in the OCI config, the SSH key and the Red Hat account resolve as they do for the operator, and its stratus keeps its records in the operator's `$XDG_STATE_HOME/stratus` (`~/.local/state/stratus`), the same records a stratus started by hand reads: the clusters, machines and hosts tug shows are the operator's. Only tug's door state is its own, under `$XDG_STATE_HOME/tug` (or `TUG_STATE_DIR`), never porter's: `tug.json`, the grants, and the session's runtime, cache and temporary folders (the cookie's signing key is held in memory only). `--fake` runs it over the fake cloud, for tests and walks. Stopping tug (Ctrl-C) ends the session.
 
 [[tier]]
 == The tier
@@ -70,7 +70,16 @@ tug starts the session read-only, always: its daemon is never started with the t
 
 At porter, the session's daemon is told where to check a password: `CALYPSO_ELEVATION_URL` and `CALYPSO_ELEVATION_USER`, the person's CUBE. A surface sends `elevate` with the password; the daemon asks CUBE's `auth-token/`, and on a yes grants the tasks tier to that surface alone, for as long as it is attached.
 
-At tug the local user is the credential, so there is nothing for a password to prove. tug names a local door instead: `CALYPSO_ELEVATION_CONFIRM=<account>`. The daemon says on attach that it raises by confirmation (`elevationBy: "confirm"`), and ARGUS draws the same door in the same places with no field: MANAGE, TO <THE LINE>, what MANAGE does, YES · MANAGE and CANCEL (in the console, a yes or no). Only YES raises; it sends the confirmation word, which is all the local door takes, and the grant is the same: the tasks tier for that surface while it is attached. Nothing raises by itself, and a restart starts read-only again.
+At tug the local user is the credential, so there is nothing for a password to prove. tug names a local door instead: `CALYPSO_ELEVATION_CONFIRM=<account>`. The daemon says on attach that it raises by confirmation (`elevationBy: "confirm"`), and ARGUS draws the same door in the same places from one builder:
+
+----
+THIS NEEDS MANAGE MODE
+`vm build store` changes the cloud and can bill. This session is in READ mode, which only looks.
+Switch to MANAGE until you leave? No password is needed: you started tug on this machine.
+[SWITCH TO MANAGE]  [CANCEL]
+----
+
+At a porter the title and first line are the same; the second reads "Enter your ChRIS password to switch to MANAGE until you leave." over the password field. In the console the door reads the same, answered yes or no. Only YES raises; it sends the confirmation word, which is all the local door takes, and the grant is the same: the tasks tier for that surface while it is attached. Nothing raises by itself, and a restart starts read-only again.
 
 [[commands]]
 == The command

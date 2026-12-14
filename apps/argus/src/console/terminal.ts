@@ -18,7 +18,7 @@ import { type ProcPromptState, type PromptContext, type WireEnvelope } from '@fn
 import { ansi_renderHtml, html_escape } from './ansi.js';
 import { promptBar_fill, type SegmentColor } from './promptBar.js';
 import type { ExecuteOutcome, OutputChannel } from '../calypso/client.js';
-import { raiseBy_get, raiseProse_get, raiseTitle_derive } from '../features/takeover/raise.js';
+import { RAISE_NEED, RAISE_TITLE, raiseBy_get, raiseHow_say } from '../features/takeover/raise.js';
 import { StreamLine } from './streamLine.js';
 
 /**
@@ -668,7 +668,7 @@ export class ArgusTerminal {
     // The door asks a password, or at a local door a yes or no: never a session's own kind.
     const kind: AskKind = request.raise === undefined ? request.kind : raiseBy_get() === 'confirm' ? 'confirm' : 'secret';
     if (request.raise === undefined) this.block_append('argus-ask', `<span class="ask-glyph">?</span> ${html_escape(request.message)}`);
-    else this.block_append('argus-ask argus-raise', `<span class="ask-glyph">⚿</span> <span class="vm-raise-title">${html_escape(raiseTitle_derive(request.raise))}</span> <span class="argus-raise-prose">${html_escape(raiseProse_get())}</span>`);
+    else this.block_append('argus-ask argus-raise', `<span class="ask-glyph">⚿</span> <span class="vm-raise-title">${RAISE_TITLE}</span> <span class="argus-raise-prose"><code class="vm-raise-line">${html_escape(request.raise.trim())}</code> ${html_escape(RAISE_NEED)}</span> <span class="argus-raise-prose">${html_escape(raiseHow_say())}</span>`);
     const asked: HTMLElement = this.output.lastElementChild as HTMLElement;
 
     return new Promise((resolve: (answer: string | null) => void): void => {
