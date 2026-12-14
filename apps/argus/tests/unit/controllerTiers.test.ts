@@ -5,16 +5,19 @@
  * @file SIZE's tiers: a pill per tier that sets the levers, CUSTOM once a
  * lever moves off one, the tiers stratus cannot build greyed and pressing
  * nothing; each block's plain line; Red Hat's least and the suggested value
- * marked on the levers, from the one minimum stratus refuses below.
+ * marked on the levers, from the one minimum stratus refuses below. FIPS at
+ * the tier row's end: ON by default, pressed OFF and back on a new cluster,
+ * shown and never pressed on a standing one.
  */
 import { describe, it, expect } from '@jest/globals';
 import { CLUSTER_NODE_MINIMUMS, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
 import type { ControllerHooks } from '../../src/features/controller/hooks.js';
-import { CLUSTER_TIERS, tier_apply, TIER_CUSTOM, tierKey_derive, tierShape_render, TIER_START, spec_copy, type ClusterTier } from '../../src/features/controller/model.js';
+import { CLUSTER_TIERS, fipsPill_text, tier_apply, TIER_CUSTOM, tierKey_derive, tierShape_render, TIER_START, spec_copy, type ClusterTier } from '../../src/features/controller/model.js';
 import { TdController } from '../../src/features/controller/screen.js';
 
 const START: ClusterSpecModel = {
   family: 'E5',
+  fips: true,
   controlPlane: { count: 3, vcpu: 8, ramGib: 24, bootGib: 200, bootTier: 'ultra' },
   workers: { count: 0, vcpu: 8, ramGib: 32, bootGib: 120, bootTier: 'balanced' },
   chris: { dataGib: 20, databaseGib: 5, queueGib: 1 },
@@ -151,6 +154,53 @@ describe('SIZE with tiers', () => {
     controller.view_show('size');
     expect(lit(body)).toBe('STANDARD');
     expect((pill(body, 'STANDARD') as HTMLButtonElement).disabled).toBe(true);
+    controller.dispose(); controller.root.remove();
+  });
+
+  it('FIPS stands ON with the tier pills; pressed it turns OFF and BUILD sends --fips off, and pressed again ON', async () => {
+    const { controller, body } = await sizeNew_open();
+    const fips = (): HTMLButtonElement => body.querySelector('.tdc-tiers .tdc-fips') as HTMLButtonElement;
+    expect(fips().textContent).toBe('FIPS: ON');
+    expect(fips().classList.contains('tdc-family')).toBe(true);
+    expect(fips().classList.contains('tdc-fips-off')).toBe(false);
+    expect(fips().disabled).toBe(false);
+    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --workers 3x8/40');
+    fips().click();
+    expect(fips().textContent).toBe('FIPS: OFF');
+    expect(fips().classList.contains('tdc-fips-off')).toBe(true);
+    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --fips off --workers 3x8/40');
+    // A tier pressed keeps FIPS as it stands; it is not a size.
+    pill(body, 'COMPACT')?.click();
+    expect(fips().textContent).toBe('FIPS: OFF');
+    fips().click();
+    expect(fips().textContent).toBe('FIPS: ON');
+    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --plane 1x8/24 --workers 1x8/40');
+    expect(fipsPill_text(false)).toBe('FIPS: OFF');
+    controller.dispose(); controller.root.remove();
+  });
+
+  it('a standing cluster\'s FIPS is shown as it was installed, never pressed, on SIZE and OVERVIEW', async () => {
+    const { controller, body } = await sizeNew_open();
+    const spec: ClusterSpecModel = { ...spec_copy(START), fips: false };
+    tier_apply(spec, tier_get('standard'));
+    const cluster = { name: 'quay', path: '/net/oci/t/clusters/quay', cluster: null, lastDone: null, steps: [], resources: null, cost: null, condition: 'UP', billing: true, origin: 'built', protected: true, refused: {}, region: 'us-ashburn-1', compartment: null, gone: null, spec, next: null, billingStep: 'infra-apply', running: null, plan: null, verify: null, asking: null } as unknown as ClusterSummary;
+    controller.clusters_take([cluster]);
+    controller.cluster_choose('quay');
+    controller.view_show('size');
+    const fips: HTMLButtonElement = body.querySelector('.tdc-tiers .tdc-fips') as HTMLButtonElement;
+    expect(fips.textContent).toBe('FIPS: OFF');
+    expect(fips.disabled).toBe(true);
+    fips.click();
+    expect((body.querySelector('.tdc-tiers .tdc-fips') as HTMLElement).textContent).toBe('FIPS: OFF');
+    controller.view_show('overview');
+    const pairs: string[] = [...body.querySelectorAll('.tdc-col-spec .tdc-pair-label')].map((one: Element): string => one.textContent ?? '');
+    const values: string[] = [...body.querySelectorAll('.tdc-col-spec .tdc-pair-value')].map((one: Element): string => one.textContent ?? '');
+    expect(values[pairs.indexOf('FIPS')]).toBe('OFF · SET AT INSTALL');
+    // + NEW from a standing cluster's SIZE keeps its sizes on the levers, never its FIPS: a new cluster opens ON.
+    controller.view_show('size');
+    ([...controller.root.querySelectorAll<HTMLButtonElement>('.tdc-cluster')].find((one: HTMLButtonElement): boolean => one.textContent === '+ NEW'))?.click();
+    expect((body.querySelector('.tdc-tiers .tdc-fips') as HTMLButtonElement).textContent).toBe('FIPS: ON');
+    expect((body.querySelector('.tdc-tiers .tdc-fips') as HTMLButtonElement).disabled).toBe(false);
     controller.dispose(); controller.root.remove();
   });
 });

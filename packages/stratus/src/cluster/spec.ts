@@ -4,8 +4,8 @@
  * "Three layers, three tools, one spec").
  *
  * The file keeps `harbor-oci`'s shape, so a spec moves between the two: a
- * family, then `controlPlane`, `workers` and `chris` sections of `key: value`
- * lines. It is read and written here without a YAML library, because only
+ * family and whether the cluster installs in FIPS mode, then `controlPlane`,
+ * `workers` and `chris` sections of `key: value` lines. It is read and written here without a YAML library, because only
  * that shape is ever read; anything else refuses by line.
  *
  * @module
@@ -32,18 +32,110 @@ export interface ChrisSizing {
 /** A cluster's spec. */
 export interface ClusterSpec {
   family: string;
+  /** Whether OpenShift installs in FIPS mode: fixed at install, never changed after. */
+  fips: boolean;
   controlPlane: NodePool;
   workers: NodePool;
   chris: ChrisSizing;
 }
 
-/** The spec a new cluster starts from: `harbor-oci`'s compact cluster. */
+/** The spec a new cluster starts from: `harbor-oci`'s compact cluster, installed in FIPS mode. */
 export const SPEC_DEFAULT: ClusterSpec = {
   family: 'E5',
+  fips: true,
   controlPlane: { count: 3, vcpu: 8, ramGib: 24, bootGib: 200, bootTier: 'ultra' },
   workers: { count: 0, vcpu: 8, ramGib: 32, bootGib: 120, bootTier: 'balanced' },
   chris: { dataGib: 20, databaseGib: 5, queueGib: 1 },
 };
+
+/**
+ * What a kept `spec.yaml` without a `fips:` line means: no FIPS. Every spec
+ * stratus writes carries the line, so a file without it was written by an
+ * earlier stratus or by `harbor-oci`, for a cluster installed without FIPS. A new cluster's spec starts from
+ * {@link SPEC_DEFAULT}, with FIPS on, and is never read from a file.
+ */
+export const FIPS_UNWRITTEN: boolean = false;
+
+/**
+ * The word a spec writes for FIPS, and `--fips` takes.
+ *
+ * @param fips - Whether FIPS is on.
+ * @returns `on` or `off`.
+ *
+ * @example
+ * ```ts
+ * fips_word(true); // 'on'
+ * ```
+ */
+export function fips_word(fips: boolean): string {
+  return fips ? 'on' : 'off';
+}
+
+/**
+ * Reads `on` or `off`, as `--fips` and `spec.yaml` write them.
+ *
+ * @param word - The word.
+ * @returns Whether FIPS is on, or null for any other word.
+ */
+function fipsWord_read(word: string): boolean | null {
+  if (word === 'on') return true;
+  if (word === 'off') return false;
+  return null;
+}
+
+/**
+ * Why a kept cluster's FIPS cannot change, when it cannot: FIPS is set when
+ * the installer makes the cluster (its install-config), and never after.
+ *
+ * @param name - The cluster.
+ * @param before - Its FIPS as kept.
+ * @param after - Its FIPS as asked now.
+ * @param made - Whether the installer has made the cluster, or it was adopted ({@link fipsFixed_read}).
+ * @returns The refusal, or null when nothing stands in the way.
+ *
+ * @example
+ * ```ts
+ * fipsChange_check('solo', true, false, true); // 'solo: FIPS is set at install, and solo is installed with FIPS on; …'
+ * ```
+ */
+export function fipsChange_check(name: string, before: boolean, after: boolean, made: boolean): string | null {
+  if (before === after || !made) return null;
+  return `${name}: FIPS is set at install, and ${name} is installed with FIPS ${fips_word(before)}; FIPS ${fips_word(after)} means a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)`;
+}
+
+/**
+ * What of a cluster's record says whether its FIPS is fixed.
+ *
+ * @example
+ * const record: FipsRecord = { ids: { clusterId: 'c-1' } };
+ */
+export interface FipsRecord {
+  /** The ids its steps kept: the installer's cluster id once the installer made it. */
+  readonly ids: Readonly<Record<string, string>>;
+  /** Present when it was adopted, installed elsewhere. */
+  readonly adopted?: unknown;
+  /** When it was torn down. */
+  readonly gone?: string;
+}
+
+/**
+ * Whether a kept cluster's FIPS is fixed: the installer has made it (its
+ * install-config is written then), or it was adopted, installed elsewhere.
+ * A cluster torn down is not: what is built again under its name is a new
+ * install.
+ *
+ * @param record - The cluster's record: its installer ids, adoption and teardown.
+ * @returns True when FIPS can no longer change.
+ *
+ * @example
+ * ```ts
+ * fipsFixed_read({ ids: { clusterId: 'c-1' } }); // true
+ * ```
+ */
+export function fipsFixed_read(record: FipsRecord): boolean {
+  if (record.gone !== undefined) return false;
+  return record.adopted !== undefined || Object.hasOwn(record.ids, 'clusterId');
+}
 
 /**
  * The control-plane sizes a spec takes: one node (single-node OpenShift) or
@@ -77,7 +169,7 @@ const SECTIONS: Readonly<Record<string, ReadonlyArray<string>>> = {
  * @returns The copy.
  */
 export function spec_copy(spec: ClusterSpec): ClusterSpec {
-  return { family: spec.family, controlPlane: { ...spec.controlPlane }, workers: { ...spec.workers }, chris: { ...spec.chris } };
+  return { family: spec.family, fips: spec.fips, controlPlane: { ...spec.controlPlane }, workers: { ...spec.workers }, chris: { ...spec.chris } };
 }
 
 /**
@@ -217,6 +309,7 @@ export function specYaml_render(spec: ClusterSpec): string {
     '# Written by `cluster new`; harbor-oci reads the same shape.',
     '',
     `family: ${spec.family}`,
+    `fips: ${fips_word(spec.fips)}                   # set at install, never changed after`,
     '',
     ...pool('controlPlane', spec.controlPlane, PLANE_NOTES.get(spec.controlPlane.count) ?? ''),
     ...pool('workers', spec.workers, workersNote_derive(spec)),
@@ -274,6 +367,12 @@ function specLine_apply(
   const value: string = match[3] ?? '';
   if (indent === '') {
     if (key === 'family' && value !== '') { spec.family = value; return { section: null }; }
+    if (key === 'fips') {
+      const fips: boolean | null = fipsWord_read(value);
+      if (fips === null) return { error: `line ${String(lineNumber)}: fips: wants on or off, not '${value}'` };
+      spec.fips = fips;
+      return { section: null };
+    }
     if (Object.hasOwn(SECTIONS, key) && value === '') return { section: key };
     return { error: `line ${lineNumber}: ${key}: not a spec field` };
   }
@@ -281,13 +380,15 @@ function specLine_apply(
 }
 
 /**
- * Reads `spec.yaml`.
+ * Reads a kept `spec.yaml`. A file without a `fips:` line reads as FIPS off
+ * ({@link FIPS_UNWRITTEN}): it was written before the line, for a cluster
+ * installed without FIPS.
  *
  * @param text - The file's text.
  * @returns The spec, or the line it could not read.
  */
 export function specYaml_parse(text: string): { spec: ClusterSpec } | { error: string } {
-  const spec: ClusterSpec = spec_copy(SPEC_DEFAULT);
+  const spec: ClusterSpec = { ...spec_copy(SPEC_DEFAULT), fips: FIPS_UNWRITTEN };
   let section: string | null = null;
   const lines: string[] = text.split('\n');
   for (let index: number = 0; index < lines.length; index++) {
@@ -340,12 +441,18 @@ function poolMinimum_check(name: string, pool: Pick<NodePool, 'count' | 'vcpu' |
  * Applies one sizing option from `cluster new` to a spec in place.
  *
  * @param spec - The spec to update.
- * @param name - The option name (`--family`, `--plane`, `--workers`, `--data`, `--database`, `--queue`).
+ * @param name - The option name (`--family`, `--fips`, `--plane`, `--workers`, `--data`, `--database`, `--queue`).
  * @param value - The option value.
  * @returns An error message when invalid, or null when applied.
  */
 function specOption_apply(spec: ClusterSpec, name: string, value: string): string | null {
   if (name === '--family') { spec.family = value; return null; }
+  if (name === '--fips') {
+    const fips: boolean | null = fipsWord_read(value);
+    if (fips === null) return `--fips takes on or off, not '${value}'`;
+    spec.fips = fips;
+    return null;
+  }
   if (name === '--plane' || name === '--workers') {
     const pool = poolArg_parse(value);
     if (pool === null) return `${name} takes <count>x<vCPU>/<GiB>, as 3x8/24, not '${value}'`;
@@ -366,7 +473,7 @@ function specOption_apply(spec: ClusterSpec, name: string, value: string): strin
  * Applies `cluster new`'s sizing options to a spec.
  *
  * @param base - The spec to start from.
- * @param options - `--family`, `--plane`, `--workers`, `--data`, `--database`, `--queue`, by name.
+ * @param options - `--family`, `--fips`, `--plane`, `--workers`, `--data`, `--database`, `--queue`, by name.
  * @returns The spec, or what could not be read.
  */
 export function specOptions_apply(base: ClusterSpec, options: ReadonlyMap<string, string>): { spec: ClusterSpec } | { error: string } {
@@ -390,6 +497,7 @@ export function specOptions_apply(base: ClusterSpec, options: ReadonlyMap<string
 export function clusterSpec_diff(before: ClusterSpec, after: ClusterSpec): string[] {
   const changes: string[] = [];
   if (before.family !== after.family) changes.push(`family ${before.family} → ${after.family}`);
+  if (before.fips !== after.fips) changes.push(`fips ${fips_word(before.fips)} → ${fips_word(after.fips)}`);
   const pool_words = (pool: NodePool): string => `${pool.count}x${pool.vcpu}/${pool.ramGib}`;
   if (pool_words(before.controlPlane) !== pool_words(after.controlPlane)) changes.push(`plane ${pool_words(before.controlPlane)} → ${pool_words(after.controlPlane)}`);
   if (pool_words(before.workers) !== pool_words(after.workers)) changes.push(`workers ${pool_words(before.workers)} → ${pool_words(after.workers)}`);

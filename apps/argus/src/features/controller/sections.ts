@@ -136,7 +136,7 @@ export class TdSections {
     if (spec === null || spec === undefined) return [el('p', 'tdc-prose', found ? 'No spec here: ADOPT reads the spec its stack says.' : 'No spec kept.')];
     const pool = (one: ClusterSpecModel['controlPlane']): string => `${one.count} × ${one.vcpu} vCPU · ${one.ramGib} GiB · ${one.bootGib} GiB ${one.bootTier.toUpperCase()}`;
     return [
-      pairs_make([['FAMILY', spec.family], ['CONTROL PLANE', pool(spec.controlPlane)], ['WORKERS', spec.workers.count === 0 ? '0 · COMPACT, PLANE SCHEDULABLE' : pool(spec.workers)]]),
+      pairs_make([['FAMILY', spec.family], ['FIPS', `${spec.fips ? 'ON' : 'OFF'} · SET AT INSTALL`], ['CONTROL PLANE', pool(spec.controlPlane)], ['WORKERS', spec.workers.count === 0 ? '0 · COMPACT, PLANE SCHEDULABLE' : pool(spec.workers)]]),
     ];
   }
 

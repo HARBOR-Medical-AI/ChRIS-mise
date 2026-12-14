@@ -61,6 +61,15 @@ A single node installs alone. The Assisted Installer refuses workers beside one 
 
 A single node takes at most two workers, Red Hat's tested maximum ("When adding worker nodes to single-node OpenShift clusters, a tested maximum of two worker nodes is recommended", openshift-docs 4.17, `nodes/nodes/nodes-sno-worker-nodes.adoc`). `cluster new` and `cluster grow` refuse a third, with no `--force`, by the operator's ruling of 2026-12-13: a single control-plane node cannot become three, and all ingress stays on it, so more workers means a STANDARD cluster, whose kept file store carries ChRIS's files over.
 
+[[fips]]
+==== FIPS mode
+
+A cluster stratus builds installs OpenShift in FIPS mode unless its spec says otherwise: `fips: on` is the default of a new spec, and `cluster new <name> --fips off` turns it off before the build. The spec writes it as a top-level line beside `family:`, and a change before the install reads `fips on → off`. The `cluster` step asks Red Hat's Assisted Installer for the cluster and then, with FIPS on, sets the install-config override `{"fips":true}` (`PATCH /v2/clusters/{id}/install-config`, whose body is a JSON string holding the overrides) before anything else is asked of it; with FIPS off it sends none. The discovery image is the minimal ISO either way.
+
+FIPS is set at install and never changes after. Once the installer has made the cluster (its record holds the installer's cluster id) or the cluster was adopted, `cluster new` refuses another FIPS with a plain sentence, with no `--force`: FIPS is set at install, and changing it means a rebuild, which the cluster's file store carries ChRIS's files across. `cluster grow` asks nothing of FIPS: day-2 workers join the cluster as it was installed. A kept `spec.yaml` without a `fips:` line reads as FIPS off, since every cluster built from one was installed without it, and so does a cluster found in the tenancy, whose stack does not carry it.
+
+With FIPS on, the nodes' SSH may need an RSA or ECDSA key rather than the default `~/.ssh/id_ed25519.pub` (RHEL 9 in FIPS mode is believed to refuse ed25519 keys; unverified).
+
 [[day2-workers]]
 ==== Workers after the install
 

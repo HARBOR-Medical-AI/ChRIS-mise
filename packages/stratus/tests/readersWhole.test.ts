@@ -157,7 +157,7 @@ describe('Red Hat', () => {
   it('refuses to make a cluster whose name it lists, even on a row without an id', async () => {
     const calls: string[] = [];
     const installer = redHat({ ...TOKEN, [`GET ${ASSISTED_API}/clusters`]: { status: 200, body: [{ name: 'trial', base_dns_domain: 'oci.example.org' }] } }, calls);
-    await expect(installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3 })).rejects.toThrow('already exists at Red Hat');
+    await expect(installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3, fips: false })).rejects.toThrow('already exists at Red Hat');
     expect(calls.filter((call: string): boolean => call.startsWith('POST ') && call !== `POST ${RED_HAT_SSO_URL}`)).toEqual([]);
     expect(calls).not.toContain(`POST ${OCM_API}/api/accounts_mgmt/v1/access_token`);
   });
@@ -165,12 +165,12 @@ describe('Red Hat', () => {
   it('makes nothing when a listed row does not read: no pull secret is asked and nothing is posted', async () => {
     const calls: string[] = [];
     const installer = redHat({ ...TOKEN, [`GET ${ASSISTED_API}/clusters`]: { status: 200, body: [null] } }, calls);
-    await expect(installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3 })).rejects.toThrow('GET /clusters');
+    await expect(installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3, fips: false })).rejects.toThrow('GET /clusters');
     expect(calls.filter((call: string): boolean => call.startsWith('POST ') && call !== `POST ${RED_HAT_SSO_URL}`)).toEqual([]);
   });
 
   it('refuses to make a cluster unless every listed row provably names another, in any case', async () => {
-    const asked = { name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3 };
+    const asked = { name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3, fips: false };
     for (const row of [{ name: 'trial', base_dns_domain: { zone: 'oci.example.org' } }, { name: 'TRIAL', base_dns_domain: 'OCI.Example.org' }, { name: 7, base_dns_domain: 'oci.example.org' }]) {
       const calls: string[] = [];
       await expect(redHat({ ...TOKEN, [`GET ${ASSISTED_API}/clusters`]: { status: 200, body: [row] } }, calls).cluster_create(asked)).rejects.toThrow('already exists at Red Hat');

@@ -88,6 +88,10 @@ describe('day-2 workers over the fakes', () => {
     expect(surface.purposes).toEqual(['stratus.cluster.build.prepare', 'stratus.cluster.build.bill']);
     expect(surface.asked[1]).toMatch(/\(compute and memory \(12 vCPU, 64 GiB\)/);
     expect(installer.created.get('solo')).toBe(1);
+    // Asked for in FIPS mode, the default; fixed from then on, so cluster new refuses another and cluster grow never asks.
+    expect(installer.fips.get('solo')).toBe(true);
+    expect((await cluster_run(context, ['new', 'solo', '--fips', 'off'])).renderedErr).toBe("cluster new: solo: FIPS is set at install, and solo is installed with FIPS on; FIPS off means a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)\n");
+    expect(store.spec_read('solo')?.spec?.fips).toBe(true);
     const record: ClusterRecord = store.record_read('solo') as ClusterRecord;
     expect(record.ids).toMatchObject({ installWorkers: '0', workersAccepted: '1' });
     // The install's plan held the node alone; the worker came by its own stack.

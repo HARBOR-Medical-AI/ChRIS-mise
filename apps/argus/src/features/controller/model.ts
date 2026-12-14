@@ -471,6 +471,7 @@ export function newLine_build(name: string, spec: ClusterSpecModel, start: Clust
   if (zone !== null) words.push('--base-domain', zone);
   const pool = (one: ClusterSpecModel['controlPlane']): string => `${one.count}x${one.vcpu}/${one.ramGib}`;
   if (spec.family !== start.family) words.push('--family', spec.family);
+  if (spec.fips !== start.fips) words.push('--fips', spec.fips ? 'on' : 'off');
   if (pool(spec.controlPlane) !== pool(start.controlPlane)) words.push('--plane', pool(spec.controlPlane));
   if (pool(spec.workers) !== pool(start.workers)) words.push('--workers', pool(spec.workers));
   if (spec.chris.dataGib !== start.chris.dataGib) words.push('--data', String(spec.chris.dataGib));
@@ -486,7 +487,7 @@ export function newLine_build(name: string, spec: ClusterSpecModel, start: Clust
  * @returns The copy.
  */
 export function spec_copy(spec: ClusterSpecModel): ClusterSpecModel {
-  return { family: spec.family, controlPlane: { ...spec.controlPlane }, workers: { ...spec.workers }, chris: { ...spec.chris } };
+  return { family: spec.family, fips: spec.fips, controlPlane: { ...spec.controlPlane }, workers: { ...spec.workers }, chris: { ...spec.chris } };
 }
 
 /**
@@ -728,4 +729,20 @@ export function tierShape_render(tier: ClusterTier): string {
   const pool_words = (pool: TierPool): string => `${String(pool.vcpu)} vCPU / ${String(pool.ramGib)} GiB`;
   const workers: string = `${String(tier.workers.count)} WORKER${tier.workers.count === 1 ? '' : 'S'}`;
   return `${String(tier.controlPlane.count)} × ${pool_words(tier.controlPlane)} · ${workers} × ${pool_words(tier.workers)}`;
+}
+
+/**
+ * The FIPS pill's word: whether OpenShift installs in FIPS mode, which is
+ * set at install and never changed after.
+ *
+ * @param fips - Whether FIPS is on.
+ * @returns `FIPS: ON` or `FIPS: OFF`.
+ *
+ * @example
+ * ```ts
+ * fipsPill_text(true); // 'FIPS: ON'
+ * ```
+ */
+export function fipsPill_text(fips: boolean): string {
+  return `FIPS: ${fips ? 'ON' : 'OFF'}`;
 }

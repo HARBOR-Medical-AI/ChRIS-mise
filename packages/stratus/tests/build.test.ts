@@ -430,7 +430,29 @@ describe('building a cluster over the fakes', () => {
     const offline: ClusterCommandContext = { ...context, build: { ...context.build!, region: (): null => null } };
     expect((await cluster_run(offline, ['new', 'y'])).renderedErr).toBe('cluster new: not connected\n');
     expect(options_read(['a', '--x=1'], ['--x'])).toEqual({ options: new Map([['--x', '1']]), rest: ['a'] });
-    expect(spec_line(SPEC_DEFAULT)).toBe('E5 · plane 3 × 8 vCPU 24 GiB · workers 0 (compact) · ChRIS data 20 GiB');
+    expect(spec_line(SPEC_DEFAULT)).toBe('E5 · plane 3 × 8 vCPU 24 GiB · workers 0 (compact) · ChRIS data 20 GiB · FIPS on');
+  });
+
+  it('makes a new cluster FIPS by default, changes it while nothing is made, and refuses it once the installer made the cluster', async () => {
+    const providers: Map<string, LineStatusProvider> = new Map(lineStatusProviders_make({ nets: new NetStore(join(root, 'nets')), vms: new VmStore(join(root, 'vms')), clusters: store, runner: (): JobRunner => runner }).map((provider: LineStatusProvider): [string, LineStatusProvider] => [provider.verb, provider]));
+    const read = async (line: string): Promise<string> => { const answer = await (providers.get('cluster') as LineStatusProvider).read(line.split(' ')); return answer === null ? '—' : `${answer.state}${answer.detail === '' ? '' : ` (${answer.detail})`}`; };
+    // A new cluster's spec starts from the default: FIPS on, written as a line of its own.
+    expect(plain((await cluster_run(context, ['new', 'trial'])).rendered)).toContain('· FIPS on');
+    expect(store.spec_read('trial')?.spec?.fips).toBe(true);
+    expect(store.spec_read('trial')?.text).toMatch(/^fips: on\b/m);
+    expect((await cluster_run(context, ['new', 'other', '--fips', 'maybe'])).renderedErr).toContain("--fips");
+    // Before the installer makes it, FIPS is a change like any other.
+    expect(plain((await cluster_run(context, ['new', 'trial', '--fips', 'off'])).rendered)).toBe('trial: fips on → off\n');
+    expect(store.spec_read('trial')?.spec?.fips).toBe(false);
+    expect(await read('cluster new trial --fips on')).toBe('changed (fips off → on)');
+    // Once the installer has made it, FIPS is fixed: another is refused, and nothing is written.
+    store.record_update('trial', (record: ClusterRecord): void => { record.ids['clusterId'] = 'cluster-trial'; });
+    const refusal: string = "trial: FIPS is set at install, and trial is installed with FIPS off; FIPS on means a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)";
+    expect((await cluster_run(context, ['new', 'trial', '--fips', 'on'])).renderedErr).toBe(`cluster new: ${refusal}\n`);
+    expect(store.spec_read('trial')?.spec?.fips).toBe(false);
+    expect(await read('cluster new trial --fips on')).toBe(`ready (${refusal}; the line is refused)`);
+    expect(plain((await cluster_run(context, ['new', 'trial', '--fips', 'off'])).rendered)).toBe('trial: unchanged\n');
+    expect(plain((await cluster_run(context, ['new', 'trial', '--data', '40'])).rendered)).toBe('trial: data 20 → 40 GiB\n');
   });
 
   it('reads where a cluster script\'s lines stand, from the record alone: new, plan, build, verify', async () => {

@@ -17,7 +17,7 @@ import { CLUSTER_NODE_MINIMUMS, type ClusterSizeModel, type ClusterSpecModel, ty
 
 import type { TdFace } from './face.js';
 import { NEW_KEY } from './hooks.js';
-import { CLUSTER_TIERS, cubeHostRefusal_derive, HOURS_PER_MONTH, LINES, money_text, nameRefusal_derive, newLine_build, sizeCost_compute, spec_copy, sizeFit_compute, tier_apply, TIER_CUSTOM, tierKey_derive, tierShape_render, TIER_START, zoneShort_format, type ClusterTier, type ZoneFitLook } from './model.js';
+import { CLUSTER_TIERS, cubeHostRefusal_derive, fipsPill_text, HOURS_PER_MONTH, LINES, money_text, nameRefusal_derive, newLine_build, sizeCost_compute, spec_copy, sizeFit_compute, tier_apply, TIER_CUSTOM, tierKey_derive, tierShape_render, TIER_START, zoneShort_format, type ClusterTier, type ZoneFitLook } from './model.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, readingNote_make, section_make } from '../takeover/sections.js';
 
@@ -176,6 +176,9 @@ export class TdSizing {
   /** The `cluster size` line that last answered nothing, or null: said, and asked again when SIZE is pressed. */
   private unread: string | null = null;
 
+  /** Whether the levers hold a standing cluster's spec, copied when it was shown. */
+  private leversStanding: boolean = false;
+
   /** The tier the levers stand at on a new cluster, or `custom` once a lever has moved off it. */
   public tier: string = TIER_START;
 
@@ -208,7 +211,8 @@ export class TdSizing {
   /**
    * TIER: a pill per tier and CUSTOM, the tier the levers stand at lit; a tier pressed sets the levers to it. A tier
    * stratus cannot build is drawn greyed with why, pressing nothing; CUSTOM is where the levers stand once moved, never
-   * pressed. Under the pills, each tier's shape, its rate from the price list and what it holds.
+   * pressed. FIPS stands at the row's end ({@link fipsPill_make}). Under the pills, each tier's shape, its rate from
+   * the price list and what it holds.
    *
    * @param spec - The spec on the levers.
    * @param size - What it is sized against.
@@ -237,9 +241,32 @@ export class TdSizing {
     const custom: HTMLElement = el('span', `tdc-family tdc-tier${shown === TIER_CUSTOM ? ' tdc-family-on' : ''}`, 'CUSTOM');
     custom.dataset['tier'] = TIER_CUSTOM;
     custom.title = 'the levers as moved: any lever moved off a tier';
-    row.append(custom);
+    row.append(custom, el('span', 'tdc-flex'), this.fipsPill_make(spec, existing));
     const lines: Array<[string, string]> = CLUSTER_TIERS.map((tier: ClusterTier): [string, string] => [tier.label, this.tierLine_text(tier, spec, size)]);
     return [row, pairs_make(lines, 'tdc-tier-lines')];
+  }
+
+  /**
+   * FIPS: whether OpenShift installs in FIPS mode, a pill in the tier pills' markup. On a new cluster it reads
+   * `FIPS: ON` (green) and pressing it turns it `FIPS: OFF` (orange) and back; BUILD's line carries `--fips off`.
+   * FIPS is set at install, so on a cluster that stands the pill only says which it is, pressing nothing.
+   *
+   * @param spec - The spec on the levers.
+   * @param existing - Whether the cluster stands.
+   * @returns The pill.
+   */
+  private fipsPill_make(spec: ClusterSpecModel, existing: boolean): HTMLButtonElement {
+    const pill: HTMLButtonElement = el('button', `tdc-family tdc-fips${spec.fips ? '' : ' tdc-fips-off'}`, fipsPill_text(spec.fips));
+    pill.type = 'button';
+    pill.disabled = existing;
+    pill.title = existing ? 'set at install: changing it means a rebuild' : 'OpenShift installs in FIPS mode; set at install, never changed after';
+    pill.addEventListener('click', (): void => {
+      if (existing || this.levers === null) return;
+      this.levers.fips = !this.levers.fips;
+      this.face.hooks.voice.pill(fipsPill_text(this.levers.fips));
+      this.face.screen_draw();
+    });
+    return pill;
   }
 
   /**
@@ -386,8 +413,17 @@ export class TdSizing {
    * @param cluster - The cluster, or null on + NEW.
    */
   private levers_sync(cluster: ClusterSummary | null): void {
-    if (cluster?.spec == null) return;
-    if (this.levers === null || this.face.current !== NEW_KEY) this.levers = spec_copy(cluster.spec);
+    if (cluster === null) {
+      // + NEW keeps a standing cluster's sizes on the levers, never its FIPS: a new cluster opens as stratus starts one.
+      if (this.leversStanding && this.levers !== null && this.size !== null) this.levers.fips = this.size.start.fips;
+      this.leversStanding = false;
+      return;
+    }
+    if (cluster.spec == null) return;
+    if (this.levers === null || this.face.current !== NEW_KEY) {
+      this.levers = spec_copy(cluster.spec);
+      this.leversStanding = true;
+    }
   }
 
   /**

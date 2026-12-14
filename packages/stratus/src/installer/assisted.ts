@@ -9,13 +9,14 @@
  * never written down. The cluster is an external-platform one (`oci`, its
  * cloud controller external), user-managed networking, with one or three
  * control-plane nodes ({@link highAvailabilityMode_derive}); the image is the
- * minimal ISO.
+ * minimal ISO, with or without FIPS. FIPS mode is an install-config override
+ * set once the cluster is made ({@link installConfigFips_body}).
  *
  * @module
  */
 import { z } from 'zod';
 
-import type { DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from './installer.js';
+import type { ClusterCreateRequest, DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from './installer.js';
 import { json_read, jsonRows_read } from '../read.js';
 
 /**
@@ -81,6 +82,25 @@ export const ASSISTED_API: string = `${OCM_API}/api/assisted-install/v2`;
  */
 export function highAvailabilityMode_derive(controlPlaneCount: number): 'Full' | 'None' {
   return controlPlaneCount === 1 ? 'None' : 'Full';
+}
+
+/**
+ * The body of the install-config override that installs a cluster in FIPS
+ * mode. The installer's `PATCH /v2/clusters/{id}/install-config` takes a JSON
+ * string whose text is the overrides, so the body is a string holding JSON;
+ * the call's own encoding wraps it once more on the wire. The cluster then
+ * reports `install_config_overrides: {"fips":true}`. The discovery image is
+ * the same with FIPS or without.
+ *
+ * @returns The overrides' text, as the call's body.
+ *
+ * @example
+ * ```ts
+ * installConfigFips_body(); // '{"fips":true}'
+ * ```
+ */
+export function installConfigFips_body(): string {
+  return JSON.stringify({ fips: true });
 }
 
 /** How long before a token's end it is renewed, in milliseconds. */
@@ -182,7 +202,7 @@ export class AssistedInstaller implements Installer {
     return text;
   }
 
-  async cluster_create(request: { name: string; baseDomain: string; version: string; controlPlaneCount: number }): Promise<InstallerIds> {
+  async cluster_create(request: ClusterCreateRequest): Promise<InstallerIds> {
     // Row by row: every object Red Hat lists is compared, whatever else it carries.
     const listed = jsonRows_read(await this.call('GET', `${ASSISTED_API}/clusters`, [200]), ASSISTED_ANSWERS.clusterListed, 'GET /clusters');
     // A row that does not read could be this very cluster: nothing is asked or made over it.
@@ -201,6 +221,8 @@ export class AssistedInstaller implements Installer {
       platform: { type: 'external', external: { platform_name: 'oci', cloud_controller_manager: 'External' } },
       pull_secret: pullSecret, ssh_public_key: sshPublicKey,
     }), ASSISTED_ANSWERS.made, 'POST /clusters');
+    // FIPS is fixed at install: set before anything else is asked of the cluster, never after.
+    if (request.fips) await this.call('PATCH', `${ASSISTED_API}/clusters/${cluster.id}/install-config`, [201], installConfigFips_body());
     const infraEnv = json_read(await this.call('POST', `${ASSISTED_API}/infra-envs`, [201], {
       name: `${request.name}-infra-env`, cluster_id: cluster.id, pull_secret: pullSecret, ssh_authorized_key: sshPublicKey,
       image_type: 'minimal-iso', cpu_architecture: 'x86_64', openshift_version: request.version,

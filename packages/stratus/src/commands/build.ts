@@ -28,7 +28,7 @@ import { foundCluster_describe, foundRecord_make } from '../cluster/found.js';
 import { clusterLock_write } from '../cluster/keep.js';
 import { clusterSummary_read } from '../cluster/readout.js';
 import { cost_words, familyShape_find, specCostWhole_compute, specFit_read, workersCost_compute, type SpecCost, type ZoneFit } from '../cluster/sizing.js';
-import { clusterSpec_diff, SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../cluster/spec.js';
+import { clusterSpec_diff, fips_word, fipsChange_check, fipsFixed_read, SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../cluster/spec.js';
 import { CLUSTER_TAG, type ClusterRecord, type ClusterStore } from '../cluster/state.js';
 import { BUILD_STEPS, buildJob_id, buildRun_make, FIRST_BILLING_STEP, planRun_make, stepNext_find, STEPS_SOURCE, STEPS_WRITTEN, WORKERS_STEP, type BuildDeps } from '../cluster/steps.js';
 import { workersInstalled_read, workersUnaccepted_count } from '../cluster/workers.js';
@@ -74,7 +74,7 @@ export function clusterState_show(context: BuildCommandContext, name: string, as
 
 /** The options `cluster new` takes, each with a value. */
 /** The options `cluster new` takes: the sizing ones, then the zone and the compartment, which are the cluster's for life. */
-export const NEW_OPTIONS: ReadonlyArray<string> = ['--family', '--plane', '--workers', '--data', '--database', '--queue', '--base-domain', '--compartment'];
+export const NEW_OPTIONS: ReadonlyArray<string> = ['--family', '--fips', '--plane', '--workers', '--data', '--database', '--queue', '--base-domain', '--compartment'];
 
 /**
  * The sizing options alone, for a spec: the zone and the compartment are not sizes.
@@ -120,7 +120,8 @@ export function options_read(words: ReadonlyArray<string>, known: ReadonlyArray<
  */
 export function spec_line(spec: ClusterSpec): string {
   const workers: string = spec.workers.count === 0 ? 'workers 0 (compact)' : `workers ${spec.workers.count} × ${spec.workers.vcpu} vCPU ${spec.workers.ramGib} GiB`;
-  return `${spec.family} · plane ${spec.controlPlane.count} × ${spec.controlPlane.vcpu} vCPU ${spec.controlPlane.ramGib} GiB · ${workers} · ChRIS data ${spec.chris.dataGib} GiB`;
+  const plane: string = `plane ${String(spec.controlPlane.count)} × ${String(spec.controlPlane.vcpu)} vCPU ${String(spec.controlPlane.ramGib)} GiB`;
+  return `${spec.family} · ${plane} · ${workers} · ChRIS data ${String(spec.chris.dataGib)} GiB · FIPS ${fips_word(spec.fips)}`;
 }
 
 /**
@@ -194,7 +195,8 @@ export async function clusterNew_run(context: BuildCommandContext, name: string,
  * an option left out keeps its value. A change rewrites the spec and marks it
  * declared, so the build has a change to plan. The zone and the compartment
  * are the cluster's for life: naming another is refused, since that would be
- * another cluster.
+ * another cluster. FIPS is fixed once the installer has made the cluster
+ * ({@link fipsChange_check}): another FIPS is refused, with no override.
  *
  * @param context - The session.
  * @param kept - The cluster's state.
@@ -210,6 +212,8 @@ function clusterNew_replay(context: BuildCommandContext, kept: ClusterRecord, op
   const keptSpec: ClusterSpec = context.store.spec_read(name)?.spec ?? SPEC_DEFAULT;
   const sized = specOptions_apply(keptSpec, sizingOptions_pick(options));
   if ('error' in sized) return envelope_error('', undefined, `cluster new: ${sized.error}\n`);
+  const fixed: string | null = fipsChange_check(name, keptSpec.fips, sized.spec.fips, fipsFixed_read(kept));
+  if (fixed !== null) return envelope_error('', undefined, `cluster new: ${fixed}\n`);
   const changes: string[] = clusterSpec_diff(keptSpec, sized.spec);
   if (changes.length === 0) return envelope_ok(`${name}: unchanged\n`);
   // The spec and its `declared`, one write.
