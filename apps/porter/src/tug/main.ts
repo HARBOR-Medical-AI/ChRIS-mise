@@ -52,7 +52,7 @@ function address_print(url: string, config: TugConfig, already: boolean): void {
  * @param root - The state folder.
  */
 function banner_print(config: TugConfig, root: string): void {
-  console.log(`[+] TUG at http://127.0.0.1:${String(config.port)}/ for ${config.user}: stratus, on this machine only`);
+  console.log(`[+] tug at http://127.0.0.1:${String(config.port)}/ for ${config.user}: stratus, on this machine only`);
   console.log(`    state:  ${root} (the door's); the session's records: ${config.stateHome}/stratus`);
   console.log(`    cloud:  ${cloud_describe(config)}`);
   console.log('    tier:   read-only; MANAGE is asked for in the session, and confirmed there');
