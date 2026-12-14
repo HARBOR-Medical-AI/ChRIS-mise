@@ -45,6 +45,7 @@ import { runLine_compose, runLine_executable, runLine_hasTitle, runLine_titleApp
 import type { GatherSeries } from '../features/gather/panel.js';
 import { PacsPanel } from '../features/pacs/panel.js';
 import { more_wire } from '../features/roster/more.js';
+import { RAISE_CONFIRM_WORD, RAISE_TITLE, raiseBy_get, raiseHow_say, raiseNeed_say } from '../features/takeover/raise.js';
 import { UniversePanel } from '../features/universe/panel.js';
 import { ViewerPanel } from '../features/view/panel.js';
 import { element_require, template_stamp, pane_find } from '../frame/dom.js';
@@ -147,15 +148,18 @@ export function surfaceContext_make(s: Pick<SurfaceState, 'client' | 'consoleClo
   s.elevate_ask = async (line: string): Promise<boolean> => {
     if (s.manageTier === true) return true;
     if (!s.elevationOffered) { s.terminal.line_note(`${line}: entered as READ, and this session cannot be raised: it was started without a door to ask`); return false; }
-    const message: string = `MANAGE · your password, for: ${line} · this session was entered as READ; your password, checked at the door you logged in by, makes it MANAGE until you leave it (it crosses once, kept nowhere); NO, or nothing, keeps READ`;
+    const confirming: boolean = raiseBy_get() === 'confirm';
+    // For the transcript's record: the door's own words, the same at every door but how to switch.
+    const message: string = `${RAISE_TITLE} · ${raiseNeed_say(line)} ${raiseHow_say()}`;
     // Marked as this page's own where it is made: only this question is drawn as the door, never one the session sends.
     const request: SurfaceAsk = raiseAsk_make(line, message);
-    const password: string | null = s.tdController.active_is() ? await s.tdController.ask(request)
+    const said: string | null = s.tdController.active_is() ? await s.tdController.ask(request)
       : s.vmController.active_is() ? await s.vmController.ask(request)
         : s.scriptScreen.active_is() ? await s.scriptScreen.ask(request)
           : await consoleRaise_ask(s, line, message);
-    if (password === '') return false;
-    if (password === null) return false;
+    // At a local door only a yes raises (the bar's YES · MANAGE, the console's y); anything else keeps READ.
+    const password: string | null = confirming ? (/^y(es)?$/i.test((said ?? '').trim()) ? RAISE_CONFIRM_WORD : null) : said;
+    if (password === '' || password === null) return false;
     const answer: { granted: boolean; reason?: string } = await s.client.elevate(password);
     if (!answer.granted) { s.terminal.line_note(`MANAGE refused: ${answer.reason ?? 'the door said no'}`); return false; }
     s.manageTier = true;

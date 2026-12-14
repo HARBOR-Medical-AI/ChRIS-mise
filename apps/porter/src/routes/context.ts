@@ -327,7 +327,7 @@ export async function doorContext_build(options: PorterAppOptions): Promise<Door
   const cookie_isSecure = (request: FastifyRequest): boolean =>
     request.protocol === 'https' || (origins.named && origins.origins.every((one: string): boolean => one.startsWith('https://')));
   const grant_read = (headers: CookieHeaders): GrantNamed | null => {
-    const named: GrantNamed | null = cookieGrant_read(headers.cookie, config.secret);
+    const named: GrantNamed | null = cookieGrant_read(headers.cookie, config.secret, config.cookieName ?? DOOR_COOKIE);
     return named !== null && grants.grant_admits(named.id, named.key) ? named : null;
   };
   return {

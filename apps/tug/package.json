@@ -1,0 +1,35 @@
+{
+  "name": "@fnndsc/tug",
+  "version": "0.0.0",
+  "description": "TUG Unlocks Ground: this machine's stratus session, on loopback, opened by a one-time address (porter in its stratus-only mode)",
+  "type": "module",
+  "bin": {
+    "tug": "dist/tug.js"
+  },
+  "scripts": {
+    "build": "rm -fr dist && tsc && chmod +x ./dist/tug.js"
+  },
+  "author": "Rudolph Pienaar",
+  "license": "MIT",
+  "dependencies": {
+    "@fnndsc/porter": "^0.14.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.0.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HARBOR-Medical-AI/mise.git",
+    "directory": "apps/tug"
+  },
+  "keywords": [
+    "chris",
+    "mise",
+    "stratus",
+    "tug"
+  ]
+}

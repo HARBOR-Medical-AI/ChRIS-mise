@@ -24,6 +24,7 @@ import type { SessionHost, SessionSighting } from './host/sessionHost.js';
 import { launcherSecret_read } from './launcher/secret.js';
 import { doorOrigins_resolve, type DoorOrigins } from './origin.js';
 import { TokenStore, type DoorToken, type MintedToken, type StoreHooks } from './tokens.js';
+import { tug_start } from './tug/main.js';
 import { versionReport_build } from './versions.js';
 
 /**
@@ -215,6 +216,7 @@ export type PorterAsk =
   | { mode: 'revoke'; user: string; name?: string }
   | { mode: 'mint'; user: string; name: string }
   | { mode: 'creds'; user: string; config: string; profile?: string }
+  | { /** tug: the rest of the line is its own. */ mode: 'tug'; /** tug's words. */ argv: string[] }
   | { mode: 'help' }
   | { mode: 'version' };
 
@@ -227,6 +229,7 @@ export const PORTER_USAGE: string = [
   'porter --revoke <user> [<name>]   revoke the user\'s door tokens at every CUBE in this store: those of one name, or all',
   'porter --mint <user> --name <name>   mint a door token by hand (PORTER_CUBE_URL names the CUBE); shown once',
   'porter --creds <user> --oci <config> [--profile <name>]   file a user\'s OCI key under their ChRIS identity, for :stratus oci',
+  'porter --tug [<tug words>]  tug: this machine\'s stratus session on loopback, no ChRIS (docs/tug.adoc; tug --help)',
   'porter --version            the door\'s version and the session code it serves (-V)',
   'porter --help               this',
 ].join('\n');
@@ -235,7 +238,7 @@ export const PORTER_USAGE: string = [
 type PorterArgParseResult = PorterAsk | { /** Why the argument was refused. */ refusal: string };
 
 /** One subcommand beyond `serve` and `help`. */
-type PorterCliCommand = Exclude<PorterAsk, { mode: 'serve' | 'help' }>;
+type PorterCliCommand = Exclude<PorterAsk, { /** The modes that are not one-shot commands. */ mode: 'serve' | 'help' | 'tug' }>;
 
 /**
  * Parses `--end` arguments.
@@ -317,6 +320,8 @@ const PORTER_ARG_HANDLERS: ReadonlyMap<string, (word: string, rest: ReadonlyArra
   ['--revoke', (_word: string, rest: ReadonlyArray<string>): PorterArgParseResult => revokeArgs_parse(rest)],
   ['--mint', (_word: string, rest: ReadonlyArray<string>): PorterArgParseResult => mintArgs_parse(rest)],
   ['--creds', (_word: string, rest: ReadonlyArray<string>): PorterArgParseResult => credsArgs_parse(rest)],
+  // The rest of the line is tug's own (tug/config.ts reads it).
+  ['--tug', (_word: string, rest: ReadonlyArray<string>): PorterArgParseResult => ({ mode: 'tug', argv: [...rest] })],
 ]);
 
 /**
@@ -427,6 +432,8 @@ async function porter_start(): Promise<void> {
     return process.exit(1);
   }
   if (ask.mode === 'help') { console.log(PORTER_USAGE); return; }
+  // tug is porter in its stratus-only mode: none of the ChRIS door below is served.
+  if (ask.mode === 'tug') { await tug_start(ask.argv, process.env); return; }
   // Porter reaches its own folders through the handles it holds on them (/proc/self/fd), so a folder swapped
   // under it is never written into: it needs Linux, and says so rather than run without that.
   if (!existsSync('/proc/self/fd')) {

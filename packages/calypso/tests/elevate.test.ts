@@ -10,7 +10,7 @@ import { CalypsoDaemon } from '../src/daemon/server';
 import type { HostedEngine } from '../src/daemon/engine';
 import { CONTRACT_VERSION } from '@fnndsc/menu';
 import type { CommandEnvelope } from '@fnndsc/cumin';
-import { cubePassword_check, elevation_read } from '../src/daemon/elevation';
+import { confirmDoor_make, cubePassword_check, elevation_read } from '../src/daemon/elevation';
 
 const TOKEN = 'test-attach-token';
 
@@ -45,14 +45,15 @@ describe('raising a session with the person\'s password', () => {
   const sockets: WebSocket[] = [];
   const port = (): number => (daemon as unknown as { httpServer: { address: () => { port: number } } }).httpServer.address().port;
 
-  const daemon_make = async (door: boolean): Promise<void> => {
+  const daemon_make = async (door: boolean | 'confirm'): Promise<void> => {
     seenTasks = [];
     const engine: HostedEngine = {
       // Each line records whether the acting surface holds the tasks tier now.
       line_execute: async (): Promise<CommandEnvelope[]> => { seenTasks.push(daemon.capabilities_current()?.tasks ?? false); return [{ status: 'ok', rendered: 'ran' }]; },
       line_complete: async (prefix: string) => ({ candidates: [], prefix }),
     };
-    daemon = new CalypsoDaemon({ engine, token: TOKEN, ...(door ? { elevation: { user: 'rudolph', verify: async (password: string): Promise<boolean> => password === 'right' } } : {}) });
+    const elevation = door === 'confirm' ? confirmDoor_make('rudolph') : { user: 'rudolph', verify: async (password: string): Promise<boolean> => password === 'right' };
+    daemon = new CalypsoDaemon({ engine, token: TOKEN, ...(door !== false ? { elevation } : {}) });
     await daemon.start();
   };
 
@@ -85,6 +86,25 @@ describe('raising a session with the person\'s password', () => {
     expect(seenTasks).toEqual([false, true, false]);
   }, 10000);
 
+  it('a local door says it raises by confirmation, refuses anything but the confirmation word, and grants it', async () => {
+    await daemon_make('confirm');
+    const a = await client_attach(port()); sockets.push(a.ws);
+    expect(await a.next((m) => m.type === 'attached')).toMatchObject({ elevation: true, elevationBy: 'confirm' });
+    a.ws.send(JSON.stringify({ type: 'elevate', password: 'right' }));
+    expect(await a.next((m) => m.type === 'elevated')).toMatchObject({ granted: false, reason: 'not confirmed; nothing changed' });
+    a.ws.send(JSON.stringify({ type: 'elevate', password: 'yes' }));
+    expect(await a.next((m) => m.type === 'elevated' && m.granted === true)).toEqual({ type: 'elevated', granted: true });
+    a.ws.send(JSON.stringify({ type: 'execute', id: '1', line: 'vm build x' }));
+    await a.next((m) => m.type === 'result' && m.id === '1');
+    expect(seenTasks).toEqual([true]);
+  }, 10000);
+
+  it('a password door says so on attach', async () => {
+    await daemon_make(true);
+    const a = await client_attach(port()); sockets.push(a.ws);
+    expect((await a.next((m) => m.type === 'attached')).elevationBy).toBe('password');
+  }, 10000);
+
   it('a daemon started without a door cannot be raised, and says so', async () => {
     await daemon_make(false);
     const a = await client_attach(port()); sockets.push(a.ws);
@@ -97,6 +117,12 @@ describe('raising a session with the person\'s password', () => {
 
   it('reads the door from the environment and checks a password at the CUBE', async () => {
     expect(elevation_read({})).toBeNull();
+    // The local door: named by the account, raised by the confirmation word alone; a CUBE's door, named too, wins.
+    const local = elevation_read({ CALYPSO_ELEVATION_CONFIRM: 'rudolph' });
+    expect(local?.by).toBe('confirm');
+    expect(await local?.verify('yes')).toBe(true);
+    expect(await local?.verify('right')).toBe(false);
+    expect(elevation_read({ CALYPSO_ELEVATION_CONFIRM: 'rudolph', CALYPSO_ELEVATION_URL: 'https://cube.example.org/api/v1/', CALYPSO_ELEVATION_USER: 'rudolph' })?.by).toBe('password');
     const calls: Array<{ url: string; body: string }> = [];
     const fetcher = (async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
       calls.push({ url: String(url), body: String(init?.body) });

@@ -53,7 +53,7 @@ import type { z } from 'zod';
 import { attachRequest_refusal, attachOrigins_read } from './attachOrigin.js';
 import { claim_match, claimCandidates_list, type SurfaceClaim } from './claims.js';
 import { CommandLane, type CommandSlot, type ExecuteMessage, type LineOutcome } from './commandLane.js';
-import type { ElevationDoor } from './elevation.js';
+import type { ElevationBy, ElevationDoor } from './elevation.js';
 import type { HostedEngine, CompletionResult } from './engine.js';
 import { HostPtyRelay } from './hostPtyRelay.js';
 import { DaemonHttp } from './httpRoutes.js';
@@ -195,6 +195,29 @@ export interface PromptRelay {
   purpose?: string;
   /** What it is about, by name. */
   subject?: Record<string, string>;
+}
+
+/** What an attach is told of its session's door. */
+interface ElevationHello {
+  /** Whether the session can be raised to MANAGE at all. */
+  readonly elevation: boolean;
+  /** How: the person's password, or their confirmation at a local door; absent with no door. */
+  readonly elevationBy?: ElevationBy;
+}
+
+/**
+ * What an attach is told of its session's door: whether it can be raised, and how.
+ *
+ * @param door - The door, or undefined for none.
+ * @returns The hello's fields.
+ *
+ * @example
+ * ```ts
+ * elevationHello_build(confirmDoor_make('me')); // { elevation: true, elevationBy: 'confirm' }
+ * ```
+ */
+export function elevationHello_build(door: ElevationDoor | undefined): ElevationHello {
+  return door === undefined ? { elevation: false } : { elevation: true, elevationBy: door.by ?? 'password' };
 }
 
 /**
@@ -813,7 +836,8 @@ export class CalypsoDaemon {
     }
     const right: boolean = await this.elevation.verify(message.password).catch((): boolean => false);
     if (!right) {
-      this.send(origin.socket, { type: 'elevated', granted: false, reason: `not ${this.elevation.user}'s password; nothing changed` });
+      const said: string = this.elevation.by === 'confirm' ? 'not confirmed' : `not ${this.elevation.user}'s password`;
+      this.send(origin.socket, { type: 'elevated', granted: false, reason: `${said}; nothing changed` });
       return;
     }
     owner.capabilities.tasksGranted = true;
@@ -874,8 +898,8 @@ export class CalypsoDaemon {
       hostControl: this.hostControl,
       // Which words run in the engine, so a surface routes a pipeline as the engine will.
       ...(this.engineCommands !== undefined ? { engineCommands: [...this.engineCommands()] } : {}),
-      // Whether this session can be raised to MANAGE with the person's password.
-      elevation: this.elevation !== undefined,
+      // Whether this session can be raised to MANAGE, and how: the person's password, or their confirmation.
+      ...elevationHello_build(this.elevation),
       // Whether this process still runs the code on its disk; a surface
       // says CALYPSO DAEMON OUT OF DATE only on this, never on its own
       // build alone (an ARGUS-only release changes no daemon code).

@@ -61,8 +61,15 @@ interface HealthAnswer {
  *
  * @param app - The application.
  * @param door - The door's context.
+ * @param heading - The frame's heading: ChRIS at a porter, TUG at a tug.
+ * @param enter - The query the session is entered with once it is ready.
+ *
+ * @example
+ * ```ts
+ * greeterRoutes_register(app, door, 'TUG', TUG_ENTER);
+ * ```
  */
-function greeterRoutes_register(app: FastifyInstance, door: DoorContext): void {
+export function greeterRoutes_register(app: FastifyInstance, door: DoorContext, heading: string = 'ChRIS', enter: string = '?door'): void {
   const { config } = door;
   app.get('/greet/:key', async (request: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
     const key: string = (request.params as { key: string }).key;
@@ -70,7 +77,7 @@ function greeterRoutes_register(app: FastifyInstance, door: DoorContext): void {
       return reply.redirect('/login', 302);
     }
     void reply.type('text/html; charset=utf-8');
-    return greetPage_render(config.cubeUrl, key);
+    return greetPage_render(config.cubeUrl, key, heading, enter);
   });
 
   const greeterModules: Record<string, GreeterModule> = greeterModules_read();

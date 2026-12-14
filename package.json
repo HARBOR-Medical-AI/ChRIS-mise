@@ -8,7 +8,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @fnndsc/fond && npm run build -w @fnndsc/menu && npm run build -w @fnndsc/orrery && npm run build -w bsd-trek && npm run build -w @fnndsc/argus && npm run build -w @fnndsc/cumin && npm run build -w @fnndsc/salsa && npm run build -w @fnndsc/chili && npm run build -w @fnndsc/brasa && npm run build -w @fnndsc/calypso && npm run build -w @fnndsc/stratus && npm run build -w @fnndsc/chell && npm run build -w @fnndsc/porter",
+    "build": "npm run build -w @fnndsc/fond && npm run build -w @fnndsc/menu && npm run build -w @fnndsc/orrery && npm run build -w bsd-trek && npm run build -w @fnndsc/argus && npm run build -w @fnndsc/cumin && npm run build -w @fnndsc/salsa && npm run build -w @fnndsc/chili && npm run build -w @fnndsc/brasa && npm run build -w @fnndsc/calypso && npm run build -w @fnndsc/stratus && npm run build -w @fnndsc/chell && npm run build -w @fnndsc/porter && npm run build -w @fnndsc/tug",
     "test": "npm test --workspaces --if-present",
     "lint": "node scripts/eslint-ratchet.mjs",
     "test:lint": "node scripts/eslint-ratchet.test.mjs",

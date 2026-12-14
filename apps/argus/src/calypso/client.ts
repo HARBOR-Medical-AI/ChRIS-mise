@@ -138,6 +138,8 @@ export interface AttachInfo {
   hostControl?: string[];
   /** Whether this session can be raised to MANAGE with the person's password (`elevate`). */
   elevation?: boolean;
+  /** How it is raised: the person's password, or their confirmation at a local door (tug's); absent from older daemons (a password). */
+  elevationBy?: 'password' | 'confirm';
   /** The daemon's contract version. */
   protocolVersion: number;
   /** The daemon's installed versions, when reported. */
@@ -550,6 +552,7 @@ export class ArgusClient {
             ...(message.stack !== undefined ? { stack: message.stack } : {}),
             ...(message.hostControl !== undefined ? { hostControl: message.hostControl } : {}),
             ...(message.elevation !== undefined ? { elevation: message.elevation } : {}),
+            ...(message.elevationBy !== undefined ? { elevationBy: message.elevationBy } : {}),
             ...(message.stale !== undefined ? { stale: message.stale } : {}),
             ...(message.terminals !== undefined ? { terminals: message.terminals } : {}),
             ...(message.surface !== undefined ? { surface: message.surface } : {}),

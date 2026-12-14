@@ -4,6 +4,17 @@
   "description": "PORTER: the mise display manager — logs an operator in, finds or starts their calypso, and shows them to argus",
   "type": "module",
   "main": "dist/porter.js",
+  "exports": {
+    ".": {
+      "import": "./dist/porter.js",
+      "types": "./dist/porter.d.ts"
+    },
+    "./tug": {
+      "import": "./dist/tug/main.js",
+      "types": "./dist/tug/main.d.ts"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "porter": "dist/porter.js",
     "berth-launcher": "dist/launcher/main.js"

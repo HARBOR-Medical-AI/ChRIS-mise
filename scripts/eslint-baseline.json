@@ -50,8 +50,8 @@
     "jsdoc/check-param-names": 1,
     "jsdoc/check-tag-names": 21,
     "jsdoc/escape-inline-tags": 1,
-    "jsdoc/require-example": 133,
-    "jsdoc/require-jsdoc": 194,
+    "jsdoc/require-example": 132,
+    "jsdoc/require-jsdoc": 171,
     "jsdoc/require-param": 28,
     "jsdoc/require-returns": 15,
     "jsdoc/require-throws": 1,
@@ -95,7 +95,7 @@
     "prefer-const": 1
   },
   "packages/calypso": {
-    "@typescript-eslint/naming-convention": 150,
+    "@typescript-eslint/naming-convention": 149,
     "@typescript-eslint/no-base-to-string": 1,
     "@typescript-eslint/no-confusing-void-expression": 13,
     "@typescript-eslint/no-unnecessary-boolean-literal-compare": 4,
@@ -107,7 +107,7 @@
     "import/order": 33,
     "jsdoc/check-param-names": 5,
     "jsdoc/check-tag-names": 50,
-    "jsdoc/require-example": 172,
+    "jsdoc/require-example": 171,
     "jsdoc/require-jsdoc": 222,
     "jsdoc/require-param": 17,
     "jsdoc/require-returns": 11,

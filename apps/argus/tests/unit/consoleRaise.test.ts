@@ -25,10 +25,10 @@ describe('the door with no takeover', () => {
       const answered: Promise<string | null> = consoleRaise_ask({ consoleMode, consoleClosedSet: (value: boolean): void => { drawerClosed = value; }, terminal: transcript_make(asked) }, 'stratus oci manage', 'MANAGE · words the page never shows');
       expect(drawerClosed).toBe(false);
       const door: HTMLElement = document.querySelector('.raise-sheet .vm-raise') as HTMLElement;
-      expect(door.querySelector('.vm-raise-title')?.textContent).toBe('YOUR PASSWORD, TO STRATUS OCI MANAGE');
+      expect(door.querySelector('.vm-raise-title')?.textContent).toBe('THIS NEEDS MANAGE MODE');
       expect(door.textContent).not.toContain('words the page never shows');
       (door.querySelector('#ss-errand-input') as HTMLInputElement).value = 'secret';
-      ([...door.querySelectorAll('button')].find((button) => button.textContent === 'CONTINUE') as HTMLButtonElement).click();
+      ([...door.querySelectorAll('button')].find((button) => button.textContent === 'SWITCH TO MANAGE') as HTMLButtonElement).click();
       expect(await answered).toBe('secret');
       expect(document.querySelector('.raise-sheet')).toBeNull();
       expect(asked).toEqual([]);

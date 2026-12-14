@@ -65,6 +65,7 @@ export function bearer_extract(request: FastifyRequest): string | null {
  * say where it came from.
  *
  * @param cookieHeader - The raw `Cookie` request header.
+ * @param name - The cookie's name: porter's by default, tug's in tug.
  * @returns True when a cookie of the door's name is among them.
  *
  * @example
@@ -72,9 +73,9 @@ export function bearer_extract(request: FastifyRequest): string | null {
  * cookie_carried(request.headers.cookie); // true
  * ```
  */
-export function cookie_carried(cookieHeader: string | undefined): boolean {
+export function cookie_carried(cookieHeader: string | undefined, name: string = DOOR_COOKIE): boolean {
   if (cookieHeader === undefined) return false;
-  return cookieHeader.split(';').some((part: string): boolean => part.slice(0, Math.max(0, part.indexOf('='))).trim() === DOOR_COOKIE);
+  return cookieHeader.split(';').some((part: string): boolean => part.slice(0, Math.max(0, part.indexOf('='))).trim() === name);
 }
 
 /**
@@ -83,6 +84,7 @@ export function cookie_carried(cookieHeader: string | undefined): boolean {
  *
  * @param cookieHeader - The raw `Cookie` header.
  * @param secret - The door's signing key.
+ * @param name - The cookie's name: porter's by default, tug's in tug.
  * @returns The key and the grant it names, or null.
  *
  * @example
@@ -90,7 +92,7 @@ export function cookie_carried(cookieHeader: string | undefined): boolean {
  * cookieGrant_read(request.headers.cookie, config.secret); // { key, id }
  * ```
  */
-export function cookieGrant_read(cookieHeader: string | undefined, secret: string): GrantNamed | null {
+export function cookieGrant_read(cookieHeader: string | undefined, secret: string, name: string = DOOR_COOKIE): GrantNamed | null {
   if (cookieHeader === undefined) return null;
   // The one cookie wanted, out of a header that may carry any number: the
   // plugin parses only for a request it decorated, and an upgrade has none.
@@ -98,7 +100,7 @@ export function cookieGrant_read(cookieHeader: string | undefined, secret: strin
   for (const part of cookieHeader.split(';')) {
     const cut: number = part.indexOf('=');
     if (cut === -1) continue;
-    if (part.slice(0, cut).trim() !== DOOR_COOKIE) continue;
+    if (part.slice(0, cut).trim() !== name) continue;
     try {
       raw = decodeURIComponent(part.slice(cut + 1).trim());
     } catch {

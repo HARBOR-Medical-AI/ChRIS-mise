@@ -33,6 +33,28 @@ export interface BerthAccess {
   readonly memoryLimitBytes: number | null;
 }
 
+/**
+ * The door a stratus session can be raised at: the person's CUBE, where their password is checked (D14); or, in tug,
+ * this machine, where the person at the browser is the account the session runs as and confirms (docs/tug.adoc).
+ */
+export type ElevationDoorInfo = CubeElevationDoor | LocalElevationDoor;
+
+/** A CUBE's door: the person's password, checked there. */
+export interface CubeElevationDoor {
+  /** The CUBE's API root. */
+  cubeUrl: string;
+  /** The person, as CUBE knows them. */
+  user: string;
+}
+
+/** tug's local door: the account at this machine, raised by its confirmation. */
+export interface LocalElevationDoor {
+  /** Always true: the door confirms. */
+  confirm: true;
+  /** The account. */
+  user: string;
+}
+
 /** How a person's stratus session is named, beside their ChRIS one. */
 const STRATUS_PREFIX: string = 'stratus:oci@';
 
@@ -191,11 +213,13 @@ export interface SessionHost {
    * at once: the boot is followed through {@link boot_follow}.
    *
    * @param identity - The session's own identity (`stratus:oci@<chris identity>`).
-   * @param configPath - The person's stored OCI config, on this host.
+   * @param configPath - The person's stored OCI config, on this host; null for none (tug on a host with no
+   *   `~/.oci/config`: the session reads this machine's hosts only).
    * @param spend - Whether it may change the cloud and bill (the tasks tier).
    * @param replace - Whether a daemon up for it is ended first (to change its tier).
+   * @param door - Where a READ session is raised: the person's CUBE (by password) or, in tug, this machine (by confirmation).
    */
-  stratus_begin(identity: string, configPath: string, spend: boolean, replace: boolean, door?: { cubeUrl: string; user: string }): void;
+  stratus_begin(identity: string, configPath: string | null, spend: boolean, replace: boolean, door?: ElevationDoorInfo): void;
   /**
    * Whether a stratus session this porter started has the tasks tier.
    *
