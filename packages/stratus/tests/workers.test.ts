@@ -176,45 +176,55 @@ describe('day-2 workers over the fakes', () => {
     expect(world.workerStacks.size).toBe(1);
   });
 
-  it('cluster grow takes a cluster from 3 workers to 5: one more batch, asked with its cost, verified at the new count', async () => {
-    await solo_build('3x4/40');
+  it('cluster grow takes a three-node cluster from 3 workers to 5: one more batch, asked with its cost, verified at the new count', async () => {
+    expect((await cluster_run(context, ['new', 'std', '--plane', '3x8/24', '--workers', '3x4/40'])).status).toBe('ok');
+    surface.answers = ['y', 'y'];
+    await cluster_run(context, ['build', 'std']);
     surface.answers = ['y'];
-    const grown = await cluster_run(context, ['grow', 'solo', '--workers', '5']);
-    expect(plain(grown.rendered)).toBe('solo: grown to 5 workers; every step done\n');
+    const grown = await cluster_run(context, ['grow', 'std', '--workers', '5']);
+    expect(plain(grown.rendered)).toBe('std: grown to 5 workers; every step done\n');
     expect(surface.purposes.at(-1)).toBe('stratus.cluster.workers.bill');
-    expect(surface.asked.at(-1)).toMatch(/^cluster grow solo: adds 2 day-2 workers \(4 vCPU 40 GiB each\), billing \+\$\d\.\d\d an hour \(2 workers: compute and memory \(8 vCPU, 80 GiB\)/);
-    const state = workersState_read(store, 'solo');
+    expect(surface.asked.at(-1)).toMatch(/^cluster grow std: adds 2 day-2 workers \(4 vCPU 40 GiB each\), billing \+\$\d\.\d\d an hour \(2 workers: compute and memory \(8 vCPU, 80 GiB\)/);
+    const state = workersState_read(store, 'std');
     expect(state.batches.map((batch) => batch.count)).toEqual([3, 2]);
-    expect(Object.values(state.batches[1]?.hosts ?? {}).sort()).toEqual(['solo-compute-4', 'solo-compute-5']);
-    expect(installer.imported).toEqual(['solo']);
-    const record: ClusterRecord = store.record_read('solo') as ClusterRecord;
+    expect(Object.values(state.batches[1]?.hosts ?? {}).sort()).toEqual(['std-compute-4', 'std-compute-5']);
+    expect(installer.imported).toEqual(['std']);
+    const record: ClusterRecord = store.record_read('std') as ClusterRecord;
     expect(record.ids['workersAccepted']).toBe('5');
-    expect(record.steps['workers']?.note).toBe('5 workers: solo-compute-4, solo-compute-5 joined');
-    expect(JSON.parse(store.file_read('solo', 'verify.json') as string).checks.find((check: { name: string }) => check.name === 'nodes')).toMatchObject({ detail: '6/6 Ready' });
-    expect(store.spec_read('solo')?.spec?.workers.count).toBe(5);
+    expect(record.steps['workers']?.note).toBe('5 workers: std-compute-4, std-compute-5 joined');
+    expect(JSON.parse(store.file_read('std', 'verify.json') as string).checks.find((check: { name: string }) => check.name === 'nodes')).toMatchObject({ detail: '8/8 Ready' });
+    expect(store.spec_read('std')?.spec?.workers.count).toBe(5);
+  });
+
+  it('refuses a third worker on a single control-plane node, at cluster new and at cluster grow, even asked again', async () => {
+    const ceiling: string = 'a single control-plane node takes at most 2 workers (Red Hat\'s tested maximum), not 3: for more, build a STANDARD cluster (3 control-plane nodes); its file store carries ChRIS\'s files over';
+    expect((await cluster_run(context, ['new', 'solo', '--plane', '1x8/24', '--workers', '3x4/40'])).renderedErr).toContain(ceiling);
+    expect(await solo_build('2x4/40')).toBe('solo: every step done\n');
+    expect((await cluster_run(context, ['grow', 'solo', '--workers', '3'])).renderedErr).toBe(`cluster grow: solo: ${ceiling}\n`);
+    expect(store.spec_read('solo')?.spec?.workers.count).toBe(2);
   });
 
   it('cluster grow refuses fewer workers, the same count, another size, a cluster not installed, and a READ session', async () => {
-    expect((await cluster_run(context, ['new', 'solo', '--plane', '1x8/24', '--workers', '3x4/40'])).status).toBe('ok');
-    expect((await cluster_run(context, ['grow', 'solo', '--workers', '5'])).renderedErr).toBe('cluster grow: solo is not installed yet: cluster build solo installs it, and adds the spec\'s workers after (cluster new solo --workers 5 sets them)\n');
+    expect((await cluster_run(context, ['new', 'std', '--plane', '3x8/24', '--workers', '3x4/40'])).status).toBe('ok');
+    expect((await cluster_run(context, ['grow', 'std', '--workers', '5'])).renderedErr).toBe('cluster grow: std is not installed yet: cluster build std installs it, and adds the spec\'s workers after (cluster new std --workers 5 sets them)\n');
     surface.answers = ['y', 'y'];
-    await cluster_run(context, ['build', 'solo']);
-    expect((await cluster_run(context, ['grow', 'solo', '--workers', '2'])).renderedErr).toBe('cluster grow: solo has 3 workers; 2 is fewer: workers are only added, never removed here\n');
-    expect((await cluster_run(context, ['grow', 'solo', '--workers', '3'])).renderedErr).toBe('cluster grow: solo has 3 workers already: nothing to add\n');
-    expect((await cluster_run(context, ['grow', 'solo', '--workers', '5x8/32'])).renderedErr).toBe('cluster grow: solo\'s workers are 4 vCPU 40 GiB: workers are one size (--workers 5 adds them at it)\n');
-    expect((await cluster_run(context, ['grow', 'solo', '--workers', 'many'])).renderedErr).toBe('cluster grow: --workers takes <count> or <count>x<vCPU>/<GiB>, as 3 or 3x4/40, not \'many\'\n');
-    expect((await cluster_run(context, ['grow', 'solo'])).renderedErr).toBe('cluster grow: solo: --workers <count> is needed: how many workers it has once grown\n');
+    await cluster_run(context, ['build', 'std']);
+    expect((await cluster_run(context, ['grow', 'std', '--workers', '2'])).renderedErr).toBe('cluster grow: std has 3 workers; 2 is fewer: workers are only added, never removed here\n');
+    expect((await cluster_run(context, ['grow', 'std', '--workers', '3'])).renderedErr).toBe('cluster grow: std has 3 workers already: nothing to add\n');
+    expect((await cluster_run(context, ['grow', 'std', '--workers', '5x8/32'])).renderedErr).toBe('cluster grow: std\'s workers are 4 vCPU 40 GiB: workers are one size (--workers 5 adds them at it)\n');
+    expect((await cluster_run(context, ['grow', 'std', '--workers', 'many'])).renderedErr).toBe('cluster grow: --workers takes <count> or <count>x<vCPU>/<GiB>, as 3 or 3x4/40, not \'many\'\n');
+    expect((await cluster_run(context, ['grow', 'std'])).renderedErr).toBe('cluster grow: std: --workers <count> is needed: how many workers it has once grown\n');
     // A no to the cost changes nothing.
     surface.answers = ['n'];
-    expect(plain((await cluster_run(context, ['grow', 'solo', '--workers', '4'])).rendered)).toBe('solo keeps its 3 workers; nothing changed (cluster grow solo asks again)\n');
-    expect(store.spec_read('solo')?.spec?.workers.count).toBe(3);
+    expect(plain((await cluster_run(context, ['grow', 'std', '--workers', '4'])).rendered)).toBe('std keeps its 3 workers; nothing changed (cluster grow std asks again)\n');
+    expect(store.spec_read('std')?.spec?.workers.count).toBe(3);
     surface_set(new GrantedSurface(false));
-    expect((await cluster_run(context, ['grow', 'solo', '--workers', '4'])).renderedErr).toMatch(/^cluster grow: solo: Operation not permitted: entered as READ/);
+    expect((await cluster_run(context, ['grow', 'std', '--workers', '4'])).renderedErr).toMatch(/^cluster grow: std: Operation not permitted: entered as READ/);
     // The step itself refuses a spec asking fewer than the cluster has.
     surface_set(surface);
-    store.spec_declare('solo', { ...(store.spec_read('solo')?.spec as ClusterSpec), workers: { ...SPEC_DEFAULT.workers, count: 1, vcpu: 4, ramGib: 40 } });
-    store.record_update('solo', (record: ClusterRecord): void => { record.steps['workers'] = { state: 'not done' }; });
-    const refused: JobRecord = await runner.job_start(STEPS_SOURCE, 'fewer', 'fewer', buildRun_make('solo', 'workers', deps)).finished;
+    store.spec_declare('std', { ...(store.spec_read('std')?.spec as ClusterSpec), workers: { ...SPEC_DEFAULT.workers, count: 1, vcpu: 4, ramGib: 40 } });
+    store.record_update('std', (record: ClusterRecord): void => { record.steps['workers'] = { state: 'not done' }; });
+    const refused: JobRecord = await runner.job_start(STEPS_SOURCE, 'fewer', 'fewer', buildRun_make('std', 'workers', deps)).finished;
     expect(refused.outcome).toContain('workers: the spec asks 1 workers and the cluster has 3: workers are only added, never removed here');
   });
 
