@@ -613,7 +613,7 @@ export function readingSaid_derive(state: ReadingState): ReadingSaid | null {
  *
  * @example
  * ```ts
- * const workers: TierPool = { count: 3, vcpu: 4, ramGib: 40 };
+ * const workers: TierPool = { count: 3, vcpu: 8, ramGib: 40 };
  * ```
  */
 export interface TierPool {
@@ -657,11 +657,12 @@ export interface ClusterTier {
 const SINGLE_PLANE_UNBUILT: string | null = null;
 
 /**
- * A worker as every tier sizes it: the smallest node that runs one
- * FreeSurfer (16 GiB) beside CUBE's services (the operator, 2026-12-13).
+ * A worker as every tier sizes it (the operator, 2026-12-13): 40 GiB runs
+ * one FreeSurfer (16 GiB) beside CUBE's services, and 8 vCPU leaves about 4
+ * for plugins after the chart's own pods, which request 3.55 CPU (chris 1.1.0).
  * A tier grows by adding workers, never by growing them.
  */
-const TIER_WORKER: Pick<TierPool, 'vcpu' | 'ramGib'> = { vcpu: 4, ramGib: 40 };
+const TIER_WORKER: Pick<TierPool, 'vcpu' | 'ramGib'> = { vcpu: 8, ramGib: 40 };
 
 /** A control-plane node as every tier sizes it. */
 const TIER_PLANE: Pick<TierPool, 'vcpu' | 'ramGib'> = { vcpu: 8, ramGib: 24 };
@@ -716,11 +717,11 @@ export function tierKey_derive(spec: ClusterSpecModel): string {
  * A tier's shape in words, for its row under the pills.
  *
  * @param tier - The tier.
- * @returns `3 × 8 vCPU / 24 GiB · 3 WORKERS × 4 vCPU / 40 GiB`.
+ * @returns `3 × 8 vCPU / 24 GiB · 3 WORKERS × 8 vCPU / 40 GiB`.
  *
  * @example
  * ```ts
- * tierShape_render(tier); // '3 × 8 vCPU / 24 GiB · 3 WORKERS × 4 vCPU / 40 GiB'
+ * tierShape_render(tier); // '3 × 8 vCPU / 24 GiB · 3 WORKERS × 8 vCPU / 40 GiB'
  * ```
  */
 export function tierShape_render(tier: ClusterTier): string {
