@@ -163,6 +163,19 @@
 }
 .takeover[data-header='away'] .takeover-wrap { margin-top: 12px; }
 .takeover-header-restore { display: none; }
+/* The MODE pill goes with the head; while the head is away the frame wears
+ * the same pill at its top right, over the band's end, so a screen whose
+ * controls would act always says READ or MANAGE. */
+.takeover-mode-away { display: none; }
+.takeover[data-header='away'] .takeover-mode-away:not(:empty) {
+  display: block;
+  position: absolute;
+  top: 6px;
+  right: 16px;
+  width: 15rem;
+  z-index: 5;
+}
+.takeover-mode-away .tdc-mode { margin-top: 0; }
 .takeover[data-header='away'] .takeover-header-restore {
   display: block;
   position: fixed;

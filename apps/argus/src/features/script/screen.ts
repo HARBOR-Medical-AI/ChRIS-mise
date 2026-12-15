@@ -39,7 +39,7 @@ import { answerListings_extract, answerModel_extract, answerText_extract, type L
 import { HOURS_PER_MONTH } from '../controller/model.js';
 import { saveLine_compose } from '../edit/line.js';
 import { el } from '../takeover/el.js';
-import { takeoverFrame_build, type TakeoverFrame, type TakeoverView } from '../takeover/frame.js';
+import { modeAway_show, takeoverFrame_build, type TakeoverFrame, type TakeoverView } from '../takeover/frame.js';
 import { section_make, pairs_make, headSection_make, empty_make } from '../takeover/sections.js';
 import { modePill_make, readHold_derive, type ReadHold } from '../takeover/tier.js';
 
@@ -979,7 +979,9 @@ export class ScriptScreen {
     const pill: HTMLElement = el('div', 'tdc-condition');
     pill.dataset['condition'] = standingWord;
     pill.append(el('span', 'tdc-condition-label', 'THE SCRIPT'), el('span', 'tdc-condition-name', standingWord));
-    const mode: HTMLElement | null = modePill_make(this.hooks.manage_is());
+    const mode: HTMLElement | null = modePill_make(this.hooks.manage_is(), this.hooks.elevate_ask !== null);
+    // The head rolled away takes this pill with it: the frame wears its own at the top while it is away.
+    modeAway_show(this.frame, this.hooks.manage_is(), this.hooks.elevate_ask !== null);
     condition.append(pill, ...(mode === null ? [] : [mode]), el('div', 'tdc-condition-why', conditionWhy_text(this.path, this.library.scripts.length, this.library.sources.length, counts)));
     const chips: HTMLElement = el('div', 'tdc-chips');
     if (this.path !== '') chips.append(el('span', 'tdc-chip', scriptChip_text(this.path, this.edited)));
