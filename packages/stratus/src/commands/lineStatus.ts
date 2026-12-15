@@ -18,7 +18,7 @@ import { CHRIS_JOBS } from '../chris/deploy.js';
 import { CHRIS_PROFILES } from '../chris/profiles.js';
 import { USER_JOBS } from '../chris/users.js';
 import { PLUGIN_JOBS } from '../chris/plugins.js';
-import { clusterSpec_diff, specOptions_apply, type ClusterSpec } from '../cluster/spec.js';
+import { clusterSpec_diff, fipsChange_check, fipsFixed_read, specOptions_apply, type ClusterSpec } from '../cluster/spec.js';
 import type { ClusterRecord, ClusterStore, StepRecord } from '../cluster/state.js';
 import { buildJob_id, FIRST_BILLING_STEP, stepNext_find, STEPS_SOURCE } from '../cluster/steps.js';
 import { NET_JOBS } from '../net/build.js';
@@ -404,6 +404,8 @@ function clusterNew_status(words: ReadonlyArray<string>, record: ClusterRecord |
   if (compartment !== undefined && compartment !== record.compartmentId) return { state: 'ready', detail: `--compartment ${compartment}: it lives in ${record.compartmentId ?? 'a compartment of its own'}; the line is refused` };
   const sized = specOptions_apply(keptSpec, sizingOptions_pick(read.options));
   if ('error' in sized) return { state: 'ready', detail: sized.error };
+  const fixed: string | null = fipsChange_check(record.name, keptSpec.fips, sized.spec.fips, fipsFixed_read(record));
+  if (fixed !== null) return { state: 'ready', detail: `${fixed}; the line is refused` };
   const changes: string[] = clusterSpec_diff(keptSpec, sized.spec);
   return changes.length === 0 ? { state: 'done', detail: 'unchanged' } : { state: 'changed', detail: changes.join(', ') };
 }

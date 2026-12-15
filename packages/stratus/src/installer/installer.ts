@@ -123,12 +123,31 @@ export interface InstallerCredentials {
   consoleUrl: string;
 }
 
+/**
+ * What a new cluster is made with at the installer.
+ *
+ * @example
+ * const request: ClusterCreateRequest = { name: 'solo', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 1, fips: true };
+ */
+export interface ClusterCreateRequest {
+  /** The cluster's name, a DNS label. */
+  readonly name: string;
+  /** The zone its names live under. */
+  readonly baseDomain: string;
+  /** The OpenShift version. */
+  readonly version: string;
+  /** Its control-plane nodes: 1 or 3. */
+  readonly controlPlaneCount: number;
+  /** Whether it installs in FIPS mode: fixed at install, never changed after. */
+  readonly fips: boolean;
+}
+
 /** The installer, as the build's steps call it. */
 export interface Installer {
   /** Its id (`assisted`, `fake`). */
   readonly id: string;
   /** Makes the cluster record and its infra-env. */
-  cluster_create(request: { name: string; baseDomain: string; version: string; controlPlaneCount: number }): Promise<InstallerIds>;
+  cluster_create(request: ClusterCreateRequest): Promise<InstallerIds>;
   /** The discovery image's address and how long it holds. */
   isoUrl_get(ids: InstallerIds): Promise<{ url: string; expires: string }>;
   /** Sends the platform's manifests, replacing any of the same name. */

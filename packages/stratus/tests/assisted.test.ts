@@ -46,7 +46,7 @@ describe('the Assisted Installer', () => {
   });
 
   it('makes the cluster and its infra-env as harbor-oci did, with a token asked for without a scope', async () => {
-    expect(await installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3 })).toEqual(IDS);
+    expect(await installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3, fips: false })).toEqual(IDS);
     const token: Call = calls[0] as Call;
     expect(token.body).toBe('grant_type=client_credentials&client_id=id&client_secret=secret');
     expect(token.body).not.toContain('scope');
@@ -62,8 +62,26 @@ describe('the Assisted Installer', () => {
     expect(calls.every((call) => call.url === RED_HAT_SSO_URL || call.auth === 'Bearer tok')).toBe(true);
   });
 
+  it('installs in FIPS mode by an install-config override sent once the cluster is made, and sends none without FIPS', async () => {
+    answers[`PATCH ${ASSISTED_API}/clusters/c-1/install-config`] = { status: 201, body: '' };
+    expect(await installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 1, fips: true })).toEqual(IDS);
+    const patch: Call | undefined = calls.find((call) => call.method === 'PATCH');
+    expect(patch?.url).toBe(`${ASSISTED_API}/clusters/c-1/install-config`);
+    // The installer takes a JSON string whose text is the overrides: the body on the wire is that string, encoded.
+    expect(patch?.body).toBe(JSON.stringify(JSON.stringify({ fips: true })));
+    expect(JSON.parse(JSON.parse(patch?.body ?? '""'))).toEqual({ fips: true });
+    // Made after the cluster, before its infra-env; the image is the same minimal ISO.
+    const order: string[] = calls.map((call) => `${call.method} ${call.url.replace(ASSISTED_API, '')}`);
+    expect(order.indexOf('PATCH /clusters/c-1/install-config')).toBe(order.indexOf('POST /clusters') + 1);
+    expect(order.indexOf('POST /infra-envs')).toBeGreaterThan(order.indexOf('PATCH /clusters/c-1/install-config'));
+    expect(JSON.parse(calls.find((call) => call.url === `${ASSISTED_API}/infra-envs`)?.body ?? '{}')).toMatchObject({ image_type: 'minimal-iso' });
+    calls.length = 0;
+    await installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 1, fips: false });
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
+  });
+
   it('asks for single-node OpenShift for one control-plane node, the two topology fields agreeing', async () => {
-    await installer.cluster_create({ name: 'solo', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 1 });
+    await installer.cluster_create({ name: 'solo', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 1, fips: false });
     const cluster = JSON.parse(calls.find((call) => call.method === 'POST' && call.url === `${ASSISTED_API}/clusters`)?.body ?? '{}');
     expect(cluster).toMatchObject({ name: 'solo', high_availability_mode: 'None', control_plane_count: 1, user_managed_networking: true, platform: { type: 'external', external: { platform_name: 'oci' } } });
     expect(highAvailabilityMode_derive(3)).toBe('Full');
@@ -93,10 +111,10 @@ describe('the Assisted Installer', () => {
 
   it('refuses a cluster of that name it did not record, and an account with no pull secret', async () => {
     answers[`GET ${ASSISTED_API}/clusters`] = { status: 200, body: [{ id: 'x', name: 'trial', base_dns_domain: 'oci.example.org' }] };
-    await expect(installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3 })).rejects.toThrow('already exists at Red Hat');
+    await expect(installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3, fips: false })).rejects.toThrow('already exists at Red Hat');
     answers[`GET ${ASSISTED_API}/clusters`] = { status: 200, body: [] };
     answers[`POST ${OCM_API}/api/accounts_mgmt/v1/access_token`] = { status: 200, body: { auths: {} } };
-    await expect(installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3 })).rejects.toThrow('no pull secret');
+    await expect(installer.cluster_create({ name: 'trial', baseDomain: 'oci.example.org', version: '4.22', controlPlaneCount: 3, fips: false })).rejects.toThrow('no pull secret');
   });
 
   it('reads the image, replaces a manifest, lists hosts and gives them roles', async () => {

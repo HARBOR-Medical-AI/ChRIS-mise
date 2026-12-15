@@ -32,7 +32,7 @@
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 
 import { clusterFiles_build, filesClass_ensure, filesHandle_read } from './files.js';
-import { specInstall_derive, specNodes_build, type ClusterSpec, type SpecNode } from './spec.js';
+import { fips_word, specInstall_derive, specNodes_build, type ClusterSpec, type SpecNode } from './spec.js';
 import type { ClusterRecord, ClusterStore, StepRecord } from './state.js';
 import { verify_run, verifyChecks_keep, type VerifyCheck } from './verify.js';
 import { workersInstalled_read, workersStep_run, workersUnaccepted_count } from './workers.js';
@@ -298,9 +298,9 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
   cluster: async (call: StepCall): Promise<string> => {
     const record: ClusterRecord = call.record();
     if (record.ids['clusterId'] !== undefined) return `already made: ${record.ids['clusterId']}`;
-    const made = await call.deps.installer.cluster_create({ name: call.name, baseDomain: record.baseDomain, version: call.deps.version, controlPlaneCount: call.spec.controlPlane.count });
+    const made = await call.deps.installer.cluster_create({ name: call.name, baseDomain: record.baseDomain, version: call.deps.version, controlPlaneCount: call.spec.controlPlane.count, fips: call.spec.fips });
     call.remember({ clusterId: made.clusterId, infraEnvId: made.infraEnvId });
-    call.log(`installer: cluster ${made.clusterId}, infra-env ${made.infraEnvId}`);
+    call.log(`installer: cluster ${made.clusterId}, infra-env ${made.infraEnvId}, FIPS ${fips_word(call.spec.fips)}`);
     return `cluster ${made.clusterId}`;
   },
   iso: async (call: StepCall): Promise<string> => {

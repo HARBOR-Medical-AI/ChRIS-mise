@@ -125,7 +125,8 @@ describe('finding clusters by their tag', () => {
   it('a stack\'s variables read back into the spec and zone they were built from', () => {
     const spec: ClusterSpec = { ...SPEC_DEFAULT, workers: { count: 2, vcpu: 8, ramGib: 32, bootGib: 120, bootTier: 'balanced' } };
     const variables: Record<string, string> = stackVariables_build({ cluster: 'quay', spec, tenancyId: 't', compartmentId: QUAY_COMPARTMENT, region: REGION, baseDomain: 'oci.example.org', isoLink: 'https://x', sshPublicKey: 'ssh-ed25519 k' });
-    expect(stackSpec_derive(variables)).toEqual({ spec, baseDomain: 'oci.example.org' });
+    // FIPS is not in the stack's variables: a cluster found reads as off, as a kept spec without the line does.
+    expect(stackSpec_derive(variables)).toEqual({ spec: { ...spec, fips: false }, baseDomain: 'oci.example.org' });
     expect(stackSpec_derive({ zone_dns: 'z' })).toEqual({ spec: null, baseDomain: 'z' });
   });
 });

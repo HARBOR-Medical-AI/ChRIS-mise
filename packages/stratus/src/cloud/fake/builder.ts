@@ -8,7 +8,7 @@
  */
 import type { ClusterSpec } from '../../cluster/spec.js';
 import { specNodes_build, type SpecNode } from '../../cluster/spec.js';
-import type { DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from '../../installer/installer.js';
+import type { ClusterCreateRequest, DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from '../../installer/installer.js';
 import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { FakeDayTwo } from './dayTwo.js';
 
@@ -610,14 +610,17 @@ export class FakeInstaller implements Installer {
   readonly deleted: string[] = [];
   /** Each cluster asked for, by name, and the control-plane count it was asked with. */
   readonly created: Map<string, number> = new Map();
+  /** Each cluster asked for, by name, and whether it was asked for in FIPS mode. */
+  readonly fips: Map<string, boolean> = new Map();
   /** Each cluster imported as a day-2 cluster, by name, in order. */
   readonly imported: string[] = [];
 
   constructor(private readonly world: FakeBuildWorld, private readonly installTicks: number = 6) {}
 
-  async cluster_create(request: { name: string; baseDomain: string; version: string; controlPlaneCount: number }): Promise<InstallerIds> {
+  async cluster_create(request: ClusterCreateRequest): Promise<InstallerIds> {
     await this.world.tick(1);
     this.created.set(request.name, request.controlPlaneCount);
+    this.fips.set(request.name, request.fips);
     this.world.cluster_resolve(request.name);
     return { clusterId: `cluster-${request.name}`, infraEnvId: `infraenv-${request.name}` };
   }

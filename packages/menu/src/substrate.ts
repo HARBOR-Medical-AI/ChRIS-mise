@@ -74,6 +74,8 @@ export const nodePoolSchema = z.object({
 /** A cluster's spec: the cluster and the ChRIS on it. */
 export const clusterSpecSchema = z.object({
   family: z.string(),
+  /** Whether OpenShift installs (or was installed) in FIPS mode: fixed at install. */
+  fips: z.boolean(),
   controlPlane: nodePoolSchema,
   workers: nodePoolSchema,
   chris: z.object({ dataGib: z.number(), databaseGib: z.number(), queueGib: z.number() }),

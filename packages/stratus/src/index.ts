@@ -24,7 +24,7 @@ export { SPEC_DEFAULT, specYaml_parse, specYaml_render, specOptions_apply, specN
 export { BUILD_STEPS, STEPS_WRITTEN, FIRST_BILLING_STEP, STEPS_SOURCE, BUILD_WAITS, buildRun_make, buildJob_id, stepNext_find, type BuildDeps } from './cluster/steps.js';
 export { plan_count, planCounts_alter, planCounts_words, type PlanCounts, type CloudBuilder, type InfraPlan, type PlanRow, type PreflightCheck, type InfraOutputs, type BuildCall } from './cloud/builder.js';
 export { FakeBuildWorld, FakeCloudBuilder, FakeInstaller } from './cloud/fake/builder.js';
-export type { Installer, InstallerHost, InstallStatus, PlatformManifest } from './installer/installer.js';
+export type { ClusterCreateRequest, Installer, InstallerHost, InstallStatus, PlatformManifest } from './installer/installer.js';
 export { AnswerCache } from './cache.js';
 export { segments_assign, segment_resolve, idSuffix_extract, ambiguity_words, type Named, type Segment, type SegmentMatch } from './names.js';
 export { stratusArgs_parse, type StratusArgs } from './args.js';

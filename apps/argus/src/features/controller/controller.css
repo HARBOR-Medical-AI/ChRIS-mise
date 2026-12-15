@@ -6,6 +6,9 @@
 .td-controller {
   --tdc-bill: #f91;
   --tdc-destroy: var(--mars);
+  /* FIPS on is the online lamp's green (.lamp-online); off is the frame's orange */
+  --tdc-fips-on: #6f6;
+  --tdc-fips-off: var(--orange);
   color: var(--honey);
 }
 body[data-takeover='controller'] { overflow: hidden; }
@@ -199,6 +202,9 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 .tdc-slider-mark-suggested { color: var(--butter); }
 /* TIER: a pill per tier, the one the levers stand at lit; each tier's line under them */
 .tdc-tiers .tdc-tier.vm-row-unoffered { cursor: default; }
+/* FIPS at the tier row's end: green on, orange off; set at install, so a standing cluster's only says which */
+.tdc-tiers .tdc-fips { background: var(--tdc-fips-on); }
+.tdc-tiers .tdc-fips.tdc-fips-off { background: var(--tdc-fips-off); }
 .tdc-tier-lines { grid-template-columns: 6.6rem minmax(0, 1fr); font-size: 0.75rem; }
 .tdc-tier-lines .tdc-pair-value { font-size: 0.72rem; color: var(--honey); }
 .tdc-lever-what { font-size: 0.75rem; margin: 0.1rem 0 0.2rem; }

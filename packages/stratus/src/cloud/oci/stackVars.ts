@@ -12,7 +12,7 @@
  *
  * @module
  */
-import { SPEC_DEFAULT, type ClusterSpec, type NodePool } from '../../cluster/spec.js';
+import { FIPS_UNWRITTEN, SPEC_DEFAULT, type ClusterSpec, type NodePool } from '../../cluster/spec.js';
 import { SHAPE_TERMS } from './prices.js';
 
 /** Volume performance units per GB for each tier, as `harbor-oci` sets them. */
@@ -124,7 +124,9 @@ function pool_derive(variables: Readonly<Record<string, string>>, prefix: string
 /**
  * What a stack's variables say of the cluster they build: the zone its names
  * live under and the spec, as far as the variables carry it (ChRIS's sizes
- * are not in the stack; they start from the default).
+ * are not in the stack; they start from the default). FIPS is not in the
+ * stack either: it reads as off, as a kept spec without it does
+ * ({@link FIPS_UNWRITTEN}).
  *
  * @param variables - The stack's variables, as Resource Manager holds them.
  * @returns The zone and the spec, each null when the variables do not say.
@@ -138,6 +140,7 @@ export function stackSpec_derive(variables: Readonly<Record<string, string>>): {
   return {
     spec: {
       family: plane.family,
+      fips: FIPS_UNWRITTEN,
       controlPlane: plane.pool,
       workers: workers?.pool ?? { ...SPEC_DEFAULT.workers, count: Number.isFinite(workerCount) ? workerCount : 0 },
       chris: { ...SPEC_DEFAULT.chris },

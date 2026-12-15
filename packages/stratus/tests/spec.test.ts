@@ -3,7 +3,7 @@
  * `cluster new`'s options, and placed one node per zone.
  */
 import { describe, it, expect } from '@jest/globals';
-import { poolArg_parse, SPEC_DEFAULT, specInstall_derive, specNodes_build, specOptions_apply, specYaml_parse, specYaml_render, workersInstalled_count, type ClusterSpec } from '../src/cluster/spec.js';
+import { clusterSpec_diff, fipsChange_check, fipsFixed_read, poolArg_parse, SPEC_DEFAULT, specInstall_derive, specNodes_build, specOptions_apply, specYaml_parse, specYaml_render, workersInstalled_count, type ClusterSpec } from '../src/cluster/spec.js';
 
 describe('the spec', () => {
   it('writes harbor-oci\'s shape and reads it back', () => {
@@ -23,6 +23,35 @@ describe('the spec', () => {
     const read = specYaml_parse(text) as { spec: ClusterSpec };
     expect(read.spec.workers).toEqual({ count: 2, vcpu: 16, ramGib: 64, bootGib: 120, bootTier: 'balanced' });
     expect(read.spec.chris.dataGib).toBe(100);
+  });
+
+  it('makes a new cluster\'s spec FIPS, and writes it and reads it back either way', () => {
+    // A new spec starts from the default, never from a file: FIPS on.
+    expect(SPEC_DEFAULT.fips).toBe(true);
+    expect((specOptions_apply(SPEC_DEFAULT, new Map()) as { spec: ClusterSpec }).spec.fips).toBe(true);
+    const off: ClusterSpec = (specOptions_apply(SPEC_DEFAULT, new Map([['--fips', 'off']])) as { spec: ClusterSpec }).spec;
+    expect(off.fips).toBe(false);
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--fips', 'yes']]))).toEqual({ error: "--fips takes on or off, not 'yes'" });
+    expect(specYaml_render(SPEC_DEFAULT)).toMatch(/^fips: on\b/m);
+    expect(specYaml_render(off)).toMatch(/^fips: off\b/m);
+    expect(specYaml_parse(specYaml_render(off))).toEqual({ spec: off });
+    expect(specYaml_parse('fips: maybe\n')).toEqual({ error: "line 1: fips: wants on or off, not 'maybe'" });
+    expect(clusterSpec_diff(SPEC_DEFAULT, off)).toEqual(['fips on → off']);
+  });
+
+  it('reads a kept spec without a fips line as FIPS off: it was written before the line, for a cluster installed without FIPS', () => {
+    const kept: string = specYaml_render(SPEC_DEFAULT).split('\n').filter((line: string): boolean => !line.startsWith('fips:')).join('\n');
+    expect((specYaml_parse(kept) as { spec: ClusterSpec }).spec).toEqual({ ...SPEC_DEFAULT, fips: false });
+  });
+
+  it('fixes FIPS once the installer has made the cluster, and refuses another with no override', () => {
+    expect(fipsFixed_read({ ids: {} })).toBe(false);
+    expect(fipsFixed_read({ ids: { clusterId: 'c-1' } })).toBe(true);
+    expect(fipsFixed_read({ ids: {}, adopted: { from: 'the tenancy', at: '' } })).toBe(true);
+    expect(fipsFixed_read({ ids: { clusterId: 'c-1' }, gone: '2026-12-01T00:00:00Z' })).toBe(false);
+    expect(fipsChange_check('solo', true, false, false)).toBeNull();
+    expect(fipsChange_check('solo', true, true, true)).toBeNull();
+    expect(fipsChange_check('solo', true, false, true)).toBe("solo: FIPS is set at install, and solo is installed with FIPS on; FIPS off means a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)");
   });
 
   it('refuses a line it cannot read, by its number', () => {
