@@ -37,7 +37,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { commandList_parse, type ListCommand } from '@fnndsc/menu';
-import { CommandEnvelope, envelope_ok, envelope_error, LINE_DECLINED_MODEL_KIND, MANIFEST_STATUS_MODEL_KIND } from '@fnndsc/menu';
+import { ansi_strip, CommandEnvelope, envelope_ok, envelope_error, LINE_DECLINED_MODEL_KIND, MANIFEST_STATUS_MODEL_KIND } from '@fnndsc/menu';
 import chalk from 'chalk';
 
 import { manifestText_read, type ManifestRead } from './manifestRead.js';
@@ -601,8 +601,34 @@ function lineOutcome_judge(name: string, line: ManifestLine, envelopes: readonly
     return 'declined';
   }
   if (exitCode_read() !== 0) {
-    sink_errLine(chalk.red(`✗ ${name}:${line.number} refused — stopping.`));
+    // The line's own reason, carried onto the stop line: what to do about it is read where the play is said to have stopped.
+    const why: string | null = refusalWhy_read(envelopes);
+    sink_errLine(chalk.red(`✗ ${name}:${line.number} refused — stopping${why === null ? '.' : `: ${why}`}`));
     return 'stopped';
+  }
+  return null;
+}
+
+/**
+ * Why a line that failed was refused, in its own words: the first line the
+ * last failing command said on its error stream (or its error stack, or its
+ * output when it said nothing else), escapes removed.
+ *
+ * @param envelopes - What the line answered.
+ * @returns The reason, or null when the line gave none.
+ *
+ * @example
+ * ```ts
+ * refusalWhy_read([envelope_error('', undefined, 'cluster build: entered as READ\n')]); // 'cluster build: entered as READ'
+ * ```
+ */
+export function refusalWhy_read(envelopes: readonly CommandEnvelope[]): string | null {
+  for (const envelope of [...envelopes].reverse()) {
+    if (envelope.status !== 'error') continue;
+    for (const said of [envelope.renderedErr, envelope.errors?.[0]?.message, envelope.rendered]) {
+      const first: string | undefined = ansi_strip(said ?? '').split('\n').map((one: string): string => one.trim()).find((one: string): boolean => one !== '');
+      if (first !== undefined) return first;
+    }
   }
   return null;
 }

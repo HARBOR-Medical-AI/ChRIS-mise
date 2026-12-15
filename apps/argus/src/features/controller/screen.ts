@@ -30,7 +30,7 @@ import { TdTeardown } from './teardown.js';
 import type { LineRefusal } from '../script/hooks.js';
 import { ASK_UNNAMED, askEffect_derive, askForm_derive, type AskAbout, type AskEffect } from '../script/model.js';
 import { el } from '../takeover/el.js';
-import { takeoverFrame_build, type TakeoverFrame, type TakeoverView } from '../takeover/frame.js';
+import { modeAway_show, takeoverFrame_build, type TakeoverFrame, type TakeoverView } from '../takeover/frame.js';
 import { raiseBar_make } from '../takeover/raise.js';
 import { empty_make, headSection_make, readingNote_make, section_make } from '../takeover/sections.js';
 import { modePill_make, READ_ASKS, READ_HELD, readHold_derive, type ReadHold } from '../takeover/tier.js';
@@ -81,6 +81,8 @@ export class TdController {
       set current(value: TdFace['current']) { screen.current = value; },
       following_is: (name: string): boolean => screen.following_is(name),
       header_draw: (): void => { screen.header_draw(); },
+      hold_derive: (...lines: string[]): ReadHold => screen.hold_derive(...lines),
+      raise_take: (line: string): Promise<boolean> => screen.raise_take(line),
       get hooks(): TdFace['hooks'] { return screen.hooks; },
       linePill_make: (...args: Parameters<TdFace['linePill_make']>): HTMLButtonElement => screen.linePill_make(...args),
       line_send: (line: string): Promise<void> => screen.line_send(line),
@@ -496,7 +498,9 @@ export class TdController {
     } else {
       chips.append(el('span', 'tdc-chip', 'NO SPEC YET'));
     }
-    const mode: HTMLElement | null = modePill_make(this.hooks.manage_is());
+    const mode: HTMLElement | null = modePill_make(this.hooks.manage_is(), this.hooks.elevate_ask !== null);
+    // The head rolled away takes this pill with it: the frame wears its own at the top while it is away.
+    modeAway_show(this.frame, this.hooks.manage_is(), this.hooks.elevate_ask !== null);
     section.append(pill, ...(mode === null ? [] : [mode]), whyLine, chips);
     return section;
   }
@@ -693,7 +697,7 @@ export class TdController {
   private linePill_make(label: string, line: string, tone: 'plain' | 'bill' | 'destroy' | 'quiet' = 'plain', refusedFor?: string): HTMLButtonElement {
     // A line that would act, in a READ session: asked for the password first when the session can be raised, held when it cannot;
     // a more particular reason (adopted, protected, found) stands over both.
-    const hold: ReadHold = readHold_derive(line, this.hooks.manage_is(), this.hooks.elevate_ask !== null);
+    const hold: ReadHold = this.hold_derive(line);
     const refused: string | undefined = refusedFor ?? (hold === 'held' ? READ_HELD : undefined);
     const asks: boolean = refused === undefined && hold === 'asks';
     const pill: HTMLButtonElement = el('button', `tdc-pill tdc-pill-${tone}${asks ? ' tdc-pill-asks' : ''}`, refused === undefined ? label : `${label} · REFUSED`);
@@ -711,11 +715,39 @@ export class TdController {
    * @param line - The line.
    */
   private async line_sendRaised(line: string): Promise<void> {
-    if (readHold_derive(line, this.hooks.manage_is(), this.hooks.elevate_ask !== null) === 'asks' && this.hooks.elevate_ask !== null) {
-      const raised: boolean = await this.hooks.elevate_ask(line);
-      if (!raised) return;
-    }
+    if (!(await this.raise_take(line))) return;
     await this.line_send(line);
+  }
+
+  /**
+   * How a control that sends these lines is drawn in a READ session: asked
+   * for the password first, held when the session cannot be raised, or
+   * standing. The first line that would act decides, so a control that
+   * sends a declaration and then an acting line (SIZE's BUILD: the spec,
+   * then the tenant's play) is drawn by the line that acts.
+   *
+   * @param lines - The lines the control sends.
+   * @returns `asks`, `held`, or null when the control stands.
+   */
+  private hold_derive(...lines: string[]): ReadHold {
+    for (const line of lines) {
+      const hold: ReadHold = readHold_derive(line, this.hooks.manage_is(), this.hooks.elevate_ask !== null);
+      if (hold !== null) return hold;
+    }
+    return null;
+  }
+
+  /**
+   * Raises a READ session for a line that would act, before anything is
+   * sent: the password asked once on the strip. A CANCEL is kept in the log
+   * as the door's one quiet line, and nothing is sent.
+   *
+   * @param line - The line that acts.
+   * @returns True when the line may be sent: the session is MANAGE, or the line asks nothing.
+   */
+  private async raise_take(line: string): Promise<boolean> {
+    if (this.hold_derive(line) !== 'asks' || this.hooks.elevate_ask === null) return true;
+    return this.hooks.elevate_ask(line);
   }
 
   /** Whether the line on the lane follows this cluster's task (its build, its teardown, or a wait on either). */

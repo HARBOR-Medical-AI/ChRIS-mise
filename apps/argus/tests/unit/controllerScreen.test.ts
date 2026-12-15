@@ -381,6 +381,71 @@ describe('the TD controller screen', () => {
     controller.root.remove();
   });
 
+  it('entered as READ with a door, the new cluster\'s BUILD asks the password first, before the spec is written, and builds once MANAGE', async () => {
+    const raised: string[] = [];
+    let grant: boolean = false;
+    const { controller, sent, hooks } = controller_make(SIZE, false, async (line: string): Promise<boolean> => { raised.push(line); return grant; });
+    controller.clusters_take([cluster_make('harbor')]);
+    const run = hooks.run;
+    hooks.run = async (line: string): Promise<void> => {
+      await run(line);
+      if (line.startsWith('cluster new ')) controller.clusters_take([cluster_make('harbor'), cluster_make('quay')]);
+    };
+    button_named(controller.root, '+ NEW')?.click();
+    await flush();
+    const name: HTMLInputElement = controller.root.querySelector('#tdc-new-name') as HTMLInputElement;
+    name.value = 'quay';
+    name.dispatchEvent(new Event('input'));
+    const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.tdc-commit button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
+    // MODE stands in the head, and the frame wears the same pill for when the head is rolled away; the door's ask is its title.
+    expect(controller.root.querySelector('.tdc-head-condition .tdc-mode')?.getAttribute('title')).toContain('asks your password first');
+    const away: HTMLElement | null = controller.root.querySelector('.takeover-mode-away .tdc-mode');
+    expect(away?.dataset['condition']).toBe('READ');
+    expect(away?.title).toBe('entered as READ, so nothing outside this host changes; a control that would act asks your password first, then this session is MANAGE');
+    // Drawn dashed, the ask in its title, and pressable.
+    expect(commit()?.textContent).toBe('BUILD');
+    expect(commit()?.disabled).toBe(false);
+    expect(commit()?.classList.contains('tdc-pill-asks')).toBe(true);
+    expect(commit()?.title).toBe('asks your password first: this session becomes MANAGE, then the line is sent: cluster new quay --workers 3x8/40, then play ~/tenant.mise --param NAME=quay');
+    // CANCEL at the door: nothing is sent, the spec is not written, SIZE stands as it was.
+    commit()?.click();
+    await flush();
+    expect(raised).toEqual(['play ~/tenant.mise --param NAME=quay']);
+    expect(sent).toEqual([]);
+    expect(controller.view_get()).toBe('size');
+    expect(commit()?.textContent).toBe('BUILD');
+    // The password given: the spec is written, then the tenant plays.
+    grant = true;
+    commit()?.click();
+    await flush();
+    await flush();
+    expect(raised).toEqual(['play ~/tenant.mise --param NAME=quay', 'play ~/tenant.mise --param NAME=quay']);
+    expect(sent).toEqual(['cluster new quay --workers 3x8/40', 'play ~/tenant.mise --param NAME=quay']);
+    expect(controller.cluster_get()?.name).toBe('quay');
+    controller.dispose();
+    controller.root.remove();
+  });
+
+  it('entered as READ with no door, the new cluster\'s BUILD reads REFUSED with the reason and is never pressed', async () => {
+    const { controller, sent } = controller_make(SIZE, false, null);
+    controller.clusters_take([cluster_make('harbor')]);
+    button_named(controller.root, '+ NEW')?.click();
+    await flush();
+    const name: HTMLInputElement = controller.root.querySelector('#tdc-new-name') as HTMLInputElement;
+    name.value = 'quay';
+    name.dispatchEvent(new Event('input'));
+    const build: HTMLButtonElement | undefined = button_named(controller.root, 'BUILD · REFUSED');
+    expect(build?.disabled).toBe(true);
+    expect(build?.title).toContain('refused: entered as READ');
+    expect(build?.title).toContain('no door to check a password at');
+    expect(controller.root.querySelector<HTMLElement>('.takeover-mode-away .tdc-mode')?.title).toContain('no door to check a password at');
+    build?.click();
+    await flush();
+    expect(sent).toEqual([]);
+    controller.dispose();
+    controller.root.remove();
+  });
+
   it('offers CUBE ADDRESS beside NAME, the cluster\'s own host its placeholder, and plays the tenant with the host given', async () => {
     const { controller, sent, hooks } = controller_make();
     controller.clusters_take([cluster_make('harbor')]);

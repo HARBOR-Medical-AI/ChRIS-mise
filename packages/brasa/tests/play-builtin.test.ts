@@ -112,6 +112,8 @@ jest.unstable_mockModule('../src/core/engine.js', () => ({
     // A refusal sets the line's status, as the session's every refusal does.
     const refused: boolean = refuseAt !== null && line.includes(refuseAt);
     if (refused) (await import('../src/core/handlerRun.js')).exitCode_set(1);
+    // A refusal that says why on its error stream, as an engine's READ refusal does.
+    if (refused && line.startsWith('cluster build')) return [{ status: 'error', rendered: '', renderedErr: '\x1b[31mcluster build: entered as READ, so nothing outside this host changes\x1b[0m\n' } as { status: string; rendered: string }];
     return [{ status: refused ? 'error' : 'ok', rendered: '' }];
   },
 }));
@@ -122,7 +124,7 @@ jest.unstable_mockModule('../src/builtins/res/gather.store.js', () => ({
     ({ version: 1, name: 'sag cohort', feed: null, series: members }),
 }));
 
-const { playCommand, manifest_parse, line_expand, playArgs_parse } = await import('../src/builtins/res/play.js');
+const { playCommand, manifest_parse, line_expand, playArgs_parse, refusalWhy_read } = await import('../src/builtins/res/play.js');
 const play_words = words_run(playCommand);
 // The session's files: the manifest is read through the backend, as CFS is.
 const statusAsked: string[][] = [];
@@ -216,6 +218,24 @@ describe('a play gives back the working directory it began in (#1264)', () => {
     await play_words(['f.mise']);
     expect(ran).toEqual(['cd /home/chris/feeds/feed_5', 'boom']);
     expect(cwd).toBe('/home/chris/uploads');
+    // A line that gave no reason stops as before.
+    expect(output).toContain('✗ f.mise:2 refused — stopping.');
+  });
+
+  it('says on the stop line why the line was refused, in the line\'s own words', async () => {
+    refuseAt = 'cluster build';
+    stored = ['pwd', 'cluster build quay', 'ls'].join('\n');
+    await play_words(['f.mise']);
+    expect(ran).toEqual(['pwd', 'cluster build quay']);
+    expect(output).toContain('✗ f.mise:2 refused — stopping: cluster build: entered as READ, so nothing outside this host changes');
+  });
+
+  it('reads a refusal\'s reason from the last failing command: its error stream, its error stack, else its output', () => {
+    expect(refusalWhy_read([{ status: 'ok', rendered: 'fine' }])).toBeNull();
+    expect(refusalWhy_read([{ status: 'error', rendered: '' }])).toBeNull();
+    expect(refusalWhy_read([{ status: 'error', rendered: 'first', renderedErr: '\n  \x1b[1mvm build: no\x1b[0m\nmore\n' }])).toBe('vm build: no');
+    expect(refusalWhy_read([{ status: 'error', rendered: '', errors: [{ type: 'error', message: 'from the stack' }] }])).toBe('from the stack');
+    expect(refusalWhy_read([{ status: 'error', rendered: 'early' }, { status: 'error', rendered: 'late' }, { status: 'ok', rendered: '' }])).toBe('late');
   });
 
   it('stops quietly at a line whose question was answered no, never as a refusal', async () => {

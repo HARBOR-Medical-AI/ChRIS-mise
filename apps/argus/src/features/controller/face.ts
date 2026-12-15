@@ -24,6 +24,7 @@ import { TdBuildRun } from './build.js';
 import type { ControllerHooks, TdReceipt, TdParts } from './hooks.js';
 import type { ControllerView } from './model.js';
 import { TdTeardown } from './teardown.js';
+import type { ReadHold } from '../takeover/tier.js';
 
 /**
  * What the TD controller's owners read of it and do on it.
@@ -48,6 +49,10 @@ export interface TdFace {
   readonly following_is: (name: string) => boolean;
   /** The screen's header_draw. */
   readonly header_draw: () => void;
+  /** How a control that sends these lines is drawn in a READ session (asks, held, or null), by the first line that would act. */
+  readonly hold_derive: (...lines: string[]) => ReadHold;
+  /** Raises a READ session for a line that would act, before anything is sent; true when the line may be sent. */
+  readonly raise_take: (line: string) => Promise<boolean>;
   /** The host's verbs. */
   readonly hooks: ControllerHooks;
   /** The screen's linePill_make. */

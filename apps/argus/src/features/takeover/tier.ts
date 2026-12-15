@@ -16,6 +16,9 @@ export const READ_HELD: string = 'entered as READ, so nothing outside this host 
 /** Why a control that acts asks first in a READ session that can be raised. */
 export const READ_ASKS: string = 'asks your password first: this session becomes MANAGE, then the line is sent';
 
+/** What READ means where the session can be raised: the MODE pill's title, and what each acting control does first. */
+export const READ_RAISES: string = 'entered as READ, so nothing outside this host changes; a control that would act asks your password first, then this session is MANAGE';
+
 /** How a control that would act is drawn in a READ session: asked for the password first, or held when the session cannot be raised. */
 export type ReadHold = 'asks' | 'held' | null;
 
@@ -40,9 +43,10 @@ export function readHold_derive(line: string, manage: boolean | null, canElevate
  * in the register of a state that governs the whole screen.
  *
  * @param manage - True for MANAGE, false for READ, null when the session has no cloud door (not a stratus session, or not known yet).
+ * @param canElevate - Whether a READ session can be raised with a password here, so its title says the ask rather than the hold.
  * @returns The pill, or null when there is none to wear.
  */
-export function modePill_make(manage: boolean | null): HTMLElement | null {
+export function modePill_make(manage: boolean | null, canElevate: boolean = false): HTMLElement | null {
   if (manage === null) return null;
   const pill: HTMLElement = document.createElement('div');
   pill.className = 'tdc-condition tdc-mode';
@@ -54,7 +58,7 @@ export function modePill_make(manage: boolean | null): HTMLElement | null {
   name.className = 'tdc-condition-name';
   name.textContent = manage ? 'MANAGE' : 'READ';
   pill.append(label, name);
-  pill.title = manage ? 'Entered as MANAGE: a build, a teardown or a deploy may run, each after its own question.' : READ_HELD;
+  pill.title = manage ? 'Entered as MANAGE: a build, a teardown or a deploy may run, each after its own question.' : canElevate ? READ_RAISES : READ_HELD;
   return pill;
 }
 

@@ -20,6 +20,7 @@ import { NEW_KEY } from './hooks.js';
 import { CLUSTER_TIERS, cubeHostRefusal_derive, fipsPill_text, HOURS_PER_MONTH, LINES, money_text, nameRefusal_derive, newLine_build, sizeCost_compute, spec_copy, sizeFit_compute, tier_apply, TIER_CUSTOM, tierKey_derive, tierShape_render, TIER_START, zoneShort_format, type ClusterTier, type ZoneFitLook } from './model.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, readingNote_make, section_make } from '../takeover/sections.js';
+import { READ_ASKS, READ_HELD, type ReadHold } from '../takeover/tier.js';
 
 /** One lever on SIZE: a slider over a number of the spec. */
 interface Lever {
@@ -625,6 +626,29 @@ export class TdSizing {
     }
   }
 
+  /**
+   * BUILD for a new cluster, drawn as it would act: held by the sizing's own
+   * refusal first; then, since the tenant's play acts outside this host, in a
+   * READ session dashed with the ask in its title, or REFUSED with the reason
+   * where the session cannot be raised.
+   *
+   * @param refusal - What the sizing holds BUILD back by, or null.
+   * @param line - The spec's line.
+   * @param tenant - The tenant's play.
+   * @returns The pill, its press not yet wired.
+   */
+  private buildPill_make(refusal: string | null, line: string, tenant: string): HTMLButtonElement {
+    const hold: ReadHold = this.face.hold_derive(line, tenant);
+    const held: string | null = refusal ?? (hold === 'held' ? 'REFUSED' : null);
+    const asks: boolean = held === null && hold === 'asks';
+    // loop: td-new-commit
+    const button: HTMLButtonElement = el('button', `tdc-pill tdc-pill-bill${asks ? ' tdc-pill-asks' : ''}`, held === null ? 'BUILD' : `BUILD · ${held}`);
+    button.type = 'button';
+    button.title = hold === 'held' ? `refused: ${READ_HELD}` : asks ? `${READ_ASKS}: ${line}, then ${tenant}` : `sends: ${line}, then ${tenant}`;
+    button.disabled = held !== null || this.face.busy !== null;
+    return button;
+  }
+
   private commit_fill(commit: HTMLElement): void {
     if (this.size === null || this.levers === null) return;
     commit.replaceChildren();
@@ -636,14 +660,14 @@ export class TdSizing {
     commit.append(el('span', 'tdc-section-title', 'THE LINES BUILD SENDS'), el('div', 'tdc-mono tdc-commit-line', line), el('div', 'tdc-mono tdc-commit-line', tenant),
       el('p', 'tdc-prose tdc-quiet', 'The first writes the spec. The second plays the tenant, whose build asks first, here, what it makes before it bills (the compartment, the records at Red Hat, the discovery ISO and its link, the plan) at the rate above, and asks again before billing. A NO to the first leaves the spec written and nothing made.'));
     const pills: HTMLElement = el('div', 'tdc-commands');
-    // loop: td-new-commit
-    const button: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-bill', refusal === null ? 'BUILD' : `BUILD · ${refusal}`);
-    button.type = 'button';
-    button.disabled = refusal !== null || this.face.busy !== null;
+    const button: HTMLButtonElement = this.buildPill_make(refusal, line, tenant);
     button.addEventListener('click', (): void => {
       this.face.hooks.voice.pill('BUILD');
       const name: string = this.newName;
-      void this.face.line_send(line).then(async (): Promise<void> => {
+      // The password is asked before anything is sent: a CANCEL writes no spec and plays nothing.
+      void this.face.raise_take(tenant).then(async (raised: boolean): Promise<void> => {
+        if (!raised) return;
+        await this.face.line_send(line);
         // The spec written, the tenant plays on BUILD; a refused spec leaves SIZE as it was.
         if (!this.face.clusters.has(name)) return;
         this.face.current = name;

@@ -16,6 +16,7 @@
  * @module
  */
 import { el } from './el.js';
+import { modePill_make } from './tier.js';
 
 /** One view on the gutter. */
 export interface TakeoverView {
@@ -177,6 +178,32 @@ function frameRestores_make(gutterAwaySet: (away: boolean) => void, headerAwaySe
   headRestore.title = 'restore the head';
   headRestore.addEventListener('click', (): void => headerAwaySet(false));
   return { restore, headRestore };
+}
+
+/**
+ * Wears the MODE pill on the frame itself, shown only while the head is
+ * away (takeover.css), since the head's own goes with it: a screen whose
+ * controls would act always says READ or MANAGE. The seat joins the frame
+ * with the first pill, so a takeover with no MODE (trek) carries none.
+ *
+ * @param frame - The frame.
+ * @param manage - The door's answer (null: no door, and no pill).
+ * @param canElevate - Whether a READ session can be raised here.
+ *
+ * @example
+ * ```ts
+ * modeAway_show(this.frame, this.hooks.manage_is(), this.hooks.elevate_ask !== null);
+ * ```
+ */
+export function modeAway_show(frame: Pick<TakeoverFrame, 'root'>, manage: boolean | null, canElevate: boolean): void {
+  const pill: HTMLElement | null = modePill_make(manage, canElevate);
+  let seat: HTMLElement | null = frame.root.querySelector(':scope > .takeover-mode-away');
+  if (seat === null) {
+    if (pill === null) return;
+    seat = el('div', 'takeover-mode-away');
+    frame.root.append(seat);
+  }
+  seat.replaceChildren(...(pill === null ? [] : [pill]));
 }
 
 /**
