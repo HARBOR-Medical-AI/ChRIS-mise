@@ -68,7 +68,7 @@ export interface ChrisRelease {
 export const CHRIS_RELEASE: ChrisRelease = {
   namespace: 'chris',
   release: 'chris',
-  chartVersion: '1.1.0',
+  chartVersion: '1.2.0',
   chrisomaticImage: 'ghcr.io/fnndsc/chrisomatic:1.0.0',
   testUser: 'smoke',
   smokeSource: 'git+https://github.com/FNNDSC/miniChRIS-OKD@bc27e67faf76c859f0eb3365a52d58aa02834376#subdirectory=smoke',
@@ -88,7 +88,7 @@ const CHRIS_SUPERUSER: string = 'chris';
 const PFCON_NAME: string = 'innetwork';
 
 /** The workloads a deploy waits on, heart (the migrations) first. */
-const DEPLOYMENTS: ReadonlyArray<string> = ['heart', 'server', 'worker-mains', 'worker-periodic', 'pfcon'];
+const DEPLOYMENTS: ReadonlyArray<string> = ['heart', 'server', 'cache', 'worker-mains', 'worker-register', 'worker-heavy', 'worker-background', 'worker-periodic', 'pfcon'];
 const STATEFULSETS: ReadonlyArray<string> = ['postgresql', 'rabbitmq', 'nats'];
 
 /** The test user's password, under the cluster's `auth/`. */
@@ -264,14 +264,15 @@ async function pinNode_choose(call: ChrisCall): Promise<string> {
 
 /**
  * The chart's values that place ChRIS's pods. Pinned to a node: the chart's
- * RWO workaround (fnndsc/chris 1.1.0 `values.yaml`, "Use inter-pod affinity
+ * RWO workaround (fnndsc/chris 1.2.0 `values.yaml`, "Use inter-pod affinity
  * as a workaround for using a ReadWriteOnce PersistentVolumeClaim";
  * `_cube_snippets.tpl` `cube.podAffinityWorkaround` gives CUBE's pods a
  * required pod affinity to pfcon on `kubernetes.io/hostname`; chrisproject.org
  * `run/helm.md`, "RWO Volume Workarounds"), pfcon's node selector, and the
- * plugin jobs' through `pfcon.jobs.nodeSelector`: pfcon 5.3.1 is one
- * container that makes the plugin Jobs itself, and the pfcon chart 2.0.0
- * hands that selector to it as `NODE_SELECTOR`. Free: the workaround off and
+ * plugin jobs' through `pfcon.jobs.nodeSelector`: pfcon 6.0.7 is one
+ * container that makes the plugin Jobs (and each job's copy, upload and
+ * delete Jobs) itself, and the pfcon chart 3.0.0 hands that selector to it
+ * as `NODE_SELECTOR`. Free: the workaround off and
  * no selector, so every pod and plugin job lands on any worker.
  *
  * @param node - The pinned node, or null when the storebase claim is shared.

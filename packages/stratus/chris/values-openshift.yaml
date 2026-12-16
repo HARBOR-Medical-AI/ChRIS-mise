@@ -13,11 +13,12 @@
 #                                     ReadWriteOnce, with the pin below
 #   pfcon.nodeSelector                kubernetes.io/hostname=<the pinned node>
 #   pfcon.jobs.nodeSelector           the same node, for plugin jobs: in
-#                                     fnndsc/chris 1.1.0 pfcon 5.3.1 is one
+#                                     fnndsc/chris 1.2.0 pfcon 6.0.7 is one
 #                                     container that makes the plugin Jobs
-#                                     itself, under a Role in the release's
-#                                     namespace, and reads this selector as
-#                                     NODE_SELECTOR
+#                                     and each job's copy, upload and delete
+#                                     Jobs itself, under a Role in the
+#                                     release's namespace, and reads this
+#                                     selector as NODE_SELECTOR
 #   pfcon.storage.size, postgresql.primary.persistence.size,
 #   rabbitmq.persistence.size         the spec's chris sizes
 #
@@ -25,7 +26,9 @@
 # pod's init container, from docker.io/bitnamilegacy (with
 # global.security.allowInsecureImages, the chart's own default), so no image
 # mirror is needed. No pfcon.pman key may be set: the chart fails its render
-# on one.
+# on one. The chart runs CUBE 6.12's shared cache (CACHE_URL) itself, a
+# Dragonfly in cache mode whose UID the SCC assigns, and a Celery worker per
+# class of CUBE's queues; their defaults hold here.
 
 global:
   # Bitnami subcharts (postgresql, rabbitmq, nats): drop the charts' fixed

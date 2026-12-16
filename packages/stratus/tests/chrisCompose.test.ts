@@ -14,7 +14,7 @@ import { CHRIS_PROFILES, type ChrisProfile } from '../src/chris/profiles.js';
 const FIXTURES: string = join(process.cwd(), 'tests', 'fixtures', 'compose');
 
 /** A profile naming every service the compose file knows, in an order of its own. */
-const EVERY: ChrisProfile = { name: 'every', summary: '', floor: { vcpu: 1, memory: 1, data: 1 }, services: ['caddy', 'pfcon', 'scheduler', 'worker-periodic', 'worker', 'chris', 'migrate', 'files-fix', 'nats', 'dragonfly', 'db'] };
+const EVERY: ChrisProfile = { name: 'every', summary: '', floor: { vcpu: 1, memory: 1, data: 1 }, services: ['caddy', 'pfcon', 'scheduler', 'worker-periodic', 'worker-background', 'worker-heavy', 'worker-register', 'worker-mains', 'chris', 'migrate', 'files-fix', 'nats', 'cache', 'dragonfly', 'db'] };
 
 /** The targets, by the fixture's name for them. */
 const TARGETS: ReadonlyArray<[string, ChrisTarget | null]> = [

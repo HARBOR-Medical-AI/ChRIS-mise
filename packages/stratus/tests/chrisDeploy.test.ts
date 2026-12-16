@@ -17,7 +17,7 @@ import type { CloudDriver, CloudPrice, ResourceCounts, ServicePrices } from '../
 import { FakeDriver, fakeCloud_sample } from '../src/cloud/fake/driver.js';
 import { FakeBuildWorld, FakeCloudBuilder } from '../src/cloud/fake/builder.js';
 import { CHRIS_IMAGES, CHRIS_PROFILES, floor_short, type ChrisProfile } from '../src/chris/profiles.js';
-import { BERTH_SOCKET, berths_has, caddyfile_render, compose_render, cubeEnv_render, launcherEnv_render, PORTER_CONTAINER, porterEnv_render, type ChrisSecrets, type ChrisTarget } from '../src/chris/compose.js';
+import { BERTH_SOCKET, berths_has, caddyfile_render, compose_render, cubeEnv_render, launcherEnv_render, pfconEnv_render, PORTER_CONTAINER, porterEnv_render, type ChrisSecrets, type ChrisTarget } from '../src/chris/compose.js';
 import { chrisDeployRun_make, curlQuote, type DeployDeps, type DeployRequest } from '../src/chris/deploy.js';
 import { launcherSecret_ensure, secrets_read } from '../src/chris/secrets.js';
 import { goDaddy_make, host_split, point_plan, type Registrar, type RegistrarRecord } from '../src/chris/registrar.js';
@@ -55,13 +55,37 @@ describe('a ChRIS profile and what it renders', () => {
     if (minimal === undefined) throw new Error('no minimal profile');
     const compose = yaml.load(compose_render(minimal)) as { name: string; services: Record<string, Record<string, unknown>> };
     expect(compose.name).toBe('chris');
-    expect(Object.keys(compose.services)).toEqual(['db', 'dragonfly', 'nats', 'files-fix', 'migrate', 'chris', 'worker', 'worker-periodic', 'scheduler', 'pfcon', 'caddy']);
+    expect(Object.keys(compose.services)).toEqual(['db', 'dragonfly', 'cache', 'nats', 'files-fix', 'migrate', 'chris', 'worker-mains', 'worker-register', 'worker-heavy', 'worker-background', 'worker-periodic', 'scheduler', 'pfcon', 'caddy']);
     expect(compose.services['chris']?.['ports']).toEqual(['127.0.0.1:8000:8000']);
     expect(compose.services['pfcon']?.['labels']).toEqual({ 'org.chrisproject.role': 'pfcon' });
     expect(compose.services['pfcon']?.['volumes']).toEqual(['files:/var/local/storeBase', '/var/run/docker.sock:/var/run/docker.sock']);
     expect(compose.services['pfcon']?.['networks']).toEqual({ default: { aliases: ['pfcon.local'] } });
     expect(compose.services['caddy']?.['ports']).toEqual(['80:80', '443:443']);
     expect(JSON.stringify(compose).includes('rabbitmq') || JSON.stringify(compose).includes('pman')).toBe(false);
+  });
+
+  it('gives CUBE 6.12 its cache apart from the broker, a worker per class of queue, and pfcon 6 its op-job image', () => {
+    const compose = yaml.load(compose_render(CHRIS_PROFILES['minimal'] as ChrisProfile)) as { services: Record<string, Record<string, unknown>>; volumes: Record<string, unknown> };
+    const command = (name: string): unknown => compose.services[name]?.['command'];
+    expect(command('cache')).toEqual(['--version_check=false', '--cache_mode=true', '--dbfilename=', '--proactor_threads=1', '--maxmemory=256mb']);
+    expect(compose.services['cache']?.['tmpfs']).toEqual(['/data']);
+    expect(command('dragonfly')).toEqual(['--version_check=false', '--dbfilename=dump']);
+    expect(compose.services['dragonfly']?.['volumes']).toEqual(['broker:/data']);
+    expect(Object.keys(compose.volumes)).toContain('broker');
+    const queues: Record<string, string> = Object.fromEntries(['worker-mains', 'worker-register', 'worker-heavy', 'worker-background', 'worker-periodic'].map((name: string): [string, string] => {
+      const line: string[] = command(name) as string[];
+      return [name, line[line.indexOf('-Q') + 1] ?? ''];
+    }));
+    expect(queues).toEqual({ 'worker-mains': 'submit,status', 'worker-register': 'register', 'worker-heavy': 'register_large,delete', 'worker-background': 'cleanup,pacs', 'worker-periodic': 'periodic' });
+    for (const cold of ['worker-register', 'worker-heavy']) {
+      expect(compose.services[cold]?.['environment']).toEqual({ REMAP_SIGTERM: 'SIGQUIT', CUBE_CELERY_SOFT_SHUTDOWN_TIMEOUT: '10' });
+      expect(command(cold)).toContain('--disable-prefetch');
+    }
+    expect(compose.services['worker-mains']?.['depends_on']).toHaveProperty('pfcon');
+    expect(compose.services['chris']?.['depends_on']).toHaveProperty('cache');
+    expect(cubeEnv_render({ host: null, address: '1.2.3.4' }, SECRETS)).toContain('CELERY_BROKER_URL=redis://dragonfly:6379/0\nCACHE_URL=redis://cache:6379/0\n');
+    expect(pfconEnv_render(SECRETS)).toContain(`PFCON_OP_IMAGE=${CHRIS_IMAGES.pfconOpJob}\n`);
+    expect(CHRIS_IMAGES.pfconOpJob.split(':')[1]).toBe(CHRIS_IMAGES.pfcon.split(':')[1]);
   });
 
   it('allows any host and plain HTTP on the address, only the name and HTTPS behind the proxy with one', () => {
@@ -226,6 +250,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect([...vm.files.keys()]).toEqual(['/srv/data/chris/compose.yml', '/srv/data/chris/cube.env', '/srv/data/chris/pfcon.env', '/srv/data/chris/Caddyfile']);
     expect(vm.files.get('/srv/data/chris/cube.env')).toContain(`CHRIS_SUPERUSER_PASSWORD=${secrets?.adminPassword}\n`);
     expect(vm.lines).toContain('cd /srv/data/chris && docker compose pull -q --ignore-buildable');
+    expect(vm.lines).toContain(`docker pull -q ${CHRIS_IMAGES.pfconOpJob}`);
     expect(vm.lines).toContain('cd /srv/data/chris && docker compose up -d --remove-orphans');
     // No porter: nothing is built, no version read, no image removed.
     expect(vm.lines.some((line: string): boolean => line.includes('docker compose build') || line.startsWith('docker run ') || line.startsWith('docker image prune'))).toBe(false);
@@ -466,7 +491,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(vms.record_read('store')?.chris).toMatchObject({ porter: 'porter.example.org', dns: 'seen' });
     expect(plain((await chris_run(context, ['status'])).rendered)).toContain('porter https://porter.example.org/');
     // The deploy keeps what it put up: the porter version is the one read back from the image it built, without Docker's layer cache.
-    expect(vms.record_read('store')?.chris).toMatchObject({ image: 'ghcr.io/fnndsc/cube:6.11.0', porterVersion: '0.12.0' });
+    expect(vms.record_read('store')?.chris).toMatchObject({ image: 'ghcr.io/fnndsc/cube:6.12.0', porterVersion: '0.12.0' });
     expect(vm.lines).toContain('cd /srv/data/chris && docker compose build -q --no-cache porter');
     expect(vm.lines).toContain('docker run --rm --entrypoint node stratus/porter:latest -p "require(\'/usr/local/lib/node_modules/@fnndsc/porter/package.json\').version"');
     expect(vm.lines).toContain('docker image prune -f --filter label=org.fnndsc.stratus.image=porter');
@@ -511,7 +536,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     const off = await chris_run({ ...reading, http_get: async (url: string, auth) => url === 'https://porter.example.org/berths' ? { status: 200, body: { berths: null, why: 'this porter starts no berths' } } : reading.http_get!(url, auth) }, ['status']);
     expect(plain(off.rendered)).toContain('berths    off');
     expect(off.model).toMatchObject({ data: { chris: [{ live: { berths: null, berthsWhy: null, berthsOff: true } }] } });
-    expect(status.model).toMatchObject({ kind: 'stratus.chris.status', data: { chris: [{ vm: 'store', image: 'ghcr.io/fnndsc/cube:6.11.0', live: { cube: { admin: true }, accounts: [{ username: 'chris' }] } }] } });
+    expect(status.model).toMatchObject({ kind: 'stratus.chris.status', data: { chris: [{ vm: 'store', image: 'ghcr.io/fnndsc/cube:6.12.0', live: { cube: { admin: true }, accounts: [{ username: 'chris' }] } }] } });
   });
 
   describe('berths at deploy', () => {
@@ -545,7 +570,8 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
       expect(named).toContain('/usr/local/lib/node_modules/@fnndsc/porter/dist/launcher/launcher.js');
       // The image porter names is a tag that moves: pulled at this deploy, and at every one after.
       expect(vm.berthImage).toBe('ghcr.io/fnndsc/berth:latest');
-      expect(vm.pulled).toEqual([vm.berthImage]);
+      // pfcon's op-job image after it: no service names it, so the deploy pulls it too.
+      expect(vm.pulled).toEqual([vm.berthImage, CHRIS_IMAGES.pfconOpJob]);
       expect(logged).toContain('porter 0.12.0 installed, the latest release on npm');
       // Built, then the version and the berth image read, the image pulled, the services up, the launcher's health asked, only then CUBE.
       const order: number[] = ['docker compose build', '/package.json', 'BERTH_IMAGE_DEFAULT', 'docker pull -q', 'docker compose up', 'Health.Status', 'http://127.0.0.1:8000/api/v1/'].map(at);
@@ -633,7 +659,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     it('without berths, reads no socket and writes no berth file, and records none', async () => {
       await chrisDeployRun_make(request({ berths: false }), deps())(job([]));
       expect(vm.lines).toContain('cd /srv/data/chris && docker compose build -q --no-cache porter');
-      expect(vm.lines.some((line: string): boolean => line.startsWith('stat ') || line.startsWith('docker pull') || line.startsWith('sudo sh'))).toBe(false);
+      expect(vm.lines.some((line: string): boolean => line.startsWith('stat ') || (line.startsWith('docker pull') && !line.includes(CHRIS_IMAGES.pfconOpJob)) || line.startsWith('sudo sh'))).toBe(false);
       expect([...vm.files.keys()].some((file: string): boolean => file.includes('berth') || file.includes('launcher'))).toBe(false);
       expect(vms.record_read('store')?.chris?.berths).toBeUndefined();
       expect(vms.record_read('store')?.chris?.berthImage).toBeUndefined();

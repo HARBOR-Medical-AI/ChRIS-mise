@@ -15,11 +15,14 @@ import type { BerthLimits } from '../vm/state.js';
 
 /** The images a profile runs, pinned. */
 export const CHRIS_IMAGES = {
-  cube: 'ghcr.io/fnndsc/cube:6.11.0',
-  // 5.3.1, not 6: CUBE 6.11.0's pfcon client asks /api/v1/jobs/, which pfcon 6 renamed.
-  pfcon: 'ghcr.io/fnndsc/pfcon:5.3.1',
+  cube: 'ghcr.io/fnndsc/cube:6.12.0',
+  // pfcon 6 with CUBE 6.12: pfcon 6 renamed its jobs API, which CUBE 6.11 still called and 6.12 calls.
+  pfcon: 'ghcr.io/fnndsc/pfcon:6.0.7',
+  // What pfcon 6 runs each data operation of an in-network job in (copy, upload, delete): pfcon's own version.
+  pfconOpJob: 'ghcr.io/fnndsc/pfconopjob:6.0.7',
   postgres: 'docker.io/library/postgres:17',
-  dragonfly: 'docker.dragonflydb.io/dragonflydb/dragonfly:v1.37.0',
+  // The broker and CUBE's shared cache, two servers of one image: the version CUBE 6.12's compose runs.
+  dragonfly: 'docker.dragonflydb.io/dragonflydb/dragonfly:v2.0.2',
   nats: 'docker.io/library/nats:2.10.20-alpine3.20',
   caddy: 'docker.io/library/caddy:2.10',
   alpine: 'docker.io/library/alpine:3.22',
@@ -45,7 +48,7 @@ export interface ChrisProfile {
 
 /** The compose services each deployed profile runs. */
 const PROFILE_SERVICES: Readonly<Record<string, ReadonlyArray<string>>> = {
-  minimal: ['db', 'dragonfly', 'nats', 'files-fix', 'migrate', 'chris', 'worker', 'worker-periodic', 'scheduler', 'pfcon', 'caddy'],
+  minimal: ['db', 'dragonfly', 'cache', 'nats', 'files-fix', 'migrate', 'chris', 'worker-mains', 'worker-register', 'worker-heavy', 'worker-background', 'worker-periodic', 'scheduler', 'pfcon', 'caddy'],
 };
 
 /**
