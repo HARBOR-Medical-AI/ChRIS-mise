@@ -304,6 +304,7 @@ const PORTER_DOCKERFILE: string = [
  * which gives the broker their running registrations back at once.
  */
 interface CubeWorker {
+  /** Its compose service. */
   readonly name: string;
   /** Its processes (`-c`). */
   readonly concurrency: number;
@@ -324,8 +325,14 @@ const CUBE_WORKERS: ReadonlyArray<CubeWorker> = [
   { name: 'worker-periodic', concurrency: 2, queues: 'periodic', prefetch: true, coldShutdown: false },
 ];
 
-/** What a cold-shutdown worker is told: SIGTERM taken as SIGQUIT after ten seconds' grace. */
-const COLD_SHUTDOWN: Record<string, string> = { REMAP_SIGTERM: 'SIGQUIT', CUBE_CELERY_SOFT_SHUTDOWN_TIMEOUT: '10' };
+/** What a cold-shutdown worker is given: SIGTERM taken as SIGQUIT after ten seconds, inside compose's 30 seconds before it kills. */
+const COLD_SHUTDOWN_ENTRIES: ReadonlyArray<[string, unknown]> = [
+  ['environment', { REMAP_SIGTERM: 'SIGQUIT', CUBE_CELERY_SOFT_SHUTDOWN_TIMEOUT: '10' }],
+  ['stop_grace_period', '30s'],
+];
+
+/** The cold shutdown, as compose keys a service. */
+const COLD_SHUTDOWN: Record<string, unknown> = Object.fromEntries(COLD_SHUTDOWN_ENTRIES);
 
 /**
  * The services CUBE runs on: its database, broker, cache and bus, its files'
@@ -347,7 +354,7 @@ function cubeServices_build(): Record<string, unknown> {
   const workers: Record<string, unknown> = Object.fromEntries(CUBE_WORKERS.map((worker: CubeWorker): [string, unknown] => [worker.name, cube(
     ['celery', '-A', 'core', 'worker', '-c', String(worker.concurrency), '-l', 'info', '-Q', worker.queues, ...(worker.prefetch ? [] : ['--disable-prefetch'])],
     {
-      ...(worker.coldShutdown ? { environment: COLD_SHUTDOWN, stop_grace_period: '30s' } : {}),
+      ...(worker.coldShutdown ? COLD_SHUTDOWN : {}),
       // The submissions go to pfcon: their worker starts after it.
       ...(worker.queues.includes('submit') ? { depends_on: { ...cubeDepends, pfcon: { condition: 'service_started' } } } : {}),
     },
