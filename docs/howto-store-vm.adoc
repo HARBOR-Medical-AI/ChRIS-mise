@@ -48,7 +48,7 @@ Set 2026-10-31. Visibility `all` is what the secrets had before; every repositor
 | Shape | `VM.Standard.E5.Flex`, 2 vCPU (1 OCPU), 8 GiB.
 | Disks | A 50 GB balanced boot volume, and a separate 50 GB balanced data volume for Postgres and CUBE's files, so a rebuilt VM keeps the data.
 | OS | Ubuntu 26.04 LTS (`resolute`), Oracle's platform image; Docker CE from Docker's apt repository.
-| ChRIS | The `minimal` profile: CUBE 6.11.0 and pfcon from CUBE's own `docker-compose.yml` (no pman, no PACS services, no ChRIS UI).
+| ChRIS | The `minimal` profile: CUBE 6.12.0 and pfcon 6.0.7 from CUBE's own `docker-compose.yml` (no pman, no PACS services, no ChRIS UI).
 | Shell access | The OCI Bastion service: a short-lived SSH session per visit, no port 22 open to the internet. Not the mise bastion, which is the host the commands run from.
 | TLS | Caddy, Let's Encrypt over HTTP-01, after the DNS record points at the VM.
 | Contents | The upload jobs of pl-shexec, pl-freesurfer and pl-dymap rerun first; then a backfill from ekanite's plugin list.
@@ -253,15 +253,17 @@ echo '{"data-root": "/srv/store/docker"}' | sudo tee /etc/docker/daemon.json
 sudo systemctl start docker
 ----
 
-=== What CUBE 6.11.0 needs in production
+=== What CUBE 6.12.0 needs in production
 
 Read from the release's source (`chris_backend/config/settings/production.py`, `core/apps.py`, `plugins/admin.py`, `config/urls.py`):
 
 * `DJANGO_SETTINGS_MODULE=config.settings.production`; the image's command is `uvicorn` on port 8000; migrations are a separate `python manage.py migrate --noinput`.
-* Required without defaults: `DJANGO_SECRET_KEY`, `CHRIS_SUPERUSER_PASSWORD`, `DJANGO_ALLOWED_HOSTS`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_CONN_POOL`, `STORAGE_ENV` (`fslink` with `MEDIA_ROOT`), `CHRIS_STORE_URL`, `NATS_ADDRESS`, `PFDCM_ADDRESS`, `CELERY_BROKER_URL` (dragonfly speaks the Redis protocol), `DJANGO_SECURE_PROXY_SSL_HEADER`, `DJANGO_USE_X_FORWARDED_HOST`, `AUTH_LDAP`, `DISABLE_USER_ACCOUNT_CREATION`; CORS by `DJANGO_CORS_ALLOW_ALL_ORIGINS`.
+* Required without defaults: `DJANGO_SECRET_KEY`, `CHRIS_SUPERUSER_PASSWORD`, `DJANGO_ALLOWED_HOSTS`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_CONN_POOL`, `STORAGE_ENV` (`fslink` with `MEDIA_ROOT`), `CHRIS_STORE_URL`, `NATS_ADDRESS`, `PFDCM_ADDRESS`, `CELERY_BROKER_URL` (dragonfly speaks the Redis protocol), `CACHE_URL` (a Redis-protocol server of its own, never the broker's host and port, that evicts and keeps nothing: a second Dragonfly with `--cache_mode=true --dbfilename=`), `DJANGO_SECURE_PROXY_SSL_HEADER`, `DJANGO_USE_X_FORWARDED_HOST`, `AUTH_LDAP`, `DISABLE_USER_ACCOUNT_CREATION`; CORS by `DJANGO_CORS_ALLOW_ALL_ORIGINS`.
 * The `chris` superuser is made by CUBE itself after every migration, its password set from `CHRIS_SUPERUSER_PASSWORD` (`core/apps.py`, `setup_chris`). The store's admin is therefore `CHRIS_SUPERUSER_PASSWORD` = the organisation secret's value; no `createsuperuser`.
 * A compute resource is created through `POST /chris-admin/api/v1/computeresources/` by the superuser; the plugin upload names it in `compute_names` and refuses a name that does not exist.
-* Images: `ghcr.io/fnndsc/cube:6.11.0` with `ghcr.io/fnndsc/pfcon:5.3.1`. Not pfcon 6: CUBE 6.11.0 (2026-03-25) ships `python-pfconclient` 3.3.0, which asks pfcon for `/api/v1/jobs/`, and pfcon 6.0.0 (2026-03-26) renamed that to `pluginjobs/`. pfcon 5.3.1 has its own Docker manager, so neither needs pman.
+* Each class of Celery task has a queue of its own (`core/celery.py`): `submit`, `status`, `register`, `register_large`, `delete`, `cleanup`, `pacs`, `periodic`. The deploy runs CUBE's compose mapping, five workers; the two on `register` and `register_large,delete` take `--disable-prefetch`, `REMAP_SIGTERM=SIGQUIT` and `CUBE_CELERY_SOFT_SHUTDOWN_TIMEOUT=10`.
+* Images: `ghcr.io/fnndsc/cube:6.12.0` with `ghcr.io/fnndsc/pfcon:6.0.7`. CUBE 6.12.0 ships `python-pfconclient` 4.0.0, which speaks pfcon 6's `pluginjobs/`, `copyjobs/`, `uploadjobs/` and `deletejobs/`; CUBE 6.11.0 asked `/api/v1/jobs/`, which pfcon 6 renamed, so the two move together. pfcon 6 runs each in-network job's copy, upload and delete in a container of `PFCON_OP_IMAGE` (`ghcr.io/fnndsc/pfconopjob:6.0.7`; untagged, it would be `latest`). pfcon has its own Docker manager, so neither needs pman.
+* Download tokens are signed HS512 from 6.12.0, with a key derived from `DJANGO_SECRET_KEY`: no secret changes; a download link made before an upgrade (ten minutes long) stops working at it.
 
 === Teardown
 
@@ -379,7 +381,7 @@ chris deploy chris-try --profile minimal --compute NERC
 
 * `play chris-try.mise`, `y` at the two builds and an empty admin password (generated, shown once, kept in the VM's `auth/chris.json`, mode 600). The network and the VM as before, the VM up at 19:54 UTC.
 * The first deploy wrote the compose file and its environment to `/srv/data/chris`, started the eleven services, and CUBE answered after its migrations; registering the compute was refused: `{"compute_url":["Enter a valid URL."]}`. Django's URL field refuses a one-label host (`http://pfcon:5005/`); pfcon now also answers to `pfcon.local` in the compose network, as CUBE's own compose gives it `pfcon.remote`.
-* The second was refused by CUBE asking pfcon `GET /api/v1/jobs/`: 404 from pfcon 6.0.7. The pin is now pfcon 5.3.1 (above).
+* The second was refused by CUBE asking pfcon `GET /api/v1/jobs/`: 404 from pfcon 6.0.7. The pin became pfcon 5.3.1, beside CUBE 6.11.0; CUBE 6.12.0 speaks pfcon 6, and the pair is now 6.12.0 with 6.0.7 (above).
 * The third, replaying only the deploy line: CUBE answered 20 s after the containers started, `NERC` registered (in-network), `chris` saw the admin API, and `http://129.80.133.219/api/v1/` answered 200 from pangea.
 * From pangea, with the kept password and never printing it: `POST /api/v1/auth-token/` as `chris` answered 200 with a token (a wrong password: 400); with the token, `/api/v1/` named `user` `users/1/` and the `admin` link, and `/api/v1/computeresources/` listed `NERC`, in-network.
 * As the upload jobs do: `docker run --rm ghcr.io/fnndsc/pl-shexec:2.2.0 chris_plugin_info --dock-image ghcr.io/fnndsc/pl-shexec:2.2.0 shexec` for the descriptor, then `POST /chris-admin/api/v1/` with `fname` (the descriptor) and `compute_names=NERC`: 201, and `pl-shexec 2.2.0` listed under `/api/v1/plugins/`.

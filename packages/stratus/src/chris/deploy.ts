@@ -292,6 +292,8 @@ async function services_start(remote: VmRemote, request: DeployRequest, record: 
   await run_must(remote, `cd ${CHRIS_DIR} && docker compose pull -q --ignore-buildable`, 'docker compose pull');
   const porterVersion: string | null = request.porter !== null ? await porterImage_build(remote, context) : null;
   const berthImage: string | null = berths ? await berthImage_pull(remote, context) : null;
+  // No service runs pfcon's op-job image: pfcon starts it for each job's copy, upload and delete, so it is pulled here, not at a first job.
+  await run_must(remote, `docker pull -q ${CHRIS_IMAGES.pfconOpJob}`, 'pulling pfcon\'s op-job image');
   // Nothing is built here: porter's image is the one just built, which the launcher runs too.
   await run_must(remote, `cd ${CHRIS_DIR} && docker compose up -d --remove-orphans`, 'docker compose up');
   // Every deploy builds porter's image again; the one a newer build replaced is removed once nothing runs from it.

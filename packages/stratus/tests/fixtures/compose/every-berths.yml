@@ -21,7 +21,7 @@ services:
       chris:
         condition: service_started
   pfcon:
-    image: ghcr.io/fnndsc/pfcon:5.3.1
+    image: ghcr.io/fnndsc/pfcon:6.0.7
     env_file:
       - pfcon.env
     volumes:
@@ -39,7 +39,7 @@ services:
       files-fix:
         condition: service_completed_successfully
   scheduler:
-    image: ghcr.io/fnndsc/cube:6.11.0
+    image: ghcr.io/fnndsc/cube:6.12.0
     command:
       - celery
       - '-A'
@@ -59,10 +59,12 @@ services:
         condition: service_completed_successfully
       dragonfly:
         condition: service_started
+      cache:
+        condition: service_started
       nats:
         condition: service_started
   worker-periodic:
-    image: ghcr.io/fnndsc/cube:6.11.0
+    image: ghcr.io/fnndsc/cube:6.12.0
     command:
       - celery
       - '-A'
@@ -84,10 +86,40 @@ services:
         condition: service_completed_successfully
       dragonfly:
         condition: service_started
+      cache:
+        condition: service_started
       nats:
         condition: service_started
-  worker:
-    image: ghcr.io/fnndsc/cube:6.11.0
+  worker-background:
+    image: ghcr.io/fnndsc/cube:6.12.0
+    command:
+      - celery
+      - '-A'
+      - core
+      - worker
+      - '-c'
+      - '2'
+      - '-l'
+      - info
+      - '-Q'
+      - cleanup,pacs
+      - '--disable-prefetch'
+    env_file:
+      - cube.env
+    volumes:
+      - files:/data
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      dragonfly:
+        condition: service_started
+      cache:
+        condition: service_started
+      nats:
+        condition: service_started
+  worker-heavy:
+    image: ghcr.io/fnndsc/cube:6.12.0
     command:
       - celery
       - '-A'
@@ -98,7 +130,8 @@ services:
       - '-l'
       - info
       - '-Q'
-      - main1,main2
+      - register_large,delete
+      - '--disable-prefetch'
     env_file:
       - cube.env
     volumes:
@@ -108,13 +141,78 @@ services:
       migrate:
         condition: service_completed_successfully
       dragonfly:
+        condition: service_started
+      cache:
+        condition: service_started
+      nats:
+        condition: service_started
+    environment:
+      REMAP_SIGTERM: SIGQUIT
+      CUBE_CELERY_SOFT_SHUTDOWN_TIMEOUT: '10'
+    stop_grace_period: 30s
+  worker-register:
+    image: ghcr.io/fnndsc/cube:6.12.0
+    command:
+      - celery
+      - '-A'
+      - core
+      - worker
+      - '-c'
+      - '2'
+      - '-l'
+      - info
+      - '-Q'
+      - register
+      - '--disable-prefetch'
+    env_file:
+      - cube.env
+    volumes:
+      - files:/data
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      dragonfly:
+        condition: service_started
+      cache:
+        condition: service_started
+      nats:
+        condition: service_started
+    environment:
+      REMAP_SIGTERM: SIGQUIT
+      CUBE_CELERY_SOFT_SHUTDOWN_TIMEOUT: '10'
+    stop_grace_period: 30s
+  worker-mains:
+    image: ghcr.io/fnndsc/cube:6.12.0
+    command:
+      - celery
+      - '-A'
+      - core
+      - worker
+      - '-c'
+      - '4'
+      - '-l'
+      - info
+      - '-Q'
+      - submit,status
+    env_file:
+      - cube.env
+    volumes:
+      - files:/data
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      dragonfly:
+        condition: service_started
+      cache:
         condition: service_started
       nats:
         condition: service_started
       pfcon:
         condition: service_started
   chris:
-    image: ghcr.io/fnndsc/cube:6.11.0
+    image: ghcr.io/fnndsc/cube:6.12.0
     env_file:
       - cube.env
     volumes:
@@ -125,12 +223,14 @@ services:
         condition: service_completed_successfully
       dragonfly:
         condition: service_started
+      cache:
+        condition: service_started
       nats:
         condition: service_started
     ports:
       - 127.0.0.1:8000:8000
   migrate:
-    image: ghcr.io/fnndsc/cube:6.11.0
+    image: ghcr.io/fnndsc/cube:6.12.0
     command:
       - python
       - manage.py
@@ -159,8 +259,26 @@ services:
   nats:
     image: docker.io/library/nats:2.10.20-alpine3.20
     restart: unless-stopped
+  cache:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.0.2
+    command:
+      - '--version_check=false'
+      - '--cache_mode=true'
+      - '--dbfilename='
+      - '--proactor_threads=1'
+      - '--maxmemory=256mb'
+    tmpfs:
+      - /data
+    restart: unless-stopped
+    ulimits:
+      memlock: -1
   dragonfly:
-    image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.37.0
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.0.2
+    command:
+      - '--version_check=false'
+      - '--dbfilename=dump'
+    volumes:
+      - broker:/data
     restart: unless-stopped
     ulimits:
       memlock: -1
@@ -247,6 +365,7 @@ services:
 volumes:
   files: null
   db: null
+  broker: null
   caddy-data: null
   caddy-config: null
   porter: null

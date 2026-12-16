@@ -263,7 +263,7 @@ export function clusterChrisPlan_derive(deployed: ChrisRecord | null, cluster: P
   const chart: string = CHRIS_RELEASE.chartVersion;
   if (deployed?.deployed === undefined) {
     const changes: string[] = [
-      `a first deploy on ${ask.cluster}: the fnndsc/chris chart ${chart} (CUBE with its workers, Postgres, RabbitMQ, NATS and pfcon in project ${CHRIS_RELEASE.namespace}), seeded with the test user ${CHRIS_RELEASE.testUser} and the smoke plugins, then the smoke journey`,
+      `a first deploy on ${ask.cluster}: the fnndsc/chris chart ${chart} (CUBE with its workers and its cache, Postgres, RabbitMQ, NATS and pfcon in project ${CHRIS_RELEASE.namespace}), seeded with the test user ${CHRIS_RELEASE.testUser} and the smoke plugins, then the smoke journey`,
       `CUBE at ${cubeAddress_words(ask.cubeHost, ask.acme)}`,
     ];
     return { changes, restarts: [], sessions: null, asks: true, first: true };

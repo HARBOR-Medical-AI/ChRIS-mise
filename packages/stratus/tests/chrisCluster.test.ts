@@ -104,10 +104,10 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(answer.renderedErr ?? '').toBe('');
     expect(plain(answer.rendered)).toContain('blt: ChRIS minimal on harbor at https://cube.apps.harbor.oci.chrisproject.org/api/v1/; deploy, seed, smoke done');
     expect(surface.asked).toHaveLength(1);
-    expect(surface.asked[0]).toMatch(/^chris deploy blt --on harbor: a first deploy on harbor: the fnndsc\/chris chart 1\.1\.0 .*CUBE at https:\/\/cube\.apps\.harbor\.oci\.chrisproject\.org\/ behind the router's own certificate\. A NO changes nothing\. Continue\? \[y\/N\]$/);
+    expect(surface.asked[0]).toMatch(/^chris deploy blt --on harbor: a first deploy on harbor: the fnndsc\/chris chart 1\.2\.0 .*CUBE at https:\/\/cube\.apps\.harbor\.oci\.chrisproject\.org\/ behind the router's own certificate\. A NO changes nothing\. Continue\? \[y\/N\]$/);
     expect(work.calls).toEqual(['deploy', 'seed', 'smoke']);
     const record: ChrisRecord = chris.record_read('blt') as ChrisRecord;
-    expect(record).toMatchObject({ name: 'blt', target: { kind: 'cluster', name: 'harbor' }, profile: 'minimal', url: 'https://cube.apps.harbor.oci.chrisproject.org/api/v1/', chart: '1.1.0', deployed: expect.any(String) });
+    expect(record).toMatchObject({ name: 'blt', target: { kind: 'cluster', name: 'harbor' }, profile: 'minimal', url: 'https://cube.apps.harbor.oci.chrisproject.org/api/v1/', chart: '1.2.0', deployed: expect.any(String) });
     expect(record.phases).toMatchObject({ deploy: { state: 'done' }, seed: { state: 'done', note: 'test user smoke (fake)' }, smoke: { state: 'done', note: 'the smoke journey passes as smoke (fake)' } });
     // The admin's password the chart made is the ChRIS's, owner-only, and never said.
     expect(chris.secret_read('blt', CHRIS_ADMIN_FILE)).toBe('fake-admin-password\n');
@@ -116,7 +116,7 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(plain(answer.rendered)).not.toContain('fake-admin-password');
     const log: string = runner.log_read(STEPS_SOURCE, CHRIS_JOBS.deploy('blt'));
     expect(log).toContain('deploy: started');
-    expect(log).toContain('deploy: release chris: fnndsc/chris 1.1.0 (fake)');
+    expect(log).toContain('deploy: release chris: fnndsc/chris 1.2.0 (fake)');
     expect(log).toContain('seed: done · test user smoke (fake)');
     expect(log).toContain('smoke: done · the smoke journey passes as smoke (fake)');
     expect(log).not.toContain('fake-admin-password');

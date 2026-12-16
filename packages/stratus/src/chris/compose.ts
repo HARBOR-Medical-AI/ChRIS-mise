@@ -2,9 +2,11 @@
  * @file A ChRIS on a host with Docker (docs/stratus.adoc, D16): the compose
  * file, its two environment files and Caddy's, rendered from a profile, the
  * deploy's secrets and the name it answers to. CUBE runs in production
- * (uvicorn on 8000, migrations as their own run), its broker Dragonfly, and
- * pfcon in-network beside it, starting plugins through the host's Docker on
- * the shared files volume it finds by its own label. Caddy is the one thing
+ * (uvicorn on 8000, migrations as their own run), its broker Dragonfly, its
+ * shared cache on a Dragonfly of its own, a Celery worker per class of queue
+ * as CUBE's own compose maps them, and pfcon in-network beside it, starting
+ * plugins and each job's data operations through the host's Docker on the
+ * shared files volume it finds by its own label. Caddy is the one thing
  * on 80 and 443: with a host it obtains the certificate, without one it
  * serves plain HTTP on the address. CUBE also answers on 127.0.0.1:8000 for
  * the deploy's own checks, never outside.
@@ -179,6 +181,8 @@ export function cubeEnv_render(target: ChrisTarget, secrets: ChrisSecrets): stri
     ['STORAGE_ENV', 'fslink'],
     ['MEDIA_ROOT', '/data'],
     ['CELERY_BROKER_URL', 'redis://dragonfly:6379/0'],
+    // CUBE 6.12 refuses to start without its shared cache, and refuses the broker's host and port for it.
+    ['CACHE_URL', 'redis://cache:6379/0'],
     ['NATS_ADDRESS', 'nats:4222'],
     ['PFDCM_ADDRESS', 'http://pfdcm:4005'],
     ['AUTH_LDAP', 'false'],
@@ -206,6 +210,8 @@ export function pfconEnv_render(secrets: ChrisSecrets): string {
     ['ENABLE_HOME_WORKAROUND', 'yes'],
     ['REMOVE_JOBS', 'yes'],
     ['JOB_LABELS', 'org.chrisproject.stratus=plugininstance'],
+    // pfcon 6 runs each in-network job's copy, upload and delete in a container of this image; pinned, never its untagged latest.
+    ['PFCON_OP_IMAGE', CHRIS_IMAGES.pfconOpJob],
   ];
   return `${pairs.map(([key, value]): string => `${key}=${value}`).join('\n')}\n`;
 }
@@ -292,21 +298,60 @@ const PORTER_DOCKERFILE: string = [
 ].join('\n');
 
 /**
- * The services CUBE runs on: its database, cache and bus, its files'
+ * A Celery worker, one per class of CUBE's queues, as CUBE 6.12's own
+ * compose maps them (`core/celery.py` names the queues). The two that
+ * register outputs and delete stop with a cold shutdown after a short wait,
+ * which gives the broker their running registrations back at once.
+ */
+interface CubeWorker {
+  readonly name: string;
+  /** Its processes (`-c`). */
+  readonly concurrency: number;
+  /** The queues it consumes (`-Q`). */
+  readonly queues: string;
+  /** Whether a slot takes a second task behind its running one; never for tasks of minutes. */
+  readonly prefetch: boolean;
+  /** Whether it stops with a cold shutdown, giving its late-acknowledged tasks back. */
+  readonly coldShutdown: boolean;
+}
+
+/** CUBE's workers, by the queues each consumes. */
+const CUBE_WORKERS: ReadonlyArray<CubeWorker> = [
+  { name: 'worker-mains', concurrency: 4, queues: 'submit,status', prefetch: true, coldShutdown: false },
+  { name: 'worker-register', concurrency: 2, queues: 'register', prefetch: false, coldShutdown: true },
+  { name: 'worker-heavy', concurrency: 4, queues: 'register_large,delete', prefetch: false, coldShutdown: true },
+  { name: 'worker-background', concurrency: 2, queues: 'cleanup,pacs', prefetch: false, coldShutdown: false },
+  { name: 'worker-periodic', concurrency: 2, queues: 'periodic', prefetch: true, coldShutdown: false },
+];
+
+/** What a cold-shutdown worker is told: SIGTERM taken as SIGQUIT after ten seconds' grace. */
+const COLD_SHUTDOWN: Record<string, string> = { REMAP_SIGTERM: 'SIGQUIT', CUBE_CELERY_SOFT_SHUTDOWN_TIMEOUT: '10' };
+
+/**
+ * The services CUBE runs on: its database, broker, cache and bus, its files'
  * permissions, its migrations, the API, its workers and scheduler, and pfcon.
  *
  * @returns The services, by name.
  */
 function cubeServices_build(): Record<string, unknown> {
+  const cubeDepends: Record<string, unknown> = { migrate: { condition: 'service_completed_successfully' }, dragonfly: { condition: 'service_started' }, cache: { condition: 'service_started' }, nats: { condition: 'service_started' } };
   const cube = (command: string[] | null, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
     image: CHRIS_IMAGES.cube,
     ...(command !== null ? { command } : {}),
     env_file: ['cube.env'],
     volumes: ['files:/data'],
     restart: 'unless-stopped',
-    depends_on: { migrate: { condition: 'service_completed_successfully' }, dragonfly: { condition: 'service_started' }, nats: { condition: 'service_started' } },
+    depends_on: cubeDepends,
     ...extra,
   });
+  const workers: Record<string, unknown> = Object.fromEntries(CUBE_WORKERS.map((worker: CubeWorker): [string, unknown] => [worker.name, cube(
+    ['celery', '-A', 'core', 'worker', '-c', String(worker.concurrency), '-l', 'info', '-Q', worker.queues, ...(worker.prefetch ? [] : ['--disable-prefetch'])],
+    {
+      ...(worker.coldShutdown ? { environment: COLD_SHUTDOWN, stop_grace_period: '30s' } : {}),
+      // The submissions go to pfcon: their worker starts after it.
+      ...(worker.queues.includes('submit') ? { depends_on: { ...cubeDepends, pfcon: { condition: 'service_started' } } } : {}),
+    },
+  )]));
   return {
     db: {
       image: CHRIS_IMAGES.postgres,
@@ -316,7 +361,10 @@ function cubeServices_build(): Record<string, unknown> {
       restart: 'unless-stopped',
       healthcheck: { test: ['CMD-SHELL', 'pg_isready -U chris -d chris'], interval: '5s', timeout: '4s', retries: 10, start_period: '60s' },
     },
-    dragonfly: { image: CHRIS_IMAGES.dragonfly, restart: 'unless-stopped', ulimits: { memlock: -1 } },
+    // The broker keeps one snapshot of its queues in its volume, loaded at the next start.
+    dragonfly: { image: CHRIS_IMAGES.dragonfly, command: ['--version_check=false', '--dbfilename=dump'], volumes: ['broker:/data'], restart: 'unless-stopped', ulimits: { memlock: -1 } },
+    // CUBE's shared cache: evicts when full, keeps nothing; its /data in memory, so no volume piles up.
+    cache: { image: CHRIS_IMAGES.dragonfly, command: ['--version_check=false', '--cache_mode=true', '--dbfilename=', '--proactor_threads=1', '--maxmemory=256mb'], tmpfs: ['/data'], restart: 'unless-stopped', ulimits: { memlock: -1 } },
     nats: { image: CHRIS_IMAGES.nats, restart: 'unless-stopped' },
     'files-fix': { image: CHRIS_IMAGES.alpine, user: 'root', command: ['chmod', 'g+rwx', '/data'], volumes: ['files:/data'], restart: 'no' },
     migrate: {
@@ -328,8 +376,7 @@ function cubeServices_build(): Record<string, unknown> {
       depends_on: { db: { condition: 'service_healthy' }, 'files-fix': { condition: 'service_completed_successfully' } },
     },
     chris: cube(null, { ports: ['127.0.0.1:8000:8000'] }),
-    worker: cube(['celery', '-A', 'core', 'worker', '-c', '4', '-l', 'info', '-Q', 'main1,main2'], { depends_on: { migrate: { condition: 'service_completed_successfully' }, dragonfly: { condition: 'service_started' }, nats: { condition: 'service_started' }, pfcon: { condition: 'service_started' } } }),
-    'worker-periodic': cube(['celery', '-A', 'core', 'worker', '-c', '2', '-l', 'info', '-Q', 'periodic']),
+    ...workers,
     scheduler: cube(['celery', '-A', 'core', 'beat', '-l', 'info', '--scheduler', 'django_celery_beat.schedulers:DatabaseScheduler']),
     pfcon: {
       image: CHRIS_IMAGES.pfcon,
@@ -403,6 +450,6 @@ export function compose_render(profile: ChrisProfile, target: ChrisTarget | null
     if (service === undefined) throw new Error(`the profile ${profile.name} names ${name}, which no service is`);
     return [name, service];
   }));
-  const volumes: Record<string, null> = { files: null, db: null, 'caddy-data': null, 'caddy-config': null, ...(porter ? { porter: null } : {}) };
+  const volumes: Record<string, null> = { files: null, db: null, broker: null, 'caddy-data': null, 'caddy-config': null, ...(porter ? { porter: null } : {}) };
   return `# ChRIS, profile ${profile.name}${porter ? `, with porter${berths ? ' and berths' : ''}` : ''}: written by stratus's chris deploy; replay the script to change it.\n${yaml.dump({ name: CHRIS_PROJECT, services, volumes, ...(porter ? { networks: { [DOOR_NETWORK]: { internal: true, ipam: { config: [{ subnet: DOOR_SUBNET }] } } } } : {}) }, { lineWidth: -1, noRefs: true })}`;
 }
