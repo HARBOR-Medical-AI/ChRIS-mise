@@ -95,6 +95,83 @@ export function warmupFailures_list(): WarmupFailure[] {
   return Array.from(failures, ([label, message]: [string, string]): WarmupFailure => ({ label, message }));
 }
 
+/** The warm-up row, and the prompt's failure label, that say whether the /proc index is kept on disk. */
+export const KEEPING_LABEL: string = 'On disk';
+
+/**
+ * The outstanding failures with the /proc checkpoint's last write failure
+ * among them: a write that did not land is held like a failed warm-up step,
+ * under {@link KEEPING_LABEL}, until a later write lands.
+ *
+ * @param outstanding - The failures still outstanding.
+ * @param writeFailure - What the checkpoint's last write failure said, or undefined when its last write landed.
+ * @returns The failures a prompt carries.
+ *
+ * @example
+ * keepingFailure_merge([], 'ENOSPC'); // [{ label: 'On disk', message: '/proc index not written: ENOSPC' }]
+ */
+export function keepingFailure_merge(outstanding: WarmupFailure[], writeFailure: string | undefined): WarmupFailure[] {
+  if (writeFailure === undefined) return outstanding;
+  return [
+    ...outstanding.filter((failure: WarmupFailure): boolean => failure.label !== KEEPING_LABEL),
+    { label: KEEPING_LABEL, message: `/proc index not written: ${writeFailure}` },
+  ];
+}
+
+/**
+ * Whether the /proc index is kept on disk, as its writer says (cumin's
+ * `ProcCheckpointKeeping`, read structurally so this module imports nothing).
+ *
+ * @example
+ * ```ts
+ * const keeping: ProcKeeping = { kept: false, why: 'the session names no identity to keep it under' };
+ * ```
+ */
+export interface ProcKeeping {
+  /** Whether a writer is armed. */
+  kept: boolean;
+  /** Why the index is not kept, when it is not. */
+  why?: string;
+  /** When a write last landed on disk. */
+  writtenAt?: string;
+  /** What the last write's failure said. */
+  failure?: string;
+}
+
+/**
+ * One line saying whether the /proc index is kept on disk.
+ *
+ * @example
+ * ```ts
+ * const line: ProcKeepingLine = { text: 'kept, last written 2026-12-16T18:25:00Z', tone: 'ok' };
+ * ```
+ */
+export interface ProcKeepingLine {
+  /** What the line says. */
+  text: string;
+  /** Whether it is a plain fact or wants attention. */
+  tone: 'ok' | 'warn';
+}
+
+/**
+ * Says whether the /proc index is kept on disk, in one line: kept and when
+ * last written, kept with nothing written yet, not kept and why, or a write
+ * that failed and what it said.
+ *
+ * @param keeping - The checkpoint writer's keeping state.
+ * @returns The line and its tone.
+ *
+ * @example
+ * procKeeping_describe({ kept: true, writtenAt: '2026-12-16T18:25:00Z' });
+ * // { text: 'kept, last written 2026-12-16T18:25:00Z', tone: 'ok' }
+ */
+export function procKeeping_describe(keeping: ProcKeeping): ProcKeepingLine {
+  if (keeping.failure !== undefined) return { text: `write failed: ${keeping.failure}`, tone: 'warn' };
+  if (!keeping.kept) return { text: `not kept: ${keeping.why ?? 'no writer was armed'}`, tone: 'warn' };
+  if (keeping.writtenAt === undefined) return { text: 'kept, nothing written yet (the feed list is still being read)', tone: 'ok' };
+  return { text: `kept, last written ${keeping.writtenAt}`, tone: 'ok' };
+}
+
 /** Forgets every recorded failure and running step (tests, and a session starting over). */
 export function warmupFailures_reset(): void {
   failures.clear();

@@ -11,13 +11,13 @@
  * @module
  */
 
-import { type ProcFeed, pace_get, type CubePace, type ProcRosterSyncKind, SingleContext, procCache_get, type ProcCacheLifecycle, type ProcFeedLoadProgress, type ProcPromptProgress, type ProcPromptState, type ProcWarmupProgress, type ProcLandedFeed } from '@fnndsc/cumin';
+import { type ProcFeed, pace_get, procCheckpointKeeping_get, type CubePace, type ProcRosterSyncKind, SingleContext, procCache_get, type ProcCacheLifecycle, type ProcFeedLoadProgress, type ProcPromptProgress, type ProcPromptState, type ProcWarmupProgress, type ProcLandedFeed } from '@fnndsc/cumin';
 import type { ProcFeedPromptProgress } from '@fnndsc/menu';
 import { context_getSingle } from '@fnndsc/salsa';
 
 import { jobsState_derive, type JobsState } from './jobsState.js';
 import { homePath_derive } from '../builtins/utils.js';
-import { warmupFailures_list, warmupPending_list, type WarmupFailure } from '../core/warmupFailures.js';
+import { keepingFailure_merge, warmupFailures_list, warmupPending_list, type WarmupFailure } from '../core/warmupFailures.js';
 import { session } from '../session/index.js';
 
 /**
@@ -190,7 +190,7 @@ export async function sessionPromptContext_build(
   const lifecycle: ProcCacheLifecycle = procCache_get().lifecycle_get();
   const restored: boolean = lifecycle.checkpointAt !== undefined;
   const [procState, sweeping] = procLifecycleFlags_derive(warmupRaw, lifecycle, restored);
-  const warmupFailures: WarmupFailure[] = warmupFailures_list();
+  const warmupFailures: WarmupFailure[] = keepingFailure_merge(warmupFailures_list(), procCheckpointKeeping_get().failure);
   const warmupPending: string[] = warmupPending_list();
   const procWarmup: ProcPromptProgress | undefined = procWarmupSegment_build(warmupRaw, restored, procState, sweeping);
   // Steady-state counts stay visible after warm-up settles: warmup progress
