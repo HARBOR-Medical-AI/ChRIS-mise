@@ -34,11 +34,11 @@ import {
 import { procWatch_add, procWatch_remove, procWatch_list, watchSubject_parse, type ProcWatchEntry } from './procWatch.js';
 import { universeLayout_underWay, universeLayouts_warm } from '../chris/universeLayout.js';
 import { command_declare, type CommandArguments, type CommandGrammar, type SubcommandArguments } from '../core/commandDeclaration.js';
+import { procKeeping_describe, type ProcKeepingLine } from '../core/warmupFailures.js';
 import { spinner } from '../lib/spinner.js';
 import { builtin_cd } from './fs/cd.js';
 import { feedIndexing_envelope } from './res/feed.diagram.js';
 import { exitCode_set } from '../core/handlerRun.js';
-import { procKeeping_describe, type ProcKeepingTone } from '../chris/procKeeping.js';
 import { session } from '../session/index.js';
 
 
@@ -803,7 +803,7 @@ async function procCacheSummary_render(cache: ProcCache): Promise<CommandEnvelop
   }
   rendered += `  cache state    : ${chalk.cyan(lifecycle.state)}\n`;
   if (lifecycle.checkpointAt) rendered += `  checkpoint     : ${chalk.cyan(lifecycle.checkpointAt)}\n`;
-  const keeping: { text: string; tone: ProcKeepingTone } = procKeeping_describe(procCheckpointKeeping_get());
+  const keeping: ProcKeepingLine = procKeeping_describe(procCheckpointKeeping_get());
   rendered += `  on disk        : ${keeping.tone === 'ok' ? chalk.cyan(keeping.text) : chalk.yellow(keeping.text)}\n`;
   return envelope_ok(rendered);
 }

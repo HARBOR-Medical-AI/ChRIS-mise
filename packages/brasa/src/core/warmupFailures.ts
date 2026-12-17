@@ -118,6 +118,60 @@ export function keepingFailure_merge(outstanding: WarmupFailure[], writeFailure:
   ];
 }
 
+/**
+ * Whether the /proc index is kept on disk, as its writer says (cumin's
+ * `ProcCheckpointKeeping`, read structurally so this module imports nothing).
+ *
+ * @example
+ * ```ts
+ * const keeping: ProcKeeping = { kept: false, why: 'the session names no identity to keep it under' };
+ * ```
+ */
+export interface ProcKeeping {
+  /** Whether a writer is armed. */
+  kept: boolean;
+  /** Why the index is not kept, when it is not. */
+  why?: string;
+  /** When a write last landed on disk. */
+  writtenAt?: string;
+  /** What the last write's failure said. */
+  failure?: string;
+}
+
+/**
+ * One line saying whether the /proc index is kept on disk.
+ *
+ * @example
+ * ```ts
+ * const line: ProcKeepingLine = { text: 'kept, last written 2026-12-16T18:25:00Z', tone: 'ok' };
+ * ```
+ */
+export interface ProcKeepingLine {
+  /** What the line says. */
+  text: string;
+  /** Whether it is a plain fact or wants attention. */
+  tone: 'ok' | 'warn';
+}
+
+/**
+ * Says whether the /proc index is kept on disk, in one line: kept and when
+ * last written, kept with nothing written yet, not kept and why, or a write
+ * that failed and what it said.
+ *
+ * @param keeping - The checkpoint writer's keeping state.
+ * @returns The line and its tone.
+ *
+ * @example
+ * procKeeping_describe({ kept: true, writtenAt: '2026-12-16T18:25:00Z' });
+ * // { text: 'kept, last written 2026-12-16T18:25:00Z', tone: 'ok' }
+ */
+export function procKeeping_describe(keeping: ProcKeeping): ProcKeepingLine {
+  if (keeping.failure !== undefined) return { text: `write failed: ${keeping.failure}`, tone: 'warn' };
+  if (!keeping.kept) return { text: `not kept: ${keeping.why ?? 'no writer was armed'}`, tone: 'warn' };
+  if (keeping.writtenAt === undefined) return { text: 'kept, nothing written yet (the feed list is still being read)', tone: 'ok' };
+  return { text: `kept, last written ${keeping.writtenAt}`, tone: 'ok' };
+}
+
 /** Forgets every recorded failure and running step (tests, and a session starting over). */
 export function warmupFailures_reset(): void {
   failures.clear();

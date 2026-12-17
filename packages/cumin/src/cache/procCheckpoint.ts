@@ -133,15 +133,19 @@ export interface ProcCheckpointRestoreResult {
  * Whether this session's /proc index is being kept on disk, and how its
  * last write went.
  *
- * @property kept - Whether a writer is armed for the session's identity.
- * @property why - Why the index is not kept, when it is not.
- * @property writtenAt - When a write last landed on disk.
- * @property failure - What the last write's failure said; cleared by the next write that lands.
+ * @example
+ * ```ts
+ * const keeping: ProcCheckpointKeeping = { kept: true, writtenAt: '2026-12-16T23:50:45.229Z' };
+ * ```
  */
 export interface ProcCheckpointKeeping {
+  /** Whether a writer is armed for the session's identity. */
   kept: boolean;
+  /** Why the index is not kept, when it is not. */
   why?: string;
+  /** When a write last landed on disk. */
   writtenAt?: string;
+  /** What the last write's failure said; cleared by the next write that lands. */
   failure?: string;
 }
 
@@ -182,16 +186,21 @@ export function procCheckpointKeeping_refuse(why: string): void {
  * Records a write that landed on disk, clearing any failure before it.
  *
  * @param writtenAt - The write's time.
+ *
+ * @example
+ * keepingWrite_land(new Date().toISOString());
  */
 function keepingWrite_land(writtenAt: string): void {
-  const { failure: _cleared, ...rest }: ProcCheckpointKeeping = keeping;
-  keeping = { ...rest, writtenAt };
+  keeping = { kept: keeping.kept, ...(keeping.why !== undefined ? { why: keeping.why } : {}), writtenAt };
 }
 
 /**
  * Records a write that did not land, and names it on the error stack.
  *
  * @param failure - What went wrong, in words.
+ *
+ * @example
+ * keepingWrite_fail('the roster was not confirmed on disk');
  */
 function keepingWrite_fail(failure: string): void {
   keeping = { ...keeping, failure };
@@ -205,6 +214,9 @@ function keepingWrite_fail(failure: string): void {
  * feeds already whole.
  *
  * @returns True when every shard the cache holds may be written.
+ *
+ * @example
+ * const partial: boolean = !index_isWhole();
  */
 function index_isWhole(): boolean {
   const state: string = procCache_get().lifecycle_get().state;
@@ -217,6 +229,9 @@ function index_isWhole(): boolean {
  * is never written over what is on disk.
  *
  * @returns True when a change may be written.
+ *
+ * @example
+ * if (index_isKeepable()) shard_schedule('roster');
  */
 function index_isKeepable(): boolean {
   return index_isWhole() || procCache_get().built;

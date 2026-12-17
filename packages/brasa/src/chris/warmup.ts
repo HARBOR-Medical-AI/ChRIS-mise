@@ -729,6 +729,9 @@ function topologySweep_follow(checkpoint: ProcCheckpointRestoreResult | null, co
  * @param reportSettlement - Whether this is a daemon host.
  * @param identity - The session's identity, or null when it names none.
  * @returns The reason it is not kept, or null.
+ *
+ * @example
+ * procKeeping_refusal('chris', false, null); // 'an interactive session keeps no /proc index on disk'
  */
 export function procKeeping_refusal(user: string | undefined, reportSettlement: boolean, identity: string | null): string | null {
   if (!reportSettlement) return 'an interactive session keeps no /proc index on disk';
@@ -743,6 +746,9 @@ export function procKeeping_refusal(user: string | undefined, reportSettlement: 
  *
  * @param why - Why it is not kept.
  * @param reporter - Host status logger, or null.
+ *
+ * @example
+ * keepingRefusal_say('the session names no identity to keep it under', reporter);
  */
 function keepingRefusal_say(why: string, reporter: StartupWarmupReporter | null): void {
   const message: string = `/proc index not kept on disk: ${why}`;
@@ -761,6 +767,9 @@ function keepingRefusal_say(why: string, reporter: StartupWarmupReporter | null)
  * @param reportSettlement - Whether this is a daemon host.
  * @param reporter - Host status logger, or null.
  * @returns The restore, or null when none was tried.
+ *
+ * @example
+ * const checkpoint: ProcCheckpointRestoreResult | null = await procCheckpoint_arm('chris', true, reporter);
  */
 async function procCheckpoint_arm(
   user: string | undefined,

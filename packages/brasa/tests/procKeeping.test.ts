@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from '@jest/globals';
-import { procKeeping_describe } from '../src/chris/procKeeping.js';
+import { procKeeping_describe } from '../src/core/warmupFailures.js';
 import { keepingFailure_merge } from '../src/core/warmupFailures.js';
 
 describe('whether the /proc index is kept on disk', () => {
