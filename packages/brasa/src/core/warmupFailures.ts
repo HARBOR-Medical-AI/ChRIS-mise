@@ -95,6 +95,29 @@ export function warmupFailures_list(): WarmupFailure[] {
   return Array.from(failures, ([label, message]: [string, string]): WarmupFailure => ({ label, message }));
 }
 
+/** The warm-up row, and the prompt's failure label, that say whether the /proc index is kept on disk. */
+export const KEEPING_LABEL: string = 'On disk';
+
+/**
+ * The outstanding failures with the /proc checkpoint's last write failure
+ * among them: a write that did not land is held like a failed warm-up step,
+ * under {@link KEEPING_LABEL}, until a later write lands.
+ *
+ * @param outstanding - The failures still outstanding.
+ * @param writeFailure - What the checkpoint's last write failure said, or undefined when its last write landed.
+ * @returns The failures a prompt carries.
+ *
+ * @example
+ * keepingFailure_merge([], 'ENOSPC'); // [{ label: 'On disk', message: '/proc index not written: ENOSPC' }]
+ */
+export function keepingFailure_merge(outstanding: WarmupFailure[], writeFailure: string | undefined): WarmupFailure[] {
+  if (writeFailure === undefined) return outstanding;
+  return [
+    ...outstanding.filter((failure: WarmupFailure): boolean => failure.label !== KEEPING_LABEL),
+    { label: KEEPING_LABEL, message: `/proc index not written: ${writeFailure}` },
+  ];
+}
+
 /** Forgets every recorded failure and running step (tests, and a session starting over). */
 export function warmupFailures_reset(): void {
   failures.clear();

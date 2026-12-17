@@ -18,7 +18,10 @@ import {
   procCheckpointRoster_save,
   procCheckpoint_save,
   procCheckpoint_watch,
+  procCheckpointKeeping_get,
+  procCheckpointKeeping_refuse,
 } from '../src/cache/procCheckpoint';
+import { errorStack } from '../src/error/errorStack';
 
 const identity: string = 'user@https://cube.example.org/api/v1/';
 let root: string;
@@ -369,6 +372,80 @@ it('the watcher spaces writes of one shard by the floor, never dropping the last
     expect(await readFile(join(dir, 'feed-9.json'), 'utf8')).toContain('pl-b'); // trailing write landed
   });
   watch_stop();
+});
+
+describe('a sweep that outlasts the daemon', () => {
+  it('keeps the roster and every whole feed once the feed list is whole, long before the sweep ends', async () => {
+    const watch_stop: () => void = procCheckpoint_watch(identity, root, 5, 20);
+    // A cold boot of an identity that sees every feed: the feed list is read whole, then a sweep of days begins.
+    procCache_get().feed_add(feed_create(9));
+    procCache_get().feed_add(feed_create(10));
+    procCache_get().built_set();
+    procCache_get().lifecycle_set('reconciling');
+    // The sweep has read part of feed 9; feed 10 was visited and its topology is whole.
+    procCache_get().instance_add({ id: 90, feedID: 9, parentID: null, pluginName: 'pl-root', params: null, status: 'finishedSuccessfully' });
+    procCache_get().instance_add({ id: 100, feedID: 10, parentID: null, pluginName: 'pl-root', params: null, status: 'finishedSuccessfully' });
+    procCache_get().topologyLoaded_mark(10);
+    await eventually(async (): Promise<void> => {
+      expect(await readFile(join(dir, 'roster.json'), 'utf8')).toContain('feed 9');
+      expect(await shardNames()).toEqual(['feed-10.json']);
+    });
+    // Kept, but not called checkpointed: what is on disk is a feed list, not yet the index.
+    expect(procCache_get().lifecycle_get().checkpointAt).toBeUndefined();
+    expect(procCheckpointKeeping_get()).toMatchObject({ kept: true, writtenAt: expect.any(String) });
+    watch_stop();
+
+    // The daemon restarts: the feed list and the whole feed come back, and feed 9 is walked again.
+    procCache_get().cache_clear();
+    expect(await procCheckpoint_restore(identity, root)).toMatchObject({ restored: true, count: 1 });
+    expect(procCache_get().feedIDs_get().sort()).toEqual([10, 9].sort());
+    expect(procCache_get().topologyLoaded_has(10)).toBe(true);
+    expect(procCache_get().topologyLoaded_has(9)).toBe(false);
+  });
+
+  it('writes nothing while the feed list itself is still being read', async () => {
+    const watch_stop: () => void = procCheckpoint_watch(identity, root, 5, 20);
+    procCache_get().lifecycle_set('reconciling');
+    procCache_get().feed_add(feed_create(9));
+    procCache_get().topologyLoaded_mark(9);
+    await sleep(40);
+    expect(await readdir(root)).toEqual([]);
+    expect(procCheckpointKeeping_get()).toEqual({ kept: true });
+    watch_stop();
+  });
+});
+
+describe('whether the index is kept on disk', () => {
+  it('is said: kept while a writer is armed, and why not once it stops', () => {
+    procCheckpointKeeping_refuse('an interactive session keeps no /proc index on disk');
+    expect(procCheckpointKeeping_get()).toEqual({ kept: false, why: 'an interactive session keeps no /proc index on disk' });
+    const watch_stop: () => void = procCheckpoint_watch(identity, root, 5, 20);
+    expect(procCheckpointKeeping_get()).toEqual({ kept: true });
+    watch_stop();
+    expect(procCheckpointKeeping_get()).toMatchObject({ kept: false, why: expect.stringContaining('stopped') });
+  });
+
+  it('names a failed write instead of swallowing it, and clears it when a later write lands', async () => {
+    errorStack.stack_clear();
+    const watch_stop: () => void = procCheckpoint_watch(identity, root, 5, 20);
+    procCache_get().lifecycle_set('current');
+    const rename = jest.spyOn(fs.promises, 'rename').mockRejectedValue(Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }));
+    try {
+      procCache_get().feed_add(feed_create(9));
+      await eventually(async (): Promise<void> => {
+        expect(procCheckpointKeeping_get().failure).toContain('ENOSPC');
+      });
+      expect(errorStack.stack_search('proc checkpoint: not written').length).toBeGreaterThan(0);
+    } finally {
+      rename.mockRestore();
+    }
+    procCache_get().feed_add(feed_create(10));
+    await eventually(async (): Promise<void> => {
+      expect(await readFile(join(dir, 'roster.json'), 'utf8')).toContain('feed 10');
+      expect(procCheckpointKeeping_get().failure).toBeUndefined();
+    });
+    watch_stop();
+  });
 });
 
 it('the default checkpoint directory lives under the user cache home, keyed but never naming the identity', () => {

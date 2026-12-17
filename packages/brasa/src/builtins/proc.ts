@@ -19,7 +19,7 @@
  */
 import { screen, table_render } from '@fnndsc/chili/screen/screen.js';
 import { list_applySort } from '@fnndsc/chili/utils/sort.js';
-import { path_extractPluginInstanceID, procCache_get, feedStatus_deriveFromCounts, procLayout_get, procLayout_set, procLayoutName_check, procLayoutPositions_check, type ProcLayoutRecord, type ProcCacheLifecycle, type ProcFeed, type ProcFeedScopeCounts, type ProcInstance, type ProcWarmupProgress, type SingleContext, feedTags_readByFeed } from '@fnndsc/cumin';
+import { path_extractPluginInstanceID, procCache_get, procCheckpointKeeping_get, feedStatus_deriveFromCounts, procLayout_get, procLayout_set, procLayoutName_check, procLayoutPositions_check, type ProcLayoutRecord, type ProcCacheLifecycle, type ProcFeed, type ProcFeedScopeCounts, type ProcInstance, type ProcWarmupProgress, type SingleContext, feedTags_readByFeed } from '@fnndsc/cumin';
 import { type Result, errorStack } from '@fnndsc/fond';
 import { FEED_LIST_MODEL_KIND, PROC_JUMP_MODEL_KIND, type ProcJumpModel, PROC_LAYOUT_MODEL_KIND, PROC_UNIVERSE_MODEL_KIND, type FeedListModel, type ProcLayoutModel, type ProcUniverseModel, type CommandEnvelope, envelope_ok, envelope_error, feedId_parse, feedRef_parse, feedPath_isData, feedProc_path } from '@fnndsc/menu';
 import { context_getSingle, procCache_refresh, procFeed_ensureLoaded, procFeed_probe, procTarget_locate, type ProcLocation, procFeed_refreshStart, type FeedTopologyReadiness, procRoster_sync, procTopologyCatchup_status, procPipelineBackfill_status, procRoster_syncStart, procTopology_await, procTopology_retry, procTopology_status, procTopology_warmup, jobs_find, type ProcTopologyStatus } from '@fnndsc/salsa';
@@ -38,6 +38,7 @@ import { spinner } from '../lib/spinner.js';
 import { builtin_cd } from './fs/cd.js';
 import { feedIndexing_envelope } from './res/feed.diagram.js';
 import { exitCode_set } from '../core/handlerRun.js';
+import { procKeeping_describe, type ProcKeepingTone } from '../chris/procKeeping.js';
 import { session } from '../session/index.js';
 
 
@@ -802,6 +803,8 @@ async function procCacheSummary_render(cache: ProcCache): Promise<CommandEnvelop
   }
   rendered += `  cache state    : ${chalk.cyan(lifecycle.state)}\n`;
   if (lifecycle.checkpointAt) rendered += `  checkpoint     : ${chalk.cyan(lifecycle.checkpointAt)}\n`;
+  const keeping: { text: string; tone: ProcKeepingTone } = procKeeping_describe(procCheckpointKeeping_get());
+  rendered += `  on disk        : ${keeping.tone === 'ok' ? chalk.cyan(keeping.text) : chalk.yellow(keeping.text)}\n`;
   return envelope_ok(rendered);
 }
 

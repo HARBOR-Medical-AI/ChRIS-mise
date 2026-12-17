@@ -25,7 +25,7 @@
  *
  * @module
  */
-import { errorStack, listCache_get, listCheckpoint_restore, listCheckpoint_watch, procCache_get, procCheckpoint_restore, procCheckpoint_watch, queryIndex_sweep, queryIndexCheckpoint_finish, queryIndexCheckpoint_hold, queryIndexCheckpoint_restore, queryIndexCheckpoint_save, queryIndexCheckpoint_watch, type ListCheckpointRestoreResult, type ProcCheckpointRestoreResult, type ProcWarmupProgress, type QueryIndexRestoreResult, type QuerySweepResult, type Result, type StackMessage } from '@fnndsc/cumin';
+import { errorStack, listCache_get, listCheckpoint_restore, listCheckpoint_watch, procCache_get, procCheckpointKeeping_get, procCheckpointKeeping_refuse, procCheckpoint_restore, procCheckpoint_watch, queryIndex_sweep, queryIndexCheckpoint_finish, queryIndexCheckpoint_hold, queryIndexCheckpoint_restore, queryIndexCheckpoint_save, queryIndexCheckpoint_watch, type ListCheckpointRestoreResult, type ProcCheckpointKeeping, type ProcCheckpointRestoreResult, type ProcWarmupProgress, type QueryIndexRestoreResult, type QuerySweepResult, type Result, type StackMessage } from '@fnndsc/cumin';
 import { identityName_spell, identityScope_run } from '@fnndsc/cumin/identity-epoch';
 import type { ListingItem } from '@fnndsc/menu';
 import { pipelinePackages_restore, pipelinePackages_sweep, procCache_refresh, procDataFacts_start, procRoster_bootSync, procRoster_sync, procTopology_status, procTopology_warmup, vfsDispatcher, type ProcTopologyStatus } from '@fnndsc/salsa';
@@ -34,7 +34,7 @@ import { universeLayouts_warm } from './universeLayout.js';
 import { procUniverseModel_build } from '../builtins/proc.js';
 import { backend_get, type SessionIdentity } from '../core/backend.js';
 import { error_stripDebugPrefix } from '../core/errorText.js';
-import { warmupFailure_clear, warmupFailure_note, warmupPending_clear, warmupPending_note } from '../core/warmupFailures.js';
+import { KEEPING_LABEL, warmupFailure_clear, warmupFailure_note, warmupPending_clear, warmupPending_note } from '../core/warmupFailures.js';
 import { count_noun } from '../lib/count.js';
 import { prefetch_path, prefetchWithSpinner_run, type PrefetchResult } from '../lib/prefetch.js';
 import { vfs } from '../lib/vfs/vfs.js';
@@ -721,6 +721,73 @@ function topologySweep_follow(checkpoint: ProcCheckpointRestoreResult | null, co
 }
 
 /**
+ * Why a session keeps no /proc index on disk, or null when it does: a daemon
+ * with a connected identity keeps one; an interactive session, or one with
+ * no user or no identity, does not.
+ *
+ * @param user - Authenticated username, when there is one.
+ * @param reportSettlement - Whether this is a daemon host.
+ * @param identity - The session's identity, or null when it names none.
+ * @returns The reason it is not kept, or null.
+ */
+export function procKeeping_refusal(user: string | undefined, reportSettlement: boolean, identity: string | null): string | null {
+  if (!reportSettlement) return 'an interactive session keeps no /proc index on disk';
+  if (!user) return 'no authenticated user to keep it under';
+  if (identity === null) return 'the session names no identity to keep it under';
+  return null;
+}
+
+/**
+ * Says a daemon's /proc index is not kept on disk: a failed row in the
+ * readout, and a failure the prompt (and ARGUS's INDEX row) carries.
+ *
+ * @param why - Why it is not kept.
+ * @param reporter - Host status logger, or null.
+ */
+function keepingRefusal_say(why: string, reporter: StartupWarmupReporter | null): void {
+  const message: string = `/proc index not kept on disk: ${why}`;
+  warmupFailure_note(KEEPING_LABEL, message);
+  reporter?.row_log('fail', KEEPING_LABEL, message);
+}
+
+/**
+ * Restores the identity's /proc checkpoint and arms its writer, or says why
+ * the index is not kept: the warm-up row in a daemon's readout, a failure
+ * the prompt carries until it clears, and the keeping state `proc stat`
+ * reads. A daemon that silently kept nothing ran 31 hours on pangea with no
+ * `proc/` folder and nothing to say so.
+ *
+ * @param user - Authenticated username, when there is one.
+ * @param reportSettlement - Whether this is a daemon host.
+ * @param reporter - Host status logger, or null.
+ * @returns The restore, or null when none was tried.
+ */
+async function procCheckpoint_arm(
+  user: string | undefined,
+  reportSettlement: boolean,
+  reporter: StartupWarmupReporter | null,
+): Promise<ProcCheckpointRestoreResult | null> {
+  const identity: string | null = reportSettlement && user ? await sessionIdentity_name() : null;
+  if (identity === null) {
+    const why: string = procKeeping_refusal(user, reportSettlement, identity) ?? 'the session names no identity to keep it under';
+    procCheckpointKeeping_refuse(why);
+    // An interactive session never kept one: its readout scrolls away, and saying so at every prompt is noise.
+    if (reportSettlement) keepingRefusal_say(why, reporter);
+    return null;
+  }
+  const checkpoint: ProcCheckpointRestoreResult = await procCheckpoint_restore(identity);
+  procCheckpoint_watch(identity);
+  const keeping: ProcCheckpointKeeping = procCheckpointKeeping_get();
+  if (keeping.kept) {
+    warmupFailure_clear(KEEPING_LABEL);
+    reporter?.row_log('ok', KEEPING_LABEL, '/proc index kept on disk as it is read');
+  } else {
+    keepingRefusal_say(keeping.why ?? 'no writer was armed', reporter);
+  }
+  return checkpoint;
+}
+
+/**
  * Indexes /proc/jobs, a step that blocks boot: a restored roster goes into
  * service on a delta (feeds newer than the highest restored id); a cold
  * boot's walk of the whole feed index (a page per hundred feeds, each page
@@ -742,14 +809,7 @@ async function jobsStep_run(
   reportSettlement: boolean,
   result: StartupWarmupCache,
 ): Promise<void> {
-  let checkpoint: ProcCheckpointRestoreResult | null = null;
-  if (reportSettlement && user) {
-    const identity: string | null = await sessionIdentity_name();
-    if (identity !== null) {
-      checkpoint = await procCheckpoint_restore(identity);
-      procCheckpoint_watch(identity);
-    }
-  }
+  const checkpoint: ProcCheckpointRestoreResult | null = await procCheckpoint_arm(user, reportSettlement, reporter);
   const indexing: JobsIndexing = { rosterAdded: [], coldIndex: null };
   const jobsResult: PrefetchResult = await startupPrefetch_retry(
     'Jobs',

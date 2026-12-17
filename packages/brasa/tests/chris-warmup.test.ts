@@ -66,7 +66,13 @@ jest.unstable_mockModule('../src/core/backend.js', () => ({
   }),
 }));
 jest.unstable_mockModule('../src/core/errorText.js', () => ({ error_stripDebugPrefix: (message: string): string => message }));
+/** What the checkpoint writer says of itself once armed. */
+let mockKeeping: { kept: boolean; why?: string } = { kept: true };
+/** Records why the index is not kept on disk. */
+const mockKeepingRefuse = jest.fn<(why: string) => void>();
+
 jest.unstable_mockModule('../src/core/warmupFailures.js', () => ({
+  KEEPING_LABEL: 'On disk',
   warmupFailure_note: mockWarmupFailureNote,
   warmupFailure_clear: mockWarmupFailureClear,
   warmupPending_note: mockWarmupPendingNote,
@@ -121,6 +127,8 @@ jest.unstable_mockModule('@fnndsc/cumin', () => ({
     stats_get: (): { oldestAge: number | null } => ({ oldestAge: mockOldestAge }),
   })),
   procCheckpoint_watch: mockCheckpointWatch,
+  procCheckpointKeeping_get: (): { kept: boolean; why?: string } => ({ ...mockKeeping }),
+  procCheckpointKeeping_refuse: mockKeepingRefuse,
 }));
 
 const {
@@ -164,6 +172,7 @@ describe('startupWarmup_run', () => {
     mockTopologyWarmup.mockResolvedValue(undefined);
     mockVfsRead.mockResolvedValue({ ok: true, value: 'all_users:x:1:rudolph\npacs_users:x:2:rudolph\n' });
     mockCacheLifecycle = { state: 'empty' };
+    mockKeeping = { kept: true };
     mockCheckpointRestore.mockResolvedValue({ restored: false, count: 0 });
     mockDataGet.mockResolvedValue({
       ok: true,
@@ -233,6 +242,40 @@ describe('startupWarmup_run', () => {
     await Promise.allSettled(cache.deferred.map((step) => step.settled));
     expect(mockWarmupPendingClear).toHaveBeenCalledWith('Public');
     expect(report).toHaveBeenCalledWith('ok', 'Public', 'Cached 9 items from /PUBLIC');
+  });
+
+  it('says the /proc index is kept on disk once a daemon arms its writer', async () => {
+    const report = jest.fn<StartupWarmupReporter['row_log']>();
+    await daemonWarmup_run(JOBS, report);
+    expect(mockCheckpointWatch).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith('ok', 'On disk', '/proc index kept on disk as it is read');
+    expect(mockWarmupFailureClear).toHaveBeenCalledWith('On disk');
+  });
+
+  it('says, and holds for the prompt, a daemon whose /proc index is not kept on disk', async () => {
+    identityConnected = false;
+    const report = jest.fn<StartupWarmupReporter['row_log']>();
+    await daemonWarmup_run(JOBS, report);
+    const message: string = '/proc index not kept on disk: the session names no identity to keep it under';
+    expect(mockCheckpointWatch).not.toHaveBeenCalled();
+    expect(mockKeepingRefuse).toHaveBeenCalledWith('the session names no identity to keep it under');
+    expect(report).toHaveBeenCalledWith('fail', 'On disk', message);
+    expect(mockWarmupFailureNote).toHaveBeenCalledWith('On disk', message);
+  });
+
+  it('says a writer that would not arm, with why', async () => {
+    mockKeeping = { kept: false, why: 'the identity changed before the writer started' };
+    const report = jest.fn<StartupWarmupReporter['row_log']>();
+    await daemonWarmup_run(JOBS, report);
+    expect(report).toHaveBeenCalledWith('fail', 'On disk', '/proc index not kept on disk: the identity changed before the writer started');
+  });
+
+  it('keeps an interactive session quiet about a checkpoint it never keeps, but records why', async () => {
+    const report = jest.fn<StartupWarmupReporter['row_log']>();
+    await startupWarmup_run(JOBS, 'rudolph', false, { row_log: report }, false);
+    expect(mockKeepingRefuse).toHaveBeenCalledWith('an interactive session keeps no /proc index on disk');
+    expect(report.mock.calls.some((call) => call[1] === 'On disk')).toBe(false);
+    expect(mockWarmupFailureNote).not.toHaveBeenCalledWith('On disk', expect.any(String));
   });
 
   it('says that a checkpoint was refused, and why, instead of reading like a first boot', async () => {

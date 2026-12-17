@@ -89,6 +89,9 @@ jest.unstable_mockModule('../src/chris/universeLayout.js', () => ({
   universeLayouts_warm: universeLayoutsWarm_mock,
 }));
 
+/** Whether the index is kept on disk, as `proc stat` reads it. */
+let mockKeeping: { kept: boolean; why?: string; writtenAt?: string; failure?: string } = { kept: true, writtenAt: '2026-12-16T18:25:00.000Z' };
+
 const mockLayouts: Map<string, { name: string; positions: Record<string, [number, number, number]>; writtenAt: string }> = new Map();
 
 // The roster's tags come from the kernel's tags index; one feed wears one here.
@@ -112,6 +115,7 @@ cuminMock_install(() => ({
   procLayoutPositions_check: (value: unknown): boolean => !!value && typeof value === 'object' && !Array.isArray(value)
     && Object.values(value as Record<string, unknown>).every((at) => Array.isArray(at) && at.length === 3 && at.every((v) => typeof v === 'number')),
   procLayout_get: async (name: string) => mockLayouts.get(name) ?? null,
+  procCheckpointKeeping_get: () => ({ ...mockKeeping }),
   procLayout_set: async (name: string, positions: Record<string, [number, number, number]>) => {
     const record = { name, positions, writtenAt: '2026-09-26T00:00:00.000Z' };
     mockLayouts.set(name, record);
@@ -356,6 +360,16 @@ describe('proc warm-up policy', () => {
     expect(reading.rendered).toContain('pipeline runs  : reading behind the prompt, 412/1820 pages');
     const done: TestEnvelope = await proc_words(['stat']);
     expect(done.rendered).not.toContain('pipeline runs');
+  });
+
+  it('says in proc stat whether the index is kept on disk, why not, or that its write failed', async () => {
+    mockKeeping = { kept: true, writtenAt: '2026-12-16T18:25:00.000Z' };
+    expect((await proc_words(['stat'])).rendered).toContain('on disk        : kept, last written 2026-12-16T18:25:00.000Z');
+    mockKeeping = { kept: false, why: 'the session names no identity to keep it under' };
+    expect((await proc_words(['stat'])).rendered).toContain('on disk        : not kept: the session names no identity to keep it under');
+    mockKeeping = { kept: true, failure: 'ENOSPC' };
+    expect((await proc_words(['stat'])).rendered).toContain('on disk        : write failed: ENOSPC');
+    mockKeeping = { kept: true, writtenAt: '2026-12-16T18:25:00.000Z' };
   });
 
   it('reports initializing and failed topology lifecycle in proc stat', async () => {

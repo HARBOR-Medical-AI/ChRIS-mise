@@ -88,6 +88,8 @@ export {
   procCheckpointFeed_save,
   procCheckpointRoster_save,
   procCheckpoint_watch,
+  procCheckpointKeeping_get,
+  procCheckpointKeeping_refuse,
   procLayout_get,
   procLayout_set,
   procLayoutHome_set,
@@ -96,4 +98,4 @@ export {
   PROC_LAYOUT_NODES_MAX,
   PROC_LAYOUT_ID_MAX,
 } from './procCheckpoint.js';
-export type { ProcCheckpointRestoreResult, ProcLayoutRecord, ProcLayoutPosition } from './procCheckpoint.js';
+export type { ProcCheckpointKeeping, ProcCheckpointRestoreResult, ProcLayoutRecord, ProcLayoutPosition } from './procCheckpoint.js';

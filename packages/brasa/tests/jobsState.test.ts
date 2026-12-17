@@ -13,9 +13,13 @@ let mockLanded: unknown[] = [];
 let mockRoster: string | null = null;
 let mockScopeCounts = { user: 0, public: 0, shared: 0, total: 0 };
 
+/** Whether the /proc index is kept on disk, and its last write's failure. */
+let mockKeeping: { kept: boolean; failure?: string } = { kept: true };
+
 cuminMock_install(() => ({
   SingleContext: class {},
   pace_get: () => null,
+  procCheckpointKeeping_get: () => ({ ...mockKeeping }),
   procCache_get: () => ({
     warmupProgress_get: () => mockWarmupRaw,
     lifecycle_get: () => mockLifecycle,
@@ -127,5 +131,12 @@ describe('sessionPromptContext_build', () => {
     expect(cachedContext.home).toBe('/');
     expect(cachedContext.procWarmup?.state).toBe('cached');
     expect(cachedContext.procIndex).toEqual({ jobs: 10, feeds: 1 });
+    expect(cachedContext.warmupFailures).toBeUndefined();
+
+    // A checkpoint write that did not land rides the prompt as an On disk failure until a later write lands.
+    mockKeeping = { kept: true, failure: 'ENOSPC: no space left on device' };
+    const failingWrite = await sessionPromptContext_build();
+    expect(failingWrite.warmupFailures).toEqual([{ label: 'On disk', message: '/proc index not written: ENOSPC: no space left on device' }]);
+    mockKeeping = { kept: true };
   });
 });

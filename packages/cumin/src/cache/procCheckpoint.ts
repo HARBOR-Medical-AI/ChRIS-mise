@@ -15,7 +15,16 @@
  *
  * The watcher persists what changed, throttled per shard: a shard is
  * written no more than once per {@link PROC_CHECKPOINT_FLOOR_MS}, and never
- * later than that after its first pending mutation.
+ * later than that after its first pending mutation. It keeps the index from
+ * the moment its feed list is whole, not from the end of the global sweep:
+ * an identity that sees every feed (an admin on a CUBE of a million jobs)
+ * sweeps for days, and a daemon restarted inside that had written nothing.
+ * Until the sweep ends, only the roster and the feeds whose topology is
+ * whole are written; a restore of that walks the rest feed by feed.
+ *
+ * Whether the index is kept, and how its last write went, is said by
+ * {@link procCheckpointKeeping_get}: a writer that was never armed, or whose
+ * writes fail, is a fact a readout names, never a silence.
  *
  * Beside the index, the folder keeps where a surface last laid the space
  * out, one `layout-<name>.json` per layout: the universe is placed once per
@@ -118,6 +127,99 @@ export interface ProcCheckpointRestoreResult {
   migrated?: boolean;
   /** Feeds whose shard was left out of a restore, each with why (`feed 800: instance 7209 names parent 7203, …`). */
   torn?: string[];
+}
+
+/**
+ * Whether this session's /proc index is being kept on disk, and how its
+ * last write went.
+ *
+ * @property kept - Whether a writer is armed for the session's identity.
+ * @property why - Why the index is not kept, when it is not.
+ * @property writtenAt - When a write last landed on disk.
+ * @property failure - What the last write's failure said; cleared by the next write that lands.
+ */
+export interface ProcCheckpointKeeping {
+  kept: boolean;
+  why?: string;
+  writtenAt?: string;
+  failure?: string;
+}
+
+/** The session's keeping, as the writer last left it. */
+let keeping: ProcCheckpointKeeping = { kept: false, why: 'no checkpoint writer was started' };
+
+/**
+ * Says whether the /proc index is kept on disk, and how its last write went.
+ *
+ * @returns A copy of the keeping state.
+ *
+ * @example
+ * ```ts
+ * const keeping: ProcCheckpointKeeping = procCheckpointKeeping_get();
+ * if (keeping.failure !== undefined) console.log(`not saved: ${keeping.failure}`);
+ * ```
+ */
+export function procCheckpointKeeping_get(): ProcCheckpointKeeping {
+  return { ...keeping };
+}
+
+/**
+ * Records that the index is not kept on disk, and why: a host that does not
+ * arm the writer says so here rather than leaving the readout to guess.
+ *
+ * @param why - Why no writer keeps the index.
+ *
+ * @example
+ * ```ts
+ * procCheckpointKeeping_refuse('the session names no identity');
+ * ```
+ */
+export function procCheckpointKeeping_refuse(why: string): void {
+  keeping = { kept: false, why };
+}
+
+/**
+ * Records a write that landed on disk, clearing any failure before it.
+ *
+ * @param writtenAt - The write's time.
+ */
+function keepingWrite_land(writtenAt: string): void {
+  const { failure: _cleared, ...rest }: ProcCheckpointKeeping = keeping;
+  keeping = { ...rest, writtenAt };
+}
+
+/**
+ * Records a write that did not land, and names it on the error stack.
+ *
+ * @param failure - What went wrong, in words.
+ */
+function keepingWrite_fail(failure: string): void {
+  keeping = { ...keeping, failure };
+  errorStack.stack_push('warning', `proc checkpoint: not written — ${failure}`);
+}
+
+/**
+ * Whether the index as it stands is whole: a sweep made it current, or it
+ * came back from a checkpoint. Anything else is a feed list whose topology
+ * is still arriving, of which the watcher writes only the roster and the
+ * feeds already whole.
+ *
+ * @returns True when every shard the cache holds may be written.
+ */
+function index_isWhole(): boolean {
+  const state: string = procCache_get().lifecycle_get().state;
+  return state === 'current' || state === 'restored';
+}
+
+/**
+ * Whether the index is worth keeping at all: whole, or with its feed list
+ * read in full. An empty cache, or one whose feed list is still being read,
+ * is never written over what is on disk.
+ *
+ * @returns True when a change may be written.
+ */
+function index_isKeepable(): boolean {
+  return index_isWhole() || procCache_get().built;
 }
 
 /** Returns the default directory for persistent process-cache files. */
@@ -627,10 +729,7 @@ function roster_isConsistent(): boolean {
   const orphaned: number = cache.shardedFeedIDs_get()
     .filter((id: number): boolean => cache.topologyLoaded_has(id) && !rosterIDs.has(id)).length;
   if (orphaned > 0) {
-    errorStack.stack_push(
-      'warning',
-      `proc checkpoint skipped: ${orphaned} topology-loaded feeds missing from the roster (inconsistent snapshot)`,
-    );
+    keepingWrite_fail(`${orphaned} topology-loaded feeds missing from the roster (inconsistent snapshot)`);
     return false;
   }
   return true;
@@ -641,6 +740,7 @@ function roster_isConsistent(): boolean {
  *
  * @param identity - Canonical ChRIS identity string.
  * @param root - Checkpoint directory override.
+ * @param partial - Whether the sweep still runs: the roster is kept, but the cache is not called checkpointed.
  * @returns True once the roster is written and its commit confirmed on disk;
  *   false when nothing was written (the roster inconsistent, another
  *   identity's) or the commit is unconfirmed, and then the cache is not
@@ -649,6 +749,7 @@ function roster_isConsistent(): boolean {
 export async function procCheckpointRoster_save(
   identity: string,
   root: string = procCheckpointRoot_get(),
+  partial: boolean = false,
 ): Promise<boolean> {
   // Written only by the session's own identity's work: what other work sees of the tree is not its to save
   // under this name.
@@ -670,8 +771,14 @@ export async function procCheckpointRoster_save(
   const written: RecordWrite = await json_write(join(dir, ROSTER_FILE), file);
   // A roster in place but not confirmed on disk may come back as the one before after a crash: the cache is
   // not called checkpointed on it.
-  if (!written.durable) return false;
-  if (began === identityEpoch_get()) cache.checkpoint_mark(file.writtenAt);
+  if (!written.durable) {
+    keepingWrite_fail('the roster was not confirmed on disk');
+    return false;
+  }
+  keepingWrite_land(file.writtenAt);
+  // A roster written while the sweep still runs is kept, but the cache is not called checkpointed on it: what
+  // it holds is a feed list, not yet the index.
+  if (began === identityEpoch_get() && !partial) cache.checkpoint_mark(file.writtenAt);
   return true;
 }
 
@@ -683,12 +790,14 @@ export async function procCheckpointRoster_save(
  * @param identity - Canonical ChRIS identity string.
  * @param feedID - The feed whose shard to write.
  * @param root - Checkpoint directory override.
+ * @param partial - Whether the sweep still runs: a feed whose topology is not whole is then left alone.
  * @returns Promise resolved after the shard is durable in place.
  */
 export async function procCheckpointFeed_save(
   identity: string,
   feedID: number,
   root: string = procCheckpointRoot_get(),
+  partial: boolean = false,
 ): Promise<void> {
   if (!identityCache_usable()) return;
   const dir: string = procCheckpointDir_get(identity, root);
@@ -698,6 +807,9 @@ export async function procCheckpointFeed_save(
   // A feed gone from the cache keeps its shard: the roster on disk may still name it (its rewrite may fail or be
   // unconfirmed), and only the sweep after a confirmed roster (procCheckpoint_save) removes what no roster names.
   if (!cache.feed_get(feedID)) return;
+  // While the sweep runs, a feed whose topology is not whole is part-way through being read: it is neither
+  // written nor removed, and a restore walks it again.
+  if (!snapshot.loaded && partial) return;
   // A feed still here whose topology was let go has nothing to keep.
   if (snapshot.instances.length === 0 && !snapshot.loaded && snapshot.dataFacts === undefined) {
     await fs.rm(path, { force: true });
@@ -713,7 +825,8 @@ export async function procCheckpointFeed_save(
     instances: snapshot.instances,
     ...(snapshot.dataFacts === undefined ? {} : { dataFacts: snapshot.dataFacts }),
   };
-  await json_write(path, file);
+  const written: RecordWrite = await json_write(path, file);
+  if (written.durable) keepingWrite_land(file.writtenAt);
 }
 
 /**
@@ -724,12 +837,15 @@ export async function procCheckpointFeed_save(
  *
  * @param identity - Canonical ChRIS identity string.
  * @param root - Checkpoint directory override.
+ * @param partial - Whether the sweep still runs: only the roster and the feeds whose topology is whole are
+ *   written, and the cache is not called checkpointed.
  * @returns Promise resolved after every file is durable in place; resolves
  *   without writing when the roster is inconsistent.
  */
 export async function procCheckpoint_save(
   identity: string,
   root: string = procCheckpointRoot_get(),
+  partial: boolean = false,
 ): Promise<void> {
   if (!identityCache_usable()) return;
   if (!roster_isConsistent()) return;
@@ -737,16 +853,19 @@ export async function procCheckpoint_save(
   const cache = procCache_get();
   const began: number = identityEpoch_get();
   const wanted: Set<number> = new Set(cache.shardedFeedIDs_get());
-  const confirmed: boolean = await procCheckpointRoster_save(identity, root);
+  // A shard is removed when its feed holds no topology; while the sweep runs, only when its feed has left the
+  // roster (a feed part-way through being read keeps what it had).
+  const kept: Set<number> = !partial ? wanted : new Set(cache.feedIDs_get());
+  const confirmed: boolean = await procCheckpointRoster_save(identity, root, partial);
   for (const feedID of wanted) {
     // The identity changed part-way: the rest of the tree is the next identity's, and none of it is written here.
     if (began !== identityEpoch_get()) return;
-    await procCheckpointFeed_save(identity, feedID, root);
+    await procCheckpointFeed_save(identity, feedID, root, partial);
   }
   if (began !== identityEpoch_get() || !confirmed) return;
   for (const name of await fs.readdir(dir)) {
     const match: RegExpMatchArray | null = SHARD_PATTERN.exec(name);
-    if (match && !wanted.has(Number(match[1]))) await fs.rm(join(dir, name), { force: true });
+    if (match && !kept.has(Number(match[1]))) await fs.rm(join(dir, name), { force: true });
   }
 }
 
@@ -774,7 +893,11 @@ export function procCheckpoint_watch(
 ): () => void {
   // Installed only by the session's own identity's work: a warm-up that outlived a change of identity (its
   // restore came back after someone else connected) watches nothing, and writes nothing under its name.
-  if (!identityCache_usable()) return (): void => undefined;
+  if (!identityCache_usable()) {
+    procCheckpointKeeping_refuse('the identity changed before the writer started');
+    return (): void => undefined;
+  }
+  keeping = { kept: true };
   const timers: Map<ShardKey, NodeJS.Timeout> = new Map();
   const lastWrite: Map<ShardKey, number> = new Map();
   // Layouts are kept beside the index this watcher keeps.
@@ -786,9 +909,11 @@ export function procCheckpoint_watch(
 
   const shard_write = async (key: ShardKey): Promise<void> => {
     if (identityEpoch_get() !== began) return;
-    if (key === 'roster') await procCheckpointRoster_save(identity, root);
-    else if (key === 'all') await procCheckpoint_save(identity, root);
-    else await procCheckpointFeed_save(identity, key, root);
+    // Judged when the write runs: the sweep may have ended since the change was heard.
+    const partial: boolean = !index_isWhole();
+    if (key === 'roster') await procCheckpointRoster_save(identity, root, partial);
+    else if (key === 'all') await procCheckpoint_save(identity, root, partial);
+    else await procCheckpointFeed_save(identity, key, root, partial);
   };
 
   const shard_schedule = (key: ShardKey): void => {
@@ -805,14 +930,32 @@ export function procCheckpoint_watch(
         lastWrite.set('roster', now);
         for (const feedID of procCache_get().feedIDs_get()) lastWrite.set(feedID, now);
       }
-      void shard_write(key).catch((): void => { /* next mutation retries */ });
+      // Said, not swallowed: the readout names the failure until a later write lands; the next mutation retries.
+      void shard_write(key).catch((error: unknown): void => {
+        keepingWrite_fail(error instanceof Error ? error.message : String(error));
+      });
     }, wait);
     timer.unref();
     timers.set(key, timer);
   };
 
+  // Before the sweep makes the cache current, what is kept so far is written once the feed list is whole: the
+  // roster, and each feed whose topology is whole (a visit, a catch-up walk). A daemon stopped inside a sweep of
+  // days keeps its feed list and every feed it finished, where it had kept nothing.
+  const partialChange_schedule = (change: ProcCacheChange): void => {
+    if (!index_isKeepable() || timers.has('all')) return;
+    if (change.scope === 'feed') {
+      if (procCache_get().topologyLoaded_has(change.feedID)) shard_schedule(change.feedID);
+      return;
+    }
+    shard_schedule(change.scope === 'roster' ? 'roster' : 'all');
+  };
+
   const listener_remove: () => void = procCache_get().changeListener_add((change: ProcCacheChange): void => {
-    if (procCache_get().lifecycle_get().state !== 'current') return;
+    if (procCache_get().lifecycle_get().state !== 'current') {
+      partialChange_schedule(change);
+      return;
+    }
     if (change.scope === 'lifecycle') {
       // The cache has just become current: the sweep that built it emitted
       // its reconcile and every feed it marked BEFORE this moment, and all
@@ -837,6 +980,7 @@ export function procCheckpoint_watch(
   });
 
   const watch_stop = (): void => {
+    procCheckpointKeeping_refuse('the writer stopped: the identity changed');
     listener_remove();
     for (const timer of timers.values()) clearTimeout(timer);
     timers.clear();
