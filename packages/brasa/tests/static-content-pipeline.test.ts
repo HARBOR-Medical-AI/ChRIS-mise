@@ -122,6 +122,13 @@ describe('staticVfs_read other entries', () => {
     await expect(staticVfs_read('/usr/games/not-a-game', '/usr/games')).resolves.toEqual({ ok: false });
   });
 
+  it('keeps each command in one folder: a game in /usr/games alone, a builtin in /usr/bin alone', async () => {
+    await expect(staticVfs_read('/usr/bin/fortune', '/usr/bin')).resolves.toEqual({ ok: false });
+    expect(stackPush).toHaveBeenCalledWith('error', 'No such command in /usr/bin: fortune');
+    await expect(staticVfs_read('/usr/games/pipeline', '/usr/games')).resolves.toEqual({ ok: false });
+    expect(stackPush).toHaveBeenCalledWith('error', 'No such command in /usr/games: pipeline');
+  });
+
   it('serves builtin help and reports missing builtin help', async () => {
     await expect(staticVfs_read('/usr/bin/pipeline/', '/usr/bin')).resolves.toMatchObject({
       ok: true,

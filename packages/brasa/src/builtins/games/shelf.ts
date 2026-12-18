@@ -9,6 +9,12 @@
  * their categories only; a name here with no help entry is not listed, so
  * the page never promises a command that has not landed.
  *
+ * The page and the folder differ: `help games` lists the whole shelf, tools
+ * that happen to be fun included, while each command lives in one folder.
+ * The shelf's tools (`date`, `file`, `xxd` and the like, the ones BSD and
+ * coreutils put in `/usr/bin`) are in `/usr/bin`; the rest, the toys and the
+ * games, are in `/usr/games` alone.
+ *
  * @module
  */
 import chalk from 'chalk';
@@ -47,6 +53,16 @@ export const GAMES_SHELF: ReadonlyArray<GamesCategory> = [
   },
 ];
 
+/**
+ * The shelf's tools: on the page, but in `/usr/bin`, where BSD and coreutils
+ * put them. Everything else on the shelf is in `/usr/games`.
+ */
+export const GAMES_SHELF_TOOLS: ReadonlySet<string> = new Set<string>([
+  'rev', 'tac', 'yes', 'seq', 'shuf', 'calc', 'units',
+  'cal', 'date', 'weather', 'sunrise', 'leave', 'timer', 'stopwatch',
+  'motd', 'chrisfetch', 'who', 'uptime', 'ping', 'qr', 'file', 'xxd', 'strings', 'sha256sum', 'md5sum', 'say',
+]);
+
 /** A command's one-line summary, when it has a help entry. */
 export type SummaryLookup = (command: string) => string | undefined;
 
@@ -59,6 +75,20 @@ export type SummaryLookup = (command: string) => string | undefined;
 export function gamesShelf_names(variableSummary_render: SummaryLookup): string[] {
   return GAMES_SHELF.flatMap((category: GamesCategory): string[] =>
     category.commands.filter((command: string): boolean => variableSummary_render(command) !== undefined));
+}
+
+/**
+ * The commands in `/usr/games`: the shelf's toys and games that exist, its
+ * tools left to `/usr/bin`.
+ *
+ * @param lookup - The help lookup.
+ * @returns The names, shelf order.
+ *
+ * @example
+ * gamesFolder_names(commandSummary_get); // ['fortune', 'cowsay', …, 'trek'], never 'date'
+ */
+export function gamesFolder_names(lookup: SummaryLookup): string[] {
+  return gamesShelf_names(lookup).filter((command: string): boolean => !GAMES_SHELF_TOOLS.has(command));
 }
 
 /**
