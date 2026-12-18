@@ -36,6 +36,20 @@ describe('the credential store', () => {
     expect(store.ociConfig_find('someone@https://cube.example.org/api/v1/')).toBeNull();
     expect(store.oci_import(OWNER, join(root, 'nope'))).toMatchObject({ error: expect.stringContaining('no such file') });
   });
+
+  it('keeps each person\'s Red Hat account beside their OCI key, and starts a session only for one with a key filed', () => {
+    const store: CredentialStore = new CredentialStore(join(root, 'state'));
+    const other: string = 'someone@https://cube.example.org/api/v1/';
+    expect(store.redhatAccount_derive(OWNER)).toBe(join(store.folder_derive(OWNER, 'redhat'), 'service-account.env'));
+    expect(store.redhatAccount_derive(OWNER)).not.toBe(store.redhatAccount_derive(other));
+    expect(store.stratusCreds_find(OWNER)).toBeNull();
+    writeFileSync(join(root, 'key.pem'), 'PRIVATE');
+    writeFileSync(join(root, 'config'), `[DEFAULT]\nuser=u\nfingerprint=f\ntenancy=t\nregion=r\nkey_file=${join(root, 'key.pem')}\n`);
+    store.oci_import(OWNER, join(root, 'config'));
+    // The account file need not be there: the session's build asks for it and keeps it at this path.
+    expect(store.stratusCreds_find(OWNER)).toEqual({ ociConfig: store.ociConfig_find(OWNER), redhatAccount: store.redhatAccount_derive(OWNER) });
+    expect(store.stratusCreds_find(other)).toBeNull();
+  });
 });
 
 describe('credsPath_resolve', () => {

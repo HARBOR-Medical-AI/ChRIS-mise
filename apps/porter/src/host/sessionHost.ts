@@ -34,6 +34,25 @@ export interface BerthAccess {
 }
 
 /**
+ * The files a stratus session reads its owner's cloud and installer credentials from, on this host.
+ *
+ * @example
+ * ```ts
+ * const creds: StratusCredentials = { ociConfig: '/var/lib/porter/creds/ab12/oci/config', redhatAccount: '/var/lib/porter/creds/ab12/redhat/service-account.env' };
+ * ```
+ */
+export interface StratusCredentials {
+  /** The person's stored OCI config; null for none (tug on a host with no `~/.oci/config`: the session reads this machine's hosts only). */
+  readonly ociConfig: string | null;
+  /**
+   * Where the person's Red Hat service account is kept, there or not yet: a build asks for it when it is missing and
+   * keeps the answer here. Null leaves stratus on its own default under the session's HOME (tug, whose HOME is the
+   * account's own).
+   */
+  readonly redhatAccount: string | null;
+}
+
+/**
  * The door a stratus session can be raised at: the person's CUBE, where their password is checked (D14); or, in tug,
  * this machine, where the person at the browser is the account the session runs as and confirms (docs/tug.adoc).
  */
@@ -213,13 +232,12 @@ export interface SessionHost {
    * at once: the boot is followed through {@link boot_follow}.
    *
    * @param identity - The session's own identity (`stratus:oci@<chris identity>`).
-   * @param configPath - The person's stored OCI config, on this host; null for none (tug on a host with no
-   *   `~/.oci/config`: the session reads this machine's hosts only).
+   * @param creds - The person's credential files on this host: the OCI config and the Red Hat service account.
    * @param spend - Whether it may change the cloud and bill (the tasks tier).
    * @param replace - Whether a daemon up for it is ended first (to change its tier).
    * @param door - Where a READ session is raised: the person's CUBE (by password) or, in tug, this machine (by confirmation).
    */
-  stratus_begin(identity: string, configPath: string | null, spend: boolean, replace: boolean, door?: ElevationDoorInfo): void;
+  stratus_begin(identity: string, creds: StratusCredentials, spend: boolean, replace: boolean, door?: ElevationDoorInfo): void;
   /**
    * Whether a stratus session this porter started has the tasks tier.
    *

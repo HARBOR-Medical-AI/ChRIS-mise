@@ -151,7 +151,7 @@ function restart_answer(tug: TugRouteContext, request: FastifyRequest, reply: Fa
   const { door, session } = tug;
   if (door.requestKey_read(request) !== session.key) return reply.code(401).send({ error: 'this browser holds no session to restart' });
   door.registry.pending_note(session.identity, session.user);
-  door.host.stratus_begin(session.identity, tug.ociConfig, false, true, { confirm: true, user: tug.user });
+  door.host.stratus_begin(session.identity, { ociConfig: tug.ociConfig, redhatAccount: null }, false, true, { confirm: true, user: tug.user });
   door.options.log?.('restarting the stratus session, read-only, asked from the browser');
   return request_wantsJson(request) ? { key: session.key, greet: `/greet/${session.key}`, state: 'restarting' } : reply.redirect(`/greet/${session.key}`, 303);
 }

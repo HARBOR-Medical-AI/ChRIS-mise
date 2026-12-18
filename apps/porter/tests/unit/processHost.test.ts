@@ -677,14 +677,15 @@ describe('a stratus session', () => {
 
   it('starts stratus on the person\'s config, read-only unless asked, in a home and state of its own', async () => {
     const host: ProcessHost = new ProcessHost({ stateDir, chellEntry: '/opt/chell/dist/index.js', stratusEntry: '/opt/stratus/dist/stratus.js', spawn, alive: async (): Promise<BerthLiveness> => (alive ? 'live' : 'dead'), bootTimeoutMs: 2_000, pollMs: 20 });
-    host.stratus_begin(STRATUS, '/creds/oci/config', false, false, { cubeUrl: 'https://cube.example.org/api/v1/', user: 'rudolph' });
+    host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env' }, false, false, { cubeUrl: 'https://cube.example.org/api/v1/', user: 'rudolph' });
     // The daemon names its berth by its cloud identity; the one in the session's directory is the session's.
     const runtime: string = host.dirs_build(STRATUS).runtime;
     mkdirSync(join(runtime, 'calypso'), { recursive: true, mode: 0o700 });
     writeFileSync(berth_pathIn(runtime, 'me@fnndsc-bch'), JSON.stringify({ identity: 'me@fnndsc-bch', url: 'ws://127.0.0.1:5555', token: 'T' }), { mode: 0o600 });
     for (let i = 0; i < 20 && (await host.find(STRATUS)) === null; i++) await new Promise((r) => setTimeout(r, 20));
     expect(await host.find(STRATUS)).toMatchObject({ url: 'ws://127.0.0.1:5555' });
-    expect(spawnCalls[0]?.args).toEqual(['/opt/stratus/dist/stratus.js', '--config', '/creds/oci/config']);
+    // The person's own Red Hat account, beside their OCI key: the session's sandboxed `~` would ask again in every new session.
+    expect(spawnCalls[0]?.args).toEqual(['/opt/stratus/dist/stratus.js', '--config', '/creds/oci/config', '--redhat-account', '/creds/redhat/service-account.env']);
     expect(spawnCalls[0]?.env['XDG_STATE_HOME']).toMatch(/\/state$/);
     expect(spawnCalls[0]?.env['HOME']).toMatch(/\/home$/);
     // The door, for a READ session to be raised at with the person's password (D14).
@@ -698,9 +699,10 @@ describe('a stratus session', () => {
 
   it('starts tug\'s session read-only with no config, its own words, the operator\'s home, and the local door', async () => {
     const host: ProcessHost = new ProcessHost({ stateDir, chellEntry: '/opt/chell/dist/index.js', stratusEntry: '/opt/stratus/dist/stratus.js', stratusArgs: ['--fake'], sessionHome: '/home/me', sessionStateHome: '/home/me/.local/state', spawn, alive: async (): Promise<BerthLiveness> => 'dead', bootTimeoutMs: 200, pollMs: 20 });
-    host.stratus_begin('stratus:oci@me@tug', null, false, false, { confirm: true, user: 'me' });
+    host.stratus_begin('stratus:oci@me@tug', { ociConfig: null, redhatAccount: null }, false, false, { confirm: true, user: 'me' });
     for (let i = 0; i < 20 && spawnCalls.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
-    // No --config (this machine has none), no tasks tier: MANAGE is asked for in the session, by confirmation.
+    // No --config (this machine has none), no --redhat-account (the HOME is the account's own), no tasks tier: MANAGE is
+    // asked for in the session, by confirmation.
     expect(spawnCalls[0]?.args).toEqual(['/opt/stratus/dist/stratus.js', '--fake']);
     expect(spawnCalls[0]?.env['HOME']).toBe('/home/me');
     // The operator's own stratus records, shared with a stratus started by hand.
@@ -714,7 +716,7 @@ describe('a stratus session', () => {
 
   it('refuses to start when this porter carries no stratus', async () => {
     const host: ProcessHost = host_make();
-    host.stratus_begin(STRATUS, '/creds/oci/config', true, false);
+    host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env' }, true, false);
     for (let i = 0; i < 20 && host.boot_follow(STRATUS, { line: () => undefined, done: () => undefined })?.report.state === 'booting'; i++) await new Promise((r) => setTimeout(r, 10));
     expect(host.boot_follow(STRATUS, { line: () => undefined, done: () => undefined })?.report).toMatchObject({ state: 'failed', reason: 'this porter has no stratus to start' });
   });

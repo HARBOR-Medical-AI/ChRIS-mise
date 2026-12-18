@@ -23,7 +23,7 @@ import { berthFolder_pathIn, berthFolder_read, berthInstance_probe, berthKey_com
 import { ELEVATION_CONFIRM_ENV, ELEVATION_URL_ENV, ELEVATION_USER_ENV } from '@fnndsc/calypso/settings';
 import { recordFile_write } from '@fnndsc/fond';
 import { sessionEnv_build } from './sessionEnv.js';
-import { restartLine_render, type Berth, type BootLine, type BootListener, type BootReport, type ElevationDoorInfo, type RestartWhy, type SessionHost, type SessionSighting } from './sessionHost.js';
+import { restartLine_render, type Berth, type BootLine, type BootListener, type BootReport, type ElevationDoorInfo, type RestartWhy, type SessionHost, type SessionSighting, type StratusCredentials } from './sessionHost.js';
 import { bootLine_note } from './bootLines.js';
 
 // The boot lines' parse, the token taken out, and how many are kept are shared with the launcher's host.
@@ -160,8 +160,8 @@ interface ChrisLaunch {
 interface StratusLaunch {
   /** Its kind. */
   kind: 'stratus';
-  /** The OCI config, or null for none. */
-  configPath: string | null;
+  /** The person's OCI config and Red Hat service account. */
+  creds: StratusCredentials;
   /** Whether it has the tasks tier. */
   spend: boolean;
   /** Where a READ session is raised. */
@@ -859,10 +859,10 @@ export class ProcessHost implements SessionHost {
   }
 
   /** @inheritdoc */
-  public stratus_begin(identity: string, configPath: string | null, spend: boolean, replace: boolean, door?: ElevationDoorInfo): void {
+  public stratus_begin(identity: string, creds: StratusCredentials, spend: boolean, replace: boolean, door?: ElevationDoorInfo): void {
     const existing: SessionRecord | undefined = this.sessions.get(identity);
     if (existing?.starting) return;
-    const launch: SessionLaunch = { kind: 'stratus', configPath, spend, ...(door === undefined ? {} : { door }) };
+    const launch: SessionLaunch = { kind: 'stratus', creds, spend, ...(door === undefined ? {} : { door }) };
     // A session already up is ended first: the tier is chosen when a daemon
     // starts, never changed under it.
     if (replace) {
@@ -962,8 +962,11 @@ export class ProcessHost implements SessionHost {
       return { argv, stdin };
     }
     if (this.stratusEntry === null) return this.boot_end(record, 'failed', 'this porter has no stratus to start');
-    const config: string[] = launch.configPath === null ? [] : ['--config', launch.configPath];
-    const argv: string[] = [this.stratusEntry, ...config, ...this.stratusArgs, ...(launch.spend ? ['--host-control=tasks'] : [])];
+    const config: string[] = launch.creds.ociConfig === null ? [] : ['--config', launch.creds.ociConfig];
+    // The person's own, beside their OCI key: under porter the session's `~` is a sandbox of its own, so stratus's
+    // default would ask again in every new session, and porter's own HOME is never handed to anyone's session.
+    const account: string[] = launch.creds.redhatAccount === null ? [] : ['--redhat-account', launch.creds.redhatAccount];
+    const argv: string[] = [this.stratusEntry, ...config, ...account, ...this.stratusArgs, ...(launch.spend ? ['--host-control=tasks'] : [])];
     this.armed.set(record.identity, launch.spend);
     return { argv, stdin: '' };
   }

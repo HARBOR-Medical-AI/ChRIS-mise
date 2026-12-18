@@ -4,11 +4,13 @@
  *
  * The ChRIS login is the only login (docs/stratus.adoc, D14). A ChRIS
  * identity is the master, and what it needs to act in another backend hangs
- * off it here: today an OCI API key and its config, for `:stratus oci`. A
+ * off it here: an OCI API key and its config, for `:stratus oci`, and the
+ * Red Hat service account its cluster builds ask for (`redhat/`). A
  * session porter starts for a person reads only that person's entry, so no
- * one reaches another's tenancy through the door. Nothing here crosses the
- * wire: the files are written on this host (an import, run here) and read by
- * the daemons porter starts here.
+ * one reaches another's tenancy through the door. Nothing here is sent back
+ * over the wire: the files are written on this host (an import run here, or
+ * the account the person's own session asks for and keeps) and read by the
+ * daemons porter starts here.
  *
  * @module
  */
@@ -16,6 +18,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFile
 import { join, resolve } from 'node:path';
 import { berthKey_compute } from '@fnndsc/calypso/berth';
 import { home_expand } from '@fnndsc/fond';
+
+import type { StratusCredentials } from './host/sessionHost.js';
 
 /** One OCI profile, as `~/.oci/config` holds it. */
 export interface OciProfile {
@@ -81,6 +85,41 @@ export class CredentialStore {
   ociConfig_find(identity: string): string | null {
     const path: string = join(this.folder_derive(identity, 'oci'), 'config');
     return existsSync(path) ? path : null;
+  }
+
+  /**
+   * Where a person's Red Hat service account is kept, there or not yet: their stratus session is started on it, a
+   * build asks for it when the file is missing and keeps the answer here (folder 700, file 600), and every later
+   * session of theirs finds it. Never porter's own `~/.config/ocm`, which would hand one account to everyone.
+   *
+   * @param identity - The person's ChRIS identity.
+   * @returns The file's path.
+   *
+   * @example
+   * ```ts
+   * new CredentialStore('/var/lib/porter').redhatAccount_derive('rudolph@https://cube.example.org/api/v1/');
+   * // '/var/lib/porter/creds/<key>/redhat/service-account.env'
+   * ```
+   */
+  redhatAccount_derive(identity: string): string {
+    return join(this.folder_derive(identity, 'redhat'), 'service-account.env');
+  }
+
+  /**
+   * The credential files a person's stratus session starts on.
+   *
+   * @param identity - The person's ChRIS identity.
+   * @returns Their OCI config and Red Hat account, or null when no OCI config is filed for them.
+   *
+   * @example
+   * ```ts
+   * const filed: StratusCredentials | null = creds.stratusCreds_find(owner);
+   * if (filed !== null) host.stratus_begin(stratusIdentity_derive(owner), filed, false, false);
+   * ```
+   */
+  stratusCreds_find(identity: string): StratusCredentials | null {
+    const ociConfig: string | null = this.ociConfig_find(identity);
+    return ociConfig === null ? null : { ociConfig, redhatAccount: this.redhatAccount_derive(identity) };
   }
 
   /**

@@ -27,7 +27,7 @@ import { z } from 'zod';
 
 import { DOOR_COOKIE, doorCookie_options } from '../door.js';
 import { grantCookie_value, type DoorGrant, type GrantNamed, type GrantRevocation } from '../grants.js';
-import { identity_isStratus, owner_extract, stratusIdentity_derive, user_extract, type Berth } from '../host/sessionHost.js';
+import { identity_isStratus, owner_extract, stratusIdentity_derive, user_extract, type Berth, type StratusCredentials } from '../host/sessionHost.js';
 import type { DisplacedLife, SessionEntry } from '../registry.js';
 import { berth_behind } from '../versions.js';
 import type { DoorContext } from './context.js';
@@ -104,9 +104,9 @@ async function restart_answer(door: DoorContext, request: FastifyRequest, reply:
   if (identity_isStratus(entry.identity)) {
     // A stratus session restarts on its owner's credentials, on the tier it had, with the same door to be raised at
     // (a restart without the door left the session READ with no way up: TEAR DOWN · REFUSED, 2026-11-03).
-    const configPath: string | null = creds.ociConfig_find(owner_extract(entry.identity));
-    if (configPath === null) return wantsJson ? reply.code(404).send({ error: 'no OCI credentials are filed for this session any more' }) : reply.redirect('/login', 303);
-    host.stratus_begin(entry.identity, configPath, host.stratus_armed(entry.identity) === true, true, { cubeUrl: config.cubeUrl, user: entry.user });
+    const filed: StratusCredentials | null = creds.stratusCreds_find(owner_extract(entry.identity));
+    if (filed === null) return wantsJson ? reply.code(404).send({ error: 'no OCI credentials are filed for this session any more' }) : reply.redirect('/login', 303);
+    host.stratus_begin(entry.identity, filed, host.stratus_armed(entry.identity) === true, true, { cubeUrl: config.cubeUrl, user: entry.user });
     options.log?.(`restarting ${entry.user}'s stratus session, asked from their browser`);
     return restarting_answer(reply, key, wantsJson);
   }
@@ -185,8 +185,8 @@ async function stratusSwitch_run(door: DoorContext, ask: SwitchAsk, spend: boole
   // on a failed greet with their ChRIS session's cookie gone.
   const refusal: string | null = host.stratus_refusal();
   if (refusal !== null) return reply.code(409).send({ error: refusal });
-  const configPath: string | null = creds.ociConfig_find(owner);
-  if (configPath === null) {
+  const filed: StratusCredentials | null = creds.stratusCreds_find(owner);
+  if (filed === null) {
     return reply.code(404).send({ error: `no OCI credentials are filed for ${user} on this host. The host's operator files an existing key with porter --creds ${user} --oci <config>; connecting a new key from here is not built yet` });
   }
   const session: string = stratusIdentity_derive(owner);
@@ -206,14 +206,14 @@ async function stratusSwitch_run(door: DoorContext, ask: SwitchAsk, spend: boole
     if (behind.length > 0) {
       options.log?.(`restarting ${user}'s stratus session for the new release (${behind.join(', ')})`);
       registry.pending_note(session, user);
-      host.stratus_begin(session, configPath, armed ?? spend, true, { cubeUrl: config.cubeUrl, user });
+      host.stratus_begin(session, filed, armed ?? spend, true, { cubeUrl: config.cubeUrl, user });
       return { key: to, mount: `/s/${to}/`, greet: `/greet/${to}`, state: 'starting' };
     }
     registry.note(session, user, found);
     return { key: to, mount: `/s/${to}/`, state: 'attached' };
   }
   registry.pending_note(session, user);
-  host.stratus_begin(session, configPath, spend, found !== null, { cubeUrl: config.cubeUrl, user });
+  host.stratus_begin(session, filed, spend, found !== null, { cubeUrl: config.cubeUrl, user });
   options.log?.(`starting ${user}'s stratus session${spend ? ' with the tasks tier' : ', read-only'}`);
   return { key: to, mount: `/s/${to}/`, greet: `/greet/${to}`, state: 'starting' };
 }
