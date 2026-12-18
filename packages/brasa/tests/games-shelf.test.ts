@@ -5,7 +5,7 @@
 import { jest, describe, it, expect } from '@jest/globals';
 import { ansi_strip } from '@fnndsc/menu';
 import { cuminMock_install } from './support/cuminMock.js';
-import { GAMES_SHELF, gamesShelf_names, gamesShelf_render } from '../src/builtins/games/shelf.js';
+import { GAMES_SHELF, GAMES_SHELF_TOOLS, gamesFolder_names, gamesShelf_names, gamesShelf_render } from '../src/builtins/games/shelf.js';
 import { helpCommand, commandSummary_get } from '../src/builtins/help.js';
 import { chrisHelp_install } from './support/chrisHelp.js';
 import { commandHelpEntry_get, commands_register } from '../src/core/commandRegistry.js';
@@ -30,6 +30,14 @@ commands_register({ declarations: [motdCommand] }, 'backend');
 
 
 describe('the games shelf', () => {
+  it('keeps the shelf\'s tools in /usr/bin and its toys and games in /usr/games', () => {
+    const shelved: Set<string> = new Set(GAMES_SHELF.flatMap((c) => [...c.commands]));
+    for (const tool of GAMES_SHELF_TOOLS) expect(shelved.has(tool)).toBe(true);
+    const folder: string[] = gamesFolder_names(commandSummary_get);
+    expect(folder).toContain('fortune');
+    for (const tool of ['date', 'cal', 'weather', 'motd']) expect(folder).not.toContain(tool);
+  });
+
   it('names each command once', () => {
     const all: string[] = GAMES_SHELF.flatMap((c) => [...c.commands]);
     expect(new Set(all).size).toBe(all.length);

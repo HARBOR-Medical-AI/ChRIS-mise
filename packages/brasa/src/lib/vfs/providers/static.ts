@@ -9,8 +9,8 @@
  */
 import { vfsOutcome_convertFromBoolean, vfsOutcome_convertFromResult, type VfsOutcome } from '@fnndsc/fond';
 import type { VFSProvider, VFSItem, CpOptions } from '@fnndsc/fond';
+import { gamesFolder_names } from '../../../builtins/games/shelf.js';
 import { builtinCommands_list, commandSummary_get } from '../../../builtins/help.js';
-import { gamesShelf_names } from '../../../builtins/games/shelf.js';
 import { staticVfs_read, staticVfs_readBinary } from './static_content.js';
 import { Result, Ok, Err, errorStack } from '@fnndsc/fond';
 
@@ -62,9 +62,9 @@ export class StaticVfsProvider implements VFSProvider {
         return Ok(items);
       }
 
-      // The shelf (builtins/games/shelf.ts): the commands on it that exist.
+      // The shelf's toys and games that exist (builtins/games/shelf.ts); its tools are in /usr/bin.
       if (effectivePath === "/usr/games") {
-        const items: VFSItem[] = gamesShelf_names(commandSummary_get).map((name: string): VFSItem => ({
+        const items: VFSItem[] = gamesFolder_names(commandSummary_get).map((name: string): VFSItem => ({
           name,
           type: "plugin",
           size: 0,
@@ -83,8 +83,10 @@ export class StaticVfsProvider implements VFSProvider {
         return Ok([{ name: "NEWS", type: "file", size: 0, owner: "root", date: new Date().toISOString() }]);
       }
 
+      // Every builtin but the toys and games, which are in /usr/games alone, as on BSD.
       if (effectivePath === "/usr/bin") {
-        const builtinNames: string[] = builtinCommands_list();
+        const games: Set<string> = new Set<string>(gamesFolder_names(commandSummary_get));
+        const builtinNames: string[] = builtinCommands_list().filter((name: string): boolean => !games.has(name));
         const items: VFSItem[] = builtinNames.map((name: string) => ({
           name,
           type: "plugin",

@@ -7,8 +7,10 @@
  * @module
  */
 
-import { commandHelp_get } from '../../../builtins/help.js';
 import { Result, Ok, Err, errorStack } from '@fnndsc/fond';
+
+import { gamesFolder_names } from '../../../builtins/games/shelf.js';
+import { commandHelp_get, commandSummary_get } from '../../../builtins/help.js';
 
 /**
  * Reads virtual file content under command and builtin static paths.
@@ -28,6 +30,12 @@ export async function staticVfs_read(pathStr: string, prefix: string): Promise<R
 
     if (prefix === "/usr/bin" || prefix === "/usr/games") {
       const commandName: string = effectivePath.substring(`${prefix}/`.length);
+      // Each command is in one folder: a toy or game in /usr/games, every other builtin in /usr/bin.
+      const inGames: boolean = gamesFolder_names(commandSummary_get).includes(commandName);
+      if (inGames !== (prefix === "/usr/games")) {
+        errorStack.stack_push("error", `No such command in ${prefix}: ${commandName}`);
+        return Err();
+      }
       const helpStr: string | undefined = commandHelp_get(commandName);
       if (helpStr !== undefined) {
         return Ok(helpStr);

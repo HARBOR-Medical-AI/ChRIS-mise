@@ -78,7 +78,7 @@
     "@typescript-eslint/restrict-template-expressions": 455,
     "@typescript-eslint/return-await": 2,
     "import/first": 42,
-    "import/order": 790,
+    "import/order": 787,
     "jsdoc/check-param-names": 57,
     "jsdoc/check-tag-names": 255,
     "jsdoc/no-multi-asterisks": 1,
