@@ -19,10 +19,10 @@
  */
 import { screen, table_render } from '@fnndsc/chili/screen/screen.js';
 import { list_applySort } from '@fnndsc/chili/utils/sort.js';
-import { path_extractPluginInstanceID, procCache_get, procCheckpointKeeping_get, feedStatus_deriveFromCounts, procLayout_get, procLayout_set, procLayoutName_check, procLayoutPositions_check, type ProcLayoutRecord, type ProcCacheLifecycle, type ProcFeed, type ProcFeedScopeCounts, type ProcInstance, type ProcWarmupProgress, type SingleContext, feedTags_readByFeed } from '@fnndsc/cumin';
+import { INSTANCE_PAGE_TIMEOUT_MS, path_extractPluginInstanceID, procCache_get, procCheckpointKeeping_get, feedStatus_deriveFromCounts, procLayout_get, procLayout_set, procLayoutName_check, procLayoutPositions_check, type ProcLayoutRecord, type ProcCacheLifecycle, type ProcFeed, type ProcFeedScopeCounts, type ProcInstance, type ProcWarmupProgress, type SingleContext, feedTags_readByFeed } from '@fnndsc/cumin';
 import { type Result, errorStack } from '@fnndsc/fond';
 import { FEED_LIST_MODEL_KIND, PROC_JUMP_MODEL_KIND, type ProcJumpModel, PROC_LAYOUT_MODEL_KIND, PROC_UNIVERSE_MODEL_KIND, type FeedListModel, type ProcLayoutModel, type ProcUniverseModel, type CommandEnvelope, envelope_ok, envelope_error, feedId_parse, feedRef_parse, feedPath_isData, feedProc_path } from '@fnndsc/menu';
-import { context_getSingle, procCache_refresh, procFeed_ensureLoaded, procFeed_probe, procTarget_locate, type ProcLocation, procFeed_refreshStart, type FeedTopologyReadiness, procRoster_sync, procTopologyCatchup_status, procPipelineBackfill_status, procRoster_syncStart, procTopology_await, procTopology_retry, procTopology_status, procTopology_warmup, jobs_find, type ProcTopologyStatus } from '@fnndsc/salsa';
+import { context_getSingle, procCache_refresh, procFeed_ensureLoaded, procFeed_probe, procTarget_locate, type ProcLocation, procFeed_refreshStart, type FeedTopologyReadiness, procRoster_sync, procTopologyCatchup_status, procPipelineBackfill_status, procRoster_syncStart, procTopology_await, procTopology_retry, procTopology_status, procTopology_warmup, procTopologyPage_lastMs, jobs_find, type ProcTopologyStatus } from '@fnndsc/salsa';
 import chalk from 'chalk';
 
 import { feedTotals_derive } from './feedTotals.js';
@@ -34,7 +34,7 @@ import {
 import { procWatch_add, procWatch_remove, procWatch_list, watchSubject_parse, type ProcWatchEntry } from './procWatch.js';
 import { universeLayout_underWay, universeLayouts_warm } from '../chris/universeLayout.js';
 import { command_declare, type CommandArguments, type CommandGrammar, type SubcommandArguments } from '../core/commandDeclaration.js';
-import { procKeeping_describe, type ProcKeepingLine } from '../core/warmupFailures.js';
+import { procKeeping_describe, topologyRetry_describe, type ProcKeepingLine } from '../core/warmupFailures.js';
 import { spinner } from '../lib/spinner.js';
 import { builtin_cd } from './fs/cd.js';
 import { feedIndexing_envelope } from './res/feed.diagram.js';
@@ -80,7 +80,7 @@ async function procWarmup_guard(command: string, force: boolean): Promise<Comman
   const progress: ProcWarmupProgress = cache.warmupProgress_get();
   const topology: ProcTopologyStatus = procTopology_status();
   if (cache.lifecycle_get().checkpointAt && !force) return null;
-  if (!progress.active && topology.state !== 'running' && topology.state !== 'failed') return null;
+  if (!progress.active && topology.state !== 'running' && topology.state !== 'retrying' && topology.state !== 'failed') return null;
 
   if (topology.state === 'failed') {
     exitCode_set(1);
@@ -97,11 +97,12 @@ async function procWarmup_guard(command: string, force: boolean): Promise<Comman
     ? Math.min(99, Math.floor((progress.loaded / progress.total) * 100))
     : 0;
   const count: string = progress.total > 0
-    ? `${progress.loaded}/${progress.total}, ${percent}%`
+    ? `${progress.loaded}/${progress.total} feeds, ${percent}%`
     : 'initializing';
+  const retrying: string = topology.retry !== undefined ? `, ${topologyRetry_describe(topology.retry)}` : '';
   exitCode_set(1);
   return envelope_error('', undefined,
-    `${chalk.yellow(`proc: the visible-job index is still warming (${count}).`)}\n` +
+    `${chalk.yellow(`proc: the visible-job index is still warming (${count}${retrying}).`)}\n` +
     'This query could return incomplete results.\n\n' +
     'Wait for warm-up to finish, or run:\n' +
     `  ${command} --force\n\n` +
@@ -277,13 +278,17 @@ async function procRefresh_handle(feedArg: string | undefined): Promise<CommandE
 }
 
 /**
- * Resumes the session's failed global topology sweep at its failed page.
+ * Cuts a retrying topology index's pause short, or resumes an index that ended in failure.
  *
  * @returns An envelope confirming the retained progress, or a clear error when
  * there is no failed sweep to retry.
  */
 function procRetry_handle(): CommandEnvelope {
   const topology: ProcTopologyStatus = procTopology_status();
+  if (topology.state === 'retrying') {
+    void procTopology_retry().catch((): void => { /* surfaced by proc topology status */ });
+    return envelope_ok(`${chalk.green(`/proc topology retry ${String(topology.retry?.attempt ?? 1)} begins now`)}\n`);
+  }
   if (topology.state !== 'failed') {
     exitCode_set(1);
     return envelope_error('', undefined, `${chalk.yellow('proc retry: no failed topology sweep to retry')}\n`);
@@ -748,6 +753,9 @@ function procWarmupLine_format(cache: ProcCache, warmup: ProcWarmupProgress, top
   if (topology.state === 'failed') {
     return chalk.red(`failed${topology.failure ? `: ${topology.failure}` : ''}`);
   }
+  if (topology.state === 'retrying' && topology.retry !== undefined) {
+    return chalk.yellow(`retrying: ${topologyRetry_describe(topology.retry)} (page timeout ${String(INSTANCE_PAGE_TIMEOUT_MS / 1000)} s)`);
+  }
   if (topology.state === 'running' || warmup.active) {
     return chalk.yellow(warmup.active ? 'in progress' : 'initializing');
   }
@@ -764,6 +772,17 @@ function procWarmupLine_format(cache: ProcCache, warmup: ProcWarmupProgress, top
 function procJobCount_format(cache: ProcCache, warmup: ProcWarmupProgress): string {
   if (warmup.total > 0) return `${warmup.loaded}/${warmup.total}`;
   return cache.warmupComplete ? `${warmup.loaded}/0` : `${warmup.loaded}/?`;
+}
+
+/**
+ * Formats the last instance page's time for `proc stat`: seconds, beside the page timeout it is held to.
+ *
+ * @param lastMs - The last page's time, or null before one landed.
+ * @returns The line's value.
+ */
+function procPageTime_format(lastMs: number | null): string {
+  const limit: string = `timeout ${String(INSTANCE_PAGE_TIMEOUT_MS / 1000)} s`;
+  return lastMs === null ? `none yet (${limit})` : `${(lastMs / 1000).toFixed(1)} s (${limit})`;
 }
 
 /**
@@ -786,8 +805,10 @@ async function procCacheSummary_render(cache: ProcCache): Promise<CommandEnvelop
   rendered += `    user         : ${chalk.cyan(String(counts.user))}\n`;
   rendered += `    public       : ${chalk.cyan(String(counts.public))}\n`;
   rendered += `    shared       : ${chalk.cyan(String(counts.shared))}\n`;
-  rendered += `  jobs loaded    : ${chalk.cyan(jobCount)}\n`;
+  rendered += `  feeds indexed  : ${chalk.cyan(jobCount)}\n`;
+  rendered += `  jobs indexed   : ${chalk.cyan(String(cache.instances_count()))}\n`;
   rendered += `  topology sweep : ${warmupLine}\n`;
+  rendered += `  last page      : ${chalk.cyan(procPageTime_format(procTopologyPage_lastMs()))}\n`;
   // Feeds the roster gained after the sweep land behind the prompt, one
   // walk at a time; while any wait, the readout says so.
   const catchup = procTopologyCatchup_status();

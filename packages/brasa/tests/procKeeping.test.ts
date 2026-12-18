@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from '@jest/globals';
 import { procKeeping_describe } from '../src/core/warmupFailures.js';
-import { keepingFailure_merge } from '../src/core/warmupFailures.js';
+import { keepingFailure_merge, topologyRetry_describe } from '../src/core/warmupFailures.js';
 
 describe('whether the /proc index is kept on disk', () => {
   it('says kept, and when it was last written', () => {
@@ -21,6 +21,20 @@ describe('whether the /proc index is kept on disk', () => {
   it('says not kept, and why', () => {
     expect(procKeeping_describe({ kept: false, why: 'the session names no identity to keep it under' }))
       .toEqual({ text: 'not kept: the session names no identity to keep it under', tone: 'warn' });
+  });
+
+  it('says what is on disk while saving works: size, feeds saved, and the time of the last write', () => {
+    const writtenAt: Date = new Date();
+    writtenAt.setHours(15, 38, 0, 0);
+    expect(procKeeping_describe({ kept: true, bytes: 1_363_149, feeds: 5035, writtenAt: writtenAt.toISOString() }))
+      .toEqual({ text: '1.3 MB · 5,035 feeds · 15:38', tone: 'ok' });
+  });
+
+  it('says the retry of the topology index: the try, its time, and what failed', () => {
+    const nextAt: Date = new Date();
+    nextAt.setHours(15, 42, 10, 0);
+    expect(topologyRetry_describe({ attempt: 3, error: 'no server response', nextAt: nextAt.getTime() }))
+      .toBe('retry 3 at 15:42:10 — no server response');
   });
 
   it('says a failed write before anything else', () => {

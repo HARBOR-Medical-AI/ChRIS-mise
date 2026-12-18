@@ -20,6 +20,7 @@ import {
   procCheckpoint_watch,
   procCheckpointKeeping_get,
   procCheckpointKeeping_refuse,
+  procCheckpointKeeping_listen,
 } from '../src/cache/procCheckpoint';
 import { errorStack } from '../src/error/errorStack';
 
@@ -412,6 +413,51 @@ describe('a sweep that outlasts the daemon', () => {
     expect(await readdir(root)).toEqual([]);
     expect(procCheckpointKeeping_get()).toEqual({ kept: true });
     watch_stop();
+  });
+});
+
+describe('what is on disk', () => {
+  /** The bytes and feed files in the folder, read from the disk itself. */
+  async function folder_measure(): Promise<{ bytes: number; feeds: number }> {
+    const names: string[] = (await readdir(dir)).filter((name: string): boolean => name === 'roster.json' || /^feed-\d+\.json$/.test(name));
+    let bytes: number = 0;
+    for (const name of names) bytes += (await stat(join(dir, name))).size;
+    return { bytes, feeds: names.filter((name: string): boolean => name.startsWith('feed-')).length };
+  }
+
+  it('is counted as the writer writes and removes, from what the folder held when it started', async () => {
+    // A restored checkpoint: the roster and feed 9 are on disk before the writer starts.
+    procCache_get().feed_add(feed_create(9));
+    procCache_get().instance_add({ id: 90, feedID: 9, parentID: null, pluginName: 'pl-root', params: null, status: 'finishedSuccessfully' });
+    procCache_get().topologyLoaded_mark(9);
+    await procCheckpoint_save(identity, root);
+    const heard: number[] = [];
+    const listen_stop: () => void = procCheckpointKeeping_listen((kept): void => { if (kept.feeds !== undefined) heard.push(kept.feeds); });
+    const watch_stop: () => void = procCheckpoint_watch(identity, root, 5, 20);
+    await eventually(async (): Promise<void> => {
+      expect(procCheckpointKeeping_get()).toMatchObject({ kept: true, ...(await folder_measure()), writtenAt: expect.any(String) });
+    });
+    expect(procCheckpointKeeping_get().feeds).toBe(1);
+
+    // A second feed lands, then the first is let go: the tally follows without reading the folder again.
+    procCache_get().lifecycle_set('current');
+    procCache_get().feed_add(feed_create(10));
+    procCache_get().instance_add({ id: 100, feedID: 10, parentID: null, pluginName: 'pl-root', params: null, status: 'finishedSuccessfully' });
+    procCache_get().topologyLoaded_mark(10);
+    await eventually(async (): Promise<void> => {
+      expect(await shardNames()).toEqual(['feed-10.json', 'feed-9.json']);
+      expect(procCheckpointKeeping_get()).toMatchObject(await folder_measure());
+    });
+    procCache_get().feedTopology_evict(9);
+    await eventually(async (): Promise<void> => {
+      expect(await shardNames()).toEqual(['feed-10.json']);
+      expect(procCheckpointKeeping_get()).toMatchObject({ ...(await folder_measure()), feeds: 1 });
+    });
+    expect(heard.length).toBeGreaterThan(0);
+    listen_stop();
+    watch_stop();
+    // No writer, no tally.
+    expect(procCheckpointKeeping_get().bytes).toBeUndefined();
   });
 });
 

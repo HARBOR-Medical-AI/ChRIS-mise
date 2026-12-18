@@ -10,7 +10,7 @@ import { cuminMock_install } from './support/cuminMock.js';
 
 // The parse alone is under test: nothing here reaches CUBE or the disk.
 cuminMock_install(() => Object.fromEntries([
-  'listCache_get', 'seriesStorage_resolveMany', 'procLayout_get', 'procLayout_set', 'procCache_get', 'feedStatus_deriveFromCounts', 'feedTags_readByFeed', 'path_extractFeedID', 'path_extractPluginInstanceID', 'path_isInFeed', 'procLayoutName_check', 'procLayoutPositions_check', 'procCheckpointKeeping_get',
+  'listCache_get', 'seriesStorage_resolveMany', 'procLayout_get', 'procLayout_set', 'procCache_get', 'feedStatus_deriveFromCounts', 'feedTags_readByFeed', 'path_extractFeedID', 'path_extractPluginInstanceID', 'path_isInFeed', 'procLayoutName_check', 'procLayoutPositions_check', 'procCheckpointKeeping_get', 'INSTANCE_PAGE_TIMEOUT_MS',
 ].map((name: string): [string, unknown] => [name, jest.fn()])));
 jest.unstable_mockModule('@fnndsc/chili/commands/fs/touch.js', () => ({ files_touch: jest.fn() }));
 jest.unstable_mockModule('@fnndsc/chili/commands/fs/mkdir.js', () => ({ files_mkdir: jest.fn() }));

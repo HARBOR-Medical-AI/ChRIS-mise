@@ -852,10 +852,27 @@ export const promptContextSchema = z.object({
       groups: z.array(z.object({ plugin: z.string(), count: z.number(), errored: z.number().default(0), status: z.string(), parent: z.number().nullable() })).default([]),
     })).optional(),
     roster: z.enum(['delta', 'full']).optional(),
+    /** What `loaded`/`total` count: feeds (the index is built feed by feed); absent means jobs (older daemons). */
+    unit: z.enum(['jobs', 'feeds']).optional(),
+    /** The index's retry after a failed walk: the try, the last failure, and when the next try begins (epoch ms). */
+    retry: z.object({
+      attempt: z.number(),
+      error: z.string(),
+      nextAt: z.number(),
+    }).optional(),
   }).optional(),
   procIndex: z.object({
     jobs: z.number(),
     feeds: z.number(),
+  }).optional(),
+  /**
+   * What of the /proc index is on disk while a writer keeps it: its bytes,
+   * the feeds saved, and the last write (ISO 8601). Optional, so an older daemon still parses here.
+   */
+  procOnDisk: z.object({
+    bytes: z.number(),
+    feeds: z.number(),
+    writtenAt: z.string(),
   }).optional(),
   /**
    * Warm-up steps that failed behind the prompt and have not since

@@ -16,7 +16,7 @@
  * The watcher persists what changed, throttled per shard: a shard is
  * written no more than once per {@link PROC_CHECKPOINT_FLOOR_MS}, and never
  * later than that after its first pending mutation. It keeps the index from
- * the moment its feed list is whole, not from the end of the global sweep:
+ * the moment its feed list is whole, not from the end of the topology index:
  * an identity that sees every feed (an admin on a CUBE of a million jobs)
  * sweeps for days, and a daemon restarted inside that had written nothing.
  * Until the sweep ends, only the roster and the feeds whose topology is
@@ -34,8 +34,8 @@
  * @module
  */
 import { createHash } from 'crypto';
-import { promises as fs } from 'fs';
-import { dirname, join } from 'path';
+import { promises as fs, type Stats } from 'fs';
+import { basename, dirname, join } from 'path';
 
 import { xdgDir_resolve, recordFile_writeAsync, type RecordWrite } from '@fnndsc/fond';
 
@@ -147,10 +147,124 @@ export interface ProcCheckpointKeeping {
   writtenAt?: string;
   /** What the last write's failure said; cleared by the next write that lands. */
   failure?: string;
+  /** Bytes of the index on disk (the roster and every feed's file), once any is there. */
+  bytes?: number;
+  /** Feeds whose file is on disk, once any is there. */
+  feeds?: number;
 }
 
 /** The session's keeping, as the writer last left it. */
 let keeping: ProcCheckpointKeeping = { kept: false, why: 'no checkpoint writer was started' };
+
+/** The index files in the watched folder, by name, with their sizes: kept as the writer writes, never re-read. */
+interface KeptFolder {
+  /** The folder. */
+  dir: string;
+  /** Each index file's size in bytes. */
+  sizes: Map<string, number>;
+  /** Their sum. */
+  bytes: number;
+  /** How many are a feed's file. */
+  feeds: number;
+}
+
+/** The watched folder's tally, or null while no writer is armed. */
+let keptFolder: KeptFolder | null = null;
+
+/** Who hears each change to the keeping: a host's readout says the first write. */
+const keepingListeners: Set<(keeping: ProcCheckpointKeeping) => void> = new Set();
+
+/**
+ * Hears each change to what is kept on disk: a write that lands, or the
+ * folder's tally once it is read at the writer's start.
+ *
+ * @param listener - Called with the keeping as it now stands.
+ * @returns Stops listening.
+ *
+ * @example
+ * const stop: () => void = procCheckpointKeeping_listen((kept) => log(kept.bytes));
+ */
+export function procCheckpointKeeping_listen(listener: (keeping: ProcCheckpointKeeping) => void): () => void {
+  keepingListeners.add(listener);
+  return (): void => { keepingListeners.delete(listener); };
+}
+
+/** Tells every listener the keeping as it now stands. */
+function keeping_announce(): void {
+  const now: ProcCheckpointKeeping = procCheckpointKeeping_get();
+  for (const keeping_hear of keepingListeners) keeping_hear(now);
+}
+
+/**
+ * Notes one index file written or removed in the watched folder.
+ *
+ * @param path - The file.
+ * @param bytes - Its size now, or null when it was removed.
+ *
+ * @example
+ * keptFile_note('/cache/chell/proc/ab12/feed-7.json', 2048);
+ */
+function keptFile_note(path: string, bytes: number | null): void {
+  const folder: KeptFolder | null = keptFolder;
+  if (folder === null || dirname(path) !== folder.dir) return;
+  const name: string = basename(path);
+  const isShard: boolean = SHARD_PATTERN.test(name);
+  if (name !== ROSTER_FILE && !isShard) return;
+  const before: number | undefined = folder.sizes.get(name);
+  if (before !== undefined) {
+    folder.bytes -= before;
+    if (isShard) folder.feeds--;
+    folder.sizes.delete(name);
+  }
+  if (bytes === null) return;
+  folder.sizes.set(name, bytes);
+  folder.bytes += bytes;
+  if (isShard) folder.feeds++;
+}
+
+/**
+ * Reads the watched folder's sizes once, as the writer starts: what a
+ * restored checkpoint already holds. A file written since is not read over.
+ *
+ * @param folder - The tally to fill.
+ * @returns Resolves when the folder was read (or found missing).
+ */
+async function keptFolder_seed(folder: KeptFolder): Promise<void> {
+  let names: string[];
+  try {
+    names = await fs.readdir(folder.dir);
+  } catch {
+    return;
+  }
+  let newest: number = 0;
+  for (const name of names) {
+    if (name !== ROSTER_FILE && !SHARD_PATTERN.test(name)) continue;
+    if (folder.sizes.has(name)) continue;
+    const stat: Stats | null = await fs.stat(join(folder.dir, name)).catch((): null => null);
+    if (stat === null || keptFolder !== folder || folder.sizes.has(name)) continue;
+    keptFile_note(join(folder.dir, name), stat.size);
+    newest = Math.max(newest, stat.mtimeMs);
+  }
+  if (keptFolder !== folder) return;
+  if (keeping.writtenAt === undefined && newest > 0) keeping = { ...keeping, writtenAt: new Date(newest).toISOString() };
+  keeping_announce();
+}
+
+/**
+ * Arms the keeping for a writer that starts: the index is kept, and the
+ * tally of its folder begins. What is on disk is read once here and kept as
+ * the writer writes, so a readout never scans the folder.
+ *
+ * @param dir - The identity's checkpoint folder.
+ * @returns The tally, now the one in force.
+ */
+function keptFolder_arm(dir: string): KeptFolder {
+  keeping = { kept: true };
+  const folder: KeptFolder = { dir, sizes: new Map(), bytes: 0, feeds: 0 };
+  keptFolder = folder;
+  void keptFolder_seed(folder);
+  return folder;
+}
 
 /**
  * Says whether the /proc index is kept on disk, and how its last write went.
@@ -164,7 +278,9 @@ let keeping: ProcCheckpointKeeping = { kept: false, why: 'no checkpoint writer w
  * ```
  */
 export function procCheckpointKeeping_get(): ProcCheckpointKeeping {
-  return { ...keeping };
+  const folder: KeptFolder | null = keptFolder;
+  if (folder === null || folder.sizes.size === 0) return { ...keeping };
+  return { ...keeping, bytes: folder.bytes, feeds: folder.feeds };
 }
 
 /**
@@ -192,6 +308,7 @@ export function procCheckpointKeeping_refuse(why: string): void {
  */
 function keepingWrite_land(writtenAt: string): void {
   keeping = { kept: keeping.kept, ...(keeping.why !== undefined ? { why: keeping.why } : {}), writtenAt };
+  keeping_announce();
 }
 
 /**
@@ -561,7 +678,11 @@ function shardReadFault_name(error: unknown): string {
  * @returns Whether the commit is confirmed on disk.
  */
 async function json_write(path: string, value: unknown): Promise<RecordWrite> {
-  return recordFile_writeAsync(path, `${JSON.stringify(value)}\n`, { mode: 0o600 });
+  const text: string = `${JSON.stringify(value)}\n`;
+  const written: RecordWrite = await recordFile_writeAsync(path, text, { mode: 0o600 });
+  // In place, confirmed or not: the folder's tally counts what is there.
+  keptFile_note(path, Buffer.byteLength(text));
+  return written;
 }
 
 /** Ensures the checkpoint directory exists, private to the user. */
@@ -828,6 +949,7 @@ export async function procCheckpointFeed_save(
   // A feed still here whose topology was let go has nothing to keep.
   if (snapshot.instances.length === 0 && !snapshot.loaded && snapshot.dataFacts === undefined) {
     await fs.rm(path, { force: true });
+    keptFile_note(path, null);
     return;
   }
   await dir_ensure(dir);
@@ -880,7 +1002,9 @@ export async function procCheckpoint_save(
   if (began !== identityEpoch_get() || !confirmed) return;
   for (const name of await fs.readdir(dir)) {
     const match: RegExpMatchArray | null = SHARD_PATTERN.exec(name);
-    if (match && !kept.has(Number(match[1]))) await fs.rm(join(dir, name), { force: true });
+    if (!match || kept.has(Number(match[1]))) continue;
+    await fs.rm(join(dir, name), { force: true });
+    keptFile_note(join(dir, name), null);
   }
 }
 
@@ -912,7 +1036,7 @@ export function procCheckpoint_watch(
     procCheckpointKeeping_refuse('the identity changed before the writer started');
     return (): void => undefined;
   }
-  keeping = { kept: true };
+  const folder: KeptFolder = keptFolder_arm(procCheckpointDir_get(identity, root));
   const timers: Map<ShardKey, NodeJS.Timeout> = new Map();
   const lastWrite: Map<ShardKey, number> = new Map();
   // Layouts are kept beside the index this watcher keeps.
@@ -996,6 +1120,7 @@ export function procCheckpoint_watch(
 
   const watch_stop = (): void => {
     procCheckpointKeeping_refuse('the writer stopped: the identity changed');
+    if (keptFolder === folder) keptFolder = null;
     listener_remove();
     for (const timer of timers.values()) clearTimeout(timer);
     timers.clear();

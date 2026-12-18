@@ -11,9 +11,9 @@
  * @module
  */
 
-import { type ProcFeed, pace_get, procCheckpointKeeping_get, type CubePace, type ProcRosterSyncKind, SingleContext, procCache_get, type ProcCacheLifecycle, type ProcFeedLoadProgress, type ProcPromptProgress, type ProcPromptState, type ProcWarmupProgress, type ProcLandedFeed } from '@fnndsc/cumin';
+import { type ProcFeed, pace_get, procCheckpointKeeping_get, type ProcCheckpointKeeping, type CubePace, type ProcRosterSyncKind, SingleContext, procCache_get, type ProcCacheLifecycle, type ProcFeedLoadProgress, type ProcPromptProgress, type ProcPromptState, type ProcWarmupProgress, type ProcLandedFeed } from '@fnndsc/cumin';
 import type { ProcFeedPromptProgress } from '@fnndsc/menu';
-import { context_getSingle } from '@fnndsc/salsa';
+import { context_getSingle, procTopology_status, type ProcTopologyStatus } from '@fnndsc/salsa';
 
 import { jobsState_derive, type JobsState } from './jobsState.js';
 import { homePath_derive } from '../builtins/utils.js';
@@ -40,7 +40,9 @@ export interface SessionPromptContext {
   /** Present while /proc indexing is active, reconciling, or has failed. */
   procWarmup?: ProcPromptProgress;
   /** Steady-state index counts, present whenever the cache holds anything. */
-  procIndex?: { jobs: number; feeds: number };
+  procIndex?: Pick<ProcIndexSnapshot, 'jobs' | 'feeds'>;
+  /** What of the index is on disk, while a writer keeps it and its last write landed. */
+  procOnDisk?: ProcOnDisk;
   /** Calypso's declared host-control tiers, when it acts on its own host. */
   hostControl?: string[];
   /**
@@ -78,11 +80,41 @@ export function procIndex_snapshot(): ProcIndexSnapshot {
   const cache = procCache_get();
   const pace: CubePace | null = pace_get();
   return {
-    jobs: cache.warmupProgress_get().loaded,
+    jobs: cache.instances_count(),
     feeds: cache.feedScopeCounts_get('').total,
     ...(pace !== null ? { cube: { msPerPage: pace.msPerPage, samples: pace.samples } } : {}),
     state: jobsState_derive(cache.feeds_find('')),
   };
+}
+
+/**
+ * What of the /proc index is on disk.
+ *
+ * @example
+ * const kept: ProcOnDisk = { bytes: 1_363_149, feeds: 5035, writtenAt: '2026-12-18T15:38:00Z' };
+ */
+export interface ProcOnDisk {
+  /** Bytes of the roster and every feed's file. */
+  bytes: number;
+  /** Feeds whose file is on disk. */
+  feeds: number;
+  /** When the last write landed (ISO 8601). */
+  writtenAt: string;
+}
+
+/**
+ * What of the index is on disk, when a writer keeps it, a write has landed,
+ * and the last did not fail (a failed write is an `On disk` failure instead).
+ *
+ * @param keeping - The keeping as cumin last left it.
+ * @returns The three values, or undefined.
+ *
+ * @example
+ * procOnDisk_derive({ kept: true, bytes: 1_363_149, feeds: 5035, writtenAt: '2026-12-18T15:38:00Z' });
+ */
+export function procOnDisk_derive(keeping: ProcCheckpointKeeping): ProcOnDisk | undefined {
+  if (!keeping.kept || keeping.failure !== undefined || keeping.writtenAt === undefined || keeping.bytes === undefined) return undefined;
+  return { bytes: keeping.bytes, feeds: keeping.feeds ?? 0, writtenAt: keeping.writtenAt };
 }
 
 /** What the daemon heartbeats about the index, the pace and the lab's pulse. */
@@ -122,12 +154,15 @@ function procWarmupSegment_build(
   if (!sweeping && feedLoad === null && arrived.length === 0 && landed.length === 0 && roster === null) {
     return undefined;
   }
+  const topology: ProcTopologyStatus = procTopology_status();
   return {
     loaded: warmupRaw.loaded,
     total: warmupRaw.total,
     restored,
     state: procState,
     sweeping,
+    unit: 'feeds',
+    ...(topology.retry !== undefined ? { retry: topology.retry } : {}),
     ...(feedLoad !== null ? { feed: feeds[0], feeds } : {}),
     ...(arrived.length > 0 ? { arrived } : {}),
     ...(landed.length > 0 ? { landed } : {}),
@@ -190,12 +225,14 @@ export async function sessionPromptContext_build(
   const lifecycle: ProcCacheLifecycle = procCache_get().lifecycle_get();
   const restored: boolean = lifecycle.checkpointAt !== undefined;
   const [procState, sweeping] = procLifecycleFlags_derive(warmupRaw, lifecycle, restored);
-  const warmupFailures: WarmupFailure[] = keepingFailure_merge(warmupFailures_list(), procCheckpointKeeping_get().failure);
+  const keeping: ProcCheckpointKeeping = procCheckpointKeeping_get();
+  const warmupFailures: WarmupFailure[] = keepingFailure_merge(warmupFailures_list(), keeping.failure);
+  const procOnDisk: ProcOnDisk | undefined = procOnDisk_derive(keeping);
   const warmupPending: string[] = warmupPending_list();
   const procWarmup: ProcPromptProgress | undefined = procWarmupSegment_build(warmupRaw, restored, procState, sweeping);
   // Steady-state counts stay visible after warm-up settles: warmup progress
   // retains its final figures, and the feed map is the live index.
-  const procIndex = procIndexSegment_build(warmupRaw.loaded, context.user ?? undefined);
+  const procIndex = procIndexSegment_build(procCache_get().instances_count(), context.user ?? undefined);
 
   return {
     user:                  isOffline ? 'disconnected' : (context.user ?? 'disconnected'),
@@ -210,5 +247,6 @@ export async function sessionPromptContext_build(
     ...(warmupFailures.length > 0 ? { warmupFailures } : {}),
     ...(warmupPending.length > 0 ? { warmupPending } : {}),
     procIndex,
+    ...(procOnDisk !== undefined ? { procOnDisk } : {}),
   };
 }

@@ -31,7 +31,9 @@ interface TestFeed {
 }
 
 const procTopologyAwait_mock = jest.fn(async (): Promise<void> => undefined);
-let mockTopologyStatus: { state: 'idle' | 'running' | 'complete' | 'failed'; failure?: string } = { state: 'idle' };
+let mockTopologyStatus: { state: 'idle' | 'running' | 'retrying' | 'complete' | 'failed'; failure?: string; retry?: { attempt: number; error: string; nextAt: number } } = { state: 'idle' };
+/** How long the index's last instance page took. */
+let mockPageLastMs: number | null = null;
 const jobsFind_mock = jest.fn(async () => ({ ok: true, value: [] }));
 const contextGetSingle_mock = jest.fn(async () => ({ user: 'me' }));
 const procCacheRefresh_mock = jest.fn(async (): Promise<void> => undefined);
@@ -90,7 +92,7 @@ jest.unstable_mockModule('../src/chris/universeLayout.js', () => ({
 }));
 
 /** Whether the index is kept on disk, as `proc stat` reads it. */
-let mockKeeping: { kept: boolean; why?: string; writtenAt?: string; failure?: string } = { kept: true, writtenAt: '2026-12-16T18:25:00.000Z' };
+let mockKeeping: { kept: boolean; why?: string; writtenAt?: string; failure?: string; bytes?: number; feeds?: number } = { kept: true, writtenAt: '2026-12-16T18:25:00.000Z' };
 
 const mockLayouts: Map<string, { name: string; positions: Record<string, [number, number, number]>; writtenAt: string }> = new Map();
 
@@ -116,6 +118,7 @@ cuminMock_install(() => ({
     && Object.values(value as Record<string, unknown>).every((at) => Array.isArray(at) && at.length === 3 && at.every((v) => typeof v === 'number')),
   procLayout_get: async (name: string) => mockLayouts.get(name) ?? null,
   procCheckpointKeeping_get: () => ({ ...mockKeeping }),
+  INSTANCE_PAGE_TIMEOUT_MS: 120_000,
   procLayout_set: async (name: string, positions: Record<string, [number, number, number]>) => {
     const record = { name, positions, writtenAt: '2026-09-26T00:00:00.000Z' };
     mockLayouts.set(name, record);
@@ -143,6 +146,7 @@ jest.unstable_mockModule('@fnndsc/salsa', () => ({
   procTopology_warmup: procTopologyWarmup_mock,
   procTopology_retry: procTopologyRetry_mock,
   procTopology_status: jest.fn(() => ({ ...mockTopologyStatus })),
+  procTopologyPage_lastMs: jest.fn((): number | null => mockPageLastMs),
   procTopologyCatchup_status: mockCatchupStatus,
   procPipelineBackfill_status: mockBackfillStatus,
 }));
@@ -249,7 +253,7 @@ describe('proc warm-up policy', () => {
     const envelope: TestEnvelope = await proc_words(['jobs', 'list']);
 
     expect(envelope.status).toBe('error');
-    expect(envelope.renderedErr).toContain('visible-job index is still warming (25/100, 25%)');
+    expect(envelope.renderedErr).toContain('visible-job index is still warming (25/100 feeds, 25%)');
     expect(envelope.renderedErr).toContain('proc jobs list --force');
     expect(process.exitCode).toBe(1);
     expect(procTopologyAwait_mock).not.toHaveBeenCalled();
@@ -291,7 +295,7 @@ describe('proc warm-up policy', () => {
     const envelope: TestEnvelope = await proc_words(['find', 'dircopy']);
 
     expect(envelope.status).toBe('error');
-    expect(envelope.renderedErr).toContain('visible-job index is still warming (25/100, 25%)');
+    expect(envelope.renderedErr).toContain('visible-job index is still warming (25/100 feeds, 25%)');
     expect(envelope.renderedErr).toContain('proc find dircopy --force');
     expect(jobsFind_mock).not.toHaveBeenCalled();
   });
@@ -302,7 +306,7 @@ describe('proc warm-up policy', () => {
     const envelope: TestEnvelope = await proc_words(['feeds', 'segmentation']);
 
     expect(envelope.status).toBe('error');
-    expect(envelope.renderedErr).toContain('visible-job index is still warming (25/100, 25%)');
+    expect(envelope.renderedErr).toContain('visible-job index is still warming (25/100 feeds, 25%)');
     expect(envelope.renderedErr).toContain('proc feeds segmentation --force');
     expect(mockCache.feeds_find).not.toHaveBeenCalled();
   });
@@ -370,6 +374,33 @@ describe('proc warm-up policy', () => {
     mockKeeping = { kept: true, failure: 'ENOSPC' };
     expect((await proc_words(['stat'])).rendered).toContain('on disk        : write failed: ENOSPC');
     mockKeeping = { kept: true, writtenAt: '2026-12-16T18:25:00.000Z' };
+  });
+
+  it('says in proc stat what is on disk while saving works: size, feeds saved, and the last write', async () => {
+    const writtenAt: Date = new Date();
+    writtenAt.setHours(15, 38, 0, 0);
+    mockKeeping = { kept: true, bytes: 1_363_149, feeds: 5035, writtenAt: writtenAt.toISOString() };
+    expect((await proc_words(['stat'])).rendered).toContain('on disk        : 1.3 MB · 5,035 feeds · 15:38');
+    mockKeeping = { kept: true, writtenAt: '2026-12-16T18:25:00.000Z' };
+  });
+
+  it('says in proc stat that the index is retrying, with the try, its time, the failure and the page timeout', async () => {
+    const nextAt: Date = new Date();
+    nextAt.setHours(15, 42, 10, 0);
+    mockTopologyStatus = { state: 'retrying', retry: { attempt: 3, error: 'no server response', nextAt: nextAt.getTime() } };
+    mockPageLastMs = 9_400;
+    const rendered: string = (await proc_words(['stat'])).rendered;
+    expect(rendered).toContain('topology sweep : retrying: retry 3 at 15:42:10 — no server response (page timeout 120 s)');
+    expect(rendered).toContain('last page      : 9.4 s (timeout 120 s)');
+    mockPageLastMs = null;
+  });
+
+  it('cuts a retrying index\'s wait short on proc retry', async () => {
+    mockTopologyStatus = { state: 'retrying', retry: { attempt: 2, error: 'timeout', nextAt: Date.now() + 60_000 } };
+    const envelope: TestEnvelope = await proc_words(['retry']);
+    expect(envelope.status).toBe('ok');
+    expect(envelope.rendered).toContain('retry 2 begins now');
+    expect(procTopologyRetry_mock).toHaveBeenCalledTimes(1);
   });
 
   it('reports initializing and failed topology lifecycle in proc stat', async () => {

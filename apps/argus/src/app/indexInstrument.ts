@@ -1,7 +1,7 @@
 /**
  * @file The INDEX instrument: index movement, on the header's resting face.
  *
- * Index movement no command announces — the global sweep, one feed's
+ * Index movement no command announces — the topology index, one feed's
  * first-visit walk, roster arrivals — is annunciated on the prompt and on
  * the status line as text. This instrument is where it is READ: a
  * permanent row on the resting face that says the index is current when
@@ -13,7 +13,7 @@
  * @module
  */
 
-import type { PromptContext, JobsStateTelemetry } from '@fnndsc/menu';
+import { procOnDisk_format, type PromptContext, type JobsStateTelemetry } from '@fnndsc/menu';
 
 /** What a press on the instrument does. */
 export interface IndexInstrumentActs {
@@ -42,6 +42,16 @@ interface IndexRow {
 function eta_format(ms: number): string {
   if (ms >= 60_000) return `${Math.max(1, Math.round(ms / 60_000))} MIN`;
   return `${Math.max(1, Math.round(ms / 1000))} S`;
+}
+
+/**
+ * A moment as the reader's clock says it.
+ *
+ * @param epochMs - The moment, in epoch milliseconds.
+ * @returns `15:42:10`.
+ */
+function clock_format(epochMs: number): string {
+  return new Date(epochMs).toLocaleTimeString('en-GB', { hour12: false });
 }
 
 /** A count for a readout: thin-space groups, as the listing shows sizes. */
@@ -153,6 +163,7 @@ export class IndexInstrument {
 
     // The index row: what the index holds and whether anything ails it.
     rows.push(this.indexRow_compose(warmup, failures, sweeping));
+    rows.push(...this.onDiskRows_compose(failures));
 
     // The lab's pulse: what is running, what waits, what went wrong. The
     // errored figure is a press: it opens the roster filtered to those feeds.
@@ -204,7 +215,7 @@ export class IndexInstrument {
    *
    * @param warmup - The warmup the context carries.
    * @param failures - The warmups that failed.
-   * @param sweeping - Whether the global sweep runs.
+   * @param sweeping - Whether the topology index is being built.
    * @returns The row.
    */
   private indexRow_compose(warmup: PromptContext['procWarmup'], failures: NonNullable<PromptContext['warmupFailures']>, sweeping: boolean): IndexRow {
@@ -220,18 +231,7 @@ export class IndexInstrument {
         degraded: true,
       };
     } else if (sweeping && warmup !== undefined) {
-      const state: string = (warmup.state ?? 'cold').toUpperCase();
-      return {
-        label: 'INDEX',
-        bar: {
-          loaded: warmup.loaded,
-          total: warmup.total ?? 0,
-          state: warmup.state === 'failed' ? 'failed' : 'running',
-        },
-        value: `SWEEP ${count_format(warmup.loaded)} / ${warmup.total !== undefined ? count_format(warmup.total) : '?'} · ${state}`,
-        title: 'The global topology sweep: every plugin instance CUBE holds, walked page by page.',
-        degraded: warmup.state === 'failed',
-      };
+      return this.sweepRow_compose(warmup);
     } else {
       return {
         label: 'INDEX',
@@ -241,6 +241,60 @@ export class IndexInstrument {
         degraded: false,
       };
     }
+  }
+
+  /**
+   * The INDEX row while the index is being built: feeds indexed of all of them (jobs, from an older daemon), and,
+   * while a failed walk waits to be tried again, RETRYING with the try and its time: a retry is the index going on,
+   * never a failure, so the bar keeps its running hue.
+   *
+   * @param warmup - The warmup the context carries.
+   * @returns The row.
+   */
+  private sweepRow_compose(warmup: NonNullable<PromptContext['procWarmup']>): IndexRow {
+    const total: string = warmup.total !== undefined ? count_format(warmup.total) : '?';
+    const counted: string = warmup.unit === 'feeds'
+      ? `FEEDS ${count_format(warmup.loaded)} / ${total} INDEXED`
+      : `SWEEP ${count_format(warmup.loaded)} / ${total}`;
+    const bar: IndexRow['bar'] = { loaded: warmup.loaded, total: warmup.total ?? 0, state: warmup.state === 'failed' ? 'failed' : 'running' };
+    if (warmup.retry !== undefined && warmup.state !== 'failed') {
+      const at: string = clock_format(warmup.retry.nextAt);
+      return {
+        label: 'INDEX',
+        bar,
+        value: `${counted} · RETRYING · TRY ${String(warmup.retry.attempt)} AT ${at}`,
+        title: `A feed's walk failed: ${warmup.retry.error}. Every walk pauses and tries again at ${at} (try ${String(warmup.retry.attempt)}); the other feeds go on after it. \`proc retry\` tries now.`,
+        degraded: false,
+      };
+    }
+    return {
+      label: 'INDEX',
+      bar,
+      value: `${counted} · ${(warmup.state ?? 'cold').toUpperCase()}`,
+      title: warmup.unit === 'feeds'
+        ? 'The topology index: every roster feed\'s jobs, read feed by feed.'
+        : 'The global topology sweep: every plugin instance CUBE holds, walked page by page.',
+      degraded: warmup.state === 'failed',
+    };
+  }
+
+  /**
+   * The ON DISK row: what of the index is kept on disk, while saving works. A failed write is the INDEX row's
+   * FAILED: ON DISK instead, so the row is not drawn then.
+   *
+   * @param failures - The warmups that failed.
+   * @returns The row, or none.
+   */
+  private onDiskRows_compose(failures: NonNullable<PromptContext['warmupFailures']>): IndexRow[] {
+    const kept = this.context?.procOnDisk;
+    if (kept === undefined || failures.some((f): boolean => f.label === 'On disk')) return [];
+    return [{
+      label: 'ON DISK',
+      bar: null,
+      value: procOnDisk_format(kept),
+      title: `The /proc index kept on disk: its size, the feeds saved, and the last write (${kept.writtenAt}). A daemon that restarts takes it back and walks only the feeds it lacks.`,
+      degraded: false,
+    }];
   }
 
   /**

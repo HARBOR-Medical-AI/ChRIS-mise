@@ -39,6 +39,25 @@ export interface ProcPromptProgress {
   arrived?: number[];
   /** Feeds whose topology landed in the index lately, each as it stands there. */
   landed?: ProcLandedPromptFeed[];
+  /** What `loaded`/`total` count: feeds (the index is built feed by feed); absent means jobs (older daemons). */
+  unit?: 'jobs' | 'feeds';
+  /** The index's retry after a failed walk, while it waits or tries again. */
+  retry?: ProcPromptRetry;
+}
+
+/**
+ * The /proc index's retry, on the prompt.
+ *
+ * @example
+ * const retry: ProcPromptRetry = { attempt: 2, error: 'timeout', nextAt: Date.now() + 10_000 };
+ */
+export interface ProcPromptRetry {
+  /** The try that comes next, from 1 since the last feed that landed. */
+  attempt: number;
+  /** What the last failed walk said. */
+  error: string;
+  /** When the next try begins, in epoch milliseconds. */
+  nextAt: number;
 }
 
 /**

@@ -10,11 +10,13 @@
  * daemon listens before its warm-up ends, and a surface that attaches
  * meanwhile is told what the session is still warming.
  *
- * Kept free of imports so it can be unit tested; the engine graph cannot
- * be loaded under jest.
+ * Kept free of engine imports so it can be unit tested; the engine graph
+ * cannot be loaded under jest. It reads only `@fnndsc/menu`'s on-disk line.
  *
  * @module
  */
+
+import { procOnDisk_format } from '@fnndsc/menu';
 
 /** One warm-up step that failed and has not since succeeded. */
 export interface WarmupFailure {
@@ -136,6 +138,10 @@ export interface ProcKeeping {
   writtenAt?: string;
   /** What the last write's failure said. */
   failure?: string;
+  /** Bytes of the index on disk, once any is there. */
+  bytes?: number;
+  /** Feeds whose file is on disk, once any is there. */
+  feeds?: number;
 }
 
 /**
@@ -162,14 +168,44 @@ export interface ProcKeepingLine {
  * @returns The line and its tone.
  *
  * @example
- * procKeeping_describe({ kept: true, writtenAt: '2026-12-16T18:25:00Z' });
- * // { text: 'kept, last written 2026-12-16T18:25:00Z', tone: 'ok' }
+ * procKeeping_describe({ kept: true, bytes: 1_363_149, feeds: 5035, writtenAt: '2026-12-18T15:38:00Z' });
+ * // { text: '1.3 MB · 5,035 feeds · 15:38', tone: 'ok' }
  */
 export function procKeeping_describe(keeping: ProcKeeping): ProcKeepingLine {
   if (keeping.failure !== undefined) return { text: `write failed: ${keeping.failure}`, tone: 'warn' };
   if (!keeping.kept) return { text: `not kept: ${keeping.why ?? 'no writer was armed'}`, tone: 'warn' };
   if (keeping.writtenAt === undefined) return { text: 'kept, nothing written yet (the feed list is still being read)', tone: 'ok' };
-  return { text: `kept, last written ${keeping.writtenAt}`, tone: 'ok' };
+  if (keeping.bytes === undefined) return { text: `kept, last written ${keeping.writtenAt}`, tone: 'ok' };
+  return { text: procOnDisk_format({ bytes: keeping.bytes, feeds: keeping.feeds ?? 0, writtenAt: keeping.writtenAt }), tone: 'ok' };
+}
+
+/**
+ * The topology index's retry, as a readout says it.
+ *
+ * @example
+ * const retry: TopologyRetry = { attempt: 2, error: 'timeout', nextAt: Date.now() + 10_000 };
+ */
+export interface TopologyRetry {
+  /** The try that comes next. */
+  attempt: number;
+  /** What the last failed walk said. */
+  error: string;
+  /** When the next try begins, in epoch milliseconds. */
+  nextAt: number;
+}
+
+/**
+ * Says one retry of the topology index: the try, the local time of the next
+ * try, and the last failure.
+ *
+ * @param retry - The retry.
+ * @returns The words.
+ *
+ * @example
+ * topologyRetry_describe({ attempt: 2, error: 'timeout', nextAt }); // 'retry 2 at 15:42:10 — timeout'
+ */
+export function topologyRetry_describe(retry: TopologyRetry): string {
+  return `retry ${String(retry.attempt)} at ${new Date(retry.nextAt).toLocaleTimeString('en-GB', { hour12: false })} — ${retry.error}`;
 }
 
 /** Forgets every recorded failure and running step (tests, and a session starting over). */

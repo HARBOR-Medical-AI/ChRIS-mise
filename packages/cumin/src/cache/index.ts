@@ -90,6 +90,7 @@ export {
   procCheckpoint_watch,
   procCheckpointKeeping_get,
   procCheckpointKeeping_refuse,
+  procCheckpointKeeping_listen,
   procLayout_get,
   procLayout_set,
   procLayoutHome_set,

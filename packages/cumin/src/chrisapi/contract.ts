@@ -585,14 +585,17 @@ export async function publicFeedsPage_get(
  *
  * @param client - Connected chrisapi client.
  * @param params - CUBE search/pagination params (feed_id, id, plugin_name, ...).
+ * @param timeoutMs - How long to wait for the page; chrisapi's 30 s default when omitted.
  * @returns The typed instance page.
  * @throws {Error} Propagates chrisapi/network errors.
  */
 export async function pluginInstancesPage_get(
   client: Client,
   params: Record<string, unknown>,
+  timeoutMs?: number,
 ): Promise<ListPage<PluginInstanceData>> {
-  return listPage_wrap(PLUGIN_INSTANCE_ROW_SHAPE, await resource_call(client, WIRE_PAGE_SHAPE, 'getPluginInstances', params),
+  const args: unknown[] = timeoutMs === undefined ? [params] : [params, timeoutMs];
+  return listPage_wrap(PLUGIN_INSTANCE_ROW_SHAPE, await resource_call(client, WIRE_PAGE_SHAPE, 'getPluginInstances', ...args),
   );
 }
 

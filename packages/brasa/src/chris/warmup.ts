@@ -25,16 +25,16 @@
  *
  * @module
  */
-import { errorStack, listCache_get, listCheckpoint_restore, listCheckpoint_watch, procCache_get, procCheckpointKeeping_get, procCheckpointKeeping_refuse, procCheckpoint_restore, procCheckpoint_watch, queryIndex_sweep, queryIndexCheckpoint_finish, queryIndexCheckpoint_hold, queryIndexCheckpoint_restore, queryIndexCheckpoint_save, queryIndexCheckpoint_watch, type ListCheckpointRestoreResult, type ProcCheckpointKeeping, type ProcCheckpointRestoreResult, type ProcWarmupProgress, type QueryIndexRestoreResult, type QuerySweepResult, type Result, type StackMessage } from '@fnndsc/cumin';
+import { errorStack, listCache_get, listCheckpoint_restore, listCheckpoint_watch, procCache_get, procCheckpointKeeping_get, procCheckpointKeeping_refuse, procCheckpointKeeping_listen, procCheckpoint_restore, procCheckpoint_watch, queryIndex_sweep, queryIndexCheckpoint_finish, queryIndexCheckpoint_hold, queryIndexCheckpoint_restore, queryIndexCheckpoint_save, queryIndexCheckpoint_watch, type ListCheckpointRestoreResult, type ProcCheckpointKeeping, type ProcCheckpointRestoreResult, type QueryIndexRestoreResult, type QuerySweepResult, type Result, type StackMessage } from '@fnndsc/cumin';
 import { identityName_spell, identityScope_run } from '@fnndsc/cumin/identity-epoch';
 import type { ListingItem } from '@fnndsc/menu';
-import { pipelinePackages_restore, pipelinePackages_sweep, procCache_refresh, procDataFacts_start, procRoster_bootSync, procRoster_sync, procTopology_status, procTopology_warmup, vfsDispatcher, type ProcTopologyStatus } from '@fnndsc/salsa';
+import { pipelinePackages_restore, pipelinePackages_sweep, procCache_refresh, procRoster_bootSync, procRoster_sync, procTopology_status, procTopology_warmup, procTopologyRetry_listen, vfsDispatcher, type ProcTopologyRetry, type ProcTopologyStatus } from '@fnndsc/salsa';
 
 import { universeLayouts_warm } from './universeLayout.js';
 import { procUniverseModel_build } from '../builtins/proc.js';
 import { backend_get, type SessionIdentity } from '../core/backend.js';
 import { error_stripDebugPrefix } from '../core/errorText.js';
-import { KEEPING_LABEL, warmupFailure_clear, warmupFailure_note, warmupPending_clear, warmupPending_note } from '../core/warmupFailures.js';
+import { KEEPING_LABEL, procKeeping_describe, topologyRetry_describe, warmupFailure_clear, warmupFailure_note, warmupPending_clear, warmupPending_note } from '../core/warmupFailures.js';
 import { count_noun } from '../lib/count.js';
 import { prefetch_path, prefetchWithSpinner_run, type PrefetchResult } from '../lib/prefetch.js';
 import { vfs } from '../lib/vfs/vfs.js';
@@ -676,15 +676,13 @@ function jobsLine_compose(checkpoint: ProcCheckpointRestoreResult | null, jobsRe
 function topologySweep_follow(checkpoint: ProcCheckpointRestoreResult | null, coldIndex: Promise<number[]> | null, reporter: StartupWarmupReporter | null, reportSettlement: boolean): void {
   let topologySweep: Promise<void>;
   if (checkpoint?.restored) {
-    procCache_get().warmup_complete();
-    topologySweep = procRoster_sync(true).then((changed: number[]): void => {
+    // A restore is complete only when it holds every roster feed: the index then walks the feeds the checkpoint
+    // lacks (it skips the ones it holds) and is called complete when the last lands, as a cold start is.
+    topologySweep = procRoster_sync(true).then((changed: number[]): Promise<void> => {
       if (changed.length > 0) {
         reporter?.row_log('ok', 'Roster', `${count_noun(changed.length, 'feed')} moved while away; each refreshes on its next visit`);
       }
-      // No sweep runs after a restore, so its tails do not either:
-      // what each feed's data is gets read here, quietly, for any feed
-      // the checkpoint does not yet know it for.
-      void procDataFacts_start();
+      return procTopology_warmup();
     });
     // Nor does its package sweep: an identity with no whole package store of its own is swept beside the walk, never holding it.
     void pipelinePackages_restore().then((whole: boolean): Promise<void> | undefined => (whole ? undefined : pipelinePackages_sweep()))
@@ -702,18 +700,24 @@ function topologySweep_follow(checkpoint: ProcCheckpointRestoreResult | null, co
     void topologySweep.catch((): void => { /* failure is visible through proc lifecycle state */ });
     return;
   }
+  // Each retry is a row: which try, what failed, and when the next begins.
+  const retries_stop: () => void = procTopologyRetry_listen((retry: ProcTopologyRetry): void => {
+    reporter?.row_log('retry', 'Topology', topologyRetry_describe(retry));
+  });
   void topologySweep.then(
     (): void => {
+      retries_stop();
       const topology: ProcTopologyStatus = procTopology_status();
       if (topology.state !== 'complete') {
         reporter?.row_log('fail', 'Topology', `Warm-up failed: ${topology.failure ?? 'the topology index did not complete'}`);
         return;
       }
-      const progress: ProcWarmupProgress = procCache_get().warmupProgress_get();
-      const total: number = progress.total > 0 ? progress.total : progress.loaded;
-      reporter?.row_log('ok', 'Topology', `Ready — ${String(progress.loaded)}/${count_noun(total, 'job')} indexed`);
+      const cache = procCache_get();
+      const feeds: number = cache.warmupProgress_get().total;
+      reporter?.row_log('ok', 'Topology', `Ready — ${count_noun(feeds, 'feed')}, ${count_noun(cache.instances_count(), 'job')} indexed`);
     },
     (error: unknown): void => {
+      retries_stop();
       const message: string = error instanceof Error ? error.message : String(error);
       reporter?.row_log('fail', 'Topology', `Warm-up failed: ${message}`);
     },
@@ -790,6 +794,12 @@ async function procCheckpoint_arm(
   if (keeping.kept) {
     warmupFailure_clear(KEEPING_LABEL);
     reporter?.row_log('ok', KEEPING_LABEL, '/proc index kept on disk as it is read');
+    // Once something is on disk (what a restore holds, or a cold start's first write), the readout says what.
+    const listen_stop: () => void = procCheckpointKeeping_listen((now: ProcCheckpointKeeping): void => {
+      if (!now.kept || now.failure !== undefined || now.bytes === undefined || now.writtenAt === undefined) return;
+      listen_stop();
+      reporter?.row_log('ok', KEEPING_LABEL, procKeeping_describe(now).text);
+    });
   } else {
     keepingRefusal_say(keeping.why ?? 'no writer was armed', reporter);
   }

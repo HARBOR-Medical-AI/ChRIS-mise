@@ -26,6 +26,7 @@
 import {
   chrisConnection,
   errorStack,
+  INSTANCE_PAGE_TIMEOUT_MS,
   listPages_walkWindowed,
   pluginInstance_get,
   pluginInstancesPage_get,
@@ -64,8 +65,14 @@ async function feedInstances_load(feedID: number): Promise<void> {
     // to this consumer, and the walk is as long as the slowest page in
     // each window rather than the sum of every page.
     for await (const step of listPages_walkWindowed(
-      (offset: number, limit: number): Promise<ListPage<PluginInstanceData>> =>
-        pluginInstancesPage_get(client, { feed_id: feedID, limit, offset }),
+      async (offset: number, limit: number): Promise<ListPage<PluginInstanceData>> => {
+        // Each page's own time is kept, so a CUBE slowing towards the timeout is seen before it reaches it.
+        const began: number = Date.now();
+        const page: ListPage<PluginInstanceData> =
+          await pluginInstancesPage_get(client, { feed_id: feedID, limit, offset }, INSTANCE_PAGE_TIMEOUT_MS);
+        book_get().instancePageLastMs = Date.now() - began;
+        return page;
+      },
       { pageSize: PAGE, inFlight: FEED_WALK_IN_FLIGHT },
     )) {
       for (const instance of step.items) instances.set(Number(instance.id), instance);
@@ -146,7 +153,7 @@ export async function procFeed_refreshStart(feedID: number): Promise<FeedTopolog
 
 /**
  * Ensures topology for a feed is loaded.
- * Per-feed loads proceed immediately even while the global sweep is running —
+ * Per-feed loads proceed immediately even while the topology index is being built —
  * instance_add is idempotent so concurrent additions are safe.
  */
 export async function feedInstances_ensureLoaded(feedID: number): Promise<void> {
