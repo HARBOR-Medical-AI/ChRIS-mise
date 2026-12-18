@@ -271,8 +271,8 @@ statuses and logs remain live. Inspect freshness and feed scope with `proc stat`
 ```bash
 proc stat                 # feed scope, loaded jobs, sweep and checkpoint state
 proc stat feed_123        # cached detail for one feed
-proc retry                # resume a failed topology sweep at its failed page
-proc refresh              # rebuild all and start one replacement topology sweep
+proc retry                # try a failed feed now, or resume a failed topology index
+proc refresh              # rebuild all and start one replacement topology index
 proc refresh feed_123     # scope to one feed
 ```
 

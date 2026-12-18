@@ -70,9 +70,16 @@ jest.unstable_mockModule('../src/core/errorText.js', () => ({ error_stripDebugPr
 let mockKeeping: { kept: boolean; why?: string } = { kept: true };
 /** Records why the index is not kept on disk. */
 const mockKeepingRefuse = jest.fn<(why: string) => void>();
+/** Who listens for what is kept on disk. */
+const mockKeepingListeners: Set<(kept: Record<string, unknown>) => void> = new Set();
+/** Who listens for the topology index's retries. */
+const mockRetryListeners: Set<(retry: { attempt: number; error: string; nextAt: number }) => void> = new Set();
 
 jest.unstable_mockModule('../src/core/warmupFailures.js', () => ({
   KEEPING_LABEL: 'On disk',
+  procKeeping_describe: (kept: { bytes?: number; feeds?: number }): { text: string; tone: string } =>
+    ({ text: `${String(kept.bytes)} bytes · ${String(kept.feeds)} feeds`, tone: 'ok' }),
+  topologyRetry_describe: (retry: { attempt: number; error: string }): string => `retry ${String(retry.attempt)} — ${retry.error}`,
   warmupFailure_note: mockWarmupFailureNote,
   warmupFailure_clear: mockWarmupFailureClear,
   warmupPending_note: mockWarmupPendingNote,
@@ -92,6 +99,10 @@ jest.unstable_mockModule('@fnndsc/salsa', () => ({
   procRoster_bootSync: mockRosterBootSync,
   procRoster_sync: mockRosterSync,
   procTopology_status: jest.fn(() => ({ state: 'complete', failure: undefined })),
+  procTopologyRetry_listen: (listener: (retry: { attempt: number; error: string; nextAt: number }) => void): (() => void) => {
+    mockRetryListeners.add(listener);
+    return (): void => { mockRetryListeners.delete(listener); };
+  },
   procTopology_warmup: mockTopologyWarmup,
   procDataFacts_start: mockDataFactsStart,
   pipelinePackages_restore: mockPackagesRestore,
@@ -108,6 +119,7 @@ jest.unstable_mockModule('@fnndsc/cumin', () => ({
     warmup_complete: mockWarmupComplete,
     lifecycle_get: (): { state: string; checkpointAt?: string } => ({ ...mockCacheLifecycle }),
     feedIDs_get: (): number[] => [1, 2, 3],
+    instances_count: (): number => 40,
     warmupProgress_get: (): { loaded: number; total: number; active: boolean } => ({
       loaded: 12,
       total: 12,
@@ -129,6 +141,10 @@ jest.unstable_mockModule('@fnndsc/cumin', () => ({
   procCheckpoint_watch: mockCheckpointWatch,
   procCheckpointKeeping_get: (): { kept: boolean; why?: string } => ({ ...mockKeeping }),
   procCheckpointKeeping_refuse: mockKeepingRefuse,
+  procCheckpointKeeping_listen: (listener: (kept: Record<string, unknown>) => void): (() => void) => {
+    mockKeepingListeners.add(listener);
+    return (): void => { mockKeepingListeners.delete(listener); };
+  },
 }));
 
 const {
@@ -166,6 +182,8 @@ describe('startupWarmup_run', () => {
     identityUser = 'rudolph';
     identityConnected = true;
     jest.clearAllMocks();
+    mockKeepingListeners.clear();
+    mockRetryListeners.clear();
     mockSession.offline = false;
     mockStackPop.mockReturnValue(undefined);
     mockProcCacheRefresh.mockResolvedValue([]);
@@ -206,7 +224,7 @@ describe('startupWarmup_run', () => {
     expect(report).toHaveBeenCalledWith('pending', 'Shared', 'Warming /SHARED behind the prompt');
     // A cold boot walks the feed index behind the listening daemon (#1280).
     expect(report).toHaveBeenCalledWith('ok', 'Jobs', 'Indexing the feed list in background — /proc/jobs fills in as it lands');
-    expect(report).toHaveBeenCalledWith('ok', 'Topology', 'Ready — 12/12 jobs indexed');
+    expect(report).toHaveBeenCalledWith('ok', 'Topology', 'Ready — 12 feeds, 40 jobs indexed');
     expect(mockTopologyWarmup).toHaveBeenCalledTimes(1);
     expect(cache.deferred.map((step) => step.label)).toEqual(['Groups', 'Feeds', 'Public', 'Shared', 'Queries']);
     for (const label of ['Groups', 'Feeds', 'Public', 'Shared', 'Queries']) {
@@ -250,6 +268,30 @@ describe('startupWarmup_run', () => {
     expect(mockCheckpointWatch).toHaveBeenCalledTimes(1);
     expect(report).toHaveBeenCalledWith('ok', 'On disk', '/proc index kept on disk as it is read');
     expect(mockWarmupFailureClear).toHaveBeenCalledWith('On disk');
+  });
+
+  it('says what is on disk once something is, and only once', async () => {
+    const report = jest.fn<StartupWarmupReporter['row_log']>();
+    await daemonWarmup_run(JOBS, report);
+    for (const listener of [...mockKeepingListeners]) listener({ kept: true });
+    expect(report.mock.calls.filter((call) => call[1] === 'On disk')).toHaveLength(1);
+    for (const listener of [...mockKeepingListeners]) listener({ kept: true, bytes: 2048, feeds: 3, writtenAt: '2026-12-18T15:38:00Z' });
+    for (const listener of [...mockKeepingListeners]) listener({ kept: true, bytes: 4096, feeds: 4, writtenAt: '2026-12-18T15:39:00Z' });
+    expect(report).toHaveBeenCalledWith('ok', 'On disk', '2048 bytes · 3 feeds');
+    expect(report.mock.calls.filter((call) => call[1] === 'On disk')).toHaveLength(2);
+  });
+
+  it('says each retry of the topology index as a row while it runs', async () => {
+    let settle: () => void = (): void => undefined;
+    mockTopologyWarmup.mockImplementationOnce(() => new Promise<void>((resolve) => { settle = resolve; }));
+    const report = jest.fn<StartupWarmupReporter['row_log']>();
+    await daemonWarmup_run(JOBS, report);
+    await turns_take();
+    for (const listener of [...mockRetryListeners]) listener({ attempt: 2, error: 'no server response', nextAt: 0 });
+    expect(report).toHaveBeenCalledWith('retry', 'Topology', 'retry 2 — no server response');
+    settle();
+    await turns_take();
+    expect(mockRetryListeners.size).toBe(0);
   });
 
   it('says, and holds for the prompt, a daemon whose /proc index is not kept on disk', async () => {
@@ -315,12 +357,13 @@ describe('startupWarmup_run', () => {
     expect(mockCheckpointWatch).toHaveBeenCalledWith('rudolph@https://cube.example.org/api/v1/');
     expect(report).toHaveBeenCalledWith('ok', 'Jobs', 'Restored 7009 jobs; 3 feeds, 1 new — full roster refresh in background');
     expect(mockProcCacheRefresh).not.toHaveBeenCalled();
-    expect(mockWarmupComplete).toHaveBeenCalled();
+    // A restore is not called complete on its own: the index walks the feeds it lacks (skipping those it holds),
+    // after the roster sync, and is complete when the last lands.
+    expect(mockWarmupComplete).not.toHaveBeenCalled();
     expect(mockRosterSync).toHaveBeenCalledWith(true);
-    expect(mockTopologyWarmup).not.toHaveBeenCalled();
+    expect(mockTopologyWarmup).toHaveBeenCalledTimes(1);
+    expect(mockRosterSync.mock.invocationCallOrder[0]).toBeLessThan(mockTopologyWarmup.mock.invocationCallOrder[0] ?? 0);
     expect(report).toHaveBeenCalledWith('ok', 'Roster', '2 feeds moved while away; each refreshes on its next visit');
-    // No sweep runs after a restore, so the data facts are read here.
-    expect(mockDataFactsStart).toHaveBeenCalled();
     // The package store was restored whole: nothing is swept for it.
     expect(mockPackagesSweep).not.toHaveBeenCalled();
   });
@@ -416,7 +459,8 @@ describe('startupWarmup_run', () => {
     await daemonWarmup_run(JOBS, jest.fn());
 
     expect(mockCacheClear).toHaveBeenCalled();
-    expect(mockTopologyWarmup).not.toHaveBeenCalled();
+    // The quarantined restore is never called complete: the index is built again feed by feed.
+    expect(mockWarmupComplete).not.toHaveBeenCalled();
   });
 
   it('reports disabled caches without trying to warm them', async () => {

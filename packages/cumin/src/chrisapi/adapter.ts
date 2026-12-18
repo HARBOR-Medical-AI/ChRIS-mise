@@ -158,6 +158,14 @@ export function client_create(url: string, token: string): Client {
  */
 export const FEED_LIST_TIMEOUT_MS: number = 120_000;
 
+/**
+ * How long the /proc index waits for one page of a feed's plugin
+ * instances. CUBE sorts and counts every page; on a loaded CUBE a page has
+ * run past chrisapi's 30 s default, and a page that times out is only
+ * asked again.
+ */
+export const INSTANCE_PAGE_TIMEOUT_MS: number = 120_000;
+
 /** How long a token check waits: it reads one small page. */
 export const TOKEN_CHECK_TIMEOUT_MS: number = 30_000;
 

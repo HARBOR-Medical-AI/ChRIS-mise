@@ -31,7 +31,7 @@ import { feedInstances_ensureStarted } from './feedTopology.js';
 
 /**
  * Queues roster feeds whose topology the cache lacks, and starts the walk
- * when none is running. Nothing is queued while the global sweep is the
+ * when none is running. Nothing is queued while the topology index is the
  * one bringing topology in (it covers every feed), nor for a feed already
  * loaded, loading or queued.
  *

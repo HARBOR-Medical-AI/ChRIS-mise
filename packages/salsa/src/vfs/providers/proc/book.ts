@@ -8,6 +8,7 @@
  * Key components:
  * - ProcBookkeeping, book_get: one identity's bookkeeping, the one instance.
  * - FeedVisit, RosterTotals, RosterPeek, ProcTopologySweepState: its parts.
+ * - ProcTopologyRun, ProcTopologyRetry: one sweep's handle, and its retry of a failed page.
  * - FeedPageFetch: one page of a feed collection.
  * - PAGE, FEED_WALK_IN_FLIGHT, FEED_RECHECK_MS, ROSTER_FULL_WALK_MS,
  *   FEED_VISIT_COALESCE_MS, ROSTER_DELTA_PAGE, ROSTER_LIST_BUDGET_MS,
@@ -32,6 +33,8 @@ export type FeedPageFetch = (params: Record<string, unknown>) => Promise<ListPag
 export const PAGE: number = 100;
 /** Pages of one feed's topology walk fetched at once (PACS plural's precedent: four). */
 export const FEED_WALK_IN_FLIGHT: number = 4;
+/** Feeds the topology index walks at once: a cold start of an identity that sees every feed must not flood CUBE. */
+export const SWEEP_FEEDS_IN_FLIGHT: number = 3;
 /** How long a settled feed's counters are trusted before a visit re-checks them. */
 export const FEED_RECHECK_MS: number = 10 * 60 * 1000;
 /** How old the roster may be before a visit walks the whole feed index again. */
@@ -113,24 +116,49 @@ export interface RosterPeek {
 }
 
 /**
- * Private continuation state retained when a topology page request fails.
+ * What an index run keeps across a resume: the feeds whose walk failed,
+ * which go after every other.
  *
  * @example
- * const state: ProcTopologySweepState = {
- *   offset: 0, total: 0, fetchedInstanceIDs: new Set(), seenInstanceIDs: new Set(), seenFeedIDs: new Set(),
- * };
+ * const state: ProcTopologySweepState = { failedFeedIDs: new Set() };
  */
 export interface ProcTopologySweepState {
-  /** The next page's offset. */
-  offset: number;
-  /** The listing's total as latched; 0 while unknown. */
-  total: number;
-  /** Every instance the sweep has read. */
-  fetchedInstanceIDs: Set<number>;
-  /** The instances read whose feed the roster holds. */
-  seenInstanceIDs: Set<number>;
-  /** The feeds those instances belong to. */
-  seenFeedIDs: Set<number>;
+  /** Feeds whose walk failed in this run, tried again after the rest. */
+  failedFeedIDs: Set<number>;
+}
+
+/**
+ * The topology index's retry after a feed's walk failed: which try is
+ * next, what the last failure said, and when the next try begins.
+ *
+ * @example
+ * const retry: ProcTopologyRetry = { attempt: 2, error: 'timeout', nextAt: Date.now() + 10_000 };
+ */
+export interface ProcTopologyRetry {
+  /** The try that comes next, counted from 1 since the last feed that landed. */
+  attempt: number;
+  /** What the last failed walk said. */
+  error: string;
+  /** When the next try begins, in epoch milliseconds. */
+  nextAt: number;
+}
+
+/**
+ * One index run's own handle: its retry, the pause every walker waits out,
+ * how that pause is cut short, and whether the run was told to stop.
+ *
+ * @example
+ * const run: ProcTopologyRun = { retry: null, wake: null, stopped: false, pause: null };
+ */
+export interface ProcTopologyRun {
+  /** The retry under way, or null while feeds land. */
+  retry: ProcTopologyRetry | null;
+  /** Ends a pending pause at once, or null when none is pending. */
+  wake: (() => void) | null;
+  /** Whether the run is being replaced: no walker takes another feed. */
+  stopped: boolean;
+  /** The pause after a failure that every walker waits out, or null. */
+  pause: Promise<void> | null;
 }
 
 /**
@@ -167,6 +195,10 @@ export interface ProcBookkeeping {
   procTopologyFailure: string | undefined;
   /** Where an interrupted topology sweep left off. */
   procTopologyResumeState: ProcTopologySweepState | null;
+  /** The topology index under way's own handle, set with its promise. */
+  procTopologyRun: ProcTopologyRun | null;
+  /** How long the last page of a feed's jobs took, in milliseconds; null before the first. */
+  instancePageLastMs: number | null;
   /** The feed-index walk in flight, which every caller that needs one joins. */
   procCacheBuildPromise: Promise<number[]> | null;
   /** The backfill of jobs' pipeline runs, once per identity; null until started. */
@@ -193,6 +225,8 @@ export const book_get: () => ProcBookkeeping = identityOwned_make((): ProcBookke
   procTopologyPromise: null,
   procTopologyFailure: undefined,
   procTopologyResumeState: null,
+  procTopologyRun: null,
+  instancePageLastMs: null,
   procCacheBuildPromise: null,
   pipelineBackfill: null,
   pipelineBackfillProgress: { pages: 0, read: 0, running: false },

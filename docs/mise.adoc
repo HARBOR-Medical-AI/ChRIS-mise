@@ -404,8 +404,7 @@ It fetches `/bin` to construct the plugin and registered-pipeline catalog used b
 execution and completion; it can prefetch the authenticated user's feeds and the
 `/PUBLIC` namespace; and it builds the feed-level index for `/proc/jobs`. Only
 after these blocking indexes settle does a daemon publish its listening berth.
-The more expensive plugin-instance topology sweep then reconciles in the
-background. This gives attached surfaces a useful namespace immediately without
+The plugin-instance topology index is then built in the background, feed by feed from the roster with `feed_id=` listings, never from CUBE's unfiltered list of every job. This gives attached surfaces a useful namespace immediately without
 pretending that a partially warmed global job search is complete.
 
 Most of these caches are process memory. Their value is persistence across

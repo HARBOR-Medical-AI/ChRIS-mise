@@ -51,6 +51,7 @@ import {
   procTopology_await,
   procCache_refresh,
   procVisitState_reset,
+  procTopologyRetryPolicy_set,
 } from '../src/vfs/providers/proc/sweep';
 
 // Feed-list pages wait as long as CUBE's feed list takes (#1280).
@@ -80,6 +81,8 @@ beforeEach(() => {
   cache.cache_clear();
   procVisitState_reset();
   jest.clearAllMocks();
+  // These cases are about a sweep that ends: a failed page fails it at once (the retry has its own file).
+  procTopologyRetryPolicy_set({ attempts: 0 });
 });
 
 describe('feedStatus_derive', () => {
@@ -770,8 +773,9 @@ describe('cache build / warmup / refresh', () => {
     expect(client.getFeeds.mock.calls.filter((call: unknown[]) => (call[0] as { offset: number }).offset === 0)).toHaveLength(1);
   });
 
-  it('joins the active topology sweep without starting another', async () => {
+  it('joins the active topology index without starting another', async () => {
     cache.built_set();
+    cache.feed_add(feed({ id: 5 }));
     let releasePage: ((page: { data: unknown[]; totalCount: number }) => void) | undefined;
     const page: Promise<{ data: unknown[]; totalCount: number }> = new Promise((resolve) => {
       releasePage = resolve;
@@ -788,15 +792,40 @@ describe('cache build / warmup / refresh', () => {
 
     expect(client.getPluginInstances).toHaveBeenCalledTimes(1);
     expect(procTopology_status()).toEqual({ state: 'running', failure: undefined });
-    expect(cache.warmupProgress_get().active).toBe(false);
+    // Progress counts feeds: none of the one roster feed indexed yet.
+    expect(cache.warmupProgress_get()).toEqual({ loaded: 0, total: 1, active: true });
     releasePage?.({ data: [], totalCount: 0 });
     await Promise.all([sweep, waiter]);
     expect(client.getPluginInstances).toHaveBeenCalledTimes(1);
     expect(procTopology_status()).toEqual({ state: 'complete', failure: undefined });
+    expect(cache.warmupProgress_get()).toEqual({ loaded: 1, total: 1, active: false });
   });
 
-  it('preserves a failure that occurs before the first topology page', async () => {
+  it('never asks CUBE for the unfiltered list of every job', async () => {
     cache.built_set();
+    cache.feed_add(feed({ id: 5 }));
+    cache.feed_add(feed({ id: 6 }));
+    const client = pagingClient([], []);
+    mockClientGet.mockResolvedValue(client);
+    await procTopology_warmup();
+    const asked: unknown[] = client.getPluginInstances.mock.calls.map((call: unknown[]) => (call[0] as { feed_id?: number }).feed_id);
+    expect(asked.sort()).toEqual([5, 6]);
+  });
+
+  it('completes at once, asking nothing, when the roster is already whole', async () => {
+    cache.built_set();
+    cache.feed_add(feed({ id: 5 }));
+    cache.topologyLoaded_mark(5);
+    const client = pagingClient([], []);
+    mockClientGet.mockResolvedValue(client);
+    await procTopology_warmup();
+    expect(client.getPluginInstances).not.toHaveBeenCalled();
+    expect(procTopology_status().state).toBe('complete');
+  });
+
+  it('preserves a failure that occurs on the first feed', async () => {
+    cache.built_set();
+    cache.feed_add(feed({ id: 5 }));
     const client = {
       getPluginInstances: jest.fn().mockRejectedValue(new Error('connection lost')),
     };
@@ -808,60 +837,57 @@ describe('cache build / warmup / refresh', () => {
     expect(procTopology_status()).toEqual({ state: 'failed', failure: 'connection lost' });
   });
 
-  it('clears active prompt progress when a later topology page fails', async () => {
+  it('clears active prompt progress when a feed walk fails part-way', async () => {
     cache.built_set();
-    interface TestInstancePage {
-      data: unknown[];
-      totalCount: number;
-    }
-    const page_fetch = jest.fn<Promise<TestInstancePage>, [{ offset: number }]>()
+    cache.feed_add(feed({ id: 5 }));
+    const page_fetch = jest.fn()
       .mockResolvedValueOnce({
         data: [{ id: 10, feed_id: 5, previous_id: null, plugin_name: 'pl-x', status: 'started' }],
-        totalCount: 2,
+        totalCount: 200,
       })
       .mockRejectedValueOnce(new Error('second page lost'));
     mockClientGet.mockResolvedValue({ getPluginInstances: page_fetch });
 
     await expect(procTopology_warmup()).rejects.toThrow('second page lost');
 
-    expect(cache.warmupProgress_get()).toEqual({ loaded: 1, total: 2, active: false });
+    expect(cache.warmupProgress_get()).toEqual({ loaded: 0, total: 1, active: false });
+    expect(cache.topologyLoaded_has(5)).toBe(false);
     expect(procTopology_status()).toEqual({ state: 'failed', failure: 'second page lost' });
   });
 
-  it('retries a failed topology sweep from the failed page', async () => {
+  it('resumes a failed index, skipping the feeds it already holds', async () => {
     cache.built_set();
     cache.feed_add(feed({ id: 5 }));
-    let failSecondPage: boolean = true;
-    const pageFetch = jest.fn(({ offset }: { offset: number }) => {
-      if (offset === 0) {
-        return Promise.resolve({
-          data: [{ id: 10, feed_id: 5, previous_id: null, plugin_name: 'pl-root', status: 'started' }],
-          totalCount: 2,
-        });
-      }
-      if (failSecondPage) {
-        failSecondPage = false;
-        return Promise.reject(new Error('second page lost'));
+    cache.feed_add(feed({ id: 6 }));
+    let failSix: boolean = true;
+    const pageFetch = jest.fn(({ feed_id: feedID }: { feed_id: number }) => {
+      if (feedID === 6 && failSix) {
+        failSix = false;
+        return Promise.reject(new Error('feed 6 lost'));
       }
       return Promise.resolve({
-        data: [{ id: 11, feed_id: 5, previous_id: 10, plugin_name: 'pl-child', status: 'scheduled' }],
-        totalCount: 2,
+        data: [{ id: feedID * 10, feed_id: feedID, previous_id: null, plugin_name: 'pl-root', status: 'started' }],
+        totalCount: 1,
       });
     });
     mockClientGet.mockResolvedValue({ getPluginInstances: pageFetch });
 
-    await expect(procTopology_warmup()).rejects.toThrow('second page lost');
+    await expect(procTopology_warmup()).rejects.toThrow('feed 6 lost');
+    await new Promise<void>((resolve) => setImmediate(resolve));
     await procTopology_retry();
 
-    expect(pageFetch.mock.calls.map(([params]) => params.offset)).toEqual([0, 1, 1]);
-    expect(cache.instance_get(10)).toBeDefined();
-    expect(cache.instance_get(11)).toBeDefined();
+    const asked: number[] = pageFetch.mock.calls.map(([params]) => params.feed_id);
+    expect(asked.filter((id: number): boolean => id === 5)).toHaveLength(1);
+    expect(asked.filter((id: number): boolean => id === 6)).toHaveLength(2);
+    expect(cache.instance_get(50)).toBeDefined();
+    expect(cache.instance_get(60)).toBeDefined();
     expect(cache.warmupComplete).toBe(true);
     expect(procTopology_status()).toEqual({ state: 'complete', failure: undefined });
   });
 
   it('discards a failed continuation when a full refresh starts over', async () => {
     cache.built_set();
+    cache.feed_add(feed({ id: 5 }));
     mockClientGet.mockResolvedValue({
       getPluginInstances: jest.fn().mockRejectedValue(new Error('page lost')),
     });
@@ -1378,8 +1404,8 @@ describe('topology catch-up', () => {
     expect(cache.topologyLoaded_has(7)).toBe(true);
     expect(cache.instance_get(30)?.outputBytes).toBe(10);
     expect(cache.instance_get(70)?.outputBytes).toBe(20);
-    expect(client.getPluginInstances).toHaveBeenCalledWith(expect.objectContaining({ feed_id: 3 }));
-    expect(client.getPluginInstances).toHaveBeenCalledWith(expect.objectContaining({ feed_id: 7 }));
+    expect(client.getPluginInstances).toHaveBeenCalledWith(expect.objectContaining({ feed_id: 3 }), expect.any(Number));
+    expect(client.getPluginInstances).toHaveBeenCalledWith(expect.objectContaining({ feed_id: 7 }), expect.any(Number));
     expect(procTopologyCatchup_status()).toEqual({ queued: 0, running: false });
   });
 

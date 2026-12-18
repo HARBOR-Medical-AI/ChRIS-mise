@@ -13,8 +13,10 @@ let mockLanded: unknown[] = [];
 let mockRoster: string | null = null;
 let mockScopeCounts = { user: 0, public: 0, shared: 0, total: 0 };
 
-/** Whether the /proc index is kept on disk, and its last write's failure. */
-let mockKeeping: { kept: boolean; failure?: string } = { kept: true };
+/** The topology index's status, as the prompt reads it. */
+let mockTopology: { state: string; retry?: { attempt: number; error: string; nextAt: number } } = { state: 'running' };
+/** Whether the /proc index is kept on disk, what is there, and its last write's failure. */
+let mockKeeping: { kept: boolean; failure?: string; bytes?: number; feeds?: number; writtenAt?: string } = { kept: true };
 
 cuminMock_install(() => ({
   SingleContext: class {},
@@ -28,11 +30,13 @@ cuminMock_install(() => ({
     topologyLanded_recent: () => mockLanded,
     rosterSync_get: () => mockRoster,
     feedScopeCounts_get: () => mockScopeCounts,
+    instances_count: () => mockWarmupRaw.loaded,
     feeds_find: () => [],
   }),
 }));
 jest.unstable_mockModule('@fnndsc/salsa', () => ({
   context_getSingle: async () => mockContextSingle,
+  procTopology_status: () => ({ ...mockTopology }),
 }));
 jest.unstable_mockModule('../src/session/index.js', () => ({
   session: {
@@ -137,6 +141,24 @@ describe('sessionPromptContext_build', () => {
     mockKeeping = { kept: true, failure: 'ENOSPC: no space left on device' };
     const failingWrite = await sessionPromptContext_build();
     expect(failingWrite.warmupFailures).toEqual([{ label: 'On disk', message: '/proc index not written: ENOSPC: no space left on device' }]);
+    expect(failingWrite.procOnDisk).toBeUndefined();
     mockKeeping = { kept: true };
+  });
+
+  it('carries what is on disk while saving works, and the index retrying in feeds', async () => {
+    mockOffline = false;
+    mockLifecycle = { state: 'reconciling' };
+    mockWarmupRaw = { loaded: 120, total: 5035, active: true };
+    mockTopology = { state: 'retrying', retry: { attempt: 2, error: 'no server response', nextAt: 1_800_000_000_000 } };
+    mockKeeping = { kept: true, bytes: 1_363_149, feeds: 120, writtenAt: '2026-12-18T15:38:00.000Z' };
+    const context = await sessionPromptContext_build();
+    expect(context.procOnDisk).toEqual({ bytes: 1_363_149, feeds: 120, writtenAt: '2026-12-18T15:38:00.000Z' });
+    expect(context.procWarmup).toMatchObject({
+      loaded: 120, total: 5035, unit: 'feeds', retry: { attempt: 2, error: 'no server response', nextAt: 1_800_000_000_000 },
+    });
+    // Nothing written yet: no line.
+    mockKeeping = { kept: true };
+    expect((await sessionPromptContext_build()).procOnDisk).toBeUndefined();
+    mockTopology = { state: 'running' };
   });
 });

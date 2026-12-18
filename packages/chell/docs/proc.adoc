@@ -285,19 +285,23 @@ proc stat                 # global cache and feed-scope summary
 proc stat feed_123        # cached counters and topology state for one feed
 ----
 
-The global summary shows exclusive user/public/shared feed counts, loaded versus
-reported jobs, topology-sweep state, cache lifecycle state, and the checkpoint
-timestamp when one has been restored or written. The per-feed form reports its
+The global summary shows exclusive user/public/shared feed counts, feeds indexed
+of all roster feeds, jobs indexed, the topology index's state (with the try, its
+time, and the last failure while it retries), the last instance page's time
+beside its timeout, cache lifecycle state, the checkpoint timestamp when one has
+been restored or written, and the `on disk` line: the bytes of the identity's
+checkpoint folder, the feeds saved, and the time of the last write
+(`1.3 MB · 5,035 feeds · 15:38`). The per-feed form reports its
 aggregate status, job counters, and whether its topology is loaded.
 
 === proc retry
 
-Continues a failed global topology sweep without repeating successful pages, or
-retries the retained feed set from a restored-cache reconciliation:
+Cuts a retrying topology index's pause short so its next try begins now, or
+resumes an index that ended in failure; feeds already indexed are skipped:
 
 [source,bash]
 ----
-proc retry                # resume at the page that failed
+proc retry                # try the failed feed now, or resume a failed index
 ----
 
 The command returns immediately while reconciliation continues in the
@@ -456,11 +460,20 @@ ADR entries (see `docs/adr/`):
   advertised; new, changed, and active feeds are reconciled after restore, and
   `proc refresh` provides the full authoritative sweep.
 
-* **One paginated global sweep for cold or explicit refresh**: startup indexes
-  plugin instances page by page rather than one request sequence per feed when
-  no usable checkpoint exists. After restore, scoped feeds may concurrently
-  serve navigation and reconciliation; `proc refresh` remains the authoritative
-  global start-over.
+* **The topology index is built feed by feed, never from the global list**: the
+  index reads each roster feed's jobs with its own `feed_id=` listing, three
+  feeds at a time: feeds a session has visited first, then feeds with jobs
+  still running, then the newest. CUBE's unfiltered plugin-instance list is
+  never read: it orders by an unindexed `start_date` and counts every row on
+  every page, so for an identity that sees a million jobs each 100-row page
+  sorted and counted the whole table, about 10,000 times. A restored
+  checkpoint's feeds are skipped, and the index reads `complete` only when
+  every roster feed is in it, after a restore as after a cold start. A feed
+  whose walk fails goes to the back of the queue; every walk pauses 5 s,
+  doubling to at most 5 minutes while failures come in a row, and each feed
+  that lands resets the pause. It retries while the session lives. Each page
+  waits up to `INSTANCE_PAGE_TIMEOUT_MS` (120 s). `proc refresh` remains the
+  start-over.
 
 * **Terminal status is persistence-safe**: successful, failed, and cancelled
   states are immutable and may be checkpointed. Active state and logs remain

@@ -92,11 +92,11 @@ export function motd_gather(user: string, surface: string): SessionMotd {
  * Formats the indexed-jobs summary phrase for `motd`.
  *
  * @param motd - The gathered MOTD facts.
- * @returns The jobs phrase (`N jobs run` or `M of N jobs indexed so far`).
+ * @returns The jobs phrase (`N jobs run` or `M of N feeds indexed so far`).
  */
 function motdJobs_word(motd: SessionMotd): string {
   if (motd.index.state === 'current') return `${count_say(motd.jobs.total)} jobs run`;
-  if (motd.index.total > 0) return `${count_say(motd.index.loaded)} of ${count_say(motd.index.total)} jobs indexed so far`;
+  if (motd.index.total > 0) return `${count_say(motd.index.loaded)} of ${count_say(motd.index.total)} feeds indexed so far`;
   return `${count_say(motd.jobs.total)} jobs indexed so far`;
 }
 

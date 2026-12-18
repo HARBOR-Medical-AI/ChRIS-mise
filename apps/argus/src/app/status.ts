@@ -98,6 +98,18 @@ export function running_reconcile(
 const ACTIVITY_FRAME_MS: number = 100;
 
 /**
+ * The index count's state word: RETRYING while a failed walk waits to be tried again (a retry is the index going
+ * on, never a failure), else the prompt state; none when there is none.
+ *
+ * @param warmup - The `procWarmup` payload.
+ * @returns ` RETRYING`, ` COLD`, …, or ''.
+ */
+function sweepState_word(warmup: NonNullable<PromptContext['procWarmup']>): string {
+  if (warmup.retry !== undefined && warmup.state !== 'failed') return ' RETRYING';
+  return warmup.state !== undefined ? ` ${warmup.state.toUpperCase()}` : '';
+}
+
+/**
  * The status bar: paints live session telemetry into the LCARS top panel.
  */
 export class StatusBar {
@@ -229,8 +241,7 @@ export class StatusBar {
     const parts: string[] = [];
     if (warmup.sweeping !== false) {
       const total: string = warmup.total !== undefined ? `/${warmup.total}` : '';
-      const state: string = warmup.state !== undefined ? ` ${warmup.state.toUpperCase()}` : '';
-      parts.push(`JOBS ${warmup.loaded}${total}${state}`);
+      parts.push(`${warmup.unit === 'feeds' ? 'FEEDS' : 'JOBS'} ${warmup.loaded}${total}${sweepState_word(warmup)}`);
     }
     for (const walk of walks) parts.push(this.feedWalk_format(walk));
     if (warmup.roster !== undefined) parts.push(warmup.roster === 'full' ? 'ROSTER WALK' : 'ROSTER DELTA');

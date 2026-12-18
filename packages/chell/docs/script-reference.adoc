@@ -803,7 +803,7 @@ rm -r /proc/jobs/feed_1107
 proc refresh              # rebuild /proc feed index (fast — feeds only)
 proc refresh feed_123     # scope rebuild to one feed
 proc refresh 123          # same
-proc retry                # resume a failed global topology sweep
+proc retry                # try a failed feed now, or resume a failed topology index
 
 proc find <instance_id>   # return full /proc path for any instance ID
 proc here                 # navigate from a known output directory to its producing job

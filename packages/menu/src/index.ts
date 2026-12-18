@@ -16,6 +16,7 @@ export {
   type ProcPromptProgress,
   type ProcFeedPromptProgress,
   type ProcLandedPromptFeed,
+  type ProcPromptRetry,
   type ProcPromptJobGroup,
 } from './proc.js';
 export {
@@ -433,6 +434,7 @@ export {
 } from './script.js';
 export { SERIES_FOLDER_PATTERN, PACS_TREE_ROOT, seriesFolder_is } from './seriesFolder.js';
 export { bytes_format } from './bytes.js';
+export { procOnDisk_format, type ProcOnDiskFacts } from './procOnDisk.js';
 export { feedId_parse, feedRef_parse, feedPath_isData, feedProc_path, feedData_path } from './feedPath.js';
 export { VM_NAME, CLUSTER_NAME, SSH_USER_WORD, SSH_USER_RESERVED, SSH_KEY_LINE, USER_NAME, EMAIL, GROUP_NAME, HOST_NAME, BERTH_CPUS, BERTH_MEMORY, sshUser_isAdmissible } from './stratusGrammar.js';
 export { ATTACH_TOKEN_ENV, TERMINAL_ID_ENV, CONSOLE_ENV, HOST_CONTROL_ENV, DOOR_HOST_ENV, BERTH_ANCHORS_ENV, BERTH_OUTGOING_ENV, BERTH_IMAGE_ENV } from './env.js';

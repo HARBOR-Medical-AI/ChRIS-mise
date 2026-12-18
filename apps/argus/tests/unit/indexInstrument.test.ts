@@ -113,6 +113,41 @@ describe('IndexInstrument', () => {
     expect((mount.querySelector('.index-bar .listing-progress-fill') as HTMLElement).style.width).toBe('13%');
   });
 
+  it('the index built feed by feed counts feeds, and a retry is RETRYING with its try and time, never failed', () => {
+    const mount: HTMLElement = mount_make();
+    const instrument: IndexInstrument = new IndexInstrument(mount);
+    instrument.promptContext_show(context_make({
+      procWarmup: { loaded: 1200, total: 5035, state: 'cold', sweeping: true, unit: 'feeds' },
+    }));
+    expect(rows_text(mount)).toEqual(['INDEXFEEDS 1,200 / 5,035 INDEXED · COLD']);
+    const nextAt: Date = new Date();
+    nextAt.setHours(15, 42, 10, 0);
+    instrument.promptContext_show(context_make({
+      procWarmup: {
+        loaded: 1200, total: 5035, state: 'cold', sweeping: true, unit: 'feeds',
+        retry: { attempt: 3, error: 'no server response', nextAt: nextAt.getTime() },
+      },
+    }));
+    expect(rows_text(mount)).toEqual(['INDEXFEEDS 1,200 / 5,035 INDEXED · RETRYING · TRY 3 AT 15:42:10']);
+    const row: HTMLElement = mount.querySelector('.index-row') as HTMLElement;
+    expect(row.classList.contains('status-degraded')).toBe(false);
+    expect(row.title).toContain('no server response');
+    expect(mount.querySelector('.index-bar')?.classList.contains('listing-progress-running')).toBe(true);
+  });
+
+  it('what is on disk is a row of its own while saving works, and gives way to FAILED: ON DISK', () => {
+    const mount: HTMLElement = mount_make();
+    const instrument: IndexInstrument = new IndexInstrument(mount);
+    instrument.counts_show({ jobs: 10, feeds: 2 });
+    const writtenAt: Date = new Date();
+    writtenAt.setHours(15, 38, 0, 0);
+    const procOnDisk = { bytes: 1_363_149, feeds: 5035, writtenAt: writtenAt.toISOString() };
+    instrument.promptContext_show(context_make({ procOnDisk }));
+    expect(rows_text(mount)).toEqual(['INDEX10 JOBS · 2 FEEDS · CURRENT', 'ON DISK1.3 MB · 5,035 feeds · 15:38']);
+    instrument.promptContext_show(context_make({ procOnDisk, warmupFailures: [{ label: 'On disk', message: '/proc index not written: ENOSPC' }] }));
+    expect(rows_text(mount)).toEqual(['INDEX10 JOBS · 2 FEEDS · FAILED: ON DISK']);
+  });
+
   it('a failed warm-up step is the index row, degraded, with the steps named', () => {
     const mount: HTMLElement = mount_make();
     const instrument: IndexInstrument = new IndexInstrument(mount);
