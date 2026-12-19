@@ -96,6 +96,9 @@ export function duration_text(ms: number): string {
  *
  * @param cluster - The cluster.
  * @returns FOUND · … or ADOPTED · PLANS ONLY, or null for one built here.
+ *
+ * @example
+ * classBadge_render(adopted); // 'ADOPTED · PLANS ONLY'
  */
 export function classBadge_render(cluster: ClusterSummary): string | null {
   if (cluster.origin === 'found') return cluster.condition === 'GONE' ? 'FOUND · NOTHING LEFT' : 'FOUND · NOT ADOPTED';

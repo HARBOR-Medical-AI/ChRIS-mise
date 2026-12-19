@@ -373,6 +373,9 @@ export function vmScript_complete(text: string, name: string): string {
  * @param row - The VM as `vm status` reads it, or null for one not yet declared.
  * @param busy - Whether a line of its own runs now.
  * @returns NEW, DECLARED, DATA ONLY, DATA KEPT, RUNNING, TORN DOWN, FOUND · <the cloud's state>, or BUSY.
+ *
+ * @example
+ * vmCondition_derive(row, false); // 'RUNNING' for a VM built
  */
 export function vmCondition_derive(row: VmStatusRow | null, busy: boolean): string {
   if (busy) return BUSY_WORD;
