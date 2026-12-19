@@ -781,6 +781,14 @@ describe("the installer's account", () => {
     expect(serviceAccount_read(readFileSync(account.path, 'utf-8'))).toEqual({ clientId: 'abc', clientSecret: 's3' });
     expect(() => account.keep('x', 'y')).toThrow('is there already');
   });
+
+  it('makes every missing folder above it 700, as porter\'s per-person creds tree needs', async () => {
+    const { fileAccount_make } = await import('../src/installer/account.js');
+    const account = fileAccount_make(join(root, 'creds', 'ab12', 'redhat', 'service-account.env'));
+    account.keep('abc', 's3');
+    for (const folder of ['creds', 'creds/ab12', 'creds/ab12/redhat']) expect(statSync(join(root, folder)).mode & 0o777).toBe(0o700);
+    expect(statSync(account.path).mode & 0o777).toBe(0o600);
+  });
 });
 
 describe('the controller readout', () => {

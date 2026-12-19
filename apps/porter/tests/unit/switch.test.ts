@@ -9,9 +9,10 @@ import { tmpdir } from 'node:os';
 import { get as httpGet, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { berthKey_compute } from '@fnndsc/calypso/berth';
 import { type PorterApp } from '../../src/app.js';
 import { doorApp_build as porterApp_build } from './fromDoor.js';
-import type { Berth, BootListener, BootReport, SessionHost } from '../../src/host/sessionHost.js';
+import type { Berth, BootListener, BootReport, SessionHost, StratusCredentials } from '../../src/host/sessionHost.js';
 import type { PorterConfig } from '../../src/config.js';
 import { CredentialStore } from '../../src/creds.js';
 import { GrantStore } from '../../src/grants.js';
@@ -23,7 +24,7 @@ const STRATUS: string = `stratus:oci@${OWNER}`;
 class SwitchHost implements SessionHost {
   public up: Map<string, Berth> = new Map();
   public armed: Map<string, boolean> = new Map();
-  public begun: Array<{ identity: string; configPath: string; spend: boolean; replace: boolean; door?: { cubeUrl: string; user: string } }> = [];
+  public begun: Array<{ identity: string; configPath: string | null; redhatAccount: string | null; spend: boolean; replace: boolean; door?: { cubeUrl: string; user: string } }> = [];
   async sessions_adopt(): Promise<Array<{ identity: string; berth: Berth; alive: boolean }>> { return []; }
   async find(identity: string): Promise<Berth | null> { return this.up.get(identity) ?? null; }
   async spawn(identity: string): Promise<Berth> { const berth: Berth = { identity, url: 'ws://127.0.0.1:4444', token: 'A' }; this.up.set(identity, berth); return berth; }
@@ -31,7 +32,7 @@ class SwitchHost implements SessionHost {
   boot_follow(_identity: string, _listener: BootListener): { report: BootReport; release: () => void } | null { return null; }
   async evict(): Promise<boolean> { return true; }
   restart_begin(): undefined { return undefined; }
-  stratus_begin(identity: string, configPath: string, spend: boolean, replace: boolean, door?: { cubeUrl: string; user: string }): void { this.begun.push({ identity, configPath, spend, replace, ...(door === undefined ? {} : { door }) }); }
+  stratus_begin(identity: string, creds: StratusCredentials, spend: boolean, replace: boolean, door?: { cubeUrl: string; user: string }): void { this.begun.push({ identity, configPath: creds.ociConfig, redhatAccount: creds.redhatAccount, spend, replace, ...(door === undefined ? {} : { door }) }); }
   stratus_armed(identity: string): boolean | null { return this.armed.get(identity) ?? null; }
   public refusal: string | null = null;
   stratus_refusal(): string | null { return this.refusal; }
@@ -176,7 +177,9 @@ describe('POST /switch', () => {
     const reply = await door.app.inject({ method: 'POST', url: '/switch', payload: { to: 'stratus', cloud: 'oci' }, headers: { cookie } });
     expect(reply.json()).toMatchObject({ state: 'starting', greet: expect.stringMatching(/^\/greet\//) });
     // The door the session can be raised at: the person's CUBE and name, so a READ session asks their password once (D14).
-    expect(host.begun).toEqual([{ identity: STRATUS, configPath: new CredentialStore(stateDir).ociConfig_find(OWNER), spend: false, replace: false, door: { cubeUrl: 'https://cube.example.org/api/v1/', user: 'rudolph' } }]);
+    // The person's own Red Hat account, beside their OCI key, never porter's own ~/.config/ocm: a build asks for it once and keeps it there.
+    const redhatAccount: string = join(stateDir, 'creds', berthKey_compute(OWNER), 'redhat', 'service-account.env');
+    expect(host.begun).toEqual([{ identity: STRATUS, configPath: new CredentialStore(stateDir).ociConfig_find(OWNER), redhatAccount, spend: false, replace: false, door: { cubeUrl: 'https://cube.example.org/api/v1/', user: 'rudolph' } }]);
     expect(String(reply.headers['set-cookie'])).toContain(reply.json().key);
   });
 
