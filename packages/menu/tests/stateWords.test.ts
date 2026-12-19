@@ -6,9 +6,8 @@
 
 import { describe, expect, it } from '@jest/globals';
 
+import { BUSY_WORD, clusterConditionWord_render, RUNNING_WORD, TORN_DOWN_WORD, VM_STATES, vmStateWord_render } from '../src/script.js';
 import { CLUSTER_CONDITIONS } from '../src/substrate.js';
-import { VM_STATES } from '../src/script.js';
-import { BUSY_WORD, clusterConditionWord_render, RUNNING_WORD, TORN_DOWN_WORD, vmStateWord_render } from '../src/stateWords.js';
 
 describe('the state words', () => {
   it('reads a cluster that stands as RUNNING and one torn down as TORN DOWN; the rest as their key', () => {

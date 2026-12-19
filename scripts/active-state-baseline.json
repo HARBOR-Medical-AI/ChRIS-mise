@@ -73,7 +73,6 @@
       "apps/argus/src/features/script/screen.ts": 2,
       "apps/argus/src/features/vm/build.ts": 2,
       "apps/argus/src/features/vm/deploy.ts": 3,
-      "apps/argus/src/features/vm/model.ts": 1,
       "apps/argus/src/features/vm/screen.ts": 1,
       "apps/argus/src/features/vm/teardown.ts": 1
     }
