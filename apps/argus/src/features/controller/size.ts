@@ -180,6 +180,9 @@ export class TdSizing {
   /** Whether the levers hold a standing cluster's spec, copied when it was shown. */
   private leversStanding: boolean = false;
 
+  /** The torn-down cluster SIZE sizes again under its name, or null. */
+  private rebuildOf: string | null = null;
+
   /** The tier the levers stand at on a new cluster, or `custom` once a lever has moved off it. */
   public tier: string = TIER_START;
 
@@ -250,9 +253,10 @@ export class TdSizing {
   /**
    * FIPS: whether OpenShift installs in FIPS mode, a pill in the tier pills' markup. On a new cluster it reads
    * `FIPS: OFF` (orange) or `FIPS: ON` (green), and pressing it turns it over; BUILD's line carries `--fips on` or off.
-   * When stratus says FIPS cannot be had (`fipsRefused`), the pill reads `FIPS: OFF`, greyed, with the reason as its
-   * title, and presses nothing: a control that cannot act is not offered. FIPS is set at install, so on a cluster
-   * that stands the pill only says which it is, pressing nothing.
+   * When stratus says FIPS cannot be had (`fipsRefused`), an OFF pill is greyed with the reason as its title and
+   * presses nothing: a control that cannot act is not offered. An ON pill there (a torn-down cluster built again as
+   * it was) still reads ON and presses one way, to OFF, while BUILD says it is held. FIPS is set at install, so on a
+   * cluster that stands the pill only says which it is, pressing nothing.
    *
    * @param spec - The spec on the levers.
    * @param existing - Whether the cluster stands.
@@ -260,15 +264,19 @@ export class TdSizing {
    * @returns The pill.
    */
   private fipsPill_make(spec: ClusterSpecModel, existing: boolean, refused: string | undefined): HTMLButtonElement {
-    const unoffered: boolean = !existing && refused !== undefined;
-    const fips: boolean = unoffered ? false : spec.fips;
+    const fips: boolean = spec.fips;
+    const unoffered: boolean = !existing && refused !== undefined && !fips;
+    const onRefused: boolean = !existing && refused !== undefined && fips;
     const pill: HTMLButtonElement = el('button', `tdc-family tdc-fips${fips ? '' : ' tdc-fips-off'}${unoffered ? ' vm-row-unoffered' : ''}`, fipsPill_text(fips));
     pill.type = 'button';
     pill.disabled = existing || unoffered;
     pill.title = existing ? 'set at install; changing it means a rebuild'
-      : unoffered ? `FIPS on is not offered: ${refused ?? ''}` : 'OpenShift installs in FIPS mode. Set at install; cannot be changed later.';
+      : unoffered ? `FIPS on is not offered: ${refused ?? ''}`
+      : onRefused ? `FIPS on is not offered: ${refused ?? ''}. Press to turn it off.` : 'OpenShift installs in FIPS mode. Set at install; cannot be changed later.';
     pill.addEventListener('click', (): void => {
       if (existing || unoffered || this.levers === null) return;
+      // Where FIPS on is refused, the pill turns it off and never back on.
+      if (refused !== undefined && !this.levers.fips) return;
       this.levers.fips = !this.levers.fips;
       this.face.hooks.voice.pill(fipsPill_text(this.levers.fips));
       this.face.screen_draw();
@@ -392,19 +400,18 @@ export class TdSizing {
   }
 
   public size_make(cluster: ClusterSummary | null): HTMLElement[] {
-    const existing: boolean = cluster !== null;
-    this.levers_sync(cluster);
-    const levers: HTMLElement = section_make(existing ? `THE SPEC OF ${cluster?.name.toUpperCase()}` : 'A NEW TRUSTED DOMAIN', 'tdc-col-levers');
+    // A cluster torn down is sized as a new one under its name: BUILD starts it over.
+    const rebuild: string | null = cluster !== null && cluster.condition === 'GONE' ? cluster.name : null;
+    const existing: boolean = cluster !== null && rebuild === null;
+    this.levers_sync(cluster, rebuild);
+    const levers: HTMLElement = section_make(this.leversTitle_derive(cluster, rebuild), 'tdc-col-levers');
     if (this.size === null || this.levers === null) {
       levers.append(this.unreadNote_make() ?? this.sizeReading_make());
       return [levers];
     }
     const spec: ClusterSpecModel = this.levers;
     const size: ClusterSizeModel = this.size;
-    levers.append(
-      ...existing ? [el('p', 'tdc-prose tdc-quiet', 'A cluster\'s spec is written once, by cluster new. These are its sizes, against the region now; + NEW sizes another.')] : [this.nameRow_make(), this.cubeHostRow_make()],
-      this.families_make(spec, size, existing),
-    );
+    levers.append(...this.leversHead_make(existing, rebuild), this.families_make(spec, size, existing));
     if (!existing) levers.append(this.zones_make(size));
     levers.append(...this.tiers_make(spec, size, existing), ...this.leverGroups_make(spec, size, existing));
     const fit: HTMLElement = section_make(`FIT · ${spec.family} PER ZONE`, 'tdc-col-fit', `FROM ${size.region} · ${this.reading !== null ? 'READING' : `READ ${this.sizeReadAt?.slice(11, 16) ?? '…'} UTC`}`);
@@ -415,22 +422,76 @@ export class TdSizing {
   }
 
   /**
+   * SIZE's title over the levers: a torn-down cluster sized again, a standing cluster's spec, or a new one.
+   *
+   * @param cluster - The cluster, or null on + NEW.
+   * @param rebuild - The torn-down cluster's name when SIZE sizes it again, else null.
+   * @returns The title.
+   */
+  private leversTitle_derive(cluster: ClusterSummary | null, rebuild: string | null): string {
+    if (rebuild !== null) return `${rebuild.toUpperCase()} AGAIN`;
+    return cluster !== null ? `THE SPEC OF ${cluster.name.toUpperCase()}` : 'A NEW TRUSTED DOMAIN';
+  }
+
+  /**
+   * What stands over the levers: a standing cluster's note, a torn-down one's with CUBE ADDRESS, or a new one's NAME and CUBE ADDRESS.
+   *
+   * @param existing - Whether the cluster stands.
+   * @param rebuild - The torn-down cluster's name when SIZE sizes it again, else null.
+   * @returns The elements.
+   */
+  private leversHead_make(existing: boolean, rebuild: string | null): HTMLElement[] {
+    if (existing) return [el('p', 'tdc-prose tdc-quiet', 'A cluster\'s spec is written once, by cluster new. These are its sizes, against the region now; + NEW sizes another.')];
+    if (rebuild !== null) return [el('p', 'tdc-prose tdc-quiet', `${rebuild} was torn down. Everything is as it was: its sizes, FIPS and CUBE address. Change anything here. BUILD makes it again under the same name and mounts the file system its teardown kept.`), this.cubeHostRow_make()];
+    return [this.nameRow_make(), this.cubeHostRow_make()];
+  }
+
+  /**
    * Copies an existing cluster's spec onto the levers when showing a standing cluster.
    *
    * @param cluster - The cluster, or null on + NEW.
+   * @param rebuild - The torn-down cluster's name when SIZE sizes it again, else null.
    */
-  private levers_sync(cluster: ClusterSummary | null): void {
+  private levers_sync(cluster: ClusterSummary | null, rebuild: string | null): void {
+    if (rebuild === null) this.rebuild_leave();
     if (cluster === null) {
       // + NEW keeps a standing cluster's sizes on the levers, never its FIPS: a new cluster opens as stratus starts one.
       if (this.leversStanding && this.levers !== null && this.size !== null) this.levers.fips = this.size.start.fips;
       this.leversStanding = false;
       return;
     }
+    if (rebuild !== null) { this.leversRebuild_sync(cluster); return; }
     if (cluster.spec == null) return;
     if (this.levers === null || this.face.current !== NEW_KEY) {
       this.levers = spec_copy(cluster.spec);
       this.leversStanding = true;
     }
+  }
+
+  /**
+   * Off a torn-down cluster's SIZE: its name and CUBE address are not left as the next new cluster's.
+   */
+  private rebuild_leave(): void {
+    if (this.rebuildOf === null) return;
+    if (this.newName === this.rebuildOf) this.newName = '';
+    this.newCubeHost = '';
+    this.rebuildOf = null;
+  }
+
+  /**
+   * A torn-down cluster's SIZE: everything as it was (its sizes, FIPS, CUBE's host), once; then the levers move as a new cluster's.
+   *
+   * @param cluster - The torn-down cluster.
+   */
+  private leversRebuild_sync(cluster: ClusterSummary): void {
+    if (this.rebuildOf === cluster.name && this.levers !== null) return;
+    this.rebuildOf = cluster.name;
+    this.newName = cluster.name;
+    this.leversStanding = false;
+    if (this.size === null) { this.levers = null; return; }
+    this.levers = cluster.spec == null ? this.leversStart_make(this.size) : spec_copy(cluster.spec);
+    this.newCubeHost = cluster.cubeHost ?? '';
+    this.tier = tierKey_derive(this.levers);
   }
 
   /**
@@ -529,7 +590,7 @@ export class TdSizing {
     const fit: HTMLElement | null = this.face.parts.body.querySelector('.tdc-col-fit');
     const cost: HTMLElement | null = this.face.parts.body.querySelector('.tdc-col-cost');
     if (fit !== null) this.fit_fill(fit);
-    if (cost !== null) this.cost_fill(cost, this.face.current === NEW_KEY);
+    if (cost !== null) this.cost_fill(cost, this.face.current === NEW_KEY || this.rebuildOf !== null);
     this.face.header_draw();
   }
 
@@ -659,7 +720,10 @@ export class TdSizing {
     if (this.size === null || this.levers === null) return;
     commit.replaceChildren();
     // Held while the family is read: what BUILD sends is priced by what that read answers.
-    const refusal: string | null = this.reading !== null ? 'READING' : nameRefusal_derive(this.newName, this.face.names_get()) ?? cubeHostRefusal_derive(this.newCubeHost) ?? (this.zone === null ? 'NO ZONE' : null);
+    // A torn-down cluster's own name is free to it: BUILD starts it over.
+    const taken: string[] = this.face.names_get().filter((known: string): boolean => known !== this.rebuildOf);
+    const fipsHeld: string | null = this.levers.fips && this.size.fipsRefused !== undefined ? 'FIPS ON IS REFUSED' : null;
+    const refusal: string | null = this.reading !== null ? 'READING' : nameRefusal_derive(this.newName, taken) ?? fipsHeld ?? cubeHostRefusal_derive(this.newCubeHost) ?? (this.zone === null ? 'NO ZONE' : null);
     // The zone goes on the line only when it is not the one the session would take.
     const line: string = newLine_build(this.newName || '<name>', this.levers, this.size.start, this.zone !== this.size.baseDomain ? this.zone : null);
     const tenant: string = LINES.tenant(this.newName || '<name>', this.newCubeHost);
@@ -675,7 +739,9 @@ export class TdSizing {
         if (!raised) return;
         await this.face.line_send(line);
         // The spec written, the tenant plays on BUILD; a refused spec leaves SIZE as it was.
-        if (!this.face.clusters.has(name)) return;
+        const written: ClusterSummary | undefined = this.face.clusters.get(name);
+        if (written === undefined || written.condition === 'GONE') return;
+        this.rebuildOf = null;
         this.face.current = name;
         this.newName = '';
         this.newCubeHost = '';

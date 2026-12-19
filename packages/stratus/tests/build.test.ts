@@ -199,6 +199,10 @@ describe('building a cluster over the fakes', () => {
     expect(record.teardown?.steps['dns']?.state).toBe('done');
     expect(['done', 'skipped']).toContain(record.teardown?.steps['installer']?.state);
     expect(clusterReadout_build(context.clusters.cluster_read('trial') as ShownCluster, store, second).condition).toBe('GONE');
+    // CUBE's own host survives the teardown on the record, so a rebuild can be given it again.
+    expect(clusterReadout_build(context.clusters.cluster_read('trial') as ShownCluster, store, second).cubeHost).toBeNull();
+    store.record_update('trial', (kept: ClusterRecord): void => { kept.cubeRecords = [{ name: 'trial.example.org', type: 'CNAME', target: 'cube.apps.trial.fake.example', written: false }]; });
+    expect(clusterReadout_build(context.clusters.cluster_read('trial') as ShownCluster, store, second).cubeHost).toBe('trial.example.org');
   });
 
   it('runs the one teardown list every surface draws', () => {
@@ -542,6 +546,33 @@ describe('building a cluster over the fakes', () => {
     expect(await read('cluster new made --fips off')).toBe(`ready (${refusal}; this line is refused)`);
     expect(plain((await cluster_run(context, ['new', 'trial', '--fips', 'off'])).rendered)).toBe('trial: unchanged\n');
     expect(plain((await cluster_run(context, ['new', 'trial', '--data', '40'])).rendered)).toBe('trial: data 20 → 40 GiB\n');
+  });
+
+  it('starts a torn-down cluster over under its name: a new record and spec, FIPS off, its kept file system carried, its last state kept beside it', async () => {
+    const providers: Map<string, LineStatusProvider> = new Map(lineStatusProviders_make({ nets: new NetStore(join(root, 'nets')), vms: new VmStore(join(root, 'vms')), clusters: store, runner: (): JobRunner => runner }).map((provider: LineStatusProvider): [string, LineStatusProvider] => [provider.verb, provider]));
+    const read = async (line: string): Promise<string> => { const answer = await (providers.get('cluster') as LineStatusProvider).read(line.split(' ')); return answer === null ? '—' : `${answer.state}${answer.detail === '' ? '' : ` (${answer.detail})`}`; };
+    record_new('again', { ...SPEC_DEFAULT, fips: true });
+    store.record_update('again', (record: ClusterRecord): void => {
+      Object.assign(record.ids, { clusterId: 'cluster-again', stackRef: 'stack-1', fileSystemId: 'fs-1', filesZone: 'AD-1', filesStackRef: 'files-1' });
+      record.gone = '2026-12-19T03:34:23.745Z';
+      record.kept = ['filesystems'];
+    });
+    expect(await read('cluster new again --workers 2x8/32')).toBe('ready (torn down; this line starts it over)');
+    const made: string = plain((await cluster_run(context, ['new', 'again', '--workers', '2x8/32'])).rendered);
+    expect(made).toContain('again  again.fake.example  spec written');
+    expect(made).toContain('Started over: again was torn down; its last state is kept in');
+    expect(made).toContain('the build mounts its kept file system fs-1 again');
+    const renewed: ClusterRecord | null = store.record_read('again');
+    expect(renewed?.gone).toBeUndefined();
+    expect(renewed?.kept).toBeUndefined();
+    expect(renewed?.ids).toEqual({ fileSystemId: 'fs-1', filesZone: 'AD-1', filesStackRef: 'files-1' });
+    expect(renewed?.protected).toBe(true);
+    expect(store.spec_read('again')?.spec?.fips).toBe(false);
+    expect(store.spec_read('again')?.spec?.workers.count).toBe(2);
+    expect(existsSync(join(store.folder_derive('again'), 'torn-down-2026-12-19T03-34-23-745Z.json'))).toBe(true);
+    // Once started over it stands as a kept cluster again: the line replays.
+    expect(plain((await cluster_run(context, ['new', 'again', '--workers', '2x8/32'])).rendered)).toBe('again: unchanged\n');
+    expect(() => store.record_renew({ ...(renewed as ClusterRecord) }, SPEC_DEFAULT)).toThrow('again: only a cluster torn down is started over');
   });
 
   it('reads where a cluster script\'s lines stand, from the record alone: new, plan, build, verify', async () => {

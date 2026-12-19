@@ -40,7 +40,7 @@ import { ReadRefusal } from '../read.js';
 export { VERIFY_FILE, type VerifyKept };
 
 /** The parts of a summary the controller draws, beyond the tile's glance. */
-export type ClusterReadout = Required<Pick<ClusterSummary, 'condition' | 'billing' | 'origin' | 'protected' | 'lock' | 'teardownRefused' | 'folder' | 'refused' | 'region' | 'compartment' | 'gone' | 'teardown' | 'spec' | 'next' | 'billingStep' | 'running' | 'plan' | 'verify' | 'asking' | 'chris'>>;
+export type ClusterReadout = Required<Pick<ClusterSummary, 'condition' | 'billing' | 'origin' | 'protected' | 'lock' | 'teardownRefused' | 'folder' | 'refused' | 'region' | 'compartment' | 'gone' | 'teardown' | 'spec' | 'next' | 'billingStep' | 'running' | 'plan' | 'verify' | 'asking' | 'chris' | 'cubeHost'>>;
 
 /**
  * Whether a teardown stopped part way: steps done, the record not yet gone, no task running.
@@ -354,20 +354,21 @@ function clusterIdentity_read(
 }
 
 /**
- * Reads a cluster's region, compartment, and gone timestamp from its host record and cloud view.
+ * Reads a cluster's region, compartment, gone timestamp and CUBE's own host from its host record and cloud view.
  *
  * @param cluster - The cluster.
  * @param record - Its state on the host, or null.
- * @returns The region, compartment, and gone fields of the readout.
+ * @returns The region, compartment, gone and CUBE host fields of the readout.
  */
 function clusterLocation_read(
   cluster: ShownCluster,
   record: ClusterRecord | null,
-): Pick<ClusterReadout, 'region' | 'compartment' | 'gone'> {
+): Pick<ClusterReadout, 'region' | 'compartment' | 'gone' | 'cubeHost'> {
   return {
     region: record?.region ?? cluster.settings['OCI_REGION'] ?? null,
     compartment: record?.compartmentId ?? cluster.settings['OCI_COMPARTMENT_OCID'] ?? null,
     gone: record?.gone ?? null,
+    cubeHost: record?.cubeRecords?.[0]?.name ?? null,
   };
 }
 

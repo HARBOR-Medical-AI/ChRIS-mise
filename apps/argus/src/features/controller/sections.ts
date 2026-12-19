@@ -101,6 +101,20 @@ export class TdSections {
       this.receiptNotes_append(steps, cluster);
       return steps;
     }
+    if (cluster.condition === 'GONE' && cluster.origin !== 'found' && cluster.spec != null) {
+      // Torn down, its spec kept: BUILD AGAIN opens SIZE with everything as it was, one press short of the build.
+      // loop: td-new-commit
+      const again: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-bill', 'BUILD AGAIN');
+      again.type = 'button';
+      again.title = `opens SIZE with ${cluster.name} as it was: change anything there, then BUILD`;
+      again.addEventListener('click', (): void => { this.face.hooks.voice.pill('BUILD AGAIN'); this.face.view_show('size'); });
+      commands.append(el('span', 'tdc-commands-label', 'CLUSTER'),
+        // loop: td-spend
+        this.face.linePill_make('SPEND', LINES.spend(cluster.name)),
+        el('span', 'tdc-flex'), again);
+      steps.append(commands, el('p', 'tdc-prose tdc-quiet', `BUILD AGAIN opens SIZE with ${cluster.name}'s sizes, FIPS and CUBE address as they were. Change anything there. Nothing is made until BUILD there, which asks first.`));
+      return steps;
+    }
     commands.append(el('span', 'tdc-commands-label', 'CLUSTER'),
       // loop: td-plan
       this.face.linePill_make('PLAN', LINES.plan(cluster.name), 'plain', cluster.refused?.['plan']),
