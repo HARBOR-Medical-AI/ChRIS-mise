@@ -39,27 +39,32 @@ export function readHold_derive(line: string, manage: boolean | null, canElevate
 }
 
 /**
- * The MODE pill a takeover's header wears beside CONDITION: the door's answer,
- * in the register of a state that governs the whole screen.
+ * MODE, as a readout in the header: the door's answer, said, never drawn as a
+ * control (a pill is a button; this presses nothing). Its title says what READ
+ * or MANAGE means here: a READ session's first acting control asks the
+ * password, so nothing needs a press of its own.
  *
  * @param manage - True for MANAGE, false for READ, null when the session has no cloud door (not a stratus session, or not known yet).
  * @param canElevate - Whether a READ session can be raised with a password here, so its title says the ask rather than the hold.
- * @returns The pill, or null when there is none to wear.
+ * @returns The readout, or null when there is none to wear.
+ *
+ * @example
+ * section.append(modeReadout_make(false, true) as HTMLElement); // MODE · READ
  */
-export function modePill_make(manage: boolean | null, canElevate: boolean = false): HTMLElement | null {
+export function modeReadout_make(manage: boolean | null, canElevate: boolean = false): HTMLElement | null {
   if (manage === null) return null;
-  const pill: HTMLElement = document.createElement('div');
-  pill.className = 'tdc-condition tdc-mode';
-  pill.dataset['condition'] = manage ? 'MANAGE' : 'READ';
+  const readout: HTMLElement = document.createElement('div');
+  readout.className = 'tdc-mode';
+  readout.dataset['mode'] = manage ? 'MANAGE' : 'READ';
   const label: HTMLElement = document.createElement('span');
-  label.className = 'tdc-condition-label';
+  label.className = 'tdc-mode-label';
   label.textContent = 'MODE';
   const name: HTMLElement = document.createElement('span');
-  name.className = 'tdc-condition-name';
+  name.className = 'tdc-mode-name';
   name.textContent = manage ? 'MANAGE' : 'READ';
-  pill.append(label, name);
-  pill.title = manage ? 'Entered as MANAGE: a build, a teardown or a deploy may run, each after its own question.' : canElevate ? READ_RAISES : READ_HELD;
-  return pill;
+  readout.append(label, name);
+  readout.title = manage ? 'Entered as MANAGE: a build, a teardown or a deploy may run, each after its own question.' : canElevate ? READ_RAISES : READ_HELD;
+  return readout;
 }
 
 /**

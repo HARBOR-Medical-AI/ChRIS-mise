@@ -20,17 +20,18 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 /* the header */
 .tdc-header { display: grid; grid-template-columns: 15rem repeat(4, minmax(0, 1fr)); gap: 1.4rem; padding: 0.2rem 0 0.4rem; align-items: start; }
 .tdc-head-condition { display: flex; flex-direction: column; gap: 0.4rem; }
-.tdc-condition { border-radius: 2rem; padding: 0.45rem 0; display: flex; flex-direction: column; align-items: center; color: #000; background: var(--harvestgold); }
-.tdc-condition[data-condition='ASKING'] { background: var(--tdc-bill); }
-.tdc-condition[data-condition='BUILDING'] { background: var(--butter); }
-.tdc-condition[data-condition='TEARING DOWN'] { background: var(--october-sunset); }
-.tdc-condition[data-condition='PARTLY TORN'] { background: var(--tdc-destroy); }
+/* CONDITION is a readout, never a pill: the word large in the condition's colour, on black, pressing nothing. */
+.tdc-condition { padding: 0.2rem 0; display: flex; flex-direction: column; align-items: flex-start; color: var(--harvestgold); background: transparent; border-left: 4px solid currentColor; padding-left: 0.7rem; }
+.tdc-condition[data-condition='ASKING'] { color: var(--tdc-bill); }
+.tdc-condition[data-condition='BUILDING'] { color: var(--butter); }
+.tdc-condition[data-condition='TEARING DOWN'] { color: var(--october-sunset); }
+.tdc-condition[data-condition='PARTLY TORN'] { color: var(--tdc-destroy); }
 /* two words must still fit the pill */
 .tdc-condition[data-condition='TEARING DOWN'] .tdc-condition-name, .tdc-condition[data-condition='PARTLY BUILT'] .tdc-condition-name, .tdc-condition[data-condition='PARTLY TORN'] .tdc-condition-name { font-size: 1.35rem; letter-spacing: 0.16em; }
-.tdc-condition[data-condition='FAILED'] { background: var(--tdc-destroy); }
-.tdc-condition[data-condition='GONE'], .tdc-condition[data-condition='TORN DOWN'] { background: var(--october-sunset); }
-.tdc-condition[data-condition='SIZING'] { background: var(--honey); }
-.tdc-condition[data-condition='PLANNED'], .tdc-condition[data-condition='PARTLY BUILT'] { background: var(--honey); }
+.tdc-condition[data-condition='FAILED'] { color: var(--tdc-destroy); }
+.tdc-condition[data-condition='GONE'], .tdc-condition[data-condition='TORN DOWN'] { color: var(--october-sunset); }
+.tdc-condition[data-condition='SIZING'] { color: var(--honey); }
+.tdc-condition[data-condition='PLANNED'], .tdc-condition[data-condition='PARTLY BUILT'] { color: var(--honey); }
 .tdc-condition-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.2em; }
 .tdc-condition-name { font-size: 2rem; font-weight: 700; letter-spacing: 0.22em; line-height: 1; }
 .tdc-condition-why { font-size: 0.75rem; letter-spacing: 0.06em; text-align: center; color: var(--honey); }
@@ -39,15 +40,16 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 .tdc-chip-class { background: var(--october-sunset); color: var(--butter); }
 /* the door's answer (D14) as a second pill under CONDITION: READ holds every control that would act; MANAGE lets them run after their own questions */
 .tdc-mode { margin-top: 0.35rem; }
-.tdc-condition[data-condition='READ'] { background: var(--honey); }
-.tdc-condition[data-condition='MANAGE'] { background: var(--tdc-bill); }
+.tdc-condition[data-condition='READ'] { color: var(--honey); }
+.tdc-condition[data-condition='MANAGE'] { color: var(--tdc-bill); }
 .tdc-lock-on { background: var(--butter); color: #000; }
 .tdc-lock-off { background: var(--tdc-destroy); color: #000; }
 .tdc-head-section { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
 .tdc-head-title { font-size: 0.7rem; letter-spacing: 0.2em; color: var(--harvestgold); }
 .tdc-head-grid { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr); gap: 0.3rem 0.5rem; align-items: center; }
-.tdc-head-label { background: var(--honey); color: #000; border-radius: 0.8rem; padding: 0.05rem 0.5rem; font-size: 0.62rem; font-weight: 700; text-align: right; white-space: nowrap; }
-.tdc-head-label-bill { background: var(--tdc-bill); }
+/* A header label is a label: plain text, never a filled chip that reads as a button. */
+.tdc-head-label { color: var(--honey); padding: 0.05rem 0.5rem 0.05rem 0; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.08em; text-align: right; white-space: nowrap; }
+.tdc-head-label-bill { color: var(--tdc-bill); }
 .tdc-head-value { font-size: 0.85rem; color: var(--butter); font-family: var(--face-data); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tdc-since { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr); gap: 0.3rem 0.5rem; font-size: 0.8rem; }
 .tdc-since-label { color: var(--orange); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -98,15 +100,16 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 .td-controller[data-busy='yes'] .tdc-pill:not(:disabled) { opacity: 0.85; }
 
 /* steps: the grid on OVERVIEW, the strip on BUILD */
-.tdc-step-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem; }
-.tdc-step { border: 2px solid var(--october-sunset); border-radius: 0.8rem; background: transparent; color: var(--orange); padding: 0.3rem 0.5rem; display: grid; grid-template-rows: auto auto 1fr auto; text-align: left; min-height: 4.4rem; gap: 0.05rem; min-width: 0; }
+/* Every tile one size, its text fixed to its lines: a note or a word that changes as a step moves never moves the grid. */
+.tdc-step-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 4.9rem; gap: 0.35rem; }
+.tdc-step { border: 2px solid var(--october-sunset); border-radius: 0.8rem; background: transparent; color: var(--orange); padding: 0.3rem 0.5rem; display: grid; grid-template-rows: auto auto 1fr auto; text-align: left; height: 100%; gap: 0.05rem; min-width: 0; overflow: hidden; }
 .tdc-step-n { font-size: 0.55rem; opacity: 0.8; }
-.tdc-step-name { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.03em; overflow-wrap: anywhere; line-height: 1.1; }
-.tdc-step-note { font-size: 0.52rem; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.tdc-step-word { font-size: 0.55rem; font-weight: 700; letter-spacing: 0.1em; }
+.tdc-step-name { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.02em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tdc-step-note { font-size: 0.52rem; line-height: 1.2; height: 2.4em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tdc-step-word { font-size: 0.55rem; font-weight: 700; letter-spacing: 0.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* what the tenancy holds of what the step makes, as counted; a step done of which it holds none is drawn as the disagreement it is */
 .tdc-step:has(.tdc-step-held) { grid-template-rows: auto auto 1fr auto auto; }
-.tdc-step-held { font-size: 0.5rem; letter-spacing: 0.08em; opacity: 0.85; }
+.tdc-step-held { font-size: 0.5rem; letter-spacing: 0.08em; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tdc-step.tdc-step-unheld { border-color: var(--tdc-destroy); box-shadow: inset 0 0 0 2px var(--tdc-destroy); }
 .tdc-step.tdc-step-done { background: color-mix(in srgb, var(--harvestgold) 85%, transparent); border-color: var(--harvestgold); color: #000; }
 .tdc-step.tdc-step-asking { background: var(--tdc-bill); border-color: var(--tdc-bill); color: #000; }
@@ -277,3 +280,11 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 /* A control that would act, in a READ session that can be raised: it asks the person's password first (D14). */
 .tdc-pill-asks { outline: 2px dashed var(--honey); outline-offset: 2px; }
 .tdc-condition.tdc-condition-long .tdc-condition-name { font-size: 1.35rem; letter-spacing: 0.16em; }
+
+/* MODE is a readout, not a pill: it presses nothing. */
+.tdc-mode { display: flex; align-items: baseline; gap: 0.5rem; margin-top: 0.2rem; font-size: 0.85rem; letter-spacing: 0.14em; color: var(--harvestgold); }
+.tdc-mode-label { opacity: 0.75; }
+.tdc-mode-name { font-weight: 600; }
+.tdc-mode[data-mode='MANAGE'] .tdc-mode-name { color: var(--tdc-bill); }
+/* The screen's committing actions, always in view: under CONDITION in the header, or at the frame's top while the header is away. */
+.tdc-head-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.3rem; }

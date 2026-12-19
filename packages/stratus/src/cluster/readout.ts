@@ -40,7 +40,7 @@ import { ReadRefusal } from '../read.js';
 export { VERIFY_FILE, type VerifyKept };
 
 /** The parts of a summary the controller draws, beyond the tile's glance. */
-export type ClusterReadout = Required<Pick<ClusterSummary, 'condition' | 'billing' | 'origin' | 'protected' | 'lock' | 'teardownRefused' | 'folder' | 'refused' | 'region' | 'compartment' | 'gone' | 'teardown' | 'spec' | 'next' | 'billingStep' | 'running' | 'plan' | 'verify' | 'asking' | 'chris' | 'cubeHost'>>;
+export type ClusterReadout = Required<Pick<ClusterSummary, 'condition' | 'billing' | 'origin' | 'protected' | 'lock' | 'teardownRefused' | 'folder' | 'refused' | 'region' | 'compartment' | 'gone' | 'teardown' | 'spec' | 'next' | 'billingStep' | 'running' | 'plan' | 'verify' | 'asking' | 'chris' | 'cubeHost' | 'filesKept'>>;
 
 /**
  * Whether a teardown stopped part way: steps done, the record not yet gone, no task running.
@@ -363,13 +363,25 @@ function clusterIdentity_read(
 function clusterLocation_read(
   cluster: ShownCluster,
   record: ClusterRecord | null,
-): Pick<ClusterReadout, 'region' | 'compartment' | 'gone' | 'cubeHost'> {
+): Pick<ClusterReadout, 'region' | 'compartment' | 'gone' | 'cubeHost' | 'filesKept'> {
   return {
     region: record?.region ?? cluster.settings['OCI_REGION'] ?? null,
     compartment: record?.compartmentId ?? cluster.settings['OCI_COMPARTMENT_OCID'] ?? null,
     gone: record?.gone ?? null,
     cubeHost: record?.cubeRecords?.[0]?.name ?? null,
+    filesKept: filesKept_read(record),
   };
+}
+
+/**
+ * The file system a teardown kept: torn down with it kept, the one part of the cluster that still bills.
+ *
+ * @param record - Its state on the host, or null.
+ * @returns Its id, or null when none is kept.
+ */
+function filesKept_read(record: ClusterRecord | null): string | null {
+  if (record?.gone === undefined || !Object.hasOwn(record.ids, 'fileSystemId')) return null;
+  return record.ids['fileSystemId'] ?? null;
 }
 
 /**

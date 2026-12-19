@@ -16,7 +16,7 @@
  * @module
  */
 import { el } from './el.js';
-import { modePill_make } from './tier.js';
+import { modeReadout_make } from './tier.js';
 
 /** One view on the gutter. */
 export interface TakeoverView {
@@ -44,6 +44,8 @@ export interface TakeoverSpec {
   leave: { label: string; destroy?: boolean };
   /** The strip over the body. */
   stage: { title: string; note: string };
+  /** Whether the stage carries an action row under its strip (a screen with actions of its own); absent, none. */
+  actions?: boolean;
   /** The strip over the log. */
   log: { title: string; note: string };
   /** `aria-label`s for the gutter's views and the log. */
@@ -63,6 +65,8 @@ export interface TakeoverFrame {
   /** The strip over the body: its title and its note. */
   stageTitle: HTMLElement;
   stageNote: HTMLElement;
+  /** The view's actions, one right-aligned row under the strip and outside the body's scroll: always in view. */
+  actions: HTMLElement;
   /** Where the body goes. */
   body: HTMLElement;
   /** Between the body and the band: the engine's question. */
@@ -181,29 +185,32 @@ function frameRestores_make(gutterAwaySet: (away: boolean) => void, headerAwaySe
 }
 
 /**
- * Wears the MODE pill on the frame itself, shown only while the head is
- * away (takeover.css), since the head's own goes with it: a screen whose
- * controls would act always says READ or MANAGE. The seat joins the frame
- * with the first pill, so a takeover with no MODE (trek) carries none.
+ * Wears MODE and the screen's committing actions on the frame itself, shown
+ * only while the head is away (takeover.css), since the head's own go with it:
+ * a screen always says READ or MANAGE, and its BUILD is never below the fold.
+ * The seat joins the frame with the first thing it wears, so a takeover with
+ * no MODE (trek) carries none.
  *
  * @param frame - The frame.
- * @param manage - The door's answer (null: no door, and no pill).
+ * @param manage - The door's answer (null: no door, and no MODE).
  * @param canElevate - Whether a READ session can be raised here.
+ * @param actions - The screen's committing actions, made for this seat.
  *
  * @example
  * ```ts
- * modeAway_show(this.frame, this.hooks.manage_is(), this.hooks.elevate_ask !== null);
+ * modeAway_show(this.frame, this.hooks.manage_is(), this.hooks.elevate_ask !== null, this.actions_make(cluster));
  * ```
  */
-export function modeAway_show(frame: Pick<TakeoverFrame, 'root'>, manage: boolean | null, canElevate: boolean): void {
-  const pill: HTMLElement | null = modePill_make(manage, canElevate);
+export function modeAway_show(frame: Pick<TakeoverFrame, 'root'>, manage: boolean | null, canElevate: boolean, actions: HTMLElement[] = []): void {
+  const mode: HTMLElement | null = modeReadout_make(manage, canElevate);
+  const worn: HTMLElement[] = [...actions, ...(mode === null ? [] : [mode])];
   let seat: HTMLElement | null = frame.root.querySelector(':scope > .takeover-mode-away');
   if (seat === null) {
-    if (pill === null) return;
+    if (worn.length === 0) return;
     seat = el('div', 'takeover-mode-away');
     frame.root.append(seat);
   }
-  seat.replaceChildren(...(pill === null ? [] : [pill]));
+  seat.replaceChildren(...worn);
 }
 
 /**
@@ -212,18 +219,20 @@ export function modeAway_show(frame: Pick<TakeoverFrame, 'root'>, manage: boolea
  * @param spec - What the screen asks for.
  * @returns The main, and the stage's parts.
  */
-function frameStage_make(spec: TakeoverSpec): { main: HTMLElement; over: { strip: HTMLElement; title: HTMLElement; note: HTMLElement }; body: HTMLElement; aside: HTMLElement; logStrip: { strip: HTMLElement; title: HTMLElement; note: HTMLElement }; log: HTMLElement } {
+function frameStage_make(spec: TakeoverSpec): { main: HTMLElement; over: { strip: HTMLElement; title: HTMLElement; note: HTMLElement }; actions: HTMLElement; body: HTMLElement; aside: HTMLElement; logStrip: { strip: HTMLElement; title: HTMLElement; note: HTMLElement }; log: HTMLElement } {
   const main: HTMLElement = el('div', 'takeover-main');
   const stage: HTMLElement = el('main', 'takeover-stage');
   const over: { strip: HTMLElement; title: HTMLElement; note: HTMLElement } = strip_make(spec.stage.title, spec.stage.note);
+  const actions: HTMLElement = el('div', 'takeover-actions');
+  actions.setAttribute('aria-label', 'Actions');
   const body: HTMLElement = el('div', 'takeover-body');
   const aside: HTMLElement = el('div', 'takeover-aside');
   const logStrip: { strip: HTMLElement; title: HTMLElement; note: HTMLElement } = strip_make(spec.log.title, spec.log.note);
   const log: HTMLElement = el('section', 'takeover-log');
   log.setAttribute('aria-label', spec.labels.log);
-  stage.append(over.strip, body, aside, logStrip.strip, log);
+  stage.append(over.strip, ...(spec.actions === true ? [actions] : []), body, aside, logStrip.strip, log);
   main.append(band_make(6, ''), stage);
-  return { main, over, body, aside, logStrip, log };
+  return { main, over, actions, body, aside, logStrip, log };
 }
 
 /**
@@ -293,7 +302,7 @@ export function takeoverFrame_build(spec: TakeoverSpec, onView: (key: string) =>
   // fillet under the band's left end, and the page's own <main> below it
   // (its padding is what keeps the fillet clear), holding the screen's
   // fields as panes, each under its strip.
-  const { main, over, body, aside, logStrip, log } = frameStage_make(spec);
+  const { main, over, actions, body, aside, logStrip, log } = frameStage_make(spec);
   const wrap: HTMLElement = el('div', 'takeover-wrap');
   wrap.append(gutter, main);
   root.append(top, wrap, restore, headRestore);
@@ -328,5 +337,5 @@ export function takeoverFrame_build(spec: TakeoverSpec, onView: (key: string) =>
     return true;
   };
 
-  return { root, seat, face, views, leave, stageTitle: over.title, stageNote: over.note, body, aside, logTitle: logStrip.title, logNote: logStrip.note, log, view_mark, views_set, gutterAway_is, gutter_restore, headerAway_is, header_restore };
+  return { root, seat, face, views, leave, stageTitle: over.title, stageNote: over.note, actions, body, aside, logTitle: logStrip.title, logNote: logStrip.note, log, view_mark, views_set, gutterAway_is, gutter_restore, headerAway_is, header_restore };
 }

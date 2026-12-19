@@ -212,7 +212,7 @@ describe('TD controller views and screen branch pins', () => {
     controller.view_show('overview');
     expect(body().querySelector('.tdc-step-unheld')).not.toBeNull();
     expect(body().querySelector('.tdc-note-planned')).not.toBeNull();
-    expect(body().querySelector('.tdc-note-spent')).not.toBeNull();
+    expect(body().textContent).toContain('COST · READ');
     expect(body().textContent).toContain('RESOURCES READ 14:00 UTC');
     expect(body().textContent).toContain('between steps');
 

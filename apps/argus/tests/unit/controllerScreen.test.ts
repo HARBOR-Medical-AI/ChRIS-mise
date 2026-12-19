@@ -98,9 +98,10 @@ describe('the TD controller screen', () => {
 
   it('entered as READ, the header says so and BUILD, ADOPT and TEAR DOWN are held with the door as their reason; PLAN and VERIFY stand', async () => {
     const { controller } = controller_make(SIZE, false);
-    controller.clusters_take([cluster_make('quay', { protected: false, refused: {} })]);
+    // A cluster with a step built: PLAN, VERIFY and BUILD are its actions (a spec with nothing built offers BUILD alone).
+    controller.clusters_take([cluster_make('quay', { protected: false, refused: {}, steps: [{ folder: '01-infra-apply', state: 'done', name: 'infra-apply', evidence: 'made' }], condition: 'PARTLY BUILT' })]);
     controller.cluster_choose('quay');
-    expect(controller.root.querySelector('.tdc-mode .tdc-condition-name')?.textContent).toBe('READ');
+    expect(controller.root.querySelector('.tdc-mode .tdc-mode-name')?.textContent).toBe('READ');
     const build: HTMLButtonElement | undefined = button_named(controller.root, 'BUILD · REFUSED');
     expect(build?.disabled).toBe(true);
     expect(build?.title).toContain('refused: entered as READ');
@@ -122,7 +123,7 @@ describe('the TD controller screen', () => {
     const { controller: managed } = controller_make(SIZE, true);
     managed.clusters_take([cluster_make('quay', { protected: false, refused: {} })]);
     managed.cluster_choose('quay');
-    expect(managed.root.querySelector('.tdc-mode .tdc-condition-name')?.textContent).toBe('MANAGE');
+    expect(managed.root.querySelector('.tdc-mode .tdc-mode-name')?.textContent).toBe('MANAGE');
     expect([...managed.root.querySelectorAll<HTMLButtonElement>('.tdc-pill')].find((pill: HTMLButtonElement): boolean => pill.textContent === 'BUILD')?.disabled).toBe(false);
     controller.dispose(); controller.root.remove(); managed.dispose(); managed.root.remove();
   });
@@ -369,7 +370,7 @@ describe('the TD controller screen', () => {
     button_named(controller.root, '+ NEW')?.click();
     await flush();
     expect(controller.view_get()).toBe('size');
-    const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.tdc-commit button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
+    const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.takeover-actions button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
     expect(commit()?.textContent).toBe('BUILD · NAME IT FIRST');
     const name: HTMLInputElement = controller.root.querySelector('#tdc-new-name') as HTMLInputElement;
     name.value = 'harbor';
@@ -405,11 +406,11 @@ describe('the TD controller screen', () => {
     const name: HTMLInputElement = controller.root.querySelector('#tdc-new-name') as HTMLInputElement;
     name.value = 'quay';
     name.dispatchEvent(new Event('input'));
-    const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.tdc-commit button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
+    const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.takeover-actions button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
     // MODE stands in the head, and the frame wears the same pill for when the head is rolled away; the door's ask is its title.
     expect(controller.root.querySelector('.tdc-head-condition .tdc-mode')?.getAttribute('title')).toContain('asks your password first');
     const away: HTMLElement | null = controller.root.querySelector('.takeover-mode-away .tdc-mode');
-    expect(away?.dataset['condition']).toBe('READ');
+    expect(away?.dataset['mode']).toBe('READ');
     expect(away?.title).toBe('entered as READ, so nothing outside this host changes; a control that makes a change asks your password first and switches this session to MANAGE');
     // Drawn dashed, the ask in its title, and pressable.
     expect(commit()?.textContent).toBe('BUILD');
@@ -471,7 +472,7 @@ describe('the TD controller screen', () => {
     name.value = 'blt';
     name.dispatchEvent(new Event('input'));
     expect(cubeHost.placeholder).toMatch(/^cube\.apps\.blt\./);
-    const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.tdc-commit button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
+    const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.takeover-actions button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
     cubeHost.value = 'blt';
     cubeHost.dispatchEvent(new Event('input'));
     expect(commit()?.textContent).toBe('BUILD · CUBE ADDRESS MUST BE A HOST NAME, SUCH AS blt.chrisproject.org');
@@ -494,7 +495,7 @@ describe('the TD controller screen', () => {
     const name: HTMLInputElement = controller.root.querySelector('#tdc-new-name') as HTMLInputElement;
     name.value = 'quay';
     name.dispatchEvent(new Event('input'));
-    const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.tdc-commit button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
+    const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.takeover-actions button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
     expect(commit()?.textContent).toBe('BUILD · NO ZONE');
     expect(commit()?.disabled).toBe(true);
     button_named(controller.root, 'oci.example.org')?.click();

@@ -58,9 +58,13 @@ export interface TdFace {
   /** The host's verbs. */
   readonly hooks: ControllerHooks;
   /** The screen's linePill_make. */
+  /** What the cluster costs, as rows for the body (the header's COST is supplemental). */
+  readonly costRows_get: (cluster: ClusterSummary) => Array<[string, string]>;
   readonly linePill_make: (label: string, line: string, tone?: 'plain' | 'bill' | 'destroy' | 'quiet', refusedFor?: string) => HTMLButtonElement;
   /** The screen's line_send. */
   readonly line_send: (line: string) => Promise<void>;
+  /** Writes a note into the domain log. */
+  readonly note_add: (text: string) => void;
   /** The names of the clusters drawn. */
   readonly names_get: () => string[];
   /** The screen's parts. */

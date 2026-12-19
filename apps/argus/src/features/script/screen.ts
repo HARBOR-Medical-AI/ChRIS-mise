@@ -41,7 +41,7 @@ import { saveLine_compose } from '../edit/line.js';
 import { el } from '../takeover/el.js';
 import { modeAway_show, takeoverFrame_build, type TakeoverFrame, type TakeoverView } from '../takeover/frame.js';
 import { section_make, pairs_make, headSection_make, empty_make } from '../takeover/sections.js';
-import { modePill_make, readHold_derive, type ReadHold } from '../takeover/tier.js';
+import { modeReadout_make, readHold_derive, type ReadHold } from '../takeover/tier.js';
 
 /** The script screen's own look. */
 const SCRIPT_LOOK: ScreenLook = {
@@ -979,7 +979,7 @@ export class ScriptScreen {
     const pill: HTMLElement = el('div', 'tdc-condition');
     pill.dataset['condition'] = standingWord;
     pill.append(el('span', 'tdc-condition-label', 'THE SCRIPT'), el('span', 'tdc-condition-name', standingWord));
-    const mode: HTMLElement | null = modePill_make(this.hooks.manage_is(), this.hooks.elevate_ask !== null);
+    const mode: HTMLElement | null = modeReadout_make(this.hooks.manage_is(), this.hooks.elevate_ask !== null);
     // The head rolled away takes this pill with it: the frame wears its own at the top while it is away.
     modeAway_show(this.frame, this.hooks.manage_is(), this.hooks.elevate_ask !== null);
     condition.append(pill, ...(mode === null ? [] : [mode]), el('div', 'tdc-condition-why', conditionWhy_text(this.path, this.library.scripts.length, this.library.sources.length, counts)));

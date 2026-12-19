@@ -106,6 +106,23 @@ async function compartment_count(context: ClusterCommandContext, compartmentId: 
 }
 
 /**
+ * What a torn-down cluster costs: nothing an hour, and, when its teardown kept
+ * its file system, that the file system still bills per GB it holds.
+ *
+ * @param context - The session.
+ * @param name - The cluster.
+ * @param gone - When it was torn down.
+ * @returns The cost line.
+ */
+function goneCost_line(context: ClusterCommandContext, name: string, gone: string): string {
+  const record: ClusterRecord | null = context.build?.store.record_read(name) ?? null;
+  const kept: string | undefined = record === null ? undefined : recordId_read(record, 'fileSystemId');
+  const when: string = gone.slice(0, 16).replace('T', ' ');
+  if (kept === undefined) return `cost         nothing: torn down ${when}`;
+  return `cost         nothing an hour: torn down ${when}; its kept file system ${kept} still bills per GB it holds (cluster teardown ${name} --all deletes it)`;
+}
+
+/**
  * What a cluster costs, and the line that says it or why it is not priced.
  *
  * @param context - The session.
@@ -116,9 +133,9 @@ async function clusterCost_read(context: ClusterCommandContext, cluster: ShownCl
   // A cluster's compartment is in its settings, else in its record: either way it is priced as it runs.
   const compartmentId: string | undefined = cluster.settings['OCI_COMPARTMENT_OCID'] ?? (cluster.state as { compartmentId?: string } | null)?.compartmentId;
   const region: string | null = cluster.settings['OCI_REGION'] ?? context.region();
-  // Torn down, nothing of it bills: said as nothing, never as the rate it ran at.
+  // Torn down, its machines bill nothing, never said at the rate it ran at; a file system its teardown kept still bills by what it holds.
   const gone: string | undefined = (cluster.state as { gone?: string } | null)?.gone;
-  if (gone !== undefined) return { spend: { items: [], hourly: 0, soFar: 0, currency: 'USD', unpriced: 0 }, line: `cost         nothing: torn down ${gone.slice(0, 16).replace('T', ' ')}` };
+  if (gone !== undefined) return { spend: { items: [], hourly: 0, soFar: 0, currency: 'USD', unpriced: 0 }, line: goneCost_line(context, cluster.name, gone) };
   if (compartmentId === undefined || region === null) return { spend: null, line: 'cost         not priced: no compartment known' };
   try {
     const spend: Spend = await spend_read(context.driver, compartmentId, region, new Date());
