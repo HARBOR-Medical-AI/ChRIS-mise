@@ -1,6 +1,6 @@
 {
   "name": "@fnndsc/salsa",
-  "version": "4.6.1",
+  "version": "4.7.0",
   "description": "Shared Application Logic and Service Assets for ChRIS",
   "repository": {
     "type": "git",
@@ -60,7 +60,7 @@
     "adm-zip": "npm:empty-npm-package@1.0.0"
   },
   "dependencies": {
-    "@fnndsc/cumin": "^3.32.0",
+    "@fnndsc/cumin": "^3.33.0",
     "@fnndsc/fond": "^0.7.0",
     "ajv": "^8.17.1",
     "axios": "^1.6.8",

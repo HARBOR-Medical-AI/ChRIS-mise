@@ -1,5 +1,30 @@
 # @fnndsc/chili
 
+## 3.10.4
+
+### Patch Changes
+
+- Updated dependencies [685b053]
+- Updated dependencies [8c40745]
+- Updated dependencies [78f1ba5]
+- Updated dependencies [baf959b]
+- Updated dependencies [19ed33f]
+- Updated dependencies [311ba50]
+- Updated dependencies [1961e73]
+- Updated dependencies [71a8863]
+- Updated dependencies [311ba50]
+- Updated dependencies [ad19ee4]
+- Updated dependencies [311ba50]
+- Updated dependencies [56ab9f8]
+- Updated dependencies [8155671]
+- Updated dependencies [1cbf984]
+- Updated dependencies [c8c08c2]
+- Updated dependencies [ee1c89a]
+- Updated dependencies [a7c62e3]
+  - @fnndsc/menu@0.45.0
+  - @fnndsc/cumin@3.33.0
+  - @fnndsc/salsa@4.7.0
+
 ## 3.10.3
 
 ### Patch Changes

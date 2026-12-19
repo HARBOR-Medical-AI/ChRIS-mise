@@ -1,5 +1,35 @@
 # @fnndsc/cumin
 
+## 3.33.0
+
+### Minor Changes
+
+- 311ba50: The /proc checkpoint writer says how much is on disk: the folder's bytes and the feeds saved, kept as it writes.
+
+  `procCheckpointKeeping_get` now carries `bytes` and `feeds` beside `writtenAt` once anything is on disk; the folder is read once when the writer starts and tallied on every write and removal after, never scanned for a readout. `procCheckpointKeeping_listen` hears each change. `pluginInstancesPage_get` takes an optional timeout, and `INSTANCE_PAGE_TIMEOUT_MS` (120 s) is the wait the /proc index gives one page of a feed's jobs.
+
+### Patch Changes
+
+- 19ed33f: The /proc index is saved to disk once its feed list is read, not only when the global sweep of every job ends.
+
+  An identity that sees every feed on a CUBE of a million jobs sweeps for days, and a daemon stopped inside that had written nothing at all; a restore of the partial checkpoint walks the remaining feeds one at a time, each kept as it lands. `procCheckpointKeeping_get` says whether the index is kept, when it was last written, or what a failed write said; a failed write is pushed on the error stack instead of being swallowed.
+
+- Updated dependencies [685b053]
+- Updated dependencies [8c40745]
+- Updated dependencies [78f1ba5]
+- Updated dependencies [baf959b]
+- Updated dependencies [1961e73]
+- Updated dependencies [71a8863]
+- Updated dependencies [311ba50]
+- Updated dependencies [ad19ee4]
+- Updated dependencies [56ab9f8]
+- Updated dependencies [8155671]
+- Updated dependencies [1cbf984]
+- Updated dependencies [c8c08c2]
+- Updated dependencies [ee1c89a]
+- Updated dependencies [a7c62e3]
+  - @fnndsc/menu@0.45.0
+
 ## 3.32.2
 
 ### Patch Changes
