@@ -30,7 +30,7 @@ const TEARDOWN_PARTS = [
 
 const TEARDOWN_STATE_LOOKS: ReadonlyMap<string, { /** The step's CSS tone. */ tone: string; /** The step's display word. */ word: string }> = new Map([
   ['running', { tone: 'going', word: 'GOING' }],
-  ['done', { tone: 'gone', word: 'GONE' }],
+  ['done', { tone: 'gone', word: 'REMOVED' }],
   ['kept', { tone: 'skipped', word: 'STAYS' }],
   ['failed', { tone: 'failed', word: 'FAILED' }],
 ]);

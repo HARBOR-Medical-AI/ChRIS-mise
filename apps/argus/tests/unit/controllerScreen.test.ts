@@ -176,7 +176,7 @@ describe('the TD controller screen', () => {
     expect(controller.root.querySelector('.tdc-condition-name')?.textContent).toBe('TEARING DOWN');
     expect(controller.root.querySelector('.tdc-condition-why')?.textContent).toContain('BEING TORN DOWN');
     // Under way: every step the kernel runs, in its order; the one removed now is the activity mark, breathing red, its clock ticking, its job's wait in place of how.
-    expect(blocks()).toEqual(['GONE · 15:06 UTC[tdc-step-gone]', 'REMOVING · 2:14[running]', ...CLUSTER_TEARDOWN_STEPS.slice(2).map(standing)]);
+    expect(blocks()).toEqual(['REMOVED · 15:06 UTC[tdc-step-gone]', 'REMOVING · 2:14[running]', ...CLUSTER_TEARDOWN_STEPS.slice(2).map(standing)]);
     const removing: HTMLElement = body.querySelectorAll<HTMLElement>('.tdc-teardown-step')[1] as HTMLElement;
     expect([removing.dataset['alive'], removing.style.getPropertyValue('--alive-hue'), removing.querySelector('.tdc-teardown-how')?.textContent]).toEqual(['running', 'var(--tdc-destroy)', 'Resource Manager destroy job in progress · module.x: Destroying...']);
     expect(body.querySelector('.tdc-running .tdc-section-title, .tdc-running h3, .tdc-running')?.textContent).toContain('RUNNING · WORKERS');
@@ -203,13 +203,13 @@ describe('the TD controller screen', () => {
     // Stopped part way (killed, or the daemon gone): PARTLY TORN, what went GONE on the left, TEAR DOWN resumes.
     controller.cluster_take({ ...cluster_make('quay', { condition: 'PARTLY TORN', protected: false, refused: { build: 'torn down part way: cluster teardown quay finishes it' }, teardown: steps({ mount: 'done', workers: 'failed' }) }), cost: undefined });
     expect(controller.root.querySelector('.tdc-condition-name')?.textContent).toBe('PARTLY TORN');
-    expect(blocks()).toEqual(['GONE · 15:06 UTC[tdc-step-gone]', 'FAILED[tdc-step-failed]', ...CLUSTER_TEARDOWN_STEPS.slice(2).map(standing)]);
+    expect(blocks()).toEqual(['REMOVED · 15:06 UTC[tdc-step-gone]', 'FAILED[tdc-step-failed]', ...CLUSTER_TEARDOWN_STEPS.slice(2).map(standing)]);
     expect(body.querySelector('.tdc-note-title')?.textContent).toBe('STOPPED PART WAY');
     expect(body.querySelector('.tdc-note .tdc-prose')?.textContent).toContain('continues from the day-2 workers');
     expect(button_named(body, 'TEAR DOWN')).toBeDefined();
     // It ends: GONE, said in the log with a cue, and the seat says TORN DOWN with when; every block gone or nothing.
     controller.cluster_take({ ...cluster_make('quay', { condition: 'GONE', gone: '2026-11-03T15:20:00.000Z', refused: { build: 'torn down', teardown: 'already torn down' }, teardown: steps({ mount: 'skipped', workers: 'skipped', destroy: 'done', dns: 'done', image: 'skipped', volumes: 'done', stack: 'done', compartment: 'done', installer: 'skipped', files: 'done' }) }), cost: undefined });
-    const gone: string = 'GONE · 15:06 UTC[tdc-step-gone]';
+    const gone: string = 'REMOVED · 15:06 UTC[tdc-step-gone]';
     const nothing: string = 'NOTHING[tdc-step-skipped]';
     expect(blocks()).toEqual([nothing, nothing, gone, gone, nothing, gone, gone, gone, nothing, gone]);
     expect(cues).toContain('ack');

@@ -192,7 +192,7 @@ export class TdTeardown {
     const box: HTMLElement = el('div', 'tdc-note tdc-note-refused');
     const first: string = teardownLooks_build(cluster).find((look): boolean => look.tone === 'stands' || look.tone === 'failed')?.what ?? 'nothing';
     const lockSuffix: string = cluster.protected !== false ? '. The cluster is protected again, so UNPROTECT it first' : '';
-    box.append(el('span', 'tdc-note-title', 'STOPPED PART WAY'), el('span', 'tdc-prose', `The teardown started ${cluster.teardown?.started.slice(0, 16).replace('T', ' ') ?? ''} and stopped. What it removed is marked GONE on the left. TEAR DOWN continues from ${first} and asks for the name again${lockSuffix}.`));
+    box.append(el('span', 'tdc-note-title', 'STOPPED PART WAY'), el('span', 'tdc-prose', `The teardown started ${cluster.teardown?.started.slice(0, 16).replace('T', ' ') ?? ''} and stopped. What it removed is marked REMOVED on the left. TEAR DOWN continues from ${first} and asks for the name again${lockSuffix}.`));
     return box;
   }
 

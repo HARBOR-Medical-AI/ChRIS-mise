@@ -150,7 +150,7 @@ export class TdBuildRun {
   public running_make(cluster: ClusterSummary, running: NonNullable<ClusterSummary['running']>): HTMLElement {
     const teardown: boolean = running.job.endsWith('-teardown');
     const now: HTMLElement = section_make(`${ACTIVITY_WORDS.running} · ${(running.step ?? 'between steps').toUpperCase()}`, 'tdc-running', `/proc/steps/${running.job}`);
-    now.append(pairs_make([['SINCE', ''], ['THE TASK', `keeps running if you close every screen or restart the daemon${teardown ? '. What it removes is listed alongside, in order; the cluster is GONE when it ends' : ''}`]]));
+    now.append(pairs_make([['SINCE', ''], ['THE TASK', `keeps running if you close every screen or restart the daemon${teardown ? '. What it removes is listed alongside, in order; the cluster reads TORN DOWN when it ends' : ''}`]]));
     // SINCE is the activity mark's value: when the task started, its clock ticking, and what its step waits on now.
     now.querySelector('.tdc-pair-value')?.replaceWith(aliveValue_make(this.task_look(cluster, running), { at: true, className: 'tdc-pair-value', key: cluster.name }));
     const controls: HTMLElement = el('div', 'tdc-commands');

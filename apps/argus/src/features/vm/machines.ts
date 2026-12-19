@@ -18,7 +18,7 @@
  *
  * @module
  */
-import type { ClusterSummary, HostSummary, VmCostRate, VmStatusRow } from '@fnndsc/menu';
+import { clusterConditionWord_render, type ClusterSummary, type HostSummary, type VmCostRate, type VmStatusRow } from '@fnndsc/menu';
 
 import type { VmFace } from './face.js';
 import { hostCubes_words, hostKind_words, hostRead_words, hostRow_title, hostState_words } from './hosts.js';
@@ -226,7 +226,7 @@ export class VmMachines {
     // What it bills as it runs, read from the tenancy; nothing read, nothing said.
     const vmCost_read = (row: VmStatusRow): string => { const rate: VmCostRate | null | undefined = this.face.pricing.costRows.get(row.name)?.runs?.rate; return rate == null ? '—' : `${money_text((rate.machineHour + rate.dataHour) * HOURS_PER_MONTH, rate.currency)}/MO`; };
     const clusterCost_read = (cluster: ClusterSummary): string => (cluster.cost == null || cluster.billing === false ? '—' : `${money_text(cluster.cost.hourly * HOURS_PER_MONTH, cluster.cost.currency)}/MO`);
-    const clusterState_read = (cluster: ClusterSummary): string => cluster.condition ?? cluster.lastDone ?? 'NOTHING DONE';
+    const clusterState_read = (cluster: ClusterSummary): string => (cluster.condition === undefined ? cluster.lastDone ?? 'NOTHING DONE' : clusterConditionWord_render(cluster.condition));
     // A host is read-only: found, never built or billed here, so its size, data and cost say nothing.
     const cell_pick = (vm: (row: VmStatusRow) => string, cluster: (row: ClusterSummary) => string, host: (row: HostSummary) => string = (): string => '—') => (row: DomainRow): string => (row.vm !== null ? vm(row.vm) : row.cluster !== null ? cluster(row.cluster) : row.host !== null ? host(row.host) : '—');
     return [

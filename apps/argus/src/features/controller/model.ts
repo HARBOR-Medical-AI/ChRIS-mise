@@ -277,7 +277,7 @@ function stepWord_derive(cluster: ClusterSummary, step: ClusterSummary['steps'][
   return ['NOT DONE', 'later'];
 }
 
-/** One teardown step as the TEARDOWN seat draws it: a row that reads EXISTS (or NOT COUNTED) until it goes, REMOVING while it does, GONE once it has. */
+/** One teardown step as the TEARDOWN seat draws it: a row that reads EXISTS (or NOT COUNTED) until it goes, REMOVING while it does, REMOVED once it has. */
 export interface TeardownLook {
   /** The kernel's name for it (`mount`, `destroy`, …), in the order they run. */
   name: string;
@@ -326,7 +326,7 @@ export function teardownWords_get(name: string): readonly [string, string] {
 /** The teardown row's word, tone and activity state for each active or finished step state. */
 const TEARDOWN_STEP_STATES: Readonly<Record<string, { /** The step's word. */ readonly word: string; /** The step's tone. */ readonly tone: TeardownLook['tone']; /** Its activity state. */ readonly state: ActivitySaid }>> = Object.freeze({
   running: { word: 'REMOVING', tone: 'going', state: 'running' },
-  done: { word: 'GONE', tone: 'gone', state: 'done' },
+  done: { word: 'REMOVED', tone: 'gone', state: 'done' },
   skipped: { word: 'NOTHING', tone: 'skipped', state: 'done' },
 });
 
