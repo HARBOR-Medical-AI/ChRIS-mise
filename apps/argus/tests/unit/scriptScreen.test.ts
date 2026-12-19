@@ -153,7 +153,7 @@ describe('the script screen', () => {
     const stands: string = screen.root.querySelector('.ss-col-side')?.textContent ?? '';
     expect(stands).toContain('THE NETWORK · AS IT STANDS');
     expect(stands).toContain('READ FROM THE TENANCY 06:10 UTC');
-    expect(stands).toContain('10.20.0.0/16 (the VCN, read from the tenancy)');
+    expect(stands).toContain('10.20.0.0/16 (read from the VCN in the tenancy)');
     expect(stands).toContain('ACTIVE · ocid1.ormstack.net');
     expect(stands).toContain('admits 134.174.21.21/32');
     const cidr: HTMLInputElement | null = screen.root.querySelector('#ss-cidr-1');
@@ -334,7 +334,7 @@ describe('the script screen', () => {
     // What stands is what runs, with when it was read; the declaration is its own row, never priced as running.
     const head: string = screen.root.querySelector('.ss-header')?.textContent ?? '';
     expect(head).toContain('STANDS NOW$0.003/H · $2.19 A MONTH · READ 16:20');
-    expect(head).toContain('AS DECLARED$0.055/H · $40.15 A MONTH · NOT WHAT RUNS');
+    expect(head).toContain('AS DECLARED$0.055/H · $40.15 A MONTH · DIFFERS FROM WHAT RUNS');
     screen.dispose();
     screen.root.remove();
   });
@@ -352,7 +352,7 @@ describe('the script screen', () => {
     const disk: HTMLInputElement = screen.root.querySelector('#ss-slider-disk') as HTMLInputElement;
     disk.value = '180';
     disk.dispatchEvent(new Event('input'));
-    expect(button_named(screen.root, 'BUILD')?.title).toBe('sends: vm new store --net chrisproject-services --open 80,443 --vcpu 2 --memory 8 --disk 180 --data 50 --data-backup daily --os ubuntu-26.04, then vm build store');
+    expect(button_named(screen.root, 'BUILD')?.title).toBe('runs: vm new store --net chrisproject-services --open 80,443 --vcpu 2 --memory 8 --disk 180 --data 50 --data-backup daily --os ubuntu-26.04, then vm build store');
     button_named(screen.root, 'BUILD')?.click();
     await settle();
     expect(sent).toEqual(['vm new store --net chrisproject-services --open 80,443 --vcpu 2 --memory 8 --disk 180 --data 50 --data-backup daily --os ubuntu-26.04']);
@@ -588,7 +588,7 @@ describe('the script screen', () => {
     const run: HTMLButtonElement | undefined = button_named(screen.root, 'BUILD · REFUSED');
     expect(run?.disabled).toBe(true);
     expect(run?.title).toContain('entered as READ');
-    expect(run?.title).toContain('no door to check a password at');
+    expect(run?.title).toContain('cannot check a password');
     expect(button_named(screen.root, 'DECLARE · REFUSED')?.disabled).toBe(true);
     expect(button_named(screen.root, 'TEARDOWN · REFUSED')?.disabled).toBe(true);
     expect(button_named(screen.root, 'TEARDOWN · ALL · REFUSED')?.disabled).toBe(true);
@@ -663,7 +663,7 @@ describe('the script screen', () => {
       // The lane is free, the task still runs: the header offers FOLLOW and does not follow unasked.
       expect(screen.running_is()).toBe(false);
       expect(sent.length).toBe(2);
-      expect(screen.root.querySelector('.ss-header')?.textContent).toContain('not followed');
+      expect(screen.root.querySelector('.ss-header')?.textContent).toContain('not following');
       button_named(screen.root, 'FOLLOW')?.click();
       await settle();
       expect(sent[2]).toBe('wait /proc/steps/vm-store-apply-machine');
@@ -716,7 +716,7 @@ describe('the script screen', () => {
       await settle();
       // The daemon has not started the machine's task yet, and the standing still says READY: the line reads RUNNING all the same.
       const header = (): string => screen.root.querySelector('.ss-header')?.textContent ?? '';
-      expect(header()).toContain('vm build store: answered yes, the act goes on');
+      expect(header()).toContain('vm build store: answered yes, starting');
       expect(button_named(screen.root, 'BUILD')?.disabled).toBe(true);
       expect(sent).toEqual([]);
       // Its task named by the next standing, the screen follows it.
@@ -753,7 +753,7 @@ describe('the script screen', () => {
     again.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="line-1"]')?.click();
     await settle();
     expect(again.root.querySelector('.ss-line-text')?.textContent).toBe('net new chrisproject-services --cidr 10.30.0.0/16');
-    expect(again.root.querySelector('.ss-note-draft')?.textContent).toMatch(/^UNSAVED EDITS KEPT · \d\d:\d\dThe edit you left with stands again, not saved: SAVE writes it to \/scripts\/mine\/store\.mise; nothing was built or billed\.$/);
+    expect(again.root.querySelector('.ss-note-draft')?.textContent).toMatch(/^UNSAVED EDITS KEPT · \d\d:\d\dYour unsaved edit is back\. SAVE writes it to \/scripts\/mine\/store\.mise; nothing was built or billed\.$/);
     expect(button_named(again.root, 'SAVE')).toBeDefined();
     // Offered and opened elsewhere, the kept edits go back to the host as they came.
     const { screen: elsewhere } = screen_make();
@@ -1158,13 +1158,13 @@ describe('the script screen', () => {
       const before: string[] = pills();
       expect(before.length).toBeGreaterThan(0);
       // In READ these pills are refused, or ask for the right to first: none of them plainly sends.
-      expect(before.some((title: string): boolean => /^sends: [^(]*$/.test(title))).toBe(false);
+      expect(before.some((title: string): boolean => /^runs: [^(]*$/.test(title))).toBe(false);
       const field: HTMLInputElement = screen.root.querySelector('#ss-open-2') as HTMLInputElement;
       field.focus();
       field.value = '8080';
       field.dispatchEvent(new Event('input'));
       const after: string[] = pills();
-      expect(after.some((title: string): boolean => /^sends: [^(]*$/.test(title))).toBe(false);
+      expect(after.some((title: string): boolean => /^runs: [^(]*$/.test(title))).toBe(false);
       // And they are word for word what the seat says when it is drawn whole for the edited line.
       screen.mode_refresh();
       await settle();
@@ -1186,7 +1186,7 @@ describe('the script screen', () => {
       expect(side).toMatch(/THE CHRIS · AS IT RUNSREAD \d\d:\d\d UTC/);
       expect(side).toContain('none deployed on store');
       expect(side).toContain('DEPLOY WOULDa first deploy: CUBE (minimal) with its workers, Postgres, dragonfly, nats and pfcon are put upcompute NERCCUBE at https://cube.chrisproject.org/');
-      expect(side).toContain('RUN asks here with all of it before anything is put up; the admin password is asked after the yes.');
+      expect(side).toContain('RUN shows all of this and asks before anything is deployed; the admin password is asked after you say yes.');
       screen.dispose();
       screen.root.remove();
     } finally {
@@ -1209,7 +1209,7 @@ describe('the script screen', () => {
       expect(button_named(screen.root, 'ADD')).toBeUndefined();
       const refused: HTMLButtonElement | undefined = [...screen.root.querySelectorAll('button')].find((button: HTMLButtonElement): boolean => (button.textContent ?? '').startsWith('ADD · NO CHRIS'));
       expect(refused?.disabled).toBe(true);
-      expect(screen.root.querySelector('.ss-user-offer')?.textContent).toContain('the line would be refused. Deploy one first, on the CHRIS DEPLOY seat.');
+      expect(screen.root.querySelector('.ss-user-offer')?.textContent).toContain('the line would be refused. Deploy one first on the CHRIS DEPLOY seat.');
       refused?.click();
       await settle();
       expect(sent).toEqual([]);

@@ -315,7 +315,7 @@ describe('VM owners and screen branch pins', () => {
     const diskInput = sizePane.querySelector<HTMLInputElement>('#vm-number-disk') as HTMLInputElement;
     diskInput.value = '80';
     diskInput.dispatchEvent(new Event('input'));
-    expect(sizePane.textContent).toContain('100 runs: only grows');
+    expect(sizePane.textContent).toContain('100 runs now: it can only grow');
 
     const vcpuInput = sizePane.querySelector<HTMLInputElement>('#vm-number-vcpu') as HTMLInputElement;
     vcpuInput.value = '3';
@@ -355,7 +355,7 @@ describe('VM owners and screen branch pins', () => {
     if (buildBtn !== null) delete buildBtn.dataset['build'];
     body.replaceChildren(sizePane);
     internal.build.change_redraw();
-    expect(body.querySelector('.vm-change-declared')?.textContent).toContain('declared already, kept in the tenancy');
+    expect(body.querySelector('.vm-change-declared')?.textContent).toContain('already declared and kept in the tenancy');
     expect(body.querySelector('.vm-commit-says')?.textContent).toContain('is left out');
 
     // size_make and change_redraw with nameless line and no built line (build === null in change_redraw)
@@ -383,7 +383,7 @@ describe('VM owners and screen branch pins', () => {
     // READ held and READ asks and busy disabled on BUILD
     (screen as unknown as { hooks: ScriptHooks }).hooks.manage_is = (): boolean | null => false;
     internal.build.change_redraw();
-    expect(sizePane.querySelector('.vm-commit-says')?.textContent).toContain('this session can only read');
+    expect(sizePane.querySelector('.vm-commit-says')?.textContent).toContain('this session is read-only');
 
     (screen as unknown as { hooks: ScriptHooks }).hooks.elevate_ask = async (): Promise<boolean> => true;
     internal.build.change_redraw();
@@ -433,7 +433,7 @@ describe('VM owners and screen branch pins', () => {
     const pane1 = internal.deploy.chris_make(step);
     expect(pane1.textContent).toContain('NOT READ');
     expect(pane1.textContent).toContain('none deployed');
-    expect(pane1.textContent).toContain("CUBE's accounts were not read.");
+    expect(pane1.textContent).toContain("Could not read CUBE's accounts.");
 
     // 2. live with cube.status === null, porter.status === null, accountsWhy set
     internal.chrisRow = {
@@ -450,7 +450,7 @@ describe('VM owners and screen branch pins', () => {
     };
     const pane2 = internal.deploy.chris_make(step);
     expect(pane2.textContent).toContain('does not answer');
-    expect(pane2.textContent).toContain("CUBE's accounts were not read: 403 Forbidden.");
+    expect(pane2.textContent).toContain("Could not read CUBE's accounts: 403 Forbidden.");
 
     // 3. live with cube.admin === false, porter.version === null && porter.sessions === null, then cube.admin === null and live.porter === null
     internal.chrisRow = {
@@ -465,7 +465,7 @@ describe('VM owners and screen branch pins', () => {
       },
     };
     const pane3 = internal.deploy.chris_make(step);
-    expect(pane3.textContent).toContain('chris does not sign in');
+    expect(pane3.textContent).toContain('chris cannot sign in');
     expect(pane3.textContent).toContain('RUNS NONE');
 
     internal.chrisRow = {
@@ -493,14 +493,14 @@ describe('VM owners and screen branch pins', () => {
     (screen as unknown as { hooks: ScriptHooks }).hooks.manage_is = (): boolean | null => false;
     internal.chrisSeat.chrisPlans.set(line.text, null);
     const heldUnread = internal.deploy.chrisChange_make(step, line);
-    expect(heldUnread.textContent).toContain('this session can only read');
+    expect(heldUnread.textContent).toContain('this session is read-only');
 
     internal.chrisSeat.chrisPlans.set(line.text, {
       vm: 'store', first: true, changes: ['a first deploy: CUBE on store'], restarts: ['CUBE and porter'], sessions: 0, asks: true,
     });
     const heldPlan = internal.deploy.chrisChange_make(step, line);
     expect(heldPlan.textContent).toContain('no porter session is open now');
-    expect(heldPlan.textContent).toContain('this session can only read');
+    expect(heldPlan.textContent).toContain('this session is read-only');
 
     (screen as unknown as { hooks: ScriptHooks }).hooks.manage_is = (): boolean | null => true;
     internal.chrisSeat.chrisPlans.set(line.text, {
@@ -513,7 +513,7 @@ describe('VM owners and screen branch pins', () => {
       vm: 'store', first: false, changes: [], restarts: [], sessions: null, asks: false,
     });
     const quietChange = internal.deploy.chrisChange_make(step, line);
-    expect(quietChange.textContent).toContain('nothing changes: what runs is what this line deploys');
+    expect(quietChange.textContent).toContain('nothing changes: what runs already matches this line');
     quietChange.querySelector<HTMLButtonElement>('button')?.click();
     expect(pills).toContain('REPLAY');
 
@@ -618,7 +618,7 @@ describe('VM owners and screen branch pins', () => {
     internal.vm = 'ghost';
     internal.vms = [];
     const factsNull = internal.machines.facts_make()[0] as HTMLElement;
-    expect(factsNull.textContent).toContain('The tenancy runs no machine called ghost.');
+    expect(factsNull.textContent).toContain('No machine called ghost in the tenancy.');
 
     internal.vm = 'found-vm';
     internal.vms = [{
@@ -636,7 +636,7 @@ describe('VM owners and screen branch pins', () => {
       chris: { profile: 'minimal', compute: 'NERC', host: 'cube.example.org', url: 'https://cube.example.org/api/v1/', porter: null },
     }];
     const factsKeyless = internal.machines.facts_make()[0] as HTMLElement;
-    expect(factsKeyless.textContent).toContain('Read from the tenancy, which keeps no SSH key for it');
+    expect(factsKeyless.textContent).toContain('The tenancy has no SSH key for this machine');
     expect(factsKeyless.textContent).toContain('https://cube.example.org/api/v1/');
 
     internal.vms = [{
@@ -747,7 +747,7 @@ describe('VM owners and screen branch pins', () => {
     internal.vm = 'missing';
     internal.vms = [];
     const tdNull = internal.teardown.teardown_make();
-    expect(tdNull[1]?.textContent).toContain('NOT KEPT HERE');
+    expect(tdNull[1]?.textContent).toContain('NO RECORD HERE');
 
     internal.vm = 'store';
     internal.vms = [{
@@ -758,20 +758,20 @@ describe('VM owners and screen branch pins', () => {
     }];
     const tdNone = internal.teardown.teardown_make();
     expect(tdNone[0]?.textContent).toContain('FAILED');
-    expect(tdNone[1]?.textContent).toContain('NOTHING OF IT STANDS');
-    expect(tdNone[1]?.textContent).toContain('as read 04:48 UTC');
+    expect(tdNone[1]?.textContent).toContain('NOTHING LEFT');
+    expect(tdNone[1]?.textContent).toContain('(read 04:48 UTC)');
 
     internal.vms = [{
       name: 'store', state: 'declared', region: 'us-ashburn-1', spec: SPEC,
       address: null, inside: null, protected: false, built: null, chris: null,
     }];
-    expect(internal.teardown.teardown_make()[1]?.textContent).toContain('NOTHING OF IT STANDS');
+    expect(internal.teardown.teardown_make()[1]?.textContent).toContain('NOTHING LEFT');
 
     internal.vms = [{
       name: 'store', state: 'data kept', region: 'us-ashburn-1', spec: SPEC,
       address: null, inside: null, protected: false, built: null, chris: null,
     }];
-    expect(internal.teardown.teardown_make()[1]?.textContent).toContain('The machine is gone; its data stands.');
+    expect(internal.teardown.teardown_make()[1]?.textContent).toContain('The machine is gone but its data is still there.');
 
     // 5. VmAccounts & VmPasswords edge branches
     internal.accounts.accountChange_fill();
@@ -865,11 +865,11 @@ describe('VM owners and screen branch pins', () => {
       { account: 'jennings', words: 'c1', line: 'chris user mod jennings --email a@b.org --on store', why: null, declares: false },
       { account: 'chris', words: 'c2', line: 'chris user mod chris --email c@b.org --on store', why: null, declares: false },
     ]);
-    expect((internal.accounts.accountRun as { outcome: { words: string } }).outcome.words).toContain('c1: refused (boom); what came after was not done');
+    expect((internal.accounts.accountRun as { outcome: { words: string } }).outcome.words).toContain('c1: refused (boom); later changes were not made');
 
     // VmPasswords: setting, declined, failed receipts, elevate_ask false
     internal.passwords.passwordRuns.set('chris', { state: 'setting', at: '2026-11-05T06:00:00Z', why: '' });
-    expect(internal.passwords.passwordSet_make('chris').map((n) => n.textContent).join(' ')).toContain('CUBE is starting again');
+    expect(internal.passwords.passwordSet_make('chris').map((n) => n.textContent).join(' ')).toContain('CUBE is restarting');
     internal.passwords.passwordRuns.set('chris', { state: 'declined', at: '2026-11-05T06:00:00Z', why: '' });
     expect(internal.passwords.passwordSet_make('chris').map((n) => n.textContent).join(' ')).toContain('NO: the password was not changed');
     internal.passwords.passwordRuns.set('chris', { state: 'failed', at: '2026-11-05T06:00:00Z', why: 'bad pw' });
@@ -878,7 +878,7 @@ describe('VM owners and screen branch pins', () => {
     internal.passwords.passwordDrafts.set('jennings', { typed: 'valid-password-123', again: 'valid-password-123', generated: null });
     (screen as unknown as { hooks: ScriptHooks }).hooks.manage_is = (): boolean | null => false;
     (screen as unknown as { hooks: ScriptHooks }).hooks.elevate_ask = null;
-    expect(internal.passwords.passwordSet_make('jennings').map((n) => n.textContent).join(' ')).toContain('this session can only read');
+    expect(internal.passwords.passwordSet_make('jennings').map((n) => n.textContent).join(' ')).toContain('this session is read-only');
     (screen as unknown as { hooks: ScriptHooks }).hooks.elevate_ask = async (): Promise<boolean> => false;
     expect(internal.passwords.passwordSet_make('jennings').map((n) => n.textContent).join(' ')).toContain('asks your password first');
     await internal.passwords.passwordSet_send('jennings');
@@ -904,7 +904,7 @@ describe('VM owners and screen branch pins', () => {
     expect(internal.bandRunning_make().textContent).toContain('following');
     internal.followDeclined = true;
     const bandFollow = internal.bandRunning_make();
-    expect(bandFollow.textContent).toContain('not followed: FOLLOW follows it');
+    expect(bandFollow.textContent).toContain('not following: press FOLLOW to follow it');
     bandFollow.querySelector<HTMLButtonElement>('button')?.click();
     expect(pills).toContain('FOLLOW');
 
@@ -990,7 +990,7 @@ describe('VM owners and screen branch pins', () => {
     await internal.accounts.accounts_apply([
       { account: 'jennings', words: 'c1', line: 'chris user mod jennings --on store', why: null, declares: false },
     ]);
-    expect((internal.accounts.accountRun as { outcome: { words: string } }).outcome.words).toBe('c1: refused; what came after was not done');
+    expect((internal.accounts.accountRun as { outcome: { words: string } }).outcome.words).toBe('c1: refused; later changes were not made');
     screen.line_send = origLineSend;
 
     internal.lines = lines_build('chris user add jennings --email j@example.org --groups pacs_users --on store', []);

@@ -57,7 +57,7 @@ export class UsersSeat {
    */
   public usersSide_make(step: ScriptStep, chris: ChrisStatusRow): HTMLElement {
     const live = chris.live;
-    const side: HTMLElement = section_make('IN THE CHRIS · ITS ACCOUNTS', 'ss-col-side', live === null ? 'NOT READ' : `READ FROM IT ${live.at.slice(11, 16)} UTC`);
+    const side: HTMLElement = section_make('IN THE CHRIS · ITS ACCOUNTS', 'ss-col-side', live === null ? 'NOT READ' : `READ ${live.at.slice(11, 16)} UTC`);
     if (live?.accounts == null) {
       side.append(el('p', 'tdc-prose tdc-quiet', `CUBE's accounts were not read${live?.accountsWhy ? `: ${live.accountsWhy}` : ''}.`));
       return side;
@@ -65,10 +65,10 @@ export class UsersSeat {
     const lined: Set<string> = new Set(step.lines.map((line: ScriptLine): string => line_parse(line.text).subject ?? '').filter((name: string): boolean => name !== ''));
     const held: Set<string> = new Set(live.accounts.map((one): string => one.username));
     const rows: Array<[string, string]> = [
-      ...[...lined].map((name: string): [string, string] => [name.toUpperCase(), held.has(name) ? 'IN CUBE · A LINE OF THE SCRIPT' : 'NOT IN CUBE YET · ITS LINE ADDS IT']),
+      ...[...lined].map((name: string): [string, string] => [name.toUpperCase(), held.has(name) ? 'IN CUBE · IN THE SCRIPT' : 'NOT IN CUBE YET · ITS LINE ADDS IT']),
       ...live.accounts.filter((one): boolean => !lined.has(one.username)).map((one): [string, string] => [one.username.toUpperCase(), `IN CUBE · NO LINE${one.username === 'chris' ? ' (the admin)' : ''}`]),
     ];
-    side.append(pairs_make(rows), el('p', 'tdc-prose tdc-quiet', `${live.accounts.length} account${live.accounts.length === 1 ? '' : 's'} in CUBE, from its all_users group; a name already there is left as it is.`));
+    side.append(pairs_make(rows), el('p', 'tdc-prose tdc-quiet', `${live.accounts.length} account${live.accounts.length === 1 ? '' : 's'} in CUBE (its all_users group). An existing name is left unchanged.`));
     return side;
   }
 
@@ -104,12 +104,12 @@ export class UsersSeat {
       row.append(tag, input);
       return row;
     };
-    form.append(field('name', 'NAME', 'a login, as rudolph'), field('email', 'EMAIL', 'where CUBE writes to'), field('passwordFile', 'PASSWORD FILE', 'a file on the host; empty: asked hidden when the line runs'));
+    form.append(field('name', 'NAME', 'a login, e.g. rudolph'), field('email', 'EMAIL', 'where CUBE sends mail'), field('passwordFile', 'PASSWORD FILE', 'a file on the host; leave empty to be asked when the line runs'));
     // The ChRIS the account goes to: the seat's lines' own, else the machine the screen is on (never left to the kernel to pick).
     const on: string = step.lines.map((line: ScriptLine): string | null => lineOption_get(line.text, '--on')).find((value): value is string => value !== null) ?? this.face.usersVm_get(step);
     const commands: HTMLElement = el('div', 'tdc-commands ss-user-add');
     form.append(commands);
-    nodes.push(form, el('p', 'tdc-prose tdc-quiet', 'Each user is a line, so a ChRIS\'s accounts are declared, not remembered. ADD appends the line, saves the working copy, then runs it: the engine asks first, on the strip, naming the account and the ChRIS it is made on; a NO makes nothing and the line stays declared; a name CUBE already holds is left as it is, unasked. The password never shows here: it is asked hidden, or read from the file the line names.'));
+    nodes.push(form, el('p', 'tdc-prose tdc-quiet', 'Each user is a line of the script, so the accounts are written down, not remembered. ADD appends the line, saves the working copy, then runs it. Stratus asks first, naming the account and the ChRIS; answering no makes nothing and the line stays in the script. A name CUBE already has is left unchanged, without asking. The password never shows here: it is asked hidden, or read from the file the line names.'));
     this.userAdd_fill(commands, step, on);
     return nodes;
   }
@@ -134,7 +134,7 @@ export class UsersSeat {
     if (name === '') return 'NAME';
     if (!USER_NAME.test(name)) return 'NAME IS 4–32 OF A-Z 0-9 . @ + - _, NOT LEADING - OR @';
     if (email === '') return 'EMAIL';
-    if (!EMAIL.test(email)) return 'EMAIL IS AN ADDRESS';
+    if (!EMAIL.test(email)) return 'EMAIL MUST BE AN ADDRESS';
     if (step.lines.some((line: ScriptLine): boolean => line_parse(line.text).subject === name)) return 'ALREADY A LINE';
     return chrisWhy;
   }
@@ -190,11 +190,11 @@ export class UsersSeat {
     if (chrisWhy !== null && refusal === chrisWhy) {
       const targetText: string = on === '' ? 'No ChRIS is deployed' : `No ChRIS is deployed on ${on}`;
       commands.append(el('p', 'tdc-prose ss-user-offer', chrisWhy === 'WHICH CHRIS'
-        ? `stratus runs ${this.face.chrisSeen.size} ChRIS (${[...this.face.chrisSeen.keys()].join(', ')}): the line needs --on to say which; nothing is made until it does.`
-        : `${targetText}, as chris status read it: the line would be refused. Deploy one first, on the CHRIS DEPLOY seat.`));
+        ? `stratus runs ${this.face.chrisSeen.size} ChRIS (${[...this.face.chrisSeen.keys()].join(', ')}): add --on to the line to pick one. Nothing is made until you do.`
+        : `${targetText} (per chris status), so the line would be refused. Deploy one first on the CHRIS DEPLOY seat.`));
     } else if (refusal === null && !heldByDoor) {
       const editSuffix: string = this.face.edited ? ', with the script\'s other edits' : '';
-      commands.append(el('p', 'tdc-prose ss-user-offer', `ADD makes ${name} (${email}) on ${host}: a login that can sign in. Its line is saved to ${workingCopy_derive(this.face.path)} first${editSuffix}, then run, and the engine asks before the account is made. stratus has no verb to remove an account; CUBE's admin does.`));
+      commands.append(el('p', 'tdc-prose ss-user-offer', `ADD makes ${name} (${email}) on ${host}, a login that can sign in. The line is saved to ${workingCopy_derive(this.face.path)} first${editSuffix}, then run, and stratus asks before the account is made. stratus cannot remove an account; CUBE's admin can.`));
     }
   }
 
@@ -210,7 +210,7 @@ export class UsersSeat {
     if (heldByDoor) add.title = `refused: ${READ_HELD}`;
     else if (asksFirst) add.title = `${READ_ASKS}: the user line`;
     add.type = 'button';
-    if (!heldByDoor && !asksFirst) add.title = `appends, saves, then sends; the engine asks first: ${line}`;
+    if (!heldByDoor && !asksFirst) add.title = `appends, saves, then runs; stratus asks first: ${line}`;
   }
 
   private userAdd_fill(commands: HTMLElement, step: ScriptStep, on: string): void {

@@ -156,10 +156,10 @@ async function vault_ensure(wire: KeepWire, log: (line: string) => void): Promis
   const { vaults, root } = wire;
   const found: keymanagement.models.VaultSummary | null = await vault_find(wire);
   if (found !== null) return found;
-  log(`the tenancy keeps no vault ${KEEP_VAULT} in this region: making it (a virtual vault, free; made once and kept)`);
+  log(`the tenancy has no vault ${KEEP_VAULT} in this region: making one (a free virtual vault, made once and kept)`);
   await vaults.createVault({ createVaultDetails: { compartmentId: root, displayName: KEEP_VAULT, freeformTags: KEEP_TAGS, vaultType: keymanagement.models.CreateVaultDetails.VaultType.Default } });
   const made: keymanagement.models.VaultSummary | null = await vault_find(wire);
-  if (made === null) throw new Error(`the vault ${KEEP_VAULT} was asked for and is not there`);
+  if (made === null) throw new Error(`the vault ${KEEP_VAULT} was requested but does not exist`);
   return made;
 }
 
@@ -210,7 +210,7 @@ async function secret_settle(wire: KeepWire, secretId: string): Promise<string |
     const answer = await secretsOf.getSecret({ secretId });
     const state: string = answer.secret.lifecycleState;
     if (state === 'ACTIVE') return answer.etag;
-    if (state === 'FAILED') throw new Error('the cloud failed the secret');
+    if (state === 'FAILED') throw new Error('the cloud marked the secret as failed');
     await pause_wait(2000);
   }
   throw new Error('the secret is not active after two minutes');
@@ -235,9 +235,9 @@ async function secretHeld_read(wire: KeepWire, found: keymanagement.models.Vault
   } catch (error: unknown) {
     // Writing unread is how the thirty are spent on a vault that answers no reads.
     const why: string = error instanceof KeepFault ? error.message : errorStatus_describe(error);
-    throw new KeepFault(`the secret ${name} is kept and could not be read (${why}), so it was left as it is`);
+    throw new KeepFault(`the secret ${name} exists but could not be read (${why}), so it was left unchanged`);
   }
-  if (held === undefined) throw new KeepFault(`the secret ${name} is kept and the cloud answered no content for it, so it was left as it is`);
+  if (held === undefined) throw new KeepFault(`the secret ${name} exists but the cloud returned no content for it, so it was left unchanged`);
   return { tag, held };
 }
 
@@ -272,7 +272,7 @@ async function secret_read(wire: KeepWire, name: string): Promise<string | null>
 function versionTag_require(tag: string | undefined, name: string): string {
   // Without a tag the write would be bound to nothing, and the cloud would take it whatever the secret had become.
   if (typeof tag !== 'string' || tag.trim() === '') {
-    throw new KeepFault(`the secret ${name} is kept and the cloud gave no version tag for it, so it was left as it is`);
+    throw new KeepFault(`the secret ${name} exists but the cloud returned no version tag for it, so it was left unchanged`);
   }
   return tag;
 }

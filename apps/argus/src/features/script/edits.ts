@@ -154,7 +154,7 @@ export class ScriptEdits {
   private editedNote_make(): HTMLElement | null {
     if (!this.face.edited || !this.face.offerSave_is()) return null;
     const note: HTMLElement = el('div', 'tdc-note tdc-note-bill');
-    note.append(el('span', 'tdc-note-title', 'EDITED · NOT SAVED'), el('span', 'tdc-prose', `A form changed a line. Its pills send the line as shown; SAVE writes the whole script to ${workingCopy_derive(this.face.path)} (this host's copy; it builds and bills nothing) and opens it from there.`));
+    note.append(el('span', 'tdc-note-title', 'EDITED · NOT SAVED'), el('span', 'tdc-prose', `A line was edited. Its pills run the line as shown. SAVE writes the whole script to ${workingCopy_derive(this.face.path)} (a copy on this host; nothing is built or billed) and opens it from there.`));
     // What changed, line by line, against the copy as it was read: the offer as a difference (a-change-is-a-loop, clause 2).
     const before: string[] = this.face.readText.split('\n').filter((line: string): boolean => line.trim() !== '' && !line.trim().startsWith('#'));
     const changed: Array<[string, string]> = this.face.lines.map((line: ScriptLine, index: number): [string, string] => [before[index] ?? '', line.text]).filter(([was, now]): boolean => was !== now).slice(0, 4);
@@ -162,7 +162,7 @@ export class ScriptEdits {
     // loop: ss-save
     const save: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', 'SAVE');
     save.type = 'button';
-    save.title = `sends: touch --withContents=… ${workingCopy_derive(this.face.path)}`;
+    save.title = `runs: touch --withContents=… ${workingCopy_derive(this.face.path)}`;
     save.disabled = this.face.busy !== null;
     save.addEventListener('click', (): void => { this.face.hooks.voice.pill('SAVE'); void this.face.save_send(); });
     const commands: HTMLElement = el('div', 'tdc-commands');
@@ -200,7 +200,7 @@ export class ScriptEdits {
     const kept = this.face.draftRestored;
     if (kept === null || !this.face.edited) return;
     const note: HTMLElement = el('div', 'tdc-note tdc-note-bill ss-note-draft');
-    note.append(el('span', 'tdc-note-title', `UNSAVED EDITS KEPT · ${kept.at.slice(11, 16)}`), el('span', 'tdc-prose', `The ${kept.edits === 1 ? 'edit' : `${kept.edits} edits`} you left with ${kept.edits === 1 ? 'stands' : 'stand'} again, not saved: SAVE writes ${kept.edits === 1 ? 'it' : 'them'} to ${workingCopy_derive(this.face.path)}; nothing was built or billed.${kept.moved ? ' The script changed on the host since you left: the edits are laid over what you left, not over its new text; SAVE writes them as shown.' : ''}`));
+    note.append(el('span', 'tdc-note-title', `UNSAVED EDITS KEPT · ${kept.at.slice(11, 16)}`), el('span', 'tdc-prose', `Your unsaved ${kept.edits === 1 ? 'edit is' : `${kept.edits} edits are`} back. SAVE writes ${kept.edits === 1 ? 'it' : 'them'} to ${workingCopy_derive(this.face.path)}; nothing was built or billed.${kept.moved ? ' The script changed on the host since you left; the edits apply to the version you left, not the new one. SAVE writes them as shown.' : ''}`));
     const first: Element | null = this.face.parts.body.querySelector('section');
     if (first === null) this.face.parts.body.prepend(note);
     else first.insertBefore(note, first.children[1] ?? null);

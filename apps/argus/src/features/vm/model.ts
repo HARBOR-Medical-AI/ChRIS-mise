@@ -437,7 +437,7 @@ function profileRow_derive(offer: ChrisProfileOffer, stands: VmStatusRow['stands
   const why: string | null = !offer.built ? 'not built yet' : below.length > 0 ? `the machine has ${below.join(', ')}` : null;
   const isChosen: boolean = offer.name === chosen;
   const state: string = why !== null ? (offer.built ? `too small: ${below.join(', ')}` : 'not built yet') : isChosen ? 'available · chosen' : 'available';
-  const needs: string = floor === null ? 'floor to be set' : `${floor.vcpu} vCPU · ${floor.memory} GiB · data ${floor.data} GB`;
+  const needs: string = floor === null ? 'minimum not set yet' : `${floor.vcpu} vCPU · ${floor.memory} GiB · data ${floor.data} GB`;
   return { name: offer.name, puts: offer.summary, needs, state, chosen: isChosen, why };
 }
 
@@ -884,7 +884,7 @@ function limitsFit_why(shape: { readonly vcpu: number | null; readonly memory: n
   if (limits.cpus > shape.vcpu) return `--berth-cpus ${limits.cpus}: this machine has ${shape.vcpu} vCPU`;
   const floor: ChrisProfileFloor = profileFloor_get(profile === '' ? 'minimal' : profile);
   if (berthCapacity_derive({ cpus: shape.vcpu, memoryGib: shape.memory }, floor, { limits, holds: null }) > 0) return null;
-  return `berths of ${limits.memoryGib} GiB do not fit this machine above the ${profile === '' ? 'minimal' : profile} profile's floor (${shape.memory} GiB; the floor takes ${floor.memory} GiB)`;
+  return `berths of ${limits.memoryGib} GiB do not fit: this machine has ${shape.memory} GiB and the ${profile === '' ? 'minimal' : profile} profile needs ${floor.memory} GiB of it`;
 }
 
 /**

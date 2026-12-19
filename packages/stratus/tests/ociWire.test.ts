@@ -1069,7 +1069,7 @@ describe('ociKeepApi_make', () => {
     });
     await keep.secret_write('store', 'kept', (line: string): void => { lines.push(line); });
     expect(lines).toStrictEqual([
-      'the tenancy keeps no vault mise in this region: making it (a virtual vault, free; made once and kept)',
+      'the tenancy has no vault mise in this region: making one (a free virtual vault, made once and kept)',
       'the vault mise: making its key',
     ]);
     const createSecret: Row = on(SECRETS, 'createSecret', {
@@ -1101,7 +1101,7 @@ describe('ociKeepApi_make', () => {
   it('secret_write fails when the vault asked for is not there', async () => {
     const keep: OciKeepApi = keep_make();
     answers_set({ listVaults: resolved({ items: [] }), createVault: resolved({}) });
-    await expect(keep.secret_write('store', 'kept', (): void => undefined)).rejects.toThrow('the vault mise was asked for and is not there');
+    await expect(keep.secret_write('store', 'kept', (): void => undefined)).rejects.toThrow('the vault mise was requested but does not exist');
   });
 
   it('secret_write fails when the cloud fails the secret, and when a 5xx outlasts the tries', async () => {
@@ -1113,7 +1113,7 @@ describe('ociKeepApi_make', () => {
       createSecret: resolved({ secret: { id: 'secret-new' } }),
       getSecret: resolved({ secret: { lifecycleState: 'FAILED' } }),
     });
-    await expect(keep.secret_write('store', 'kept', (): void => undefined)).rejects.toThrow('the cloud failed the secret');
+    await expect(keep.secret_write('store', 'kept', (): void => undefined)).rejects.toThrow('the cloud marked the secret as failed');
     answers_set({ ...world.answers, createSecret: failing(502) });
     seen_take();
     await expect(keep.secret_write('store', 'kept', (): void => undefined)).rejects.toThrow('HTTP 502');

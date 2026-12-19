@@ -165,7 +165,7 @@ describe('the TD controller while it reads', () => {
     const { controller } = controller_make((): Promise<ClusterSizeModel | null> => { const one: Gate<ClusterSizeModel | null> = gate_make<ClusterSizeModel | null>(); reads.push(one); return one.promise; });
     controller.cluster_choose('', true);
     const body: HTMLElement = controller.root.querySelector('.tdc-body') as HTMLElement;
-    expect(readingTitle(body)).toBe('READING WHAT A CLUSTER IS SIZED AGAINST');
+    expect(readingTitle(body)).toBe('READING REGION CAPACITY AND PRICES');
     expect(headReading(controller.root)).toBe('cluster size');
     reads[0]?.open(SIZE);
     await flush();

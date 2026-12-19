@@ -103,11 +103,11 @@ export interface VmTakeoverDeps {
  * @returns Its name, or why it was not read.
  */
 async function netTakeover_run(deps: VmTakeoverDeps, found: FoundNet): Promise<{ net: string } | { error: string }> {
-  if (found.compartmentId === null) return { error: `the network ${found.name}: the cloud does not say where it stands` };
-  if (deps.builder?.moduleStacks_read === undefined) return { error: `the network ${found.name}: this cloud cannot read a stack back` };
+  if (found.compartmentId === null) return { error: `the network ${found.name}: the cloud does not report its compartment` };
+  if (deps.builder?.moduleStacks_read === undefined) return { error: `the network ${found.name}: this cloud cannot read stacks` };
   const stack: ModuleStackRead | undefined = (await deps.builder.moduleStacks_read({ region: deps.region, placeId: found.compartmentId, tag: NET_TAG, owner: found.name }))
     .find((one: ModuleStackRead): boolean => one.module === 'net');
-  if (stack === undefined || stack.inputs['cidr'] === undefined || stack.inputs['cidr'] === '') return { error: `the network ${found.name}: no stack of it was found in its place` };
+  if (stack === undefined || stack.inputs['cidr'] === undefined || stack.inputs['cidr'] === '') return { error: `the network ${found.name}: no stack for it was found in its compartment` };
   if (stack.outputs['subnet_id'] === undefined) return { error: `the network ${found.name}: its stack was never applied` };
   deps.nets.declare(found.name, { cidr: stack.inputs['cidr'] }, deps.region, { adopted: true });
   const placeId: string = found.compartmentId;
@@ -227,7 +227,7 @@ async function vmPlaceNet_adopt(
   placeId: string,
 ): Promise<{ /** Resolved network name. */ net: string } | { /** Refusal message. */ error: string }> {
   const holder: FoundNet | undefined = (await netsFound_read(deps.driver, deps.region)).find((one: FoundNet): boolean => one.compartmentId === placeId);
-  if (holder === undefined) return { error: `${name}: its network is not found (no ${NET_TAG} tag on its place)` };
+  if (holder === undefined) return { error: `${name}: its network was not found (no ${NET_TAG} tag on its compartment)` };
   const read = await netTakeover_run(deps, holder);
   if ('error' in read) return { error: `${name}: ${read.error}` };
   return { net: read.net };
@@ -279,13 +279,13 @@ function takenSpec_derive(
 export async function vmTakeover_run(deps: VmTakeoverDeps, name: string): Promise<{ taken: VmRecord; keyed: boolean } | { absent: true } | { error: string }> {
   const found: FoundVm | undefined = (await vmsFound_read(deps.driver, deps.region)).find((vm: FoundVm): boolean => vm.name === name);
   if (found === undefined) return { absent: true };
-  if (!found.tagged) return { error: `${name}: made outside stratus (no ${VM_TAG} tag): stratus acts only on what it built; it is read here, and acted on in the cloud's own console` };
-  if (found.placeId === null) return { error: `${name}: the cloud does not say where it stands` };
-  if (deps.builder?.moduleStacks_read === undefined) return { error: `${name}: this cloud cannot read a VM's stacks back` };
+  if (!found.tagged) return { error: `${name}: made outside stratus (no ${VM_TAG} tag): stratus only changes what it built; manage it in the cloud's own console` };
+  if (found.placeId === null) return { error: `${name}: the cloud does not report its compartment` };
+  if (deps.builder?.moduleStacks_read === undefined) return { error: `${name}: this cloud cannot read a VM's stacks` };
   const stacks: ModuleStackRead[] = await deps.builder.moduleStacks_read({ region: deps.region, placeId: found.placeId, tag: VM_TAG, owner: name });
   const data: ModuleStackRead | undefined = stacks.find((stack: ModuleStackRead): boolean => stack.module === 'vmData');
   const machine: ModuleStackRead | undefined = stacks.find((stack: ModuleStackRead): boolean => stack.module === 'vmMachine');
-  if (data === undefined && machine === undefined) return { error: `${name}: no stack of it was found in its place; nothing to act on` };
+  if (data === undefined && machine === undefined) return { error: `${name}: no stack for it was found in its compartment; nothing to do` };
   let net: string | undefined = netKnown_find(deps.nets, found.placeId);
   if (net === undefined) {
     const netRead = await vmPlaceNet_adopt(deps, name, found.placeId);

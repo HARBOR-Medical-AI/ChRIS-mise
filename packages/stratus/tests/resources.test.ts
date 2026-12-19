@@ -151,7 +151,7 @@ describe('a compartment\'s resources', () => {
 
   it('refuses to read an object past the limit, and says why; an object lists as Not a directory', async () => {
     const big = await tree.read(`${H}/buckets/iso/objects/agent.x86_64.iso`);
-    expect(big).toEqual({ ok: false, errno: 'EPERM', reason: `1181745152 bytes is past what cat reads through the tree (${OBJECT_READ_LIMIT}); it stays in the bucket` });
+    expect(big).toEqual({ ok: false, errno: 'EPERM', reason: `1181745152 bytes is more than can be read through the tree (${OBJECT_READ_LIMIT}); the object stays in the bucket` });
     expect(driver.calls['object_read']).toBeUndefined();
     expect((await tree.list(`${H}/buckets/iso/objects/README`)).ok).toBe(false);
     expect(errorStack_getAllOfType('error').join('\n')).toContain('Not a directory');

@@ -99,9 +99,9 @@ export class ChrisSettings {
         },
         row: {
           className: (row: ProfileRow): string => `vm-profile-row${row.chosen ? ' vm-profile-chosen' : ''}${row.why !== null ? ' vm-row-unoffered' : ''}`,
-          decorate: (element: HTMLElement, row: ProfileRow): void => { element.title = row.why !== null ? `not offered: ${row.why}` : row.chosen ? 'the profile the line declares' : `chooses ${row.name}`; },
+          decorate: (element: HTMLElement, row: ProfileRow): void => { element.title = row.why !== null ? `not offered: ${row.why}` : row.chosen ? 'the profile set on the deploy line' : `chooses ${row.name}`; },
         },
-        empty: (): HTMLElement => el('p', 'tdc-prose tdc-quiet', 'stratus knows no ChRIS profile.'),
+        empty: (): HTMLElement => el('p', 'tdc-prose tdc-quiet', 'stratus has no ChRIS profiles.'),
       });
     }
     this.profileLine = line;
@@ -130,7 +130,7 @@ export class ChrisSettings {
     this.settingLine = line;
     if (this.settingListingMount === null) {
       this.settingListingMount = el('section', 'vm-listing vm-setting-listing');
-      this.settingListingMount.setAttribute('aria-label', 'What the deploy line sets, beside what runs');
+      this.settingListingMount.setAttribute('aria-label', 'Deploy line settings and what runs');
       this.settingListing = new Listing<SettingRow>({
         mount: this.settingListingMount,
         traits: [
@@ -149,7 +149,7 @@ export class ChrisSettings {
         },
         row: {
           className: (row: SettingRow): string => `vm-setting-row${row.edited ? ' vm-setting-edited' : ''}${row.word === this.settingOpen ? ' vm-setting-open' : ''}`,
-          decorate: (element: HTMLElement, row: SettingRow): void => { element.title = row.word === this.settingOpen ? 'Enter keeps it' : `edits ${row.field.toLowerCase()}`; },
+          decorate: (element: HTMLElement, row: SettingRow): void => { element.title = row.word === this.settingOpen ? 'press Enter to keep it' : `edits ${row.field.toLowerCase()}`; },
         },
         empty: (): HTMLElement => el('p', 'tdc-prose tdc-quiet', 'The deploy line sets nothing.'),
       });

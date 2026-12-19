@@ -44,15 +44,15 @@ describe('the cluster subject', () => {
   });
 
   it('refuses a cluster it does not keep, and a verify never run, by name', async () => {
-    expect((await subject().read({ target: 'pier', property: 'class', words: [], deep: false })).refusal).toBe('no cluster "pier" is kept in this session (kept: quay)');
+    expect((await subject().read({ target: 'pier', property: 'class', words: [], deep: false })).refusal).toBe('no cluster "pier" on this host (known: quay)');
     expect((await subject().read({ target: 'quay', property: 'step', words: [], deep: false })).refusal).toBe('expect cluster <name> step <step> <predicate> <value>');
     store.record_update('quay', (record: ClusterRecord): void => { delete record.steps['verify']; delete record.compartmentId; record.adopted = { from: 'tenancy', at: 'now' }; });
-    expect((await subject().read({ target: 'quay', property: 'verify', words: [], deep: false })).refusal).toBe('quay has not been verified here yet: cluster verify quay');
+    expect((await subject().read({ target: 'quay', property: 'verify', words: [], deep: false })).refusal).toBe('quay has not been verified on this host yet: run cluster verify quay');
     expect(await subject().read({ target: 'quay', property: 'class', words: [], deep: false })).toEqual({ got: 'adopted' });
     expect((await subject().read({ target: 'quay', property: 'cost', words: [], deep: false })).refusal).toBe('quay has no compartment recorded yet, so nothing to price');
     store.record_update('quay', (record: ClusterRecord): void => { record.gone = 'now'; });
     expect(await subject().read({ target: 'quay', property: 'class', words: [], deep: false })).toEqual({ got: 'torn down' });
     const emptySubject = clusterExpectSubject_make({ store: new ClusterStore(join(root, 'empty')), driver: new FakeDriver(fakeCloud_sample()), now: (): Date => NOW });
-    expect((await emptySubject.read({ property: 'class', words: [], deep: false })).refusal).toBe('no cluster "" is kept in this session (kept: none)');
+    expect((await emptySubject.read({ property: 'class', words: [], deep: false })).refusal).toBe('no cluster "" on this host (known: none)');
   });
 });

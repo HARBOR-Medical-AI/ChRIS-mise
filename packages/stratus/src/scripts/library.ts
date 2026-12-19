@@ -433,9 +433,9 @@ export class ScriptLibrary {
     this.sources_write(this.sources_list().filter((source: ScriptSource): boolean => source.name !== name));
     // Only a clone that is the library's own folder is removed; what a link at its name points at is not.
     const clone: HostPlace = this.clone_place(name);
-    if (!clone.ok) return { ok: true, text: `${name}: forgotten; what stands at its clone's name is not inside the library and was left (${clone.reason})` };
+    if (!clone.ok) return { ok: true, text: `${name}: removed; the folder at its clone's path is outside the library, so it was left in place (${clone.reason})` };
     fs.rmSync(clone.place, { recursive: true, force: true });
-    return { ok: true, text: `${name}: forgotten; its clone removed` };
+    return { ok: true, text: `${name}: removed, with its clone` };
   }
 
   /**

@@ -73,7 +73,7 @@ export async function clusterSize_run(context: BuildCommandContext, named: strin
     `${chalk.bold(shape.family)}  ${shape.name} in ${region}${price === undefined ? chalk.gray('  not in the price list') : `  ${price.currency} ${price.vcpuHour} a vCPU-hour, ${price.gibHour} a GiB-hour`}`,
     ...model.zones.map((zone) => `  ${zone.zone.padEnd(24)} ${free(zone.coresFree)} cores, ${free(zone.memoryFree)} GiB free`),
     chalk.gray(`starts from: ${spec_line(model.start)}`),
-    model.baseDomain !== null ? chalk.gray(`names under: ${model.baseDomain}`) : chalk.yellow(`names under: none chosen; cluster new --base-domain names one (${dnsZones.join(', ') || 'the tenancy holds no DNS zone'})`),
+    model.baseDomain !== null ? chalk.gray(`names under: ${model.baseDomain}`) : chalk.yellow(`names under: none chosen; set one with cluster new --base-domain (${dnsZones.join(', ') || 'the tenancy holds no DNS zone'})`),
   ];
   return envelope_ok(`${lines.join('\n')}\n`, { kind: STRATUS_CLUSTER_SIZE_MODEL_KIND, data: model });
 }

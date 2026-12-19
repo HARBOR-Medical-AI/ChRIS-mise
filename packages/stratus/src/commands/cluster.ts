@@ -192,8 +192,8 @@ function foundOrigin_line(cluster: ShownCluster): string {
   const stackPart: string = found?.stack !== null && found?.stack !== undefined ? `stack ${found.stack.id} (${found.stack.state})` : 'no stack';
   const compartmentPart: string = found?.compartmentId !== null && found?.compartmentId !== undefined ? `, compartment ${found.compartmentId}` : '';
   const onward: string = found?.condition === 'GONE'
-    ? `nothing of it is left but its tag: cluster teardown ${cluster.name} removes that`
-    : `not adopted: cluster adopt ${cluster.name} keeps it here`;
+    ? `only its tag remains: cluster teardown ${cluster.name} removes that`
+    : `not adopted: cluster adopt ${cluster.name} adds it here`;
   return `found        ${stackPart}${compartmentPart}; ${onward}`;
 }
 
@@ -268,10 +268,10 @@ export function clusterRetirement_read(summary: ClusterSummary, counts: Resource
  * retirementLines_make('harbor', { leftovers: { buckets: 1 }, retired: false }, []); // ['leftovers    1 buckets still in its compartment: ...']
  */
 function retirementLines_make(name: string, retirement: Pick<ClusterSummary, 'leftovers' | 'retired'>, kept: ReadonlyArray<string>): string[] {
-  if (retirement.retired === true) return [`retired      nothing of it is left in the tenancy${kept.length === 0 ? '' : ` but what is kept on purpose (${kept.join(', ')})`}`];
+  if (retirement.retired === true) return [`retired      nothing remains in the tenancy${kept.length === 0 ? '' : ` except what is kept on purpose (${kept.join(', ')})`}`];
   if (retirement.leftovers == null || Object.keys(retirement.leftovers).length === 0) return [];
   const left: string = Object.entries(retirement.leftovers).map(([kind, count]: [string, number]): string => `${String(count)} ${kind}`).join(', ');
-  return [`leftovers    ${left} still in its compartment: remove them, or keep them on purpose (cluster keep ${name} <kind>)`];
+  return [`leftovers    ${left} still in its compartment: remove them, or mark them as kept (cluster keep ${name} <kind>)`];
 }
 
 /**
@@ -290,7 +290,7 @@ function clusterHistory_apply(lines: string[], summary: ClusterSummary, counts: 
   const kept: ReadonlyArray<string> = build?.store.record_read(summary.name)?.kept ?? [];
   // What the tenancy holds outweighs a record that missed a teardown: the read says so and writes nothing.
   const stale: boolean = recordStale_is(summary, counts);
-  const said: string[] = stale ? [...lines, `gone         no machine, volume or network of it is live in the tenancy: this record missed its teardown (torn down from another session or host)`] : lines;
+  const said: string[] = stale ? [...lines, `gone         none of its machines, volumes or networks are live in the tenancy: it was torn down from another session or host, and this record was not updated`] : lines;
   const read: ClusterSummary = stale ? { ...summary, condition: 'GONE', billing: false } : summary;
   const retirement: Pick<ClusterSummary, 'kept' | 'leftovers' | 'retired'> = clusterRetirement_read(read, counts, kept);
   return { lines: [...said, ...retirementLines_make(read.name, retirement, kept)], summary: { ...read, ...retirement } };
@@ -391,7 +391,7 @@ function goneCluster_answer(
   if (went === undefined || all.some((cluster: ShownCluster): boolean => cluster.name === went.name)) return null;
   const gone: string = ((went.state as { /** When torn down. */ gone?: string } | null)?.gone ?? '').slice(0, 16).replace('T', ' ');
   return envelope_ok(
-    `${chalk.bold(went.name)}  torn down whole ${gone}; nothing of it stands or bills (the record stays in ${went.root})\n`,
+    `${chalk.bold(went.name)}  torn down completely ${gone}; nothing remains or bills (the record stays in ${went.root})\n`,
     { kind: STRATUS_CLUSTERS_MODEL_KIND, data: { clusters: clusterHistory_rows(context, history).filter((row: ClusterSummary): boolean => row.name === went.name) } },
   );
 }
@@ -413,11 +413,11 @@ async function clusterStatus_answer(context: ClusterCommandContext, names: Reado
   const foundNames: Set<string> = new Set(found.clusters.map((cluster: ShownCluster): string => cluster.name));
   const history: ShownCluster[] = kept.filter((cluster: ShownCluster): boolean => torn(cluster) && !foundNames.has(cluster.name));
   const all: ShownCluster[] = [...standing, ...found.clusters];
-  const historyLine: string = history.length === 0 ? '' : `\n${chalk.gray(`torn down and gone: ${history.map((cluster: ShownCluster): string => cluster.name).join(', ')} (the record stays in ${history.map((cluster: ShownCluster): string => cluster.root).join(', ')})`)}`;
+  const historyLine: string = history.length === 0 ? '' : `\n${chalk.gray(`torn down: ${history.map((cluster: ShownCluster): string => cluster.name).join(', ')} (the record stays in ${history.map((cluster: ShownCluster): string => cluster.root).join(', ')})`)}`;
   const wentAnswer: CommandEnvelope | null = goneCluster_answer(context, names, history, all);
   if (wentAnswer !== null) return wentAnswer;
   if (byName && !all.some((cluster: ShownCluster): boolean => cluster.name === names[0])) {
-    return envelope_error('', undefined, `cluster: ${names[0] ?? ''}: not a verb this session has yet (cluster status, new, size, plan, build, adopt, verify, protect, teardown, keep)\n`);
+    return envelope_error('', undefined, `cluster: ${names[0] ?? ''}: not a cluster verb (cluster status, new, size, plan, build, adopt, verify, protect, teardown, keep)\n`);
   }
   if (all.length === 0) return envelope_ok(`no clusters${found.unsearched === null ? ' here or in the tenancy' : ` here (the tenancy was not searched: ${found.unsearched})`}: cluster new <name> makes one${historyLine}\n`, { kind: STRATUS_CLUSTERS_MODEL_KIND, data: { clusters: names.length === 0 ? clusterHistory_rows(context, history) : [] } });
   const chosen: ShownCluster[] = names.length === 0 ? all : all.filter((cluster: ShownCluster): boolean => names.includes(cluster.name));
@@ -448,12 +448,12 @@ const NEW_FLAGS: Readonly<Record<string, string>> = {
 
 /** What a `cluster` line may hold. */
 const CLUSTER_GRAMMAR = {
-  operands: [{ name: 'name', kind: 'cluster', optional: true, summary: 'A cluster: cluster <name> is its status' }],
-  bare: { summary: 'Every cluster\'s status: those built here or found in the tenancy' },
+  operands: [{ name: 'name', kind: 'cluster', optional: true, summary: 'A cluster: cluster <name> shows its status' }],
+  bare: { summary: 'The status of every cluster built here or found in the tenancy' },
   subcommands: {
-    status: { summary: 'Where each cluster stands: its steps, its compartment\'s live resources, its cost', operands: [{ name: 'names', kind: 'cluster', optional: true, repeat: true, summary: 'The clusters; none, every one' }] },
+    status: { summary: 'Each cluster\'s steps, its compartment\'s live resources and its cost', operands: [{ name: 'names', kind: 'cluster', optional: true, repeat: true, summary: 'The clusters; none, every one' }] },
     new: {
-      summary: 'Write a cluster\'s spec and nothing else (or compare with the one kept)',
+      summary: 'Write a cluster\'s spec and nothing else, or compare with the saved one',
       operands: [{ name: 'name', kind: 'word', summary: 'Its name, a DNS label' }],
       options: {
         family: { long: 'family', summary: 'The shape family (E5)', value: { name: 'family', kind: 'word' } },
@@ -463,38 +463,38 @@ const CLUSTER_GRAMMAR = {
         data: { long: 'data', summary: 'ChRIS\'s data, in GiB', value: { name: 'GiB', kind: 'word' } },
         database: { long: 'database', summary: 'The database\'s volume, in GiB', value: { name: 'GiB', kind: 'word' } },
         queue: { long: 'queue', summary: 'The queue\'s volume, in GiB', value: { name: 'GiB', kind: 'word' } },
-        baseDomain: { long: 'base-domain', summary: 'The DNS zone the cluster\'s names live under', value: { name: 'zone', kind: 'word' } },
-        compartment: { long: 'compartment', summary: 'The compartment it lives in', value: { name: 'ocid', kind: 'word' } },
+        baseDomain: { long: 'base-domain', summary: 'The DNS zone the cluster\'s names are under', value: { name: 'zone', kind: 'word' } },
+        compartment: { long: 'compartment', summary: 'The compartment it is built in', value: { name: 'ocid', kind: 'word' } },
       },
     },
-    size: { summary: 'What a new cluster is sized against in the region', options: { family: { long: 'family', summary: 'The shape family (default E5)', value: { name: 'family', kind: 'word' } } } },
-    plan: { summary: 'Whether the spec fits, what it costs, where the steps stand', operands: [ONLY_CLUSTER_OPERAND] },
+    size: { summary: 'What the region has room for, for a new cluster', options: { family: { long: 'family', summary: 'The shape family (default E5)', value: { name: 'family', kind: 'word' } } } },
+    plan: { summary: 'Whether the spec fits, what it costs, and the state of its steps', operands: [ONLY_CLUSTER_OPERAND] },
     build: {
-      summary: 'Run the steps from the first not done, as a task, asking before the first that bills',
+      summary: 'Run the steps from the first one not done, as a task, asking before the first that bills',
       operands: [ONLY_CLUSTER_OPERAND],
       options: { through: { long: 'through', summary: 'Stop after this step', value: { name: 'step', kind: 'word' } } },
     },
     grow: {
-      summary: 'Add day-2 workers to an installed cluster, asking with their cost',
+      summary: 'Add day-2 workers to an installed cluster, showing their cost and asking first',
       operands: [ONLY_CLUSTER_OPERAND],
       options: { workers: { long: 'workers', summary: 'The workers it has once grown: a count (5), or count x vCPU / GiB (2x4/40)', value: { name: 'nodes', kind: 'word' } } },
     },
     adopt: {
-      summary: 'Keep a cluster the tenancy holds by its tag',
+      summary: 'Add a cluster found in the tenancy by its tag to this host',
       operands: [{ ...CLUSTER_OPERAND, kind: 'word' }],
     },
     verify: { summary: 'Run the ten checks against the cluster through its kubeconfig', operands: [ONLY_CLUSTER_OPERAND] },
     protect: {
-      summary: 'Say whether teardown is refused, or set it',
-      operands: [CLUSTER_OPERAND, { name: 'setting', kind: 'enum', values: ['on', 'off'], optional: true, summary: 'on refuses teardown; off lets it ask for the name' }],
+      summary: 'Show whether teardown is blocked, or set it',
+      operands: [CLUSTER_OPERAND, { name: 'setting', kind: 'enum', values: ['on', 'off'], optional: true, summary: 'on blocks teardown; off allows it, after you type the name' }],
     },
     teardown: {
-      summary: 'Remove a cluster not protected, its name typed back first; its file system is kept',
+      summary: 'Remove an unprotected cluster after you type its name; its file system is kept',
       operands: [CLUSTER_OPERAND],
-      options: { all: { long: 'all', summary: 'Its file system too (on one torn down, the file system its teardown kept), its name typed back first' } },
+      options: { all: { long: 'all', summary: 'Its file system too (on a torn-down cluster, the file system its teardown kept), after you type its name' } },
     },
     keep: {
-      summary: 'Say what is kept on purpose after a teardown, or set it',
+      summary: 'Show what a teardown deliberately leaves in place, or set it',
       operands: [CLUSTER_OPERAND, { name: 'kinds', kind: 'enum', values: [...KEEPABLE_KINDS, 'none'], optional: true, repeat: true, summary: 'The kinds kept (dns, buckets, ...); none keeps nothing' }],
     },
   },
@@ -556,7 +556,7 @@ async function clusterLine_run(context: ClusterCommandContext, args: CommandArgu
     const found = await foundClusters_read(context, kept);
     const match: ShownCluster | undefined = found.clusters.find((cluster: ShownCluster): boolean => cluster.name === named);
     if (match !== undefined && !(args.subcommand === 'teardown' && match.found?.condition === 'GONE')) {
-      return envelope_error('', undefined, `cluster ${args.subcommand}: ${named}: ${match.found?.condition === 'GONE' ? 'nothing of it is left in the tenancy but its tag: cluster teardown ' + named + ' removes that' : `found in the tenancy, not adopted: cluster adopt ${named} first`}\n`);
+      return envelope_error('', undefined, `cluster ${args.subcommand}: ${named}: ${match.found?.condition === 'GONE' ? 'only its tag remains in the tenancy: cluster teardown ' + named + ' removes that' : `found in the tenancy but not adopted: run cluster adopt ${named} first`}\n`);
     }
   }
   return buildLine_run(context, context.build, args);
@@ -578,9 +578,9 @@ export function clusterCommand_make(context: ClusterCommandContext): CommandDecl
     name: 'cluster',
     grammar: CLUSTER_GRAMMAR,
     help: {
-      summary: 'Make, plan, build, and see where each OpenShift cluster stands',
+      summary: 'Make, plan and build OpenShift clusters, and see the state of each',
       category: 'Resources',
-      description: 'cluster status prints each cluster: those this daemon builds, and those found in the tenancy by their tag, with its address, each build step with its state and the evidence for it, and its compartment\'s live resources in the session\'s region. A bare cluster is cluster status for every cluster, and cluster <name> is that one\'s. cluster new writes a cluster\'s spec and nothing else (--family E5, --fips on or off (on: OpenShift installs in FIPS mode; set at install, so a cluster the installer has made refuses another), --plane 3x8/24 or 1x8/24 (the control plane is 1 or 3 nodes), --workers 2x8/32 as count x vCPU / GiB, --data, --database, --queue in GiB, --base-domain zone). The control plane installs alone, one node or three, and every worker joins it after the install as a day-2 worker: cluster new solo --plane 1x8/24 --workers 1x4/40 builds a single node and then adds one worker, in the same build. cluster size reads what a new cluster is sized against in the region: each availability domain\'s free cores and memory for the family, its price, and the spec a new cluster starts from. cluster plan reads only: whether the spec fits each availability domain, what it costs an hour, where the steps stand; the infrastructure plan needs MANAGE at the door (the tasks tier). cluster build runs the steps from the first not done as a task (/proc/steps/<name>-build) and follows it; before the first step that bills it asks, with the plan\'s counts and the cost, and before its workers step adds day-2 workers it asks with what they add. Ctrl-C stops following, not the build: wait <name>-build follows it again, kill <name>-build asks it to stop. cluster grow <name> --workers N adds day-2 workers to an installed cluster until it has N (a count keeps their size; 2x4/40 names it): it asks with their cost, then runs the build\'s workers and verify steps again; workers are only added, so a count below the spec\'s is refused. It needs MANAGE, as cluster build does. cluster adopt keeps a cluster found in the tenancy by its tag, from what the cloud says of it; an adopted cluster is planned against, never built on. A cluster is born protected: cluster teardown refuses it until cluster protect <name> off, a line of its own, and then still asks for its name typed back. A teardown keeps the cluster\'s file system (its ChRIS file store), which a rebuild of the same name mounts again; cluster teardown <name> --all takes it too, and on a cluster already torn down deletes the file system its teardown kept. cluster keep names what is left in a torn-down cluster\'s compartment on purpose (a DNS zone the next cluster takes, a bucket kept for its contents), on this host\'s record: a cluster GONE with nothing left but what is kept is retired, and one with more left reads its leftovers. cluster verify runs ten checks against the cluster through its kubeconfig, which stays on the host: nine read, and the block-volume probe, which makes a claim and a pod, runs only with the tasks tier, as does the file-store probe (a ReadWriteMany oci-fss claim) on a cluster with a file store. The cluster\'s files are under ~ (clusters/<name>/); its credentials stay on the host.',
+      description: 'cluster status prints each cluster (those built here, and those found in the tenancy by their tag) with its address, each build step with its state and the evidence for it, and its compartment\'s live resources in the session\'s region. A bare cluster is cluster status for every cluster, and cluster <name> is that one\'s. cluster new writes a cluster\'s spec and nothing else (--family E5, --fips on or off (on: OpenShift installs in FIPS mode; it is set at install and cannot be changed once the cluster is installed), --plane 3x8/24 or 1x8/24 (the control plane is 1 or 3 nodes), --workers 2x8/32 as count x vCPU / GiB, --data, --database, --queue in GiB, --base-domain zone). The control plane installs alone, one node or three, and every worker joins it after the install as a day-2 worker: cluster new solo --plane 1x8/24 --workers 1x4/40 builds a single node and then adds one worker, in the same build. cluster size shows what the region has room for: each availability domain\'s free cores and memory for the family, its price, and the spec a new cluster starts from. cluster plan only reads: whether the spec fits each availability domain, what it costs an hour, and the state of the steps; the infrastructure plan needs MANAGE at the door (the tasks tier). cluster build runs the steps from the first not done as a task (/proc/steps/<name>-build) and follows it; before the first step that bills it asks, with the plan\'s counts and the cost, and before its workers step adds day-2 workers it asks with what they add. Ctrl-C stops following, not the build: wait <name>-build follows it again, kill <name>-build asks it to stop. cluster grow <name> --workers N adds day-2 workers to an installed cluster until it has N (a count keeps their size; 2x4/40 names it): it asks with their cost, then runs the build\'s workers and verify steps again; workers are only added, so a count below the spec\'s is refused. It needs MANAGE, as cluster build does. cluster adopt adds a cluster found in the tenancy by its tag to this host, from what the cloud reports about it; an adopted cluster can be planned against but is never built on. A new cluster is protected: cluster teardown is refused until you run cluster protect <name> off, and then it still asks you to type the name. A teardown keeps the cluster\'s file system (its ChRIS file store), which a rebuild of the same name mounts again; cluster teardown <name> --all takes it too, and on a cluster already torn down deletes the file system its teardown kept. cluster keep records, on this host, what is deliberately left in a torn-down cluster\'s compartment (a DNS zone the next cluster reuses, a bucket kept for its contents): a cluster GONE with nothing left but what is kept is retired, and one with more left shows its leftovers. cluster verify runs ten checks against the cluster through its kubeconfig, which stays on the host: nine read, and the block-volume probe, which makes a claim and a pod, runs only with the tasks tier, as does the file-store probe (a ReadWriteMany oci-fss claim) on a cluster with a file store. The cluster\'s files are under ~ (clusters/<name>/); its credentials stay on the host.',
       examples: ['cluster', 'cluster size', 'cluster new trial --workers 2x8/32 --data 100', 'cluster new solo --plane 1x8/24 --workers 1x4/40', 'cluster plan trial', 'cluster build trial --through infra-plan', 'cluster build trial', 'cluster grow solo --workers 2', 'cluster adopt harbor', 'cluster verify harbor', 'cluster protect quay off', 'cluster keep harbor dns buckets', 'cat ~/harbor/steps/05-infra-apply/evidence'],
     },
     handler: (args): Promise<CommandEnvelope> => clusterLine_run(context, args),

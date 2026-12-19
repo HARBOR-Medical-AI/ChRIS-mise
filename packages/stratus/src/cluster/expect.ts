@@ -46,7 +46,7 @@ function clusterRecordProperty_read(name: string, record: ClusterRecord, ask: Ex
   if (ask.property === 'verify') {
     const note: string | undefined = record.steps['verify']?.note;
     const passed: RegExpMatchArray | null = note === undefined ? null : note.match(VERIFY_PASSED);
-    if (passed === null) return { got: null, refusal: `${name} has not been verified here yet: cluster verify ${name}` };
+    if (passed === null) return { got: null, refusal: `${name} has not been verified on this host yet: run cluster verify ${name}` };
     return { got: passed[1] as string };
   }
   if (ask.property === 'class') {
@@ -67,7 +67,7 @@ async function cluster_read(deps: ClusterExpectDeps, ask: ExpectAsk): Promise<Ex
   const record: ClusterRecord | null = deps.store.record_read(name);
   if (record === null) {
     const kept: string = deps.store.names_list().join(', ') || 'none';
-    return { got: null, refusal: `no cluster "${name}" is kept in this session (kept: ${kept})` };
+    return { got: null, refusal: `no cluster "${name}" on this host (known: ${kept})` };
   }
   const local: ExpectReading | null = clusterRecordProperty_read(name, record, ask);
   if (local !== null) return local;

@@ -90,9 +90,9 @@ export function stratusLanguage(host: () => StratusLangHost): LanguageExtension 
     listings: {},
     chords: [],
     lines: [
-      { after: 'view', line: 'cluster [<name>]             (the TD controller takes the screen; every other cluster line is the session\'s)' },
-      { after: 'view', line: 'scripts [open <path>]        (the script screen takes the screen: the library, or one script; add, pull and remove are the session\'s)' },
-      { after: 'view', line: 'vm [<name>]                  (the VM controller takes the screen: a machine, or a new one; status, new, build and the rest are the session\'s)' },
+      { after: 'view', line: 'cluster [<name>]             (opens the TD controller; other cluster commands run in the session)' },
+      { after: 'view', line: 'scripts [open <path>]        (opens the script screen on the library or one script; add, pull and remove run in the session)' },
+      { after: 'view', line: 'vm [<name>]                  (opens the VM controller on a machine, or a new one; status, new, build and the rest run in the session)' },
     ],
     run: (_argus: ArgusHost, sentence: { subject: string; words: string[] }): Promise<string> | undefined => {
       if (sentence.subject === 'cluster') return host().controller_open(sentence.words[0] ?? '');

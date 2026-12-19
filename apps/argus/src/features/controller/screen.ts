@@ -197,7 +197,7 @@ export class TdController {
     const body: HTMLElement = el('div', 'tdc-body');
     this.frame.body.append(body);
     const strip: HTMLElement = el('section', 'tdc-strip');
-    strip.setAttribute('aria-label', 'The engine asks');
+    strip.setAttribute('aria-label', 'Stratus asks');
     strip.hidden = true;
     this.frame.aside.append(strip);
 
@@ -209,7 +209,7 @@ export class TdController {
     const input: HTMLInputElement = el('input', 'tdc-prompt-input');
     input.id = 'tdc-prompt-input';
     promptLabel.setAttribute('for', input.id);
-    input.placeholder = 'any session line · cluster plan · ls clusters/ · spend';
+    input.placeholder = 'any command · cluster plan · ls clusters/ · spend';
     input.spellcheck = false;
     input.autocomplete = 'off';
     input.addEventListener('keydown', (event: KeyboardEvent): void => {
@@ -395,7 +395,7 @@ export class TdController {
    */
   public async line_send(line: string): Promise<void> {
     if (this.busy !== null) {
-      this.log_add(`the lane is held by: ${this.busy} (STOP FOLLOWING frees it; the task goes on)`, 'note');
+      this.log_add(`busy with: ${this.busy} (STOP FOLLOWING frees the prompt; the task keeps running)`, 'note');
       return;
     }
     this.before = this.cluster_get();
@@ -421,7 +421,7 @@ export class TdController {
       if (taken === false || this.busyDeclined) this.refusal = { view: seat, line, at: new Date().toISOString(), declined: this.busyDeclined, why: this.busyOut.filter((one: string): boolean => one.trim() !== '').slice(-2).join(' ') || 'the session refused it' };
       // The line is answered; the clusters are read again before the seat changes, and the wait is said, not hidden.
       this.reading = line;
-      this.log_add('reading the clusters again (the tenancy is searched: seconds)', 'note');
+      this.log_add('reading the clusters again (searching the tenancy takes a few seconds)', 'note');
       this.draw();
       await this.hooks.refresh();
     } finally {
@@ -512,10 +512,10 @@ export class TdController {
     header.append(this.condition_make(cluster));
     if (cluster === null) {
       header.append(
-        headSection_make('TRUSTED DOMAIN', [['NAME', this.sizing.newName === '' ? '[NAME IT ON SIZE]' : this.sizing.newName], ['REGION', this.sizing.size?.region ?? '…'], ['ADDRESS', this.sizing.size === null ? '…' : this.sizing.zone === null ? 'NO ZONE · CHOOSE ONE ON SIZE' : `${this.sizing.newName || '<name>'}.${this.sizing.zone}`]]),
+        headSection_make('TRUSTED DOMAIN', [['NAME', this.sizing.newName === '' ? '[SET ON SIZE]' : this.sizing.newName], ['REGION', this.sizing.size?.region ?? '…'], ['ADDRESS', this.sizing.size === null ? '…' : this.sizing.zone === null ? 'NO ZONE · CHOOSE ONE ON SIZE' : `${this.sizing.newName || '<name>'}.${this.sizing.zone}`]]),
         headSection_make('COST · AS SIZED', this.sizedCost_rows()),
         headSection_make('FIT', this.fit_rows()),
-        this.since_make('SINCE LAST CHANGE', [{ label: '', text: 'NOTHING WRITTEN YET' }]),
+        this.since_make('SINCE LAST CHANGE', [{ label: '', text: 'NOTHING SAVED YET' }]),
       );
       return;
     }
@@ -541,7 +541,7 @@ export class TdController {
     if (cluster !== null) {
       const steps = stepsDone_count(cluster);
       // Torn down, the build's count is history: what was done is gone, never drawn as standing (a-change-is-a-loop, clause 1c).
-      const counted: string = cluster.condition === 'GONE' ? `WAS ${steps.done} OF ${steps.total} DONE · ALL GONE` : `${steps.done} OF ${steps.total} DONE`;
+      const counted: string = cluster.condition === 'GONE' ? `WAS ${steps.done} OF ${steps.total} DONE · ALL REMOVED` : `${steps.done} OF ${steps.total} DONE`;
       chips.append(el('span', 'tdc-chip', `${counted}${cluster.origin === 'found' ? ' · FROM THE CLOUD' : ''}`), el('span', 'tdc-chip tdc-chip-class', classBadge_render(cluster)));
       // A found cluster with nothing left of it has nothing a lock would keep.
       if (!(cluster.origin === 'found' && cluster.condition === 'GONE')) chips.append(this.lock_make(cluster));
@@ -558,8 +558,8 @@ export class TdController {
   private lock_make(cluster: ClusterSummary): HTMLElement {
     const on: boolean = cluster.protected !== false;
     const chip: HTMLElement = el('span', `tdc-chip tdc-lock${on ? ' tdc-lock-on' : ' tdc-lock-off'}`);
-    chip.append(this.lockIcon_make(on), document.createTextNode(on ? 'PROTECTED' : 'UNLOCKED'));
-    chip.title = on ? `teardown refused until: cluster protect ${cluster.name} off` : 'teardown may run; it still asks for the name typed back';
+    chip.append(this.lockIcon_make(on), document.createTextNode(on ? 'PROTECTED' : 'UNPROTECTED'));
+    chip.title = on ? `teardown is blocked until you run: cluster protect ${cluster.name} off` : 'teardown is allowed; it asks you to type the cluster\'s name to confirm';
     return chip;
   }
 
@@ -606,18 +606,18 @@ export class TdController {
     if (cluster.cost === null || cluster.cost === undefined) {
       // Billing, and the tenancy not priced yet (the apply is making it): the rate SIZE priced, said as such, never NOT PRICED.
       const sized = cluster.billing === true && this.sizing.size !== null && cluster.spec != null ? sizeCost_compute(this.sizing.size, cluster.spec as ClusterSpecModel) : null;
-      if (sized !== null && sized.hourly !== null) return [['PER HOUR', `${money_text(sized.hourly, sized.currency)} · AS SIZED, NOT YET READ`], ['SO FAR', '—'], ['A MONTH', `${money_text(sized.hourly * HOURS_PER_MONTH, sized.currency, 0)} · AS SIZED`]];
-      return [['PER HOUR', cluster.billing === true ? 'NOT YET PRICED FROM THE TENANCY' : '0'], ['SO FAR', '—'], ['A MONTH', '—']];
+      if (sized !== null && sized.hourly !== null) return [['PER HOUR', `${money_text(sized.hourly, sized.currency)} · ESTIMATED, NOT YET READ`], ['SO FAR', '—'], ['A MONTH', `${money_text(sized.hourly * HOURS_PER_MONTH, sized.currency, 0)} · ESTIMATED`]];
+      return [['PER HOUR', cluster.billing === true ? 'NOT YET PRICED' : '0'], ['SO FAR', '—'], ['A MONTH', '—']];
     }
     const { hourly, soFar, currency } = cluster.cost;
     return [['PER HOUR', `${money_text(hourly, currency)} · EST`], ['SO FAR', money_text(soFar, currency)], ['A MONTH', `${money_text(hourly * HOURS_PER_MONTH, currency, 0)} · AT THIS RATE`]];
   }
 
   private build_rows(cluster: ClusterSummary): Array<[string, string]> {
-    const last: string = cluster.lastDone === null ? 'nothing' : `${cluster.lastDone.replace(/^\d+-/, '')}${cluster.condition === 'GONE' ? ' · BEFORE THE TEARDOWN' : ''}`;
+    const last: string = cluster.lastDone === null ? 'nothing' : `${cluster.lastDone.replace(/^\d+-/, '')}${cluster.condition === 'GONE' ? ' · BEFORE TEARDOWN' : ''}`;
     const running: string = cluster.running === null || cluster.running === undefined ? 'nothing'
       : `${cluster.running.step ?? 'between steps'}${cluster.running.since !== null ? ` · ${duration_text(Date.now() - Date.parse(cluster.running.since))}` : ''}`;
-    const plan: string = cluster.plan === null || cluster.plan === undefined ? 'none kept' : planWords_render(cluster.plan);
+    const plan: string = cluster.plan === null || cluster.plan === undefined ? 'none saved' : planWords_render(cluster.plan);
     return [['LAST DONE', last], ['RUNNING', running], ['LAST PLAN', plan]];
   }
 
@@ -644,7 +644,7 @@ export class TdController {
     const tight: ZoneFitLook | undefined = fits.find((fit: ZoneFitLook): boolean => fit.tightest);
     // A zone the cloud did not say the free room of is not known to fit or not: said as such, never counted as a no.
     const unsaid: number = fits.filter((fit: ZoneFitLook): boolean => fit.fits === null).length;
-    const zones: string = unsaid === fits.length ? 'NOT SAID BY THE CLOUD' : `${fitting} OF ${fits.length} FIT${unsaid > 0 ? ` · ${unsaid} NOT SAID` : ''}`;
+    const zones: string = unsaid === fits.length ? 'UNKNOWN' : `${fitting} OF ${fits.length} FIT${unsaid > 0 ? ` · ${unsaid} UNKNOWN` : ''}`;
     return [['ZONES', zones], ['TIGHTEST', tight === undefined ? '—' : zoneShort_format(tight.zone)], ['FAMILY', this.sizing.levers.family]];
   }
 
@@ -664,7 +664,7 @@ export class TdController {
     const cluster: ClusterSummary | null = this.cluster_get();
     if (this.view === 'size') { body.append(...this.sizing.size_make(cluster)); this.readingNote_place(); return; }
     if (cluster === null) {
-      body.append(empty_make('NO CLUSTER CHOSEN', 'Press + NEW and size one on SIZE, or a cluster\'s pill above.'));
+      body.append(empty_make('NO CLUSTER CHOSEN', 'Press + NEW to size a new one, or pick a cluster above.'));
       return;
     }
     const views: Record<Exclude<ControllerView, 'size'>, () => HTMLElement[]> = {
@@ -691,7 +691,7 @@ export class TdController {
   private runRefusal_get(cluster: ClusterSummary): string | null {
     const running = cluster.running;
     if (running === null || running === undefined) return null;
-    return `${running.job} runs now (${running.step ?? 'a step'}): one act at a time; it waits until that ends or is killed`;
+    return `${running.job} is running (${running.step ?? 'a step'}). One task at a time: wait for it to end, or kill it.`;
   }
 
   /**
@@ -728,9 +728,9 @@ export class TdController {
     const note: HTMLElement = el('div', 'tdc-note tdc-note-refused tdc-note-refusal');
     if (refused.declined) {
       note.className = 'tdc-note tdc-note-found tdc-note-refusal';
-      note.append(el('span', 'tdc-note-title', `DECLINED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', `You answered no: the line stopped at its question, and nothing it asked about was made or changed.${refused.line.startsWith('play ') ? ' The script\'s lines before the question ran: a new cluster\'s spec stays written on this host.' : ''}`), el('span', 'tdc-prose tdc-quiet', refused.line));
+      note.append(el('span', 'tdc-note-title', `DECLINED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', `You answered no. The command stopped at its question; nothing it asked about was created or changed.${refused.line.startsWith('play ') ? ' The script\'s commands before the question did run, so a new cluster\'s spec stays saved on this host.' : ''}`), el('span', 'tdc-prose tdc-quiet', refused.line));
     } else {
-      note.append(el('span', 'tdc-note-title', `REFUSED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', refused.why), el('span', 'tdc-prose tdc-quiet', `${refused.line}: nothing it would have changed was changed`));
+      note.append(el('span', 'tdc-note-title', `REFUSED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', refused.why), el('span', 'tdc-prose tdc-quiet', `${refused.line}: nothing was changed`));
     }
     this.sectionHead_place(note);
   }
@@ -752,7 +752,7 @@ export class TdController {
     const asks: boolean = refused === undefined && hold === 'asks';
     const pill: HTMLButtonElement = el('button', `tdc-pill tdc-pill-${tone}${asks ? ' tdc-pill-asks' : ''}`, refused === undefined ? label : `${label} · REFUSED`);
     pill.type = 'button';
-    pill.title = refused !== undefined ? `refused: ${refused}` : asks ? `${READ_ASKS}: ${line}` : `sends: ${line}`;
+    pill.title = refused !== undefined ? `refused: ${refused}` : asks ? `${READ_ASKS}: ${line}` : `runs: ${line}`;
     pill.disabled = refused !== undefined || this.busy !== null;
     pill.addEventListener('click', (): void => { this.hooks.voice.pill(label); void this.line_sendRaised(line); });
     return pill;
@@ -830,7 +830,7 @@ export class TdController {
     const effect: AskEffect = askEffect_derive(ask.about);
     strip.dataset['tone'] = effect.effect === 'destroys' ? 'destroy' : effect.effect === 'bills' ? 'bill' : 'plain';
     const words: HTMLElement = el('div', 'tdc-strip-words');
-    words.append(el('span', 'tdc-strip-title', 'THE ENGINE ASKS'), el('span', 'tdc-strip-text', ask.message));
+    words.append(el('span', 'tdc-strip-title', 'STRATUS ASKS'), el('span', 'tdc-strip-text', ask.message));
     strip.append(words);
     if (ask.about.raise !== null) this.stripRaise_append(strip, ask, ask.about.raise);
     else if (askForm_derive(ask.about, ask.kind) === 'yes-no') this.stripYesNo_append(strip, ask, effect.effect === 'bills');

@@ -59,8 +59,8 @@ interface LeverWhat {
 /** Each block's line. */
 const LEVER_WHAT: LeverWhat = {
   controlPlane: 'Runs OpenShift itself: the API, scheduling, etcd. OpenShift\'s control plane is 1 or 3 nodes, never 2; stratus builds 3, one per zone.',
-  workers: 'Run CUBE, its services and the plugins; FreeSurfer-class plugins need 16 GiB each, so size memory first. None means the control plane runs them too.',
-  chris: 'The volumes ChRIS keeps on the cluster: DATA holds its files and feeds, DATABASE holds CUBE\'s Postgres.',
+  workers: 'Run CUBE, its services and the plugins. FreeSurfer-class plugins need 16 GiB each, so size memory first. With no workers, the control plane runs them too.',
+  chris: 'The volumes ChRIS uses on the cluster: DATA holds its files and feeds, DATABASE holds CUBE\'s Postgres.',
 };
 
 /** How near an end of the track, in percent, a mark's word hangs inward rather than centred. */
@@ -229,7 +229,7 @@ export class TdSizing {
       pill.type = 'button';
       pill.dataset['tier'] = tier.key;
       pill.disabled = existing;
-      pill.title = tier.unbuilt !== null ? `not offered: ${tier.unbuilt}` : `sets the levers to ${tierShape_render(tier)}`;
+      pill.title = tier.unbuilt !== null ? `not offered: ${tier.unbuilt}` : `sets the sliders to ${tierShape_render(tier)}`;
       pill.addEventListener('click', (): void => {
         if (tier.unbuilt !== null || this.levers === null) return;
         this.face.hooks.voice.pill(tier.label);
@@ -241,7 +241,7 @@ export class TdSizing {
     }
     const custom: HTMLElement = el('span', `tdc-family tdc-tier${shown === TIER_CUSTOM ? ' tdc-family-on' : ''}`, 'CUSTOM');
     custom.dataset['tier'] = TIER_CUSTOM;
-    custom.title = 'the levers as moved: any lever moved off a tier';
+    custom.title = 'any slider moved away from a tier';
     row.append(custom, el('span', 'tdc-flex'), this.fipsPill_make(spec, existing));
     const lines: Array<[string, string]> = CLUSTER_TIERS.map((tier: ClusterTier): [string, string] => [tier.label, this.tierLine_text(tier, spec, size)]);
     return [row, pairs_make(lines, 'tdc-tier-lines')];
@@ -260,7 +260,7 @@ export class TdSizing {
     const pill: HTMLButtonElement = el('button', `tdc-family tdc-fips${spec.fips ? '' : ' tdc-fips-off'}`, fipsPill_text(spec.fips));
     pill.type = 'button';
     pill.disabled = existing;
-    pill.title = existing ? 'set at install: changing it means a rebuild' : 'OpenShift installs in FIPS mode; set at install, never changed after';
+    pill.title = existing ? 'set at install; changing it means a rebuild' : 'OpenShift installs in FIPS mode. Set at install; cannot be changed later.';
     pill.addEventListener('click', (): void => {
       if (existing || this.levers === null) return;
       this.levers.fips = !this.levers.fips;
@@ -317,7 +317,7 @@ export class TdSizing {
     const row: HTMLElement = el('div', 'tdc-families tdc-zones');
     row.append(el('span', 'tdc-pair-label', 'ZONE'));
     const zones: string[] = size.dnsZones ?? (size.baseDomain === null ? [] : [size.baseDomain]);
-    if (zones.length === 0) row.append(el('span', 'tdc-quiet', 'THE TENANCY HOLDS NO DNS ZONE'));
+    if (zones.length === 0) row.append(el('span', 'tdc-quiet', 'NO DNS ZONE IN THE TENANCY'));
     for (const zone of zones) {
       const pill: HTMLButtonElement = el('button', `tdc-family${zone === this.zone ? ' tdc-family-on' : ''}`, zone);
       pill.type = 'button';
@@ -401,7 +401,7 @@ export class TdSizing {
     );
     if (!existing) levers.append(this.zones_make(size));
     levers.append(...this.tiers_make(spec, size, existing), ...this.leverGroups_make(spec, size, existing));
-    const fit: HTMLElement = section_make(`FIT · ${spec.family} PER ZONE, AS SIZED`, 'tdc-col-fit', `FROM ${size.region} · ${this.reading !== null ? 'READING' : `READ ${this.sizeReadAt?.slice(11, 16) ?? '…'} UTC`}`);
+    const fit: HTMLElement = section_make(`FIT · ${spec.family} PER ZONE`, 'tdc-col-fit', `FROM ${size.region} · ${this.reading !== null ? 'READING' : `READ ${this.sizeReadAt?.slice(11, 16) ?? '…'} UTC`}`);
     const cost: HTMLElement = section_make('COST · PER HOUR, FROM THE PRICE LIST', 'tdc-col-cost');
     this.fit_fill(fit);
     this.cost_fill(cost, !existing);
@@ -439,7 +439,7 @@ export class TdSizing {
     input.id = 'tdc-new-name';
     label.setAttribute('for', input.id);
     input.value = this.newName;
-    input.placeholder = 'a DNS label, as quay';
+    input.placeholder = 'a DNS label, such as quay';
     input.spellcheck = false;
     input.addEventListener('input', (): void => {
       this.newName = input.value.trim();
@@ -508,12 +508,12 @@ export class TdSizing {
         lever_make({ id: 'pr', name: 'GiB EACH', min: plane.ramGib, max: maxGib, step: 4, value_read: (): number => spec.controlPlane.ramGib, value_write: (value: number): void => { spec.controlPlane.ramGib = value; }, least: plane.ramGib, suggested: suggested.controlPlane.ramGib }),
       ]),
       group_make('WORKERS', LEVER_WHAT.workers, [
-        lever_make({ id: 'wc', name: 'NODES', min: 0, max: 12, step: 1, value_read: (): number => spec.workers.count, value_write: (value: number): void => { spec.workers.count = value; }, note: '0 · THE PLANE RUNS THEM', suggested: suggested.workers.count }),
+        lever_make({ id: 'wc', name: 'NODES', min: 0, max: 12, step: 1, value_read: (): number => spec.workers.count, value_write: (value: number): void => { spec.workers.count = value; }, note: '0 · CONTROL PLANE RUNS THEM', suggested: suggested.workers.count }),
         lever_make({ id: 'wv', name: 'vCPU EACH', min: worker.vcpu, max: maxVcpu, step: 2, value_read: (): number => spec.workers.vcpu, value_write: (value: number): void => { spec.workers.vcpu = value; }, least: worker.vcpu, suggested: suggested.workers.vcpu }),
         lever_make({ id: 'wr', name: 'GiB EACH', min: worker.ramGib, max: maxGib, step: 8, value_read: (): number => spec.workers.ramGib, value_write: (value: number): void => { spec.workers.ramGib = value; }, least: worker.ramGib, suggested: suggested.workers.ramGib }),
       ]),
       group_make('CHRIS', LEVER_WHAT.chris, [
-        lever_make({ id: 'cd', name: 'DATA GiB', min: 20, max: 2000, step: 10, value_read: (): number => spec.chris.dataGib, value_write: (value: number): void => { spec.chris.dataGib = value; }, note: 'GROWS LATER · NEVER SHRINKS', suggested: size.start.chris.dataGib }),
+        lever_make({ id: 'cd', name: 'DATA GiB', min: 20, max: 2000, step: 10, value_read: (): number => spec.chris.dataGib, value_write: (value: number): void => { spec.chris.dataGib = value; }, note: 'CAN GROW LATER · NEVER SHRINKS', suggested: size.start.chris.dataGib }),
         lever_make({ id: 'cb', name: 'DATABASE GiB', min: 5, max: 200, step: 5, value_read: (): number => spec.chris.databaseGib, value_write: (value: number): void => { spec.chris.databaseGib = value; }, note: 'FIXED AFTER THE FIRST DEPLOY', suggested: size.start.chris.databaseGib }),
       ]),
     ];
@@ -533,7 +533,7 @@ export class TdSizing {
    * @returns The note.
    */
   private sizeReading_make(): HTMLElement {
-    return readingNote_make('READING WHAT A CLUSTER IS SIZED AGAINST', `${this.reading ?? LINES.size()}: each zone's free cores and memory for the family, its price, and the spec a new cluster starts from. Fit and cost are drawn when it answers.`);
+    return readingNote_make('READING REGION CAPACITY AND PRICES', `Running \`${this.reading ?? LINES.size()}\`: free cores and memory per zone for the family, its price, and the default spec for a new cluster. Fit and cost appear when it answers.`);
   }
 
   /**
@@ -544,7 +544,7 @@ export class TdSizing {
   private unreadNote_make(): HTMLElement | null {
     if (this.unread === null) return null;
     const note: HTMLElement = el('div', 'tdc-note tdc-note-refused');
-    note.append(el('span', 'tdc-note-title', 'NOT READ'), el('span', 'tdc-prose', `${this.unread} answered nothing: SIZE asks again when it is pressed.`));
+    note.append(el('span', 'tdc-note-title', 'NOT READ'), el('span', 'tdc-prose', `${this.unread} returned nothing. Press SIZE to try again.`));
     return note;
   }
 
@@ -570,7 +570,7 @@ export class TdSizing {
    */
   private zoneBox_make(zone: ZoneFitLook): HTMLElement {
     const tone: string = zone.fits === false ? ' tdc-zone-bad' : zone.tightest ? ' tdc-zone-tight' : '';
-    const verdict: string = zone.fits === null ? 'NOT SAID' : !zone.fits ? 'DOES NOT FIT' : zone.tightest ? 'FITS · TIGHTEST' : 'FITS';
+    const verdict: string = zone.fits === null ? 'UNKNOWN' : !zone.fits ? 'DOES NOT FIT' : zone.tightest ? 'FITS · TIGHTEST' : 'FITS';
     const box: HTMLElement = el('div', `tdc-zone${tone}`);
     const head: HTMLElement = el('div', 'tdc-zone-head');
     head.append(el('span', 'tdc-zone-name', zoneShort_format(zone.zone)), el('span', 'tdc-zone-verdict', verdict));
@@ -644,7 +644,7 @@ export class TdSizing {
     // loop: td-new-commit
     const button: HTMLButtonElement = el('button', `tdc-pill tdc-pill-bill${asks ? ' tdc-pill-asks' : ''}`, held === null ? 'BUILD' : `BUILD · ${held}`);
     button.type = 'button';
-    button.title = hold === 'held' ? `refused: ${READ_HELD}` : asks ? `${READ_ASKS}: ${line}, then ${tenant}` : `sends: ${line}, then ${tenant}`;
+    button.title = hold === 'held' ? `refused: ${READ_HELD}` : asks ? `${READ_ASKS}: ${line}, then ${tenant}` : `runs: ${line}, then ${tenant}`;
     button.disabled = held !== null || this.face.busy !== null;
     return button;
   }
@@ -657,8 +657,8 @@ export class TdSizing {
     // The zone goes on the line only when it is not the one the session would take.
     const line: string = newLine_build(this.newName || '<name>', this.levers, this.size.start, this.zone !== this.size.baseDomain ? this.zone : null);
     const tenant: string = LINES.tenant(this.newName || '<name>', this.newCubeHost);
-    commit.append(el('span', 'tdc-section-title', 'THE LINES BUILD SENDS'), el('div', 'tdc-mono tdc-commit-line', line), el('div', 'tdc-mono tdc-commit-line', tenant),
-      el('p', 'tdc-prose tdc-quiet', 'The first writes the spec. The second plays the tenant, whose build asks first, here, what it makes before it bills (the compartment, the records at Red Hat, the discovery ISO and its link, the plan) at the rate above, and asks again before billing. A NO to the first leaves the spec written and nothing made.'));
+    commit.append(el('span', 'tdc-section-title', 'COMMANDS BUILD RUNS'), el('div', 'tdc-mono tdc-commit-line', line), el('div', 'tdc-mono tdc-commit-line', tenant),
+      el('p', 'tdc-prose tdc-quiet', 'The first saves the spec. The second runs the tenant script. Its build first asks you to approve what it creates before billing starts (the compartment, the records at Red Hat, the discovery ISO and its link, the plan), then asks again before anything bills at the rate above. Answering NO to the first question keeps the spec and builds nothing.'));
     const pills: HTMLElement = el('div', 'tdc-commands');
     const button: HTMLButtonElement = this.buildPill_make(refusal, line, tenant);
     button.addEventListener('click', (): void => {

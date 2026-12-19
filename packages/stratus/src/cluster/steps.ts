@@ -188,7 +188,7 @@ function poll_wait(ms: number, signal: AbortSignal): Promise<void> {
  */
 function id_need(record: ClusterRecord, key: string, step: string): string {
   const value: string | undefined = record.ids[key];
-  if (value === undefined) throw new Error(`no ${key} recorded: ${step} has not been done`);
+  if (value === undefined) throw new Error(`no ${key} recorded: the ${step} step is not done`);
   return value;
 }
 
@@ -210,7 +210,7 @@ function ids_need(record: ClusterRecord): InstallerIds {
  */
 function kubeconfig_need(call: StepCall): string {
   const text: string | null = call.deps.store.secret_read(call.name, 'kubeconfig');
-  if (text === null) throw new Error('no kubeconfig kept: run has not been done');
+  if (text === null) throw new Error('no kubeconfig on this host: the run step is not done');
   return text;
 }
 
@@ -285,7 +285,7 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
   compartment: async (call: StepCall): Promise<string> => {
     const record: ClusterRecord = call.record();
     if (record.compartmentId !== undefined) return `in ${record.compartmentId}`;
-    if (call.deps.builder.compartment_ensure === undefined) throw new Error('this cloud cannot make a compartment: cluster new --compartment <id> names one');
+    if (call.deps.builder.compartment_ensure === undefined) throw new Error('this cloud cannot make a compartment: name one with cluster new --compartment <id>');
     const own = await call.deps.builder.compartment_ensure({ cluster: call.name, region: record.region }, call);
     call.deps.store.record_update(call.name, (current: ClusterRecord): void => { current.compartmentId = own.id; });
     return `${own.made ? 'made' : 'found'} clusters/${call.name}: ${own.id}`;
@@ -327,14 +327,14 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
     const counts = plan_count(plan);
     call.deps.store.file_write(call.name, 'plan.json', `${JSON.stringify(plan, null, 2)}\n`);
     call.remember({ planRef: plan.ref, installWorkers: String(install.workers.count), ...(plan.stackRef !== undefined ? { stackRef: plan.stackRef } : {}) });
-    if (planCounts_alter(counts)) throw new Error(`the plan touches what exists (${planCounts_words(counts)}): refused`);
+    if (planCounts_alter(counts)) throw new Error(`the plan would change existing resources (${planCounts_words(counts)}); nothing was applied`);
     return planCounts_words(counts);
   },
   'infra-apply': async (call: StepCall): Promise<string> => {
     const record: ClusterRecord = call.record();
     if (record.ids['appliedAt'] !== undefined) return `already applied: ${record.ids['stackRef'] ?? ''}`;
     const text: string | null = call.deps.store.file_read(call.name, 'plan.json');
-    if (text === null) throw new Error('no plan recorded: infra-plan has not been done');
+    if (text === null) throw new Error('no plan recorded: the infra-plan step is not done');
     const plan: InfraPlan = infraPlan_read(text, `${call.name}: plan.json`);
     const outputs: InfraOutputs = await call.deps.builder.infra_apply({ cluster: call.name, plan, region: record.region, ...(record.ids['stackRef'] !== undefined ? { stackRef: record.ids['stackRef'] } : {}) }, call);
     call.remember({ stackRef: outputs.stackRef, apiIp: outputs.apiIp, apiIntIp: outputs.apiIntIp, appsIp: outputs.appsIp, appliedAt: new Date().toISOString() });
@@ -352,7 +352,7 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
   },
   manifests: async (call: StepCall): Promise<string> => {
     const text: string | null = call.deps.store.file_read(call.name, 'manifests.json');
-    if (text === null) throw new Error('no manifests recorded: infra-apply has not been done');
+    if (text === null) throw new Error('no manifests recorded: the infra-apply step is not done');
     const manifests: PlatformManifest[] = platformManifests_read(text, `${call.name}: manifests.json`);
     await call.deps.installer.manifests_upload(ids_need(call.record()), manifests);
     call.log(`sent ${manifests.map((manifest: PlatformManifest): string => manifest.name).join(', ')}`);
@@ -401,7 +401,7 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
       if (status.state === 'installed') {
         call.deps.store.secret_write(call.name, 'kubeconfig', await call.deps.installer.kubeconfig_get(ids));
         call.deps.store.secret_write(call.name, 'kubeadmin-password', `${(await call.deps.installer.credentials_get(ids)).password}\n`);
-        return 'installed; the kubeconfig and the administrator\'s password are on the host';
+        return 'installed; the kubeconfig and the kubeadmin password are saved on this host';
       }
       if (status.state === 'error') throw new Error(`the install failed: ${status.note}`);
       if (Date.now() >= deadline) throw new Error(`the install was at ${status.percent}% after ${Math.round(call.deps.installWaitMs / 60_000)} minutes`);
@@ -433,7 +433,7 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
       if (failed.length === 0) return summary;
       const why: string = failed.map((check: VerifyCheck): string => `${check.name}: ${check.detail}`).join('; ');
       if (Date.now() >= deadline) throw new Error(`${summary} after ${Math.round((call.deps.verifyWaitMs ?? VERIFY_WAIT_MS) / 60_000)} minutes: ${why}`);
-      call.log(`${summary}; the cluster may still be settling, asking again: ${why}`);
+      call.log(`${summary}; the cluster may still be settling, checking again: ${why}`);
       await poll_wait(call.deps.pollMs, call.signal);
     }
     return 'stopped while verifying';
@@ -462,9 +462,9 @@ function step_record(store: ClusterStore, name: string, step: string, change: St
  */
 function buildStart_validate(name: string, store: ClusterStore): ClusterSpec {
   const spec: ClusterSpec | null = store.spec_read(name)?.spec ?? null;
-  if (spec === null) throw new Error(`${name}: its spec.yaml does not read`);
-  if (store.record_read(name)?.adopted !== undefined) throw new Error(`${name} was adopted: building on it is refused until it is allowed by name`);
-  if (store.record_read(name)?.gone !== undefined) throw new Error(`${name} was torn down: cluster new makes another`);
+  if (spec === null) throw new Error(`${name}: its spec.yaml cannot be read`);
+  if (store.record_read(name)?.adopted !== undefined) throw new Error(`${name} was adopted: stratus does not build on an adopted cluster`);
+  if (store.record_read(name)?.gone !== undefined) throw new Error(`${name} was torn down: run cluster new to make a new one`);
   return spec;
 }
 
@@ -563,18 +563,18 @@ function stepOutcome_record(
 function stepGate_check(step: string | null, name: string, record: ClusterRecord, context: JobContext, deps: BuildDeps, spec: ClusterSpec): step is string {
   if (step === null) { context.log_write('every step is done'); return false; }
   if (!STEPS_WRITTEN.includes(step)) {
-    context.log_write(`stopping before ${step}: not a step this session has yet`);
+    context.log_write(`stopping before ${step}: this version of stratus cannot run it`);
     context.data_set('stoppedBefore', step);
     return false;
   }
   if (step === FIRST_BILLING_STEP && record.billingAccepted === undefined) {
-    context.log_write(`stopping before ${step}: it starts billing, and waits on the operator's answer (cluster build ${name})`);
+    context.log_write(`stopping before ${step}: it starts billing and needs your yes (cluster build ${name})`);
     context.data_set('stoppedBefore', step);
     return false;
   }
   const unaccepted: number = step === WORKERS_STEP ? workersUnaccepted_count(deps.store, record, spec) : 0;
   if (unaccepted > 0) {
-    context.log_write(`stopping before ${step}: ${String(unaccepted)} day-2 worker${unaccepted === 1 ? '' : 's'} would bill, and wait${unaccepted === 1 ? 's' : ''} on the operator's answer (cluster build ${name})`);
+    context.log_write(`stopping before ${step}: ${String(unaccepted)} day-2 worker${unaccepted === 1 ? '' : 's'} would bill and need${unaccepted === 1 ? 's' : ''} your yes (cluster build ${name})`);
     context.data_set('stoppedBefore', step);
     return false;
   }
@@ -623,7 +623,7 @@ export function planRun_make(name: string, builder: CloudBuilder, store: Cluster
   return async (context: JobContext): Promise<void> => {
     const record: ClusterRecord | null = store.record_read(name);
     const spec: ClusterSpec | null = store.spec_read(name)?.spec ?? null;
-    if (record === null || spec === null) throw new Error(`${name}: no such cluster, or its spec.yaml does not read`);
+    if (record === null || spec === null) throw new Error(`${name}: no such cluster, or its spec.yaml cannot be read`);
     const stackRef: string | undefined = record.ids['stackRef'];
     if (stackRef === undefined) throw new Error(`${name}: no stack yet`);
     // Planned at the install's spec: day-2 workers stand in stacks of their own, never the cluster's.

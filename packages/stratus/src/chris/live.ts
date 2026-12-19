@@ -146,7 +146,7 @@ async function pages_walk(api: string, first: string, auth: { user: string; pass
   let next: string | null = first;
   while (next !== null) {
     // A page asked twice is a loop CUBE's links make, never an end.
-    if (seen.has(next)) return { why: `CUBE named ${new URL(next).pathname} as its own next page` };
+    if (seen.has(next)) return { why: `CUBE's next-page link loops back to ${new URL(next).pathname}` };
     seen.add(next);
     const answered = await get(next, auth);
     if (answered === null || answered.status !== 200) return { why: `${new URL(next).pathname} answered ${answered?.status ?? 'nothing'}` };
@@ -158,7 +158,7 @@ async function pages_walk(api: string, first: string, auth: { user: string; pass
     if (read.next === null || read.next.trim() === '') { next = null; continue; }
     const resolved: string | null = pageNext_resolve(api, read.next, next);
     // The link is not repeated: it may carry a user, or name another host.
-    if (resolved === null) return { why: `CUBE named a next page off its own origin (${new URL(api).origin})` };
+    if (resolved === null) return { why: `CUBE's next-page link leaves its own origin (${new URL(api).origin})` };
     next = resolved;
   }
   return { results };
@@ -252,15 +252,15 @@ function berth_take(one: unknown): ChrisBerth | null {
  */
 async function berths_read(porter: string | undefined, version: string | null, auth: { user: string; password: string } | null, get: HttpGet): Promise<{ berths: ChrisBerth[] } | { why: string } | { off: true }> {
   if (porter === undefined) return { why: 'no porter was deployed' };
-  if (auth === null) return { why: 'this host keeps no admin password for it' };
+  if (auth === null) return { why: 'this host has no admin password for it' };
   const answered = await get(`https://${porter}/berths`, auth);
   if (answered === null) return { why: 'porter does not answer' };
-  if (answered.status === 404) return { why: `porter ${version ?? '?'} answers no berth status` };
+  if (answered.status === 404) return { why: `porter ${version ?? '?'} does not report berth status` };
   if (answered.status !== 200) return { why: `porter answered ${answered.status} to the admin` };
   const body: Record<string, unknown> = typeof answered.body === 'object' && answered.body !== null ? answered.body as Record<string, unknown> : {};
   // `{berths: null, why}` is porter's word that it starts no berths: an answer, not a failed read.
   if (body['berths'] === null) return { off: true };
-  if (!Array.isArray(body['berths'])) return { why: 'porter answered no berths' };
+  if (!Array.isArray(body['berths'])) return { why: 'porter reported no berths' };
   return { berths: body['berths'].map(berth_take).filter((one): one is ChrisBerth => one !== null) };
 }
 
@@ -308,8 +308,8 @@ export async function chrisLive_read(chris: NonNullable<VmRecord['chris']>, secr
   }
   // Porter's berths and CUBE's accounts are read together: the launcher takes a second to sample a berth.
   const berthsRead = berths_read(chris.porter, porter?.version ?? null, auth, get);
-  if (auth === null) return { at, cube, porter, accounts: null, accountsWhy: 'this host keeps no admin password for it', groups: null, ...berthsLive_unpack(await berthsRead) };
-  if (cube.admin !== true) return { at, cube, porter, accounts: null, accountsWhy: 'the admin does not sign in', groups: null, ...berthsLive_unpack(await berthsRead) };
+  if (auth === null) return { at, cube, porter, accounts: null, accountsWhy: 'this host has no admin password for it', groups: null, ...berthsLive_unpack(await berthsRead) };
+  if (cube.admin !== true) return { at, cube, porter, accounts: null, accountsWhy: 'the admin cannot sign in', groups: null, ...berthsLive_unpack(await berthsRead) };
   const read = await accounts_read(api, auth, get);
   const accountsPart = 'accounts' in read ? { accounts: read.accounts, accountsWhy: null, groups: read.groups } : { accounts: null, accountsWhy: read.why, groups: null };
   return { at, cube, porter, ...accountsPart, ...berthsLive_unpack(await berthsRead) };

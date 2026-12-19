@@ -373,13 +373,13 @@ export interface UserRmResult {
 export function chrisUserRmRun_make(where: string, ask: UserRmAsk, runner: CubeRunnerMaker, result: UserRmResult): JobRun {
   return async (context: JobContext): Promise<void> => {
     const program_run: CubeProgramRun = await runner({ log: (line: string): void => { context.log_write(line); }, signal: context.signal });
-    context.log_write(ask.mode === 'read' ? `asking CUBE on ${where} what ${ask.username} holds` : `asking CUBE on ${where} to delete ${ask.username}`);
+    context.log_write(ask.mode === 'read' ? `asking CUBE on ${where} what ${ask.username} owns` : `asking CUBE on ${where} to delete ${ask.username}`);
     const answer: HostResult = await program_run(userRmProgram_render(ask));
     const parsed: UserRmAnswer | null = userRmAnswer_parse(answer.stdout);
     if (answer.code !== 0 || parsed === null) throw new Error(`CUBE on ${where} did not answer for ${ask.username}: exit ${String(answer.code)}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' / ')}`);
     result.answer = parsed;
     if (parsed.kind === 'absent') context.log_write(`${ask.username}: no such account`);
-    if (parsed.kind === 'refused') context.log_write(`${ask.username} kept: ${parsed.why}`);
+    if (parsed.kind === 'refused') context.log_write(`${ask.username} not deleted: ${parsed.why}`);
     if (parsed.kind === 'deleted') context.log_write(`${ask.username} deleted: ${userDeleted_words(parsed.counts)}`);
   };
 }

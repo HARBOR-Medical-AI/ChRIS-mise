@@ -186,17 +186,17 @@ describe('the OCI builder\'s build and teardown', () => {
   it('preflight checks what harbor-oci checked, each on its own', async () => {
     const checks = await builder.preflight({ cluster: 'trial', spec: SPEC_DEFAULT, region: 'us-ashburn-1', baseDomain: 'b.org', compartmentId: 'c' }, call());
     expect(checks.map((check) => `${check.name}:${check.ok}`)).toEqual(['credential:true', 'compartment:true', 'attribution tag:true', 'spec:true', 'room:false', 'load balancers:true', 'zone:true', 'SSH key:true']);
-    expect(checks.find((check) => check.name === 'room')?.note).toContain('not said');
+    expect(checks.find((check) => check.name === 'room')?.note).toContain('the limits are unknown');
     api.compartment = 'DELETED'; api.tagged = false; api.lbFree = 2; api.served = ['ns9'];
     const workers: ClusterSpec = (specOptions_apply(SPEC_DEFAULT, new Map([['--workers', '2x8/32']])) as { spec: ClusterSpec }).spec;
     const bad = Object.fromEntries((await builder.preflight({ cluster: 'trial', spec: workers, region: 'us-ashburn-1', baseDomain: 'b.org', compartmentId: 'c' }, call())).map((check) => [check.name, check]));
     expect(bad['compartment']).toMatchObject({ ok: false, note: 'deleted' });
     expect(bad['attribution tag']?.ok).toBe(false);
-    expect(bad['spec']).toMatchObject({ ok: true, note: 'E5, a control plane of 3 installed alone, 2 day-2 workers after the install' });
+    expect(bad['spec']).toMatchObject({ ok: true, note: 'E5: the install makes the 3-node control plane, then 2 day-2 workers' });
     expect(bad['load balancers']).toMatchObject({ ok: false, note: '3 needed, 2 free' });
-    expect(bad['zone']?.note).toBe('b.org: OCI serves ns9, the world asks ns1.p68.dns.oraclecloud.net ns2.p68.dns.oraclecloud.net');
+    expect(bad['zone']?.note).toBe('b.org is not delegated to OCI: OCI\'s name servers are ns9, public DNS names ns1.p68.dns.oraclecloud.net ns2.p68.dns.oraclecloud.net');
     const none = Object.fromEntries((await builder.preflight({ cluster: 'trial', spec: SPEC_DEFAULT, region: 'us-ashburn-1', baseDomain: 'b.org', compartmentId: '' }, call())).map((check) => [check.name, check]));
-    expect(none['compartment']?.note).toBe('none chosen: cluster new --compartment <ocid>');
+    expect(none['compartment']?.note).toBe('none set: name one with cluster new --compartment <ocid>');
   });
 
   it('names where the nodes\' SSH key belongs when it is missing, and what it takes', async () => {
@@ -255,7 +255,7 @@ describe('the OCI builder\'s build and teardown', () => {
     // Each removal is a step, begun and ended on the call in the order they run.
     expect(stepped.filter((one: string): boolean => one.endsWith(': running')).map((one: string): string => one.replace(': running', ''))).toEqual(['workers', 'destroy', 'dns', 'image', 'volumes', 'stack', 'compartment']);
     expect(stepped.filter((one: string): boolean => !one.endsWith(': running')).map((one: string): string => one.split(' ')[0])).toEqual(['workers:', 'destroy:', 'dns:', 'image:', 'volumes:', 'stack:', 'compartment:']);
-    expect(stepped).toContain('workers: skipped (nothing of it to remove)');
+    expect(stepped).toContain('workers: skipped (nothing to remove)');
     expect(stepped).toContain('volumes: done (1 volumes the cluster made; 1 volumes left in the compartment with the attribution tag)');
   });
 
@@ -272,8 +272,8 @@ describe('the OCI builder\'s build and teardown', () => {
     expect(api.calls.filter((one: string): boolean => one.startsWith('unrecord'))).toEqual(['unrecord api.trial.b.org', 'unrecord api-int.trial.b.org', 'unrecord *.apps.trial.b.org', 'unrecord blt.b.org']);
     expect(withCube[0]).toBe('4 DNS records');
     // The step an earlier pass finished is said done, never run; one with nothing to remove is skipped.
-    expect(stepped.slice(0, 3)).toEqual(['workers: running', 'workers: skipped (nothing of it to remove)', 'destroy: done (done by an earlier pass)']);
-    expect(stepped).toContain('image: skipped (nothing of it to remove)');
+    expect(stepped.slice(0, 3)).toEqual(['workers: running', 'workers: skipped (nothing to remove)', 'destroy: done (done by an earlier pass)']);
+    expect(stepped).toContain('image: skipped (nothing to remove)');
   });
 
   it('leaves a compartment of its own that still holds something, saying so, and looks for no records without a zone', async () => {
@@ -283,7 +283,7 @@ describe('the OCI builder\'s build and teardown', () => {
     const gone = await builder.teardown_run({ cluster: 'trial', region: 'r', compartmentId: 'c', baseDomain: '', volumeIds: [] }, { log: (line: string): void => { logged.push(line); }, signal: new AbortController().signal, step: (): void => undefined, done: new Set() });
     expect(api.calls).toEqual([]);
     expect(gone).toEqual([]);
-    expect(logged).toEqual(['no zone known for it: no records looked for', 'the compartment clusters/trial stays: CompartmentNotEmpty']);
+    expect(logged).toEqual(['no DNS zone known: no records to remove', 'the compartment clusters/trial stays: CompartmentNotEmpty']);
   });
 
   it('reads the cluster\'s own block volumes from its PersistentVolumes', async () => {
@@ -346,12 +346,12 @@ describe('cluster teardown', () => {
 
   it('refuses a protected cluster by name, and lifting it is a line of its own', async () => {
     store.record_update('trial', (record: ClusterRecord): void => { record.protected = true; });
-    expect((await cluster_run(context, ['teardown', 'trial'])).renderedErr).toBe('cluster teardown: trial: Operation not permitted: protected (cluster protect trial off lifts it, as its own line)\n');
+    expect((await cluster_run(context, ['teardown', 'trial'])).renderedErr).toBe('cluster teardown: trial: Operation not permitted: protected (run cluster protect trial off first)\n');
     expect(plain((await cluster_run(context, ['protect', 'trial'])).rendered)).toBe('trial: protected (teardown refused) (this host only, set now UTC)\n');
-    expect(plain((await cluster_run(context, ['protect', 'trial', 'off'])).rendered)).toBe('trial: no longer protected; cluster teardown trial will ask for its name\nkept in the tenancy: every session reads this lock\n');
+    expect(plain((await cluster_run(context, ['protect', 'trial', 'off'])).rendered)).toBe('trial: no longer protected; cluster teardown trial will ask you to type its name\nsaved in the tenancy, so every session sees this lock\n');
     expect(store.record_read('trial')?.protected).toBe(false);
     expect((await cluster_run(context, ['protect', 'trial', 'maybe'])).renderedErr).toBe("cluster: protect: invalid argument 'maybe' for <setting> (valid: on, off); usage: cluster protect <name> [setting]\n");
-    expect((await cluster_run(context, ['protect', 'ghost', 'on'])).renderedErr).toBe('cluster protect: ghost: no such cluster kept here\n');
+    expect((await cluster_run(context, ['protect', 'ghost', 'on'])).renderedErr).toBe('cluster protect: ghost: no such cluster on this host\n');
   });
 
   it('shows what goes, asks for the name, and removes it; a wrong name removes nothing', async () => {
@@ -379,7 +379,7 @@ describe('cluster teardown', () => {
         { name: 'blt.chrisproject.org', type: 'CNAME', target: 'cube.apps.trial.b', written: false },
       ];
     });
-    expect(plain((await cluster_run(context, ['teardown', 'trial'])).rendered)).toBe('trial: torn down\nblt.chrisproject.org.  CNAME  cube.apps.trial.b. was added by hand where chrisproject.org is served: stratus never wrote it and leaves it, pointing at nothing now; drop it there\n');
+    expect(plain((await cluster_run(context, ['teardown', 'trial'])).rendered)).toBe('trial: torn down\nblt.chrisproject.org.  CNAME  cube.apps.trial.b. was added by hand at the DNS host for chrisproject.org; stratus did not write it and does not remove it. It now points at nothing: delete it there\n');
     // The written one goes with the cluster's own three; the one stratus never wrote is left where it is.
     expect(world.records.has('blt.b')).toBe(false);
     expect(world.records.get('blt.chrisproject.org')).toBe('kept by its DNS host');
@@ -389,7 +389,7 @@ describe('cluster teardown', () => {
   it('refuses what it must not tear down, and when it cannot read the cluster\'s volumes', async () => {
     // An adopted cluster is guarded by its lock alone, as a built one is; lifted, it is torn down.
     store.create({ name: 'harbor', created: 'now', region: 'r', baseDomain: 'b', steps: {}, ids: {}, adopted: { from: '/x', at: 'now' } }, SPEC_DEFAULT);
-    expect((await cluster_run(context, ['teardown', 'harbor'])).renderedErr).toBe('cluster teardown: harbor: Operation not permitted: protected (cluster protect harbor off lifts it, as its own line)\n');
+    expect((await cluster_run(context, ['teardown', 'harbor'])).renderedErr).toBe('cluster teardown: harbor: Operation not permitted: protected (run cluster protect harbor off first)\n');
     await cluster_run(context, ['protect', 'harbor', 'off']);
     surface.answer = 'harbor';
     expect(plain((await cluster_run(context, ['teardown', 'harbor'])).rendered)).toBe('harbor: torn down\n');
@@ -398,9 +398,9 @@ describe('cluster teardown', () => {
     expect((await cluster_run(context, ['teardown', 'nope'])).renderedErr).toBe('cluster teardown: nope: no such cluster\n');
     expect((await cluster_run(context, ['teardown'])).renderedErr).toBe('cluster: teardown: missing operand <name>; usage: cluster teardown [--all] <name>\n');
     const blind: ClusterCommandContext = { ...context, build: { ...context.build!, verifyReach: { ...context.build!.verifyReach!, kube_make: (): KubeApi => ({ ...new FakeKube({ nodes: [] }), json_get: async () => { throw new Error('unreachable'); } }) as KubeApi } } };
-    expect((await cluster_run(blind, ['teardown', 'trial'])).renderedErr).toBe("cluster teardown: trial: cannot read the cluster's volumes (unreachable): refusing, they would be left billing\n");
+    expect((await cluster_run(blind, ['teardown', 'trial'])).renderedErr).toBe("cluster teardown: trial: cannot read the cluster's volumes (unreachable): refused, because they could be left billing\n");
     // The refusal is kept on the record, so a screen coming back says it, until a teardown starts.
-    expect(store.record_read('trial')?.teardownRefused).toEqual({ at: expect.any(String), why: "cannot read the cluster's volumes (unreachable): refusing, they would be left billing" });
+    expect(store.record_read('trial')?.teardownRefused).toEqual({ at: expect.any(String), why: "cannot read the cluster's volumes (unreachable): refused, because they could be left billing" });
     // Once an earlier pass emptied the stack the cluster is gone with it:
     // the teardown runs again without asking it, and finishes.
     const builderUsed = context.build!.builder!;

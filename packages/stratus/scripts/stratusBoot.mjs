@@ -80,7 +80,7 @@ const CHECKS = [
   { line: 'ls /net/oci/fnndsc/clusters/trial', ok: true, has: ['spec.yaml', 'state.json', 'steps', 'auth'] },
   { line: 'cat ~/clusters/trial', ok: true, has: ['trial', 'built here'] },
   { line: 'cluster plan trial', ok: true, has: ['8 of 9238 cores', 'an hour', 'entered as READ, so nothing outside this host changes'] },
-  { line: 'cluster build trial', ok: false, has: ['build steps are not written yet'] },
+  { line: 'cluster build trial', ok: false, has: ['stratus cannot build on this cloud yet'] },
   { line: 'kill trial-build', ok: false, has: ['no such task'] },
   { line: 'ls /proc/steps', ok: true },
   { line: 'ls /usr/bin', ok: true, has: ['ls', 'cat'], hasNot: ['feed', 'plugin', 'pacs'] },

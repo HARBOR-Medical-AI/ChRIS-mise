@@ -98,7 +98,7 @@ describe('the OCI builder over Resource Manager', () => {
     const plan = await builder.infra_plan({ cluster: 'h', spec: SPEC_DEFAULT, region: 'r', isoObject: '', stackRef: 'ocid1.ormstack.1' }, call());
     expect(plan).toEqual({ ref: 'job-plan', rows: [{ action: 'create', kind: 'instances', type: 'oci_core_instance', name: 'x' }] });
     await expect(builder.infra_plan({ cluster: 'h', spec: SPEC_DEFAULT, region: 'r', isoObject: '' }, call())).rejects.toThrow("a new stack needs the compartment, the zone and the image's link");
-    await expect(builder.preflight({ cluster: 'h', spec: SPEC_DEFAULT, region: 'r', baseDomain: 'b', compartmentId: 'c' }, call())).rejects.toThrow('this builder reads stacks and re-plans only');
+    await expect(builder.preflight({ cluster: 'h', spec: SPEC_DEFAULT, region: 'r', baseDomain: 'b', compartmentId: 'c' }, call())).rejects.toThrow('this builder can only read stacks and plan them again');
   });
 
   it('never fails a job for a log read that failed while the job wrote it', async () => {

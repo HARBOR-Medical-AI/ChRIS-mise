@@ -108,7 +108,7 @@ describe('ChRIS on a cluster', () => {
     expect(kube.made.map((entry) => entry.path)).toEqual(['/apis/project.openshift.io/v1/projectrequests']);
     expect(ran.map((entry) => entry.args[0])).toEqual(['repo', '--kubeconfig=/host/quay/auth/kubeconfig']);
     expect(log).toContain('chris-pfcon rolled out');
-    expect(log.some((line: string): boolean => line.startsWith('pin chosen by unrequested CPU: quay-cp-a 2.0, quay-cp-b 8.0, quay-cp-c 5.0'))).toBe(true);
+    expect(log.some((line: string): boolean => line.startsWith('pinned ChRIS to the node with the most free CPU: quay-cp-a 2.0, quay-cp-b 8.0, quay-cp-c 5.0'))).toBe(true);
   });
 
   /**
@@ -149,7 +149,7 @@ describe('ChRIS on a cluster', () => {
       'cube.enablePodAffinityWorkaround=true', 'pfcon.nodeSelector.kubernetes\\.io/hostname=quay-cp-a', 'pfcon.jobs.nodeSelector.kubernetes\\.io/hostname=quay-cp-a',
     ]));
     expect(helm.some((arg: string): boolean => arg.includes('oci-fss'))).toBe(false);
-    expect(log).toContain('pin kept: quay-cp-a (its volume cannot move)');
+    expect(log).toContain('kept ChRIS on quay-cp-a (its volume cannot move)');
   });
 
   it('keeps a pin a deploy already made, and builds helm\'s arguments from the spec', async () => {
@@ -202,10 +202,10 @@ describe('ChRIS on a cluster', () => {
     const carried: string = /b64decode\('([^']+)'\)/.exec(made?.stdin ?? '')?.[1] ?? '';
     expect(JSON.parse(Buffer.from(carried, 'base64').toString('utf-8'))).toMatchObject({ username: 'smoke', password });
     expect(secret.stringData['chrisomatic.yml']).not.toContain('users:');
-    expect(log).toContain('the test user smoke is made in CUBE\'s server pod');
+    expect(log).toContain('created the test user smoke in CUBE\'s server pod');
     // CUBE refusing the account stops the seed before chrisomatic runs.
     answers.set('kubectl', { code: 0, stdout: 'stratus-user email-taken "other"\n', stderr: '' });
-    await expect(chrisWork_cluster.seed(call_make(kube))).rejects.toThrow('CUBE did not make the test user smoke: emailTaken');
+    await expect(chrisWork_cluster.seed(call_make(kube))).rejects.toThrow('CUBE did not create the test user smoke: emailTaken');
     answers.set('kubectl', { code: 0, stdout: 'stratus-user exists "smoke@chris.chris.svc"\n', stderr: '' });
     // A second seed keeps the password it made.
     const kept: string | undefined = secrets.get(TEST_PASSWORD_FILE);

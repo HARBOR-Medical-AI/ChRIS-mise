@@ -160,7 +160,7 @@ function clusterTarget_pick(context: ChrisClusterCommandContext, name: string, o
 function clusterOptions_check(name: string, options: ReadonlyMap<string, string>): CheckedOptions | Refused {
   if (!VM_NAME.test(name)) return refusal_make(`${name}: a ChRIS's name is 1 to 32 lowercase letters, digits or -, beginning with a letter`);
   const flag: string | undefined = VM_ONLY_FLAGS.find((one: string): boolean => options.has(one));
-  if (flag !== undefined) return refusal_make(`${flag}: a VM's setting; on a cluster the chart sets CUBE's compute and its admin, and --cube-host its address`);
+  if (flag !== undefined) return refusal_make(`${flag}: this option is for VMs; on a cluster the chart sets CUBE's compute and admin, and --cube-host sets its address`);
   const profile: string | undefined = options.get('--profile');
   if (profile === undefined || !Object.hasOwn(CHRIS_PROFILES, profile)) return refusal_make(`--profile ${profile ?? '<profile>'}: one of ${Object.keys(CHRIS_PROFILES).join(', ')}`);
   return { profile };
@@ -182,10 +182,10 @@ function clusterTarget_check(context: ChrisClusterCommandContext, held: ClusterC
   // A record holds only the steps that ran: verify is there once it ran, done once it passed.
   if (!('verify' in record.steps) || record.steps['verify'].state !== 'done') return refusal_make(`${cluster} is not built: its verify has not passed (cluster build ${cluster})`);
   const other: ChrisRecord | undefined = chrisOn_list(held.chris, { kind: 'cluster', name: cluster }).find((one: ChrisRecord): boolean => one.name !== name);
-  if (other !== undefined) return refusal_make(`${cluster} carries the ChRIS ${other.name} already, and a cluster carries one ChRIS`);
+  if (other !== undefined) return refusal_make(`${cluster} already has the ChRIS ${other.name}, and a cluster can have only one`);
   const kept: ChrisRecord | null = held.chris.record_read(name);
-  if (kept !== null && (kept.target.kind !== 'cluster' || kept.target.name !== cluster)) return refusal_make(`${name} stands on the ${kept.target.kind} ${kept.target.name}, not on ${cluster}`);
-  if (context.vms.record_read(name)?.chris !== undefined) return refusal_make(`${name} is the ChRIS on the VM ${name}; a ChRIS on ${cluster} needs a name of its own`);
+  if (kept !== null && (kept.target.kind !== 'cluster' || kept.target.name !== cluster)) return refusal_make(`${name} is on the ${kept.target.kind} ${kept.target.name}, not on ${cluster}`);
+  if (context.vms.record_read(name)?.chris !== undefined) return refusal_make(`${name} is the ChRIS on the VM ${name}; a ChRIS on ${cluster} needs its own name`);
   return { record };
 }
 
@@ -203,7 +203,7 @@ function clusterAcme_check(options: ReadonlyMap<string, string>, held: AcmeAsk |
   const issuer: string | undefined = options.get('--issuer');
   if (issuer !== undefined && !(ACME_ISSUERS as ReadonlyArray<string>).includes(issuer)) return refusal_make(`--issuer ${issuer}: one of ${ACME_ISSUERS.join(', ')}`);
   const account: string | undefined = email ?? held?.email;
-  if (account === undefined) return issuer === undefined ? { acme: null } : refusal_make(`--issuer ${issuer} needs --acme-email: the Let's Encrypt account the certificate is asked for by`);
+  if (account === undefined) return issuer === undefined ? { acme: null } : refusal_make(`--issuer ${issuer} needs --acme-email: the Let's Encrypt account to request the certificate with`);
   return { acme: { email: account, issuer: (issuer as AcmeIssuer | undefined) ?? held?.issuer ?? ACME_ISSUER_DEFAULT } };
 }
 
@@ -241,7 +241,7 @@ function clusterAddress_check(options: ReadonlyMap<string, string>, kept: ChrisR
 function clusterDeploy_check(context: ChrisClusterCommandContext, name: string, cluster: string, options: ReadonlyMap<string, string>): ClusterDeployChecked | Refused {
   const held: ClusterChrisContext | undefined = context.clusters;
   const reach = held?.deps?.reach;
-  if (held === undefined || held.deps === null || reach === undefined) return refusal_make(`--on ${cluster}: this session reaches no cluster`);
+  if (held === undefined || held.deps === null || reach === undefined) return refusal_make(`--on ${cluster}: this session cannot reach that cluster`);
   const line = clusterOptions_check(name, options);
   if ('envelope' in line) return line;
   const target = clusterTarget_check(context, held, name, cluster);
@@ -316,7 +316,7 @@ async function clusterDeploy_follow(checked: ClusterDeployChecked, name: string,
     const at: ChrisPhase | null = done === null ? null : chrisPhaseNext_find(done);
     return envelope_error('', undefined, `chris deploy: ${ran.error}${at !== null ? ` (${line} resumes at ${at})` : ''}\n`);
   }
-  return envelope_ok(`${name}: ChRIS ${checked.profile} on ${cluster} at ${done?.url ?? '?'}; ${CHRIS_PHASES.join(', ')} done; the admin is chris (its password, the chart's, is kept with the ChRIS, never shown)\n`);
+  return envelope_ok(`${name}: ChRIS ${checked.profile} on ${cluster} at ${done?.url ?? '?'}; ${CHRIS_PHASES.join(', ')} done; the admin is chris (its password is the chart's, saved with the ChRIS and never shown)\n`);
 }
 
 /**

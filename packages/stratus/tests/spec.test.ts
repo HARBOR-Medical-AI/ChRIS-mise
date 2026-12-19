@@ -51,7 +51,7 @@ describe('the spec', () => {
     expect(fipsFixed_read({ ids: { clusterId: 'c-1' }, gone: '2026-12-01T00:00:00Z' })).toBe(false);
     expect(fipsChange_check('solo', true, false, false)).toBeNull();
     expect(fipsChange_check('solo', true, true, true)).toBeNull();
-    expect(fipsChange_check('solo', true, false, true)).toBe("solo: FIPS is set at install, and solo is installed with FIPS on; FIPS off means a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)");
+    expect(fipsChange_check('solo', true, false, true)).toBe("solo: FIPS is set at install, and solo was installed with FIPS on; FIPS off needs a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)");
   });
 
   it('refuses a line it cannot read, by its number', () => {
@@ -75,7 +75,7 @@ describe('the spec', () => {
     expect(specOptions_apply(SPEC_DEFAULT, new Map([['--plane', '3x8/24']]))).toHaveProperty('spec');
     for (const count of ['2', '4', '0']) {
       const refused = specOptions_apply(SPEC_DEFAULT, new Map([['--plane', `${count}x8/24`]])) as { error: string };
-      expect(refused.error).toBe(`--plane: the control plane is 1 or 3 nodes, not ${count}: etcd keeps going only while most of its members are up, so 3 ride out losing one, and 2 stop when either fails`);
+      expect(refused.error).toBe(`--plane: the control plane is 1 or 3 nodes, not ${count}: etcd needs most of its members up, so 3 survive losing one, and 2 stop when either fails`);
     }
     expect(specOptions_apply(SPEC_DEFAULT, new Map([['--workers', 'lots']]))).toEqual({ error: "--workers takes <count>x<vCPU>/<GiB>, as 3x8/24, not 'lots'" });
     expect(specOptions_apply(SPEC_DEFAULT, new Map([['--data', '-1']]))).toEqual({ error: "--data wants a whole number of GiB, not '-1'" });

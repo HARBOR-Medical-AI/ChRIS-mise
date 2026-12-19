@@ -95,7 +95,7 @@ interface HomeNode {
 const MISSING: HomeNode = { kind: 'missing' };
 
 /** The words a write into the home outside `scripts/` is refused with. */
-const HOME_READ_ONLY: string = 'the home holds this host\'s records, read-only: a script is written under ~/scripts/';
+const HOME_READ_ONLY: string = 'the home is read-only (it holds this host\'s records): write scripts under ~/scripts/';
 
 /**
  * The home as a mount.
@@ -299,7 +299,7 @@ export class HomeProvider implements VFSProvider {
     const node: HomeNode = this.node_resolve(pathStr);
     if (node.kind === 'scripts') return this.options.scripts.write?.(node.path ?? '', content) ?? vfs_fail('EROFS', HOME_READ_ONLY);
     const shelf: HomeShelf | null = node.shelf ?? this.shelf_find(pathStr);
-    if (shelf !== null) return vfs_fail('EROFS', `~/${shelf.name} holds this host's records, read-only here: a record changes through ${shelf.verb}`);
+    if (shelf !== null) return vfs_fail('EROFS', `~/${shelf.name} is read-only (it holds this host's records): change them with ${shelf.verb}`);
     return vfs_fail('EROFS', HOME_READ_ONLY);
   }
 

@@ -40,7 +40,7 @@ import { issue_say } from '../read.js';
 
 
 /** What a verb says of a VM whose SSH key neither the tenancy nor this host keeps. */
-export const VM_KEYLESS: string = 'the tenancy keeps no SSH key for it, and this host holds none: it was built before stratus kept keys in the tenancy, so the machine is not reached from here (vm build, on the host that holds its key, keeps it in the tenancy)';
+export const VM_KEYLESS: string = 'the tenancy has no SSH key for it, and neither does this host: it was built before stratus saved keys in the tenancy, so it cannot be reached from here (run vm build on the host that has its key to save the key in the tenancy)';
 
 /** What one VM's secret holds. */
 export interface VmKept {
@@ -143,10 +143,10 @@ export async function vmKept_read(builder: CloudBuilder, name: string, region: s
   }
   // Read by its shape; the refusal names the secret, never what it holds.
   const read = vmKeptSchema.safeParse(data);
-  if (!read.success) throw new KeepFault(`${vmKeepName_derive(name)}: the tenancy's secret is not a VM's keep (${issue_say(read.error)})`);
-  if (read.data.vm !== name) throw new KeepFault(`${vmKeepName_derive(name)}: the tenancy's secret is not a VM's keep (vm: names another VM)`);
+  if (!read.success) throw new KeepFault(`${vmKeepName_derive(name)}: the tenancy's secret is not a VM record (${issue_say(read.error)})`);
+  if (read.data.vm !== name) throw new KeepFault(`${vmKeepName_derive(name)}: the tenancy's secret is not a VM record (it names another VM)`);
   const unread: string | null = read.data.declared === undefined ? null : declaredSpec_check(name, read.data.declared.spec);
-  if (unread !== null) throw new KeepFault(`${vmKeepName_derive(name)}: the tenancy's secret is not a VM's keep (declared.spec: ${unread})`);
+  if (unread !== null) throw new KeepFault(`${vmKeepName_derive(name)}: the tenancy's secret is not a VM record (declared.spec: ${unread})`);
   return read.data;
 }
 
@@ -166,7 +166,7 @@ function declaredSpec_check(name: string, spec: VmSpec): string | null {
   // The option word alone names the field: the parser's words go on to quote the value, which is never shown.
   if (!('error' in read)) return null;
   const word: string | undefined = /^spec\.yaml: --([a-z-]+)/.exec(read.error)?.[1];
-  return `${word ?? 'it'} does not read by the rules of spec.yaml`;
+  return `${word ?? 'it'} is not valid in spec.yaml`;
 }
 
 /**
@@ -351,7 +351,7 @@ export async function vmKept_write(builder: CloudBuilder, store: VmStore, name: 
   vmLock_adopt(store, name, kept);
   const keptAt: string | undefined = kept.declared?.at;
   if (keptAt !== undefined) store.record_update(name, (current: VmRecord): void => { current.keptDeclared = keptAt; });
-  const parts: string[] = [...(kept.ssh !== undefined ? ['its SSH key'] : []), ...(kept.chris !== undefined ? ['its ChRIS'] : []), ...(kept.declared !== undefined ? ['what was declared'] : []), ...(kept.lock !== undefined ? ['its lock'] : [])];
+  const parts: string[] = [...(kept.ssh !== undefined ? ['its SSH key'] : []), ...(kept.chris !== undefined ? ['its ChRIS'] : []), ...(kept.declared !== undefined ? ['its declaration'] : []), ...(kept.lock !== undefined ? ['its lock'] : [])];
   return parts.length === 0 ? null : parts.length === 1 ? parts[0] as string : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) as string}`;
 }
 

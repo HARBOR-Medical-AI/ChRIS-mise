@@ -108,11 +108,11 @@ function netState_paint(state: string): string {
  */
 function netStatus_lines(record: NetRecord, spec: NetSpec | null, stands: NetStands | null): string[] {
   const state: string = netState_word(record);
-  const specWords: string = spec === null ? chalk.red('spec.yaml does not read') : `${spec.cidr} (subnet ${subnet_derive(spec.cidr)})`;
+  const specWords: string = spec === null ? chalk.red('spec.yaml cannot be read') : `${spec.cidr} (subnet ${subnet_derive(spec.cidr)})`;
   const lines: string[] = [`${chalk.bold(record.name)}  ${netState_paint(state)}  ${specWords}  ${record.region}`];
   if (record.placeId !== undefined) lines.push(`  place    ${record.placeId}${record.placeMade === false ? chalk.gray(' (adopted)') : ''}`);
   if (record.stackRef !== undefined) lines.push(`  stack    ${record.stackRef}`);
-  if (stands !== null) lines.push(`  vcn      ${stands.cidr ?? chalk.yellow('the tenancy holds no VCN of it')}${chalk.gray(`  (read from the tenancy ${stands.at.slice(11, 16)} UTC)`)}`);
+  if (stands !== null) lines.push(`  vcn      ${stands.cidr ?? chalk.yellow('the tenancy has no VCN for it')}${chalk.gray(`  (read from the tenancy ${stands.at.slice(11, 16)} UTC)`)}`);
   if (record.clientCidr !== undefined) lines.push(`  bastion  ${record.outputs?.['bastion_id'] ?? chalk.gray('not built')}, admitting ${record.clientCidr}`);
   if (record.outputs?.['subnet_id'] !== undefined) lines.push(`  subnet   ${record.outputs['subnet_id']}`);
   if (record.built !== undefined) lines.push(chalk.gray(`  built ${record.built}`));
@@ -187,7 +187,7 @@ function netStatus_block(
   const seen: FoundNet | undefined = foundBy.get(name);
   if (seen !== undefined) {
     return [
-      `${chalk.bold(name)}  ${chalk.magenta('found')}  ${chalk.gray('built by stratus, not kept in this session')}`,
+      `${chalk.bold(name)}  ${chalk.magenta('found')}  ${chalk.gray('built by stratus, no record in this session')}`,
       `  ${seen.stack !== null ? `stack ${seen.stack.id} (${seen.stack.state})` : 'no stack'}${seen.compartmentId !== null ? `, compartment ${seen.compartmentId}` : ''}`,
     ].join('\n');
   }
@@ -251,7 +251,7 @@ async function netStatus_run(context: NetCommandContext, names: ReadonlyArray<st
   // this session keeps no record of is listed as found, from the cloud.
   const kept: string[] = context.store.names_list();
   const { found, tenancy, read, unsearched } = await netTenancy_search(context, kept);
-  const unsearchedLine: string = unsearched === null ? '' : `${chalk.yellow(`the tenancy was not searched for networks (${unsearched}): only those this session keeps are listed`)}\n`;
+  const unsearchedLine: string = unsearched === null ? '' : `${chalk.yellow(`the tenancy was not searched for networks (${unsearched}): only those this session has records of are listed`)}\n`;
   const all: string[] = [...kept, ...found.map((net: FoundNet): string => net.name)];
   if (all.length === 0) return envelope_ok(`${unsearchedLine}no networks${unsearched === null ? ' here or in the tenancy' : ''}: net new <name> --cidr <range> declares one\n`, { kind: STRATUS_NET_STATUS_MODEL_KIND, data: { read, nets: [] } });
   const missing: string[] = names.filter((name: string): boolean => !all.includes(name));
@@ -282,7 +282,7 @@ function netNew_builtNote(name: string, kept: NetRecord, beforeCidr: string, nex
   if ((kept.builtCidr ?? beforeCidr) !== nextCidr) {
     return chalk.red('; a new CIDR on a built network replaces its VCN and subnet, and every machine on them: net build refuses it unless --allow-alter');
   }
-  return chalk.gray(`; built: net build ${name} plans the change and asks`);
+  return chalk.gray(`; already built: net build ${name} plans the change and asks first`);
 }
 
 /**
@@ -314,7 +314,7 @@ function netNew_run(context: NetCommandContext, name: string, cidrText: string |
   const { spec } = parsed;
   const region: string | null = context.region();
   const kept: NetRecord | null = context.store.record_read(name);
-  if (kept === null && region === null) return envelope_error('', undefined, 'net new: not connected: the region a network is built in is the session\'s\n');
+  if (kept === null && region === null) return envelope_error('', undefined, 'net new: not connected: a network is built in the session\'s region\n');
   const before = context.store.spec_read(name);
   const beforeSpec: NetSpec | null = before !== null && 'spec' in before ? before.spec : null;
   const changes: string[] = beforeSpec !== null ? netSpec_diff(beforeSpec, spec) : [];
@@ -350,7 +350,7 @@ async function netPlan_run(context: NetCommandContext, named: string | undefined
   const need = net_need(context, named, 'plan');
   if ('error' in need) return envelope_error('', undefined, `${need.error}\n`);
   const { name, record, spec } = need;
-  const lines: string[] = [...netStatus_lines(record, spec, await netStands_read(context, record)), 'made of:', ...NET_RESOURCES.map((kind: string): string => `  ${kind}`), chalk.gray('cost  none: nothing a network is made of is in the price list')];
+  const lines: string[] = [...netStatus_lines(record, spec, await netStands_read(context, record)), 'made of:', ...NET_RESOURCES.map((kind: string): string => `  ${kind}`), chalk.gray('cost  none: no part of a network is in the price list')];
   if (record.stackRef !== undefined && tasks_granted()) {
     const deps = deps_make(context);
     if ('error' in deps) return envelope_error('', undefined, `net plan: ${deps.error}\n`);
@@ -358,7 +358,7 @@ async function netPlan_run(context: NetCommandContext, named: string | undefined
     if ('error' in ran) return envelope_error('', undefined, `net plan: ${ran.error}\n`);
   }
   const kept = planKept_read(context, name);
-  if (kept !== null) lines.push(`plan  ${planCounts_words(kept.counts)}${planCounts_alter(kept.counts) ? chalk.red(' · an apply would touch what exists: refused unless --allow-alter') : ''}`);
+  if (kept !== null) lines.push(`plan  ${planCounts_words(kept.counts)}${planCounts_alter(kept.counts) ? chalk.red(' · an apply would change what exists: refused unless --allow-alter') : ''}`);
   else if (record.stackRef !== undefined && !tasks_granted()) lines.push(chalk.gray(`plan  planning again: ${TIER_REFUSAL}`));
   else if (record.stackRef === undefined) lines.push(chalk.gray(`plan  not made yet: net build ${name} makes it and asks before it changes anything`));
   return envelope_ok(`${lines.join('\n')}\n`);
@@ -374,12 +374,12 @@ async function netPlan_run(context: NetCommandContext, named: string | undefined
  */
 async function netBuild_confirm(name: string, counts: PlanCounts, made: ReadonlyArray<string>): Promise<CommandEnvelope | null> {
   const pronoun: string = made.length === 1 ? 'it' : 'them';
-  const already: string = made.length === 0 ? '' : ` Already made to plan it, free: ${made.join(', ')}; STOP leaves ${pronoun}, and a later build reuses ${pronoun}.`;
-  const yes: boolean = await repl_confirm(`net build ${name}: ${planCounts_words(counts)}. Nothing a network is made of bills.${already} Continue? [y/N]`, { purpose: STRATUS_PROMPT_PURPOSES.netBuild, subject: { network: name } });
+  const already: string = made.length === 0 ? '' : ` Already made, free, for the plan: ${made.join(', ')}; a NO leaves ${pronoun} in place, and a later build reuses ${pronoun}.`;
+  const yes: boolean = await repl_confirm(`net build ${name}: ${planCounts_words(counts)}. No part of a network bills.${already} Continue? [y/N]`, { purpose: STRATUS_PROMPT_PURPOSES.netBuild, subject: { network: name } });
   if (yes) return null;
   const stopped: string = made.length === 0
     ? `stopped before the apply; nothing changed (net build ${name} plans and asks again)`
-    : `stopped before the apply; nothing else was made (made to plan it, free: ${made.join(', ')}; net build ${name} reuses ${pronoun})`;
+    : `stopped before the apply; nothing else was made (made, free, for the plan: ${made.join(', ')}; net build ${name} reuses ${pronoun})`;
   return envelope_ok(`${chalk.gray(stopped)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: 'build' } });
 }
 
@@ -406,9 +406,9 @@ async function netBuild_run(context: NetCommandContext, named: string | undefine
   const total: number = kept.counts.create + kept.counts.replace + kept.counts.change + kept.counts.destroy;
   if (total === 0) {
     context.store.file_remove(name, 'plan.json');
-    return envelope_ok(`${name}: built, and the plan reads nothing to do\n`);
+    return envelope_ok(`${name}: built; the plan has nothing to do\n`);
   }
-  if (planCounts_alter(kept.counts) && !allowAlter) return envelope_error('', undefined, `net build: ${name}: the plan ${planCounts_words(kept.counts)}: it touches what exists, refused unless net build ${name} --allow-alter\n`);
+  if (planCounts_alter(kept.counts) && !allowAlter) return envelope_error('', undefined, `net build: ${name}: the plan ${planCounts_words(kept.counts)}: it changes what exists, so it is refused unless net build ${name} --allow-alter\n`);
   const declined: CommandEnvelope | null = await netBuild_confirm(name, kept.counts, context.store.record_read(name)?.planMade ?? []);
   if (declined !== null) return declined;
   const applied = await job_runFollowed(NET_JOBS.apply(name), `apply ${name}`, netApplyRun_make(name, deps));
@@ -437,9 +437,9 @@ async function netTeardown_run(context: NetCommandContext, named: string): Promi
   if (record.placeId !== undefined) {
     const counts = await context.driver.resources_search(record.placeId, record.region);
     const standing = standing_words(Object.fromEntries(STANDING_KINDS.map((kind: string): [string, number] => [kind, (counts as Record<string, number | undefined>)[kind] ?? 0])));
-    if (standing.total > 0) return envelope_error('', undefined, `net teardown: ${name}: Device or resource busy: ${standing.words} stand on it; they go first\n`);
+    if (standing.total > 0) return envelope_error('', undefined, `net teardown: ${name}: Device or resource busy: ${standing.words} still use it; remove them first\n`);
   }
-  const answer: string = (await repl_question(`Remove the network ${name}: its gateway, subnet and bastion${record.placeMade === true ? ', and its compartment' : ''}? Type the network's name to go on:`, { purpose: STRATUS_PROMPT_PURPOSES.netTeardown, subject: { network: name } })).trim();
+  const answer: string = (await repl_question(`Remove the network ${name}: its gateway, subnet and bastion${record.placeMade === true ? ', and its compartment' : ''}? Type the network's name to continue:`, { purpose: STRATUS_PROMPT_PURPOSES.netTeardown, subject: { network: name } })).trim();
   if (answer !== name) return envelope_ok(`${chalk.gray(`${answer === '' ? 'nothing typed' : `${answer} is not ${name}`}: nothing removed`)}\n`);
   const ran = await job_runFollowed(NET_JOBS.teardown(name), `teardown ${name}`, netTeardownRun_make(name, deps));
   if ('error' in ran) return envelope_error('', undefined, `net teardown: ${ran.error}\n`);
@@ -451,22 +451,22 @@ const NETWORK_OPERAND = { name: 'name', kind: 'network', summary: 'The network' 
 
 /** What a `net` line may hold. */
 const NET_GRAMMAR = {
-  operands: [{ name: 'name', kind: 'network', optional: true, summary: 'A network: net <name> is its status' }],
-  bare: { summary: 'Every network\'s status: those declared here and those the tenancy holds' },
+  operands: [{ name: 'name', kind: 'network', optional: true, summary: 'A network: net <name> shows its status' }],
+  bare: { summary: 'The status of every network declared here or found in the tenancy' },
   subcommands: {
-    status: { summary: 'Where each network stands', operands: [{ name: 'names', kind: 'network', optional: true, repeat: true, summary: 'The networks; none, every one' }] },
+    status: { summary: 'The state of each network', operands: [{ name: 'names', kind: 'network', optional: true, repeat: true, summary: 'The networks; none, every one' }] },
     new: {
-      summary: 'Declare a network (or compare with the one declared), building nothing',
+      summary: 'Declare a network, or compare with its declaration; builds nothing',
       operands: [{ name: 'name', kind: 'word', summary: 'Its name: lower-case letters, digits and hyphens' }],
       options: { cidr: { long: 'cidr', summary: 'Its address range, /16 to /24 (10.20.0.0/16)', value: { name: 'range', kind: 'word' } } },
     },
     plan: { summary: 'What the network is made of; with the tasks tier, plan a built one again', operands: [{ ...NETWORK_OPERAND, optional: true, summary: 'The network; none, the only one' }] },
     build: {
-      summary: 'Plan as a task, say the counts and ask, then apply',
+      summary: 'Plan as a task, show the changes and ask, then apply',
       operands: [{ ...NETWORK_OPERAND, optional: true, summary: 'The network; none, the only one' }],
-      options: { allowAlter: { long: 'allow-alter', summary: 'Let an apply touch what exists' } },
+      options: { allowAlter: { long: 'allow-alter', summary: 'Let an apply change what exists' } },
     },
-    teardown: { summary: 'Remove a network nothing stands on, its name typed back first', operands: [NETWORK_OPERAND] },
+    teardown: { summary: 'Remove a network nothing uses, after you type its name', operands: [NETWORK_OPERAND] },
   },
 } as const satisfies CommandGrammar;
 
@@ -483,7 +483,7 @@ async function netLine_run(context: NetCommandContext, args: CommandArguments<ty
       const named: string | undefined = args.operands.name;
       if (named === undefined) return netStatus_run(context, []);
       if (context.store.names_list().includes(named)) return netStatus_run(context, [named]);
-      return envelope_error('', undefined, `net: ${named}: not a verb (net status, new, plan, build, teardown)\n`);
+      return envelope_error('', undefined, `net: ${named}: not a net verb (net status, new, plan, build, teardown)\n`);
     }
     case 'status': return netStatus_run(context, args.operands.names);
     case 'new': return netNew_run(context, args.operands.name, args.options.cidr);
@@ -509,9 +509,9 @@ export function netCommand_make(context: NetCommandContext): CommandDeclaration<
     name: 'net',
     grammar: NET_GRAMMAR,
     help: {
-      summary: 'Declare, build and tear down the networks VMs stand on',
+      summary: 'Declare, build and tear down the networks VMs run on',
       category: 'Resources',
-      description: 'net new declares a network and builds nothing; on a network already declared it compares, printing unchanged or the change (the one place where a replayed line outranks a refusal: a script is the truth). A network is its address range (--cidr, /16 to /24); its subnet is the range\'s first /24. On OCI it is a compartment of its name under the tenancy\'s root, holding a VCN, an internet gateway, the default route and security list (SSH only from inside the network), one public subnet and an OCI Bastion admitting only this host\'s public address, read when it is built. A compartment of that name that holds nothing is adopted; one that holds anything is refused. net plan says what the network is made of and, with the tasks tier, plans a built one again. net build plans as a task (/proc/steps/net-<name>-plan), says the counts and asks, then applies; a plan that touches what exists is refused unless --allow-alter. net teardown refuses while instances, volumes, load balancers or buckets stand in its compartment, asks for the name typed back, then destroys the stack and removes the compartment it made (one adopted keeps itself and loses its tag). Nothing a network is made of bills. net <name> is that network\'s status.',
+      description: 'net new declares a network and builds nothing; on a network already declared it compares, printing unchanged or the change (the one place where a replayed line wins over a refusal: the script is the source of truth). A network is defined by its address range (--cidr, /16 to /24); its subnet is the range\'s first /24. On OCI it is a compartment with its name under the tenancy\'s root, holding a VCN, an internet gateway, the default route and security list (SSH only from inside the network), one public subnet and an OCI Bastion admitting only this host\'s public address, read when it is built. A compartment of that name that holds nothing is adopted; one that holds anything is refused. net plan says what the network is made of and, with the tasks tier, plans a built one again. net build plans as a task (/proc/steps/net-<name>-plan), shows the changes and asks, then applies; a plan that changes what exists is refused unless --allow-alter. net teardown is refused while instances, volumes, load balancers or buckets remain in its compartment; it asks you to type the name, then destroys the stack and removes the compartment it made (an adopted compartment stays and loses its tag). No part of a network bills. net <name> is that network\'s status.',
       examples: ['net new chrisproject-services --cidr 10.20.0.0/16', 'net plan chrisproject-services', 'net build chrisproject-services', 'net', 'net teardown scratch'],
     },
     handler: (args): Promise<CommandEnvelope> => netLine_run(context, args),

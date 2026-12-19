@@ -3633,10 +3633,10 @@ try {
     await settle(() => lockWhere() !== null, 80);
     const lockBorn = { title: lockTitle(), where: lockWhere(), teardown: pill('TEARDOWN · ALL') !== undefined };
     const blocksRead = [...root().querySelectorAll('.tdc-teardown-step .tdc-strip-word')].map((w) => w.textContent);
-    pill('PROTECT · OFF')?.click();
-    const lifted = await settle(() => idle() && lockTitle() === 'UNLOCKED' && /KEPT IN THE TENANCY/.test(lockWhere() ?? ''), 240);
+    pill('UNPROTECT')?.click();
+    const lifted = await settle(() => idle() && lockTitle() === 'UNPROTECTED' && /KEPT IN THE TENANCY/.test(lockWhere() ?? ''), 240);
     const lockLifted = { title: lockTitle(), where: lockWhere(), teardown: pill('TEARDOWN · ALL') !== undefined };
-    pill('PROTECT · ON')?.click();
+    pill('PROTECT')?.click();
     const relocked = await settle(() => idle() && lockTitle() === 'PROTECTED', 240);
     const logged = [...document.querySelectorAll('.tdc-log-sent')].map((l) => l.textContent);
     const steps = (window.__argusVm?.steps() ?? []).map((s) => s.label);
@@ -3656,7 +3656,7 @@ try {
         && vc.logged.some((l) => l.startsWith('stratus> touch --withContents=')) && vc.logged.some((l) => l.startsWith('stratus> vm new ' + vc.name)) && vc.logged.includes('stratus> vm build ' + vc.name), JSON.stringify(vc));
     check('SPEC is one loop: it renders what runs beside each lever; with nothing to change it says so in one quiet line and offers no BUILD; a lever moved is said as its change, what it means and what it costs, on a BUILD that names the act',
       vc.built && JSON.stringify(vc.runsBuilt) === JSON.stringify(['RUNS 2', 'RUNS 8 GiB', 'RUNS 60 GB', 'RUNS 50 GB'])
-        && /nothing changes · what runs is what is sized/.test(vc.quiet ?? '') && !vc.buildAtRest
+        && /nothing changes · the machine already runs at this size/.test(vc.quiet ?? '') && !vc.buildAtRest
         && /memory 8 → 16 GiB · reboots/.test(vc.would ?? '') && /the machine restarts/.test(vc.means ?? '') && /^BUILD · memory 8 → 16 GiB · \+\$[\d.]+ a month$/.test(vc.commitWord ?? '')
         && JSON.stringify(vc.differs) === JSON.stringify(['RUNS 8 GiB']), JSON.stringify(vc));
     check('a build is one run on the seat that started it: its question in place, said plainly with the reboot and the cost, its phases drawn with ASKS asking, and its receipt the outcome in words over what runs read back',
@@ -3665,7 +3665,7 @@ try {
         && vc.runAsking.includes('ASKSASKING') && vc.receipt && vc.runsAfter.includes('RUNS 16 GiB') && vc.outcome === 'BUILT · MEMORY 8 → 16 GIB'
         && vc.runEnded.includes('ASKSANSWERED YES') && vc.runEnded.includes('APPLY MACHINEDONE'), JSON.stringify(vc));
     check('what runs beside SPEC\'s fields is read from the tenancy, the OS and the backups too, and TEARDOWN\'s blocks say each part stands as read',
-      JSON.stringify(vc.fieldRuns) === JSON.stringify(['RUNS UBUNTU-26.04', 'RUNS DAILY']) && vc.blocksRead.length === 2 && vc.blocksRead.every((w) => /^STANDS · READ \d\d:\d\d$/.test(w ?? '')), JSON.stringify(vc));
+      JSON.stringify(vc.fieldRuns) === JSON.stringify(['RUNS UBUNTU-26.04', 'RUNS DAILY']) && vc.blocksRead.length === 2 && vc.blocksRead.every((w) => /^EXISTS · READ \d\d:\d\d$/.test(w ?? '')), JSON.stringify(vc));
     check('the lock is kept in the tenancy: THE GUARD says where it is kept and when it was set, a locked machine is offered no teardown, PROTECT · OFF lifts the lock there and the screen reads it back',
       vc.lockBorn.title === 'PROTECTED' && /^KEPT IN THE TENANCY · SET \d{4}-\d\d-\d\d \d\d:\d\d UTC$/.test(vc.lockBorn.where ?? '') && !vc.lockBorn.teardown
         && vc.lifted && /^KEPT IN THE TENANCY/.test(vc.lockLifted.where ?? '') && vc.lockLifted.teardown

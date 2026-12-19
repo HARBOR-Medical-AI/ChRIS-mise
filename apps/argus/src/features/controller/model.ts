@@ -90,9 +90,9 @@ export function classBadge_render(cluster: ClusterSummary): string {
 const CONDITION_WHY_WORDS: Readonly<Record<string, string>> = Object.freeze({
   GONE: 'TORN DOWN',
   'TEARING DOWN': 'BEING TORN DOWN',
-  'PARTLY TORN': 'TEARDOWN STOPPED PART WAY · TEAR DOWN RESUMES IT',
+  'PARTLY TORN': 'TEARDOWN STOPPED PART WAY · TEAR DOWN TO FINISH',
   SIZING: 'NOTHING BUILT',
-  PLANNED: 'PLANNED, NOTHING MADE',
+  PLANNED: 'PLANNED · NOTHING BUILT',
   'PARTLY BUILT': 'NOT FINISHED',
 });
 
@@ -192,11 +192,11 @@ const STEP_MAKES: Readonly<Record<string, ReadonlyArray<[string, string]>>> = {
  */
 export function stepHeld_derive(name: string, resources: Readonly<Record<string, number | undefined>> | null | undefined): string | null {
   if (resources === null || resources === undefined) return null;
-  if (name === 'compartment') return 'COUNTED IN THE TENANCY';
+  if (name === 'compartment') return 'EXISTS';
   const makes = STEP_MAKES[name];
   if (makes === undefined) return null;
   const held: string[] = makes.filter(([kind]): boolean => (resources[kind] ?? 0) > 0).map(([kind, word]): string => `${resources[kind] as number} ${word}${(resources[kind] as number) === 1 ? '' : 'S'}`);
-  return held.length === 0 ? 'HOLDS NONE' : `HOLDS ${held.join(' · ')}`;
+  return held.length === 0 ? 'NONE LIVE' : `LIVE: ${held.join(' · ')}`;
 }
 
 /**
@@ -222,7 +222,7 @@ export function stepLooks_build(cluster: ClusterSummary, fresh: boolean = true):
       billFrom: name === cluster.billingStep, held, unheld: false, since: null, waiting: null, pulse: false,
     };
     const [word, tone] = stepWord_derive(cluster, step, name, fresh);
-    const look: StepLook = { ...base, word, tone, unheld: tone === 'done' && held === 'HOLDS NONE' };
+    const look: StepLook = { ...base, word, tone, unheld: tone === 'done' && held === 'NONE LIVE' };
     // In flight: its clock from when it started, and what it waits on, as it last said.
     return tone === 'running' ? { ...look, since: step.started ?? cluster.running?.since ?? null, waiting: step.waiting ?? null, pulse: true } : look;
   });
@@ -241,7 +241,7 @@ function stepWord_derive(cluster: ClusterSummary, step: ClusterSummary['steps'][
   // Torn down whole, what a step made is gone: it was done, it does not stand.
   if (step.state === 'done') return cluster.condition === 'GONE' ? ['WAS DONE · GONE', 'later'] : ['DONE', 'done'];
   // Not heard lately and not followed: what was read is said as such, never drawn as running now; no task, never RUNNING.
-  if (step.state === 'running') return !stepInFlight_is(cluster, name) ? ['NO TASK RUNS IT', 'unknown'] : fresh ? ['RUNNING', 'running'] : ['LAST HEARD RUNNING', 'unknown'];
+  if (step.state === 'running') return !stepInFlight_is(cluster, name) ? ['NO TASK RUNNING', 'unknown'] : fresh ? ['RUNNING', 'running'] : ['LAST HEARD RUNNING', 'unknown'];
   const kept: Readonly<Record<string, [string, StepLook['tone']]>> = { failed: ['FAILED', 'failed'], expired: ['EXPIRED', 'expired'], unknown: ['UNKNOWN', 'unknown'] };
   if (Object.hasOwn(kept, step.state)) return kept[step.state] as [string, StepLook['tone']];
   if (name === cluster.next) return cluster.asking !== null && cluster.asking !== undefined ? ['ASKING', 'asking'] : ['NEXT', 'next'];
@@ -271,8 +271,8 @@ export const TEARDOWN_WHAT: ReadonlyArray<[string, string, string]> = [
   ['dns', 'the DNS records', 'api, api-int and *.apps in the zone'],
   ['image', 'the image and its link', 'the discovery ISO and its pre-authenticated request'],
   ['volumes', 'the cluster\'s volumes', 'the block volumes the CSI driver made for its claims, found through the cluster, and any left in the compartment with the attribution tag'],
-  ['stack', 'the stack itself', 'it carried the tag; left, the cluster would be found again'],
-  ['compartment', 'its compartment and the image bucket', 'when stratus made them (clusters/<name>); another\'s keeps itself and loses the tag'],
+  ['stack', 'the stack itself', 'it carries the tag; if left, the cluster would show up as found again'],
+  ['compartment', 'its compartment and the image bucket', 'only if stratus created them (clusters/<name>); a compartment created elsewhere stays and loses the tag'],
   ['installer', 'the installer\'s records', 'the cluster and the infra-env at Red Hat'],
 ];
 
@@ -298,9 +298,9 @@ function teardownStanding_derive(cluster: ClusterSummary, entry: readonly [strin
   // with when; the rest (the claims' volumes, the DNS records, the image) is counted only when the line runs.
   const counted: boolean = name === 'destroy' || name === 'compartment' || name === 'stack';
   // What no count read is never said to stand: it is NOT COUNTED, and the line counts it as it runs (clause 1b).
-  if (!counted) return { name, what, how, word: 'NOT COUNTED', tone: 'stands', at: 'THE LINE COUNTS IT AS IT RUNS', note };
+  if (!counted) return { name, what, how, word: 'NOT COUNTED', tone: 'stands', at: 'CHECKED WHEN TEARDOWN RUNS', note };
   const readAt: string | null | undefined = cluster.resourcesAt;
-  return { name, what, how, word: readAt != null ? 'STANDS' : 'NOT COUNTED', tone: 'stands', at: readAt != null ? `READ ${readAt.slice(11, 16)}` : 'NOT READ', note };
+  return { name, what, how, word: readAt != null ? 'EXISTS' : 'NOT COUNTED', tone: 'stands', at: readAt != null ? `READ ${readAt.slice(11, 16)}` : 'NOT READ', note };
 }
 
 /**
@@ -382,7 +382,7 @@ function sinceReadings_rows(before: ClusterSummary, after: ClusterSummary): Sinc
   const hourlyBefore: string | null = hourly_read(before);
   const hourlyAfter: string | null = hourly_read(after);
   if (hourlyBefore !== hourlyAfter && hourlyBefore !== null && hourlyAfter !== null) rows.push({ label: 'PER HOUR', text: `${hourlyBefore} → ${hourlyAfter}` });
-  if (before.protected !== after.protected) rows.push({ label: 'LOCK', text: after.protected === false ? 'OFF' : 'ON' });
+  if (before.protected !== after.protected) rows.push({ label: 'PROTECTED', text: after.protected === false ? 'NO' : 'YES' });
   return rows;
 }
 
@@ -396,7 +396,7 @@ function sinceReadings_rows(before: ClusterSummary, after: ClusterSummary): Sinc
 export function since_build(before: ClusterSummary | null, after: ClusterSummary): SinceRow[] {
   if (before === null) return [{ label: '', text: 'FIRST READ' }];
   // Another cluster than the one before the command: a new one's spec written (nothing made yet), or the first read of it.
-  if (before.name !== after.name) return [{ label: after.name.toUpperCase(), text: after.condition === 'SIZING' ? 'ITS SPEC WRITTEN · NOTHING MADE' : 'FIRST READ' }];
+  if (before.name !== after.name) return [{ label: after.name.toUpperCase(), text: after.condition === 'SIZING' ? 'SPEC WRITTEN · NOTHING BUILT' : 'FIRST READ' }];
   const rows: SinceRow[] = [];
   if (before.condition !== after.condition) rows.push({ label: 'CONDITION', text: `${before.condition ?? '?'} → ${after.condition ?? '?'}` });
   // Adopted (or found again): where the cluster is kept moved, though nothing in the cloud did.
@@ -567,7 +567,7 @@ export function spec_copy(spec: ClusterSpecModel): ClusterSpecModel {
  */
 export function nameRefusal_derive(name: string, known: ReadonlyArray<string>): string | null {
   if (name === '') return 'NAME IT FIRST';
-  if (!CLUSTER_NAME.test(name)) return 'A DNS LABEL: a-z, 0-9 AND -, A LETTER FIRST';
+  if (!CLUSTER_NAME.test(name)) return 'USE a-z, 0-9 AND -, STARTING WITH A LETTER';
   if (known.includes(name)) return `${name.toUpperCase()} IS TAKEN`;
   return null;
 }
@@ -601,11 +601,11 @@ export const LINES = {
  * @example
  * ```ts
  * cubeHostRefusal_derive('blt.chrisproject.org'); // null
- * cubeHostRefusal_derive('blt'); // 'CUBE ADDRESS: A HOST NAME, AS blt.chrisproject.org'
+ * cubeHostRefusal_derive('blt'); // 'CUBE ADDRESS MUST BE A HOST NAME, SUCH AS blt.chrisproject.org'
  * ```
  */
 export function cubeHostRefusal_derive(host: string): string | null {
-  return host === '' || HOST_NAME.test(host) ? null : 'CUBE ADDRESS: A HOST NAME, AS blt.chrisproject.org';
+  return host === '' || HOST_NAME.test(host) ? null : 'CUBE ADDRESS MUST BE A HOST NAME, SUCH AS blt.chrisproject.org';
 }
 
 /**
@@ -613,7 +613,7 @@ export function cubeHostRefusal_derive(host: string): string | null {
  *
  * @example
  * ```ts
- * const said: ReadingSaid = { title: 'READING · cluster quay', what: 'Its answer stands here when it comes.', word: 'READING', line: 'cluster quay' };
+ * const said: ReadingSaid = { title: 'READING · cluster quay', what: 'The answer appears here when it comes.', word: 'READING', line: 'cluster quay' };
  * ```
  */
 export interface ReadingSaid {
@@ -667,14 +667,14 @@ const LINE_READS: RegExp = /^(cluster [^\s]+|spend [^\s]+)$/;
  */
 export function readingSaid_derive(state: ReadingState): ReadingSaid | null {
   if (state.opening) {
-    return { title: 'READING THE TENANCY', what: 'cluster status: the clusters this host keeps, and those the tenancy holds by their tag. They show when it answers.', word: 'READING', line: 'cluster status' };
+    return { title: 'READING THE TENANCY', what: 'Running `cluster status`: the clusters this host keeps, and any found in the tenancy by their tag. They appear when it answers.', word: 'READING', line: 'cluster status' };
   }
   if (state.reading !== null) {
-    return { title: 'READING THE CLUSTERS AGAIN', what: `cluster status, after ${state.reading}: what stands here is as it was last read, and is drawn again when the tenancy answers.`, word: 'READING', line: `the clusters again, after ${state.reading}` };
+    return { title: 'READING THE CLUSTERS AGAIN', what: `Running \`cluster status\` after \`${state.reading}\`. This screen shows the last reading until the tenancy answers.`, word: 'READING', line: `the clusters again, after ${state.reading}` };
   }
   if (state.busy === null || LINE_FOLLOWED.test(state.busy)) return null;
   const word: string = LINE_READS.test(state.busy) ? 'READING' : 'WAITING';
-  return { title: `${word} · ${state.busy}`, what: 'Its answer stands here when it comes; the log shows what it prints meanwhile.', word, line: state.busy };
+  return { title: `${word} · ${state.busy}`, what: 'The answer appears here when it comes. The log shows its output meanwhile.', word, line: state.busy };
 }
 
 /**

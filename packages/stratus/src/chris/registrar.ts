@@ -162,7 +162,7 @@ export function goDaddy_make(tokenFile: string = goDaddyToken_path(), fetcher: t
       const items: unknown[] = answer.items ?? [];
       // A record that does not read is left out only when it is surely another name's: one that could be this name's is refused, before anything is changed.
       const unread: number = items.findIndex((item: unknown): boolean => !godaddyRecordSchema.safeParse(item).success && recordName_couldBe(item, name));
-      if (unread >= 0) throw new Error(`GoDaddy records of ${name}.${zone}: record #${String(unread + 1)} could be this name's and does not read, so nothing was changed`);
+      if (unread >= 0) throw new Error(`GoDaddy records of ${name}.${zone}: record #${String(unread + 1)} cannot be read and may be this name's, so nothing was changed`);
       return elements_read(items, godaddyRecordSchema).kept.filter((item): boolean => name_same(item.name, name)).map((item): RegistrarRecord => ({ id: item.recordId, type: item.type, name: item.name, data: item.data, ttl: item.ttl }));
     },
     async record_delete(zone: string, id: string): Promise<void> {

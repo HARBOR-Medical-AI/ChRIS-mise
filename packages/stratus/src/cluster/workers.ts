@@ -518,7 +518,7 @@ async function dayTwoCluster_ensure(call: WorkersCall, state: WorkersState): Pro
   const clusterId: string | undefined = recordId_read(record, 'clusterId');
   const infraEnvId: string | undefined = recordId_read(record, 'infraEnvId');
   if (call.installer.dayTwo_import === undefined) throw new Error(`the installer ${call.installer.id} cannot add hosts to an installed cluster`);
-  if (clusterId === undefined || infraEnvId === undefined) throw new Error('no installer ids recorded: cluster has not been done');
+  if (clusterId === undefined || infraEnvId === undefined) throw new Error('no installer ids recorded: the cluster step is not done');
   const imported = await call.installer.dayTwo_import({ clusterId, infraEnvId }, { name: call.name, baseDomain: record.baseDomain });
   Object.assign(state, { clusterId: imported.clusterId, version: imported.version });
   workersState_write(call.store, call.name, state);
@@ -594,7 +594,7 @@ async function batchPlan_make(call: WorkersCall, state: WorkersState, batch: Wor
   if (call.builder.workersPlan_run === undefined) throw new Error(`the cloud ${call.builder.id} cannot add workers to a cluster`);
   const record: ClusterRecord = record_need(call);
   const clusterStackRef: string | undefined = recordId_read(record, 'stackRef');
-  if (clusterStackRef === undefined) throw new Error('no stack recorded: infra-apply has not been done');
+  if (clusterStackRef === undefined) throw new Error('no stack recorded: the infra-apply step is not done');
   const index: number = state.batches.indexOf(batch);
   const plan: InfraPlan = await call.builder.workersPlan_run({
     cluster: call.name, region: record.region, compartmentId: record.compartmentId ?? '', spec: call.spec, count: batch.count, batch: index,
@@ -603,7 +603,7 @@ async function batchPlan_make(call: WorkersCall, state: WorkersState, batch: Wor
   Object.assign(batch, { planRef: plan.ref, ...(plan.stackRef !== undefined ? { stackRef: plan.stackRef } : {}) });
   workersState_write(call.store, call.name, state);
   const counts = plan_count(plan);
-  if (planCounts_alter(counts)) throw new Error(`the workers' plan touches what exists (${planCounts_words(counts)}): refused`);
+  if (planCounts_alter(counts)) throw new Error(`the workers' plan would change existing resources (${planCounts_words(counts)}); nothing was applied`);
   call.log(`workers plan: ${planCounts_words(counts)}`);
   return plan;
 }
@@ -664,7 +664,7 @@ async function batchHosts_advance(call: WorkersCall, state: WorkersState, batch:
   const hosts: InstallerHost[] = await call.installer.hosts_list(ids);
   for (const host of batchHosts_claim(state, batch, hosts)) call.log(`${host.name} registered for the day-2 workers`);
   for (const host of hosts.filter((entry: InstallerHost): boolean => entry.id in batch.hosts && !batch.installing.includes(entry.id))) {
-    if (host.failed !== undefined) throw new Error(`${host.name}: its install ${host.failed}`);
+    if (host.failed !== undefined) throw new Error(`${host.name}: its install ended in status ${host.failed}`);
     if (host.role !== 'worker') await call.installer.role_set(ids, host, 'worker');
     if (!host.ready) continue;
     if (call.installer.host_install === undefined) throw new Error(`the installer ${call.installer.id} cannot install a day-2 host`);
@@ -738,7 +738,7 @@ function batchNeed_add(call: WorkersCall, state: WorkersState): number {
   const installed: number = workersInstalled_read(record_need(call), call.spec);
   const had: number = installed + workersAdded_count(state);
   const goal: number = call.spec.workers.count;
-  if (goal < had) throw new Error(`the spec asks ${String(goal)} workers and the cluster has ${String(had)}: workers are only added, never removed here`);
+  if (goal < had) throw new Error(`the spec asks for ${String(goal)} workers and the cluster has ${String(had)}: stratus only adds workers, it never removes them`);
   if (goal > had) {
     state.batches.push({ count: goal - had, hosts: {}, installing: [], approved: [] });
     workersState_write(call.store, call.name, state);

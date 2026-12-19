@@ -102,7 +102,7 @@ export class ScriptLog {
     const box: HTMLElement = section_make('THE STEP\'S OUTPUT', 'tdc-col-steplog', subtitle);
     const lines: HTMLElement = el('div', 'tdc-steplog');
     const shown: string[] = (this.face.stepLogs.get(step.key) ?? []).slice(-80);
-    if (shown.length === 0) lines.append(el('span', 'tdc-quiet', step.running !== null ? `its task runs (${step.running}): what it prints lands here as FOLLOW in the header follows it` : 'what the line prints lands here when RUN sends it'));
+    if (shown.length === 0) lines.append(el('span', 'tdc-quiet', step.running !== null ? `its task is running (${step.running}): press FOLLOW in the header to see its output here` : 'output appears here when you press RUN'));
     for (const one of shown) lines.append(el('span', 'tdc-steplog-line', one));
     box.append(lines);
     return box;

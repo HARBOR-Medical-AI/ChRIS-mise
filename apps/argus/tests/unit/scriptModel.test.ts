@@ -165,11 +165,11 @@ describe('what BUILD would do against what runs', () => {
     expect(would).toEqual([
       { change: 'open 80,443 → 80,443,8080', consequence: 'the security group changes in place, no reboot', tone: 'grow' },
       { change: 'backups daily → none', consequence: 'the daily backups stop; those already made stay until they age out', tone: 'grow' },
-      { change: 'os ubuntu-26.04 → ubuntu-24.04', consequence: 'refused unless named (--allow-alter): a new OS is a new machine with a new host key; the data volume stays', tone: 'refused' },
+      { change: 'os ubuntu-26.04 → ubuntu-24.04', consequence: 'refused without --allow-alter: a new OS means a new machine with a new host key; the data volume is kept', tone: 'refused' },
     ]);
     // No machine runs: the build makes it again over its kept data, or anew.
-    expect(buildWould_derive(vmLevers_read(line('')), { ...RUNS, vcpu: null, memory: null, disk: null })).toEqual([{ change: 'the machine made: 2 vCPU · 8 GiB · disk 50 GB', consequence: 'over its data volume (50 GB), which stands: its data and address are the machine\'s', tone: 'grow' }]);
-    expect(buildWould_derive(vmLevers_read(line('')), { vcpu: null, memory: null, disk: null, data: null })[0]?.change).toBe('the machine and its data made: 2 vCPU · 8 GiB · disk 50 GB · data 50 GB');
+    expect(buildWould_derive(vmLevers_read(line('')), { ...RUNS, vcpu: null, memory: null, disk: null })).toEqual([{ change: 'creates the machine: 2 vCPU · 8 GiB · disk 50 GB', consequence: 'on its existing data volume (50 GB), keeping its data and address', tone: 'grow' }]);
+    expect(buildWould_derive(vmLevers_read(line('')), { vcpu: null, memory: null, disk: null, data: null })[0]?.change).toBe('creates the machine and its data volume: 2 vCPU · 8 GiB · disk 50 GB · data 50 GB');
     // A part the tenancy was not read for is not compared.
     expect(buildWould_derive(vmLevers_read(line('--os ubuntu-24.04')), { ...RUNS, os: null })).toEqual([]);
   });

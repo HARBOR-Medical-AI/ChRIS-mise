@@ -189,7 +189,7 @@ export async function vmCost_run(context: VmTenancyContext, name: string | undef
   if (name === undefined && given.size > 0) return envelope_error('', undefined, `vm cost: ${[...given.keys()].join(', ')} without a VM: name the VM the options price (vm cost <name> --vcpu 4)\n`);
   // The price list is read once for the session; the answer that read it says so, and every later price is worked out from it.
   const readBefore: string | null = context.driver.pricesRead_get();
-  const told = (text: string): string => readBefore === null && context.driver.pricesRead_get() !== null ? `${chalk.gray('read Oracle\'s price list, kept for this session: every price after this is worked out here')}\n${text}` : text;
+  const told = (text: string): string => readBefore === null && context.driver.pricesRead_get() !== null ? `${chalk.gray('read Oracle\'s price list and saved it for this session; later prices are worked out from it')}\n${text}` : text;
   const model = (rows: VmCostRow[]): { kind: string; data: { vms: VmCostRow[]; pricesRead: string | null } } => ({ kind: STRATUS_VM_COST_MODEL_KIND, data: { vms: rows, pricesRead: context.driver.pricesRead_get() } });
   if (name === undefined) {
     const names: string[] = context.store.names_list();

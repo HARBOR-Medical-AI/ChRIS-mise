@@ -182,8 +182,8 @@ describe('the OCI builder\'s network calls', () => {
   it('removes a compartment it made, and only untags one it adopted', async () => {
     const calls: string[] = [];
     const builder: OciBuilder = new OciBuilder({ rm: () => new RecordedRm(), api: () => placeApi_make(calls, null), pollMs: 0 });
-    expect(await builder.place_release({ placeId: 'c-1', region: 'r', tag: NET_TAG, made: true }, call)).toContain('removal asked');
-    expect(await builder.place_release({ placeId: 'c-2', region: 'r', tag: NET_TAG, made: false }, call)).toContain('stays (adopted, not made)');
+    expect(await builder.place_release({ placeId: 'c-1', region: 'r', tag: NET_TAG, made: true }, call)).toContain('deletion requested');
+    expect(await builder.place_release({ placeId: 'c-2', region: 'r', tag: NET_TAG, made: false }, call)).toContain('is kept (it was adopted, not made)');
     expect(calls).toEqual(['delete c-1', 'untag c-2 mise-net']);
   });
 });
@@ -220,7 +220,7 @@ describe('net, over the fake cloud', () => {
     expect((await net_run(context, ['new', 'Scratch', '--cidr', '10.40.0.0/16'])).renderedErr).toContain('lower-case letters');
     expect((await net_run(context, ['new', 'scratch'])).renderedErr).toContain('--cidr <range> is needed');
     expect((await net_run(context, ['new', 'scratch', '--cidr', '10.40.0.0/8'])).renderedErr).toContain('a network is /16 to /24');
-    expect((await net_run({ ...context, region: () => null }, ['new', 'offline', '--cidr', '10.40.0.0/16'])).renderedErr).toBe("net new: not connected: the region a network is built in is the session's\n");
+    expect((await net_run({ ...context, region: () => null }, ['new', 'offline', '--cidr', '10.40.0.0/16'])).renderedErr).toBe("net new: not connected: a network is built in the session's region\n");
     expect(plain((await net_run({ ...context, region: () => null }, [])).rendered)).toContain('the tenancy was not searched for networks (not connected)');
     const emptyDriver = { ...context.driver, clusters_find: async () => [] } as unknown as CloudDriver;
     expect(plain((await net_run({ ...context, store: new NetStore(join(root, 'empty-nets')), driver: emptyDriver }, [])).rendered)).toBe('no networks here or in the tenancy: net new <name> --cidr <range> declares one\n');
@@ -233,10 +233,10 @@ describe('net, over the fake cloud', () => {
       clusters_find: async () => [{ name: 'fnet', stack: { id: 's-1', state: 'active', compartmentId: 'c-1' }, compartmentId: 'c-1', region: 'us-ashburn-1' }, { name: 'fnet2', stack: null, compartmentId: null, region: 'us-ashburn-1' }],
     } as unknown as CloudDriver;
     const foundStatus = await net_run({ ...context, driver: foundDriver }, []);
-    expect(plain(foundStatus.rendered)).toContain('fnet  found  built by stratus, not kept in this session\n  stack s-1 (active), compartment c-1');
-    expect(plain(foundStatus.rendered)).toContain('fnet2  found  built by stratus, not kept in this session\n  no stack');
+    expect(plain(foundStatus.rendered)).toContain('fnet  found  built by stratus, no record in this session\n  stack s-1 (active), compartment c-1');
+    expect(plain(foundStatus.rendered)).toContain('fnet2  found  built by stratus, no record in this session\n  no stack');
     const badSpecStore = Object.assign(Object.create(store) as NetStore, { spec_read: () => ({ error: 'bad yaml' }) });
-    expect(plain((await net_run({ ...context, store: badSpecStore }, ['status', 'scratch'])).rendered)).toContain('spec.yaml does not read');
+    expect(plain((await net_run({ ...context, store: badSpecStore }, ['status', 'scratch'])).rendered)).toContain('spec.yaml cannot be read');
   });
 
   it('builds: the plan as a task, the question with the counts, the apply; again, nothing to do', async () => {
@@ -246,7 +246,7 @@ describe('net, over the fake cloud', () => {
     const built = await net_run(context, ['build', 'scratch']);
     expect(built.renderedErr ?? '').toBe('');
     // What the plan made before the question is said in it: free, and kept on a STOP.
-    expect(surface.asked).toEqual(['net build scratch: 6 to create, 0 to change, 0 to destroy. Nothing a network is made of bills. Already made to plan it, free: the compartment scratch, its stack fake-stack-net-scratch; STOP leaves them, and a later build reuses them. Continue? [y/N]']);
+    expect(surface.asked).toEqual(['net build scratch: 6 to create, 0 to change, 0 to destroy. No part of a network bills. Already made, free, for the plan: the compartment scratch, its stack fake-stack-net-scratch; a NO leaves them in place, and a later build reuses them. Continue? [y/N]']);
     expect(requests.map((request: PromptRequest) => [request.purpose, request.subject])).toEqual([['stratus.net.build', { network: 'scratch' }]]);
     expect(plain(built.rendered)).toContain('scratch  built');
     expect(plain(built.rendered)).toContain('bastion  ocid1.bastion.oc1..fake-scratch, admitting 134.174.21.21/32');
@@ -255,14 +255,14 @@ describe('net, over the fake cloud', () => {
     expect(store.file_read('scratch', 'plan.json')).toBeNull();
     expect(world.places.get('scratch')?.tags).toEqual({ [NET_TAG]: 'scratch' });
     surface.asked = [];
-    expect(plain((await net_run(context, ['build', 'scratch'])).rendered)).toBe('scratch: built, and the plan reads nothing to do\n');
+    expect(plain((await net_run(context, ['build', 'scratch'])).rendered)).toBe('scratch: built; the plan has nothing to do\n');
     expect(surface.asked).toEqual([]);
   });
 
   it('asks before the apply, naming the free compartment and stack its plan made, and a no makes nothing else', async () => {
     await net_run(context, ['new', 'scratch', '--cidr', '10.40.0.0/16']);
     surface.answers = ['n'];
-    expect(plain((await net_run(context, ['build', 'scratch'])).rendered)).toContain('stopped before the apply; nothing else was made (made to plan it, free: the compartment scratch, its stack fake-stack-net-scratch; net build scratch reuses them)');
+    expect(plain((await net_run(context, ['build', 'scratch'])).rendered)).toContain('stopped before the apply; nothing else was made (made, free, for the plan: the compartment scratch, its stack fake-stack-net-scratch; net build scratch reuses them)');
     expect(store.record_read('scratch')?.built).toBeUndefined();
     expect(world.moduleStacks.get('fake-stack-net-scratch')?.applied).toBeNull();
   });
@@ -272,7 +272,7 @@ describe('net, over the fake cloud', () => {
     surface.answers = ['y'];
     await net_run(context, ['build', 'scratch']);
     context = { ...context, clientCidr_read: async (): Promise<string> => '5.6.7.8/32' };
-    expect((await net_run(context, ['build', 'scratch'])).renderedErr).toContain('it touches what exists, refused unless net build scratch --allow-alter');
+    expect((await net_run(context, ['build', 'scratch'])).renderedErr).toContain('it changes what exists, so it is refused unless net build scratch --allow-alter');
     surface.answers = ['y'];
     expect((await net_run(context, ['build', 'scratch', '--allow-alter'])).renderedErr ?? '').toBe('');
     expect(store.record_read('scratch')?.clientCidr).toBe('5.6.7.8/32');
@@ -284,14 +284,14 @@ describe('net, over the fake cloud', () => {
     expect(status.model).toMatchObject({ kind: 'stratus.net.status', data: { nets: [{ name: 'scratch', state: 'built', cidr: '10.41.0.0/16', builtCidr: '10.40.0.0/16', admits: '5.6.7.8/32', stands: { cidr: '10.40.0.0/16', at: expect.any(String) } }] } });
     // The range it stands with is the VCN's, read from the tenancy with when.
     expect(plain(status.rendered)).toMatch(/ {2}vcn {6}10\.40\.0\.0\/16 {2}\(read from the tenancy \d\d:\d\d UTC\)/);
-    // When the tenancy holds no VCN of it, net status says so.
+    // When the tenancy has no VCN for it, net status says so.
     const noVcnDriver = { ...context.driver, networks_list: async () => [] } as unknown as CloudDriver;
-    expect(plain((await net_run({ ...context, driver: noVcnDriver }, ['status', 'scratch'])).rendered)).toContain('the tenancy holds no VCN of it');
+    expect(plain((await net_run({ ...context, driver: noVcnDriver }, ['status', 'scratch'])).rendered)).toContain('the tenancy has no VCN for it');
     // Built network with no builtCidr kept uses before.spec.cidr; when unchanged CIDR on built network, notes built.
     store.record_update('scratch', (rec): void => { delete rec.builtCidr; });
     expect(plain((await net_run(context, ['new', 'scratch', '--cidr', '10.42.0.0/16'])).rendered)).toContain('replaces its VCN and subnet');
     store.record_update('scratch', (rec): void => { rec.builtCidr = '10.43.0.0/16'; });
-    expect(plain((await net_run(context, ['new', 'scratch', '--cidr', '10.43.0.0/16'])).rendered)).toContain('built: net build scratch plans the change and asks');
+    expect(plain((await net_run(context, ['new', 'scratch', '--cidr', '10.43.0.0/16'])).rendered)).toContain('built: net build scratch plans the change and asks first');
     // Build errors and declined without planMade or with 1 item in planMade:
     expect((await net_run(context, ['build', 'nope'])).renderedErr).toContain('nope: no such network');
     expect((await net_run({ ...context, builder: null }, ['build', 'scratch'])).renderedErr).toBe('net build: this cloud builds nothing yet\n');
@@ -311,7 +311,7 @@ describe('net, over the fake cloud', () => {
     world.places.set('scratch', { id: 'ocid1.compartment.kept', tags: {}, others: 0 });
     await net_run(context, ['new', 'scratch', '--cidr', '10.40.0.0/16']);
     standing = { instances: 1, volumes: 2 };
-    expect((await net_run(context, ['build', 'scratch'])).renderedErr).toContain('the compartment scratch is there and holds 1 instances, 2 volumes');
+    expect((await net_run(context, ['build', 'scratch'])).renderedErr).toContain('the compartment scratch already exists and holds 1 instances, 2 volumes');
     expect(world.places.get('scratch')?.tags).toEqual({});
     standing = {};
     surface.answers = ['y'];
@@ -338,7 +338,7 @@ describe('net, over the fake cloud', () => {
     surface.answers = ['y'];
     await net_run(context, ['build', 'scratch']);
     standing = { instances: 1, networks: 1 };
-    expect((await net_run(context, ['teardown', 'scratch'])).renderedErr).toContain('Device or resource busy: 1 instances stand on it');
+    expect((await net_run(context, ['teardown', 'scratch'])).renderedErr).toContain('Device or resource busy: 1 instances still use it');
     standing = { networks: 1, subnets: 1 };
     surface.answers = ['scrach'];
     requests.length = 0;
@@ -354,7 +354,7 @@ describe('net, over the fake cloud', () => {
   });
 
   it('refuses a verb it does not have, by name', async () => {
-    expect((await net_run(context, ['delete'])).renderedErr).toBe('net: delete: not a verb (net status, new, plan, build, teardown)\n');
+    expect((await net_run(context, ['delete'])).renderedErr).toBe('net: delete: not a net verb (net status, new, plan, build, teardown)\n');
     expect((await net_run(context, ['delete', 'x'])).renderedErr).toContain("net: unexpected operand 'x'; usage: net [");
   });
 });

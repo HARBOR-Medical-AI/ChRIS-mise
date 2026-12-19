@@ -203,12 +203,12 @@ describe('GoDaddy', () => {
 
   it('refuses a listing in which a record of the name does not read, and leaves out one surely of another', async () => {
     expect(await goDaddy([ROW, { ...ROW, name: 'other', ttl: 'x' }])?.records_list('example.org', 'cube')).toEqual([{ id: 'r-1', type: 'A', name: 'cube', data: '10.0.0.2', ttl: 600 }]);
-    await expect(goDaddy([ROW, { ...ROW, recordId: 'r-2', ttl: '600' }])?.records_list('example.org', 'cube')).rejects.toThrow('record #2 could be this name\'s and does not read');
-    await expect(goDaddy([{ recordId: 'r-3' }])?.records_list('example.org', 'cube')).rejects.toThrow('record #1 could be this name\'s');
+    await expect(goDaddy([ROW, { ...ROW, recordId: 'r-2', ttl: '600' }])?.records_list('example.org', 'cube')).rejects.toThrow('record #2 cannot be read and may be this name\'s');
+    await expect(goDaddy([{ recordId: 'r-3' }])?.records_list('example.org', 'cube')).rejects.toThrow('record #1 cannot be read and may be this name\'s');
   });
 
   it('takes a name in any case as the same name', async () => {
-    await expect(goDaddy([{ recordId: 'r-4', type: 'CNAME', name: 'CUBE', ttl: 'x' }])?.records_list('example.org', 'cube')).rejects.toThrow('record #1 could be this name\'s');
+    await expect(goDaddy([{ recordId: 'r-4', type: 'CNAME', name: 'CUBE', ttl: 'x' }])?.records_list('example.org', 'cube')).rejects.toThrow('record #1 cannot be read and may be this name\'s');
     expect(await goDaddy([{ ...ROW, name: 'CUBE' }])?.records_list('example.org', 'cube')).toEqual([{ id: 'r-1', type: 'A', name: 'CUBE', data: '10.0.0.2', ttl: 600 }]);
   });
 });

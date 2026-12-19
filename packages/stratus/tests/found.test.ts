@@ -161,10 +161,10 @@ describe('a session over a tenancy holding a cluster it keeps nothing of', () =>
     (bare.driver as unknown as { clusters_find: () => Promise<FoundCluster[]> }).clusters_find = async (): Promise<FoundCluster[]> => [];
     const answer = await cluster_run(bare, []);
     expect((answer.model?.data as { clusters: Array<{ name: string; condition?: string; cost?: { hourly: number } | null }> }).clusters).toEqual([expect.objectContaining({ name: 'quay', condition: 'GONE', cost: { hourly: 0, soFar: 0, currency: 'USD' } })]);
-    expect(ansi_strip(answer.rendered)).toContain('torn down and gone: quay (the record stays in ');
+    expect(ansi_strip(answer.rendered)).toContain('torn down: quay (the record stays in ');
     // Asked by name, it answers where its loop ended, never 'no such cluster'.
     const named = await cluster_run(bare, ['quay']);
-    expect(ansi_strip(named.rendered)).toMatch(/^quay  torn down whole 2026-10-25 04:45; nothing of it stands or bills/);
+    expect(ansi_strip(named.rendered)).toMatch(/^quay  torn down completely 2026-10-25 04:45; nothing remains or bills/);
     expect((named.model?.data as { clusters: Array<{ name: string; condition?: string }> }).clusters).toEqual([expect.objectContaining({ name: 'quay', condition: 'GONE' })]);
     // Its tag's carriers still standing, it is found and listed as GONE until they are removed (D15).
     world.stacks.set(QUAY_STACK, { state: 'active', compartmentId: QUAY_COMPARTMENT, baseDomain: 'oci.example.org', spec: SPEC_DEFAULT });
@@ -177,22 +177,22 @@ describe('a session over a tenancy holding a cluster it keeps nothing of', () =>
     const answer = await cluster_run(context, []);
     const text: string = ansi_strip(answer.rendered);
     expect(text).toContain('quay  quay.oci.example.org');
-    expect(text).toContain(`found        stack ${QUAY_STACK} (active), compartment ${QUAY_COMPARTMENT}; not adopted: cluster adopt quay keeps it here`);
+    expect(text).toContain(`found        stack ${QUAY_STACK} (active), compartment ${QUAY_COMPARTMENT}; not adopted: cluster adopt quay adds it here`);
     expect(text).toMatch(/01-compartment\s+done\s+found ocid1\.compartment\.oc1\.\.quay/);
-    expect(text).toContain('the cloud does not say; adopt it and verify to know');
+    expect(text).toContain('unknown: adopt it, then run cluster verify');
     const model = answer.model?.data as { clusters: Array<{ name: string; origin?: string; condition?: string; cluster?: string | null; spec?: unknown; refused?: Record<string, string>; steps: unknown[] }> };
     expect(model.clusters.map((cluster) => [cluster.name, cluster.origin, cluster.condition, cluster.cluster])).toEqual([['quay', 'found', 'PARTLY BUILT', 'quay.oci.example.org']]);
     expect(model.clusters[0]?.spec).toEqual(SPEC_DEFAULT);
     expect(model.clusters[0]?.steps).toHaveLength(14);
-    expect(model.clusters[0]?.refused?.['build']).toBe('found in the tenancy, not adopted: cluster adopt quay first');
+    expect(model.clusters[0]?.refused?.['build']).toBe('found in the tenancy but not adopted: run cluster adopt quay first');
     // The session's mode is never a refusal here: READ asks the password on the surface, which draws it.
     expect(model.clusters[0]?.refused?.['adopt']).toBeUndefined();
     expect((await cluster_run(context, ['quay'])).rendered).toBe(answer.rendered);
   });
 
   it('a found cluster is refused the build verbs by name, and the status says when the tenancy was not searched', async () => {
-    expect((await cluster_run(context, ['plan', 'quay'])).renderedErr).toBe('cluster plan: quay: found in the tenancy, not adopted: cluster adopt quay first\n');
-    expect((await cluster_run(context, ['teardown', 'quay'])).renderedErr).toBe('cluster teardown: quay: found in the tenancy, not adopted: cluster adopt quay first\n');
+    expect((await cluster_run(context, ['plan', 'quay'])).renderedErr).toBe('cluster plan: quay: found in the tenancy but not adopted: run cluster adopt quay first\n');
+    expect((await cluster_run(context, ['teardown', 'quay'])).renderedErr).toBe('cluster teardown: quay: found in the tenancy but not adopted: run cluster adopt quay first\n');
     const failing = new FakeDriver(cloud_make());
     failing.clusters_find = async (): Promise<FoundCluster[]> => { throw new Error('search refused'); };
     const unsearched = await cluster_run(context_make(failing), []);
@@ -204,12 +204,12 @@ describe('a session over a tenancy holding a cluster it keeps nothing of', () =>
     world.stackResources.set(QUAY_STACK, 0);
     world.compartments.set('quay', QUAY_COMPARTMENT);
     const status = await cluster_run(context, ['quay']);
-    expect(ansi_strip(status.rendered)).toContain('nothing of it is left but its tag: cluster teardown quay removes that');
+    expect(ansi_strip(status.rendered)).toContain('only its tag remains: cluster teardown quay removes that');
     const model = status.model?.data as { clusters: Array<{ condition?: string; billing?: boolean; refused?: Record<string, string> }> };
     expect(model.clusters[0]?.condition).toBe('GONE');
     expect(model.clusters[0]?.billing).toBe(false);
-    expect(model.clusters[0]?.refused).toEqual({ plan: 'nothing of it is left in the tenancy but its tag: cluster teardown quay removes that', verify: 'nothing of it is left in the tenancy but its tag: cluster teardown quay removes that', build: 'nothing of it is left in the tenancy but its tag: cluster teardown quay removes that' });
-    expect((await cluster_run(context, ['plan', 'quay'])).renderedErr).toBe('cluster plan: quay: nothing of it is left in the tenancy but its tag: cluster teardown quay removes that\n');
+    expect(model.clusters[0]?.refused).toEqual({ plan: 'only its tag is left in the tenancy: cluster teardown quay removes it', verify: 'only its tag is left in the tenancy: cluster teardown quay removes it', build: 'only its tag is left in the tenancy: cluster teardown quay removes it' });
+    expect((await cluster_run(context, ['plan', 'quay'])).renderedErr).toBe('cluster plan: quay: only its tag remains in the tenancy: cluster teardown quay removes that\n');
     // Without the tasks tier nothing changes.
     const surface: HeadlessSurface & { answer: string } = Object.assign(new HeadlessSurface(), { answer: 'quay' });
     surface.prompt = async (): Promise<string> => surface.answer;
@@ -233,7 +233,7 @@ describe('a session over a tenancy holding a cluster it keeps nothing of', () =>
     expect((await cluster_run({ ...context, region: () => null, build: { ...context.build!, region: () => null } }, ['teardown', 'nope'])).renderedErr).toBe('cluster teardown: nope: no such cluster\n');
     expect((await cluster_run({ ...context, build: { ...context.build!, builder: null } }, ['teardown', 'quay'])).renderedErr).toBe('cluster teardown: this cloud cannot tear a cluster down yet\n');
     const throwingDriver = { ...context.driver, clusters_find: async (): Promise<never> => { throw new Error('boom'); } } as unknown as CloudDriver;
-    expect((await cluster_run(context_make(throwingDriver), ['teardown', 'nope'])).renderedErr).toBe('cluster teardown: nope: the tenancy was not searched: boom\n');
+    expect((await cluster_run(context_make(throwingDriver), ['teardown', 'nope'])).renderedErr).toBe('cluster teardown: nope: could not search the tenancy: boom\n');
   });
 
   it('cluster adopt <name> keeps the found cluster here from what its stack says, and the build verbs then answer', async () => {
@@ -243,7 +243,7 @@ describe('a session over a tenancy holding a cluster it keeps nothing of', () =>
     expect(adopted.renderedErr ?? '').toBe('');
     const text: string = ansi_strip(adopted.rendered);
     expect(text).toContain(`quay  adopted from the tenancy: stack ${QUAY_STACK} (active), compartment ${QUAY_COMPARTMENT}`);
-    expect(text).toContain('the spec its stack says');
+    expect(text).toContain('the spec from its stack');
     expect(text).toContain('copy them into');
     const record: ClusterRecord | null = store.record_read('quay');
     expect(record?.ids['stackRef']).toBe(QUAY_STACK);
@@ -258,7 +258,7 @@ describe('a session over a tenancy holding a cluster it keeps nothing of', () =>
     expect(model.clusters[0]?.origin).toBe('adopted');
     // What the cloud did not attest stays unknown once adopted, never 'not run yet' on a cluster found running.
     const preflight = model.clusters[0]?.steps.find((step) => step.name === 'preflight');
-    expect(preflight).toMatchObject({ state: 'unknown', evidence: 'the cloud does not say; verify to know' });
+    expect(preflight).toMatchObject({ state: 'unknown', evidence: 'unknown: run cluster verify' });
     expect((await cluster_run(context, ['adopt', 'quay'])).rendered).toBe(`quay: already adopted; its stack is ${QUAY_STACK}\n`);
     expect((await cluster_run(context, ['adopt', 'nope'])).renderedErr).toBe('cluster adopt: nope: nothing in the tenancy is tagged mise-cluster=nope\n');
     expect((await cluster_run(context, ['adopt', 'BadName'])).renderedErr).toBe("cluster adopt: BadName: a cluster's name is a DNS label\n");
@@ -266,7 +266,7 @@ describe('a session over a tenancy holding a cluster it keeps nothing of', () =>
     store.create({ name: 'built-one', created: 'now', region: REGION, baseDomain: 'b', steps: {}, ids: {} }, SPEC_DEFAULT);
     expect((await cluster_run(context, ['adopt', 'built-one'])).renderedErr).toBe('cluster adopt: built-one: a cluster of that name was built here\n');
     const badFindDriver = { ...context.driver, clusters_find: async (): Promise<never> => { throw new Error('search err'); } } as unknown as CloudDriver;
-    expect((await cluster_run(context_make(badFindDriver), ['adopt', 'x'])).renderedErr).toBe('cluster adopt: the tenancy was not searched: search err\n');
+    expect((await cluster_run(context_make(badFindDriver), ['adopt', 'x'])).renderedErr).toBe('cluster adopt: could not search the tenancy: search err\n');
     const badStackBuilder = Object.assign(Object.create(builder) as FakeCloudBuilder, { stack_describe: async (): Promise<never> => { throw new Error('stack err'); } });
     world.stacks.set('s-2', { state: 'active', compartmentId: QUAY_COMPARTMENT, baseDomain: 'oci.example.org', spec });
     const withStack2 = new FakeDriver(cloud_make({ stacks: [stack_make('quay2', 's-2', QUAY_COMPARTMENT)] }));

@@ -31,13 +31,13 @@ import { section_make, pairs_make } from '../takeover/sections.js';
 function netCidr_text(row: NetStatusRow): string {
   const stands = row.stands ?? null;
   const runs: string | null = stands !== null ? stands.cidr : row.builtCidr;
-  const how: string = stands !== null ? 'the VCN, read from the tenancy' : 'as built, this host\'s record';
+  const how: string = stands !== null ? 'read from the VCN in the tenancy' : 'as built, from this host\'s record';
   const declared: string = row.cidr !== null ? ` · ${row.cidr} declared` : '';
-  if (stands !== null && stands.cidr === null) return `the tenancy holds no VCN of it${declared}`;
+  if (stands !== null && stands.cidr === null) return `no VCN for it in the tenancy${declared}`;
   // Torn down, nothing of it stands: the range it was built with is history, not what stands.
   if (row.state === 'gone') {
-    const builtWith: string = row.builtCidr !== null ? ` (it was built with ${row.builtCidr})` : '';
-    return `none stands: torn down${builtWith}${declared}`;
+    const builtWith: string = row.builtCidr !== null ? ` (was built with ${row.builtCidr})` : '';
+    return `none: torn down${builtWith}${declared}`;
   }
   if (runs === null) return row.cidr ?? '—';
   return row.cidr === null || row.cidr === runs ? `${runs} (${how})` : `${runs} (${how})${declared}`;
@@ -120,29 +120,29 @@ export class NetSeat {
   private netTeardown_extra(step: ScriptStep, name: string): HTMLElement[] {
     // loop: ss-net-teardown
     const teardown: HTMLButtonElement = this.face.rows.linePill_make('TEARDOWN', `net teardown ${name}`, step.key, 'destroy');
-    teardown.title = `sends: net teardown ${name} (refused while anything stands on it)`;
+    teardown.title = `runs: net teardown ${name} (refused while anything stands on it)`;
     const row: NetStatusRow | null = this.nets.get(name)?.row ?? null;
     const standing: string[] = [...this.face.vmSeat.vmsSeen.values()]
       .filter((vm: VmStatusRow): boolean => vm.spec?.net === name && vm.state !== 'gone')
       .map((vm: VmStatusRow): string => vm.name);
     const unbuilt: boolean = this.nets.has(name) && (row === null || (row.state !== 'built' && row.stack === null));
-    const standClause: string = `${standing.join(', ')} still stand${standing.length === 1 ? 's' : ''} on it: TEARDOWN · ALL on ${standing.length === 1 ? 'its' : 'their'} VM NEW seat first`;
+    const standClause: string = `${standing.join(', ')} still use${standing.length === 1 ? 's' : ''} it: run TEARDOWN · ALL on ${standing.length === 1 ? 'its' : 'their'} VM NEW seat first`;
     if (unbuilt) {
       teardown.disabled = true;
       teardown.textContent = 'TEARDOWN · NOTHING BUILT';
-      teardown.title = 'nothing of this network is built: there is nothing to tear down';
+      teardown.title = 'this network is not built; there is nothing to tear down';
     } else if (standing.length > 0) {
       teardown.disabled = true;
       teardown.textContent = 'TEARDOWN · REFUSED';
       teardown.title = standClause;
     }
     const why: string = standing.length > 0
-      ? `refused while ${standing.join(', ')} stand${standing.length === 1 ? 's' : ''} on it: TEARDOWN · ALL on ${standing.length === 1 ? 'its' : 'their'} VM NEW seat first. `
+      ? `Refused while ${standing.join(', ')} still use${standing.length === 1 ? 's' : ''} it: run TEARDOWN · ALL on ${standing.length === 1 ? 'its' : 'their'} VM NEW seat first. `
       : '';
     return [
       el('span', 'tdc-flex'),
       teardown,
-      el('span', 'tdc-prose tdc-quiet ss-teardown-says', `${why}TEARDOWN removes its gateway, subnet and bastion, then its compartment, asking the name typed back; nothing a network is made of bills.`),
+      el('span', 'tdc-prose tdc-quiet ss-teardown-says', `${why}TEARDOWN removes the gateway, subnet and bastion, then the compartment, and asks you to type the name to confirm. A network costs nothing.`),
     ];
   }
 
@@ -160,8 +160,8 @@ export class NetSeat {
       pairs_make([['NETWORK', name || '—'], ['ON OCI', 'a compartment of that name, its VCN, subnet, gateway, route and bastion']]),
       this.face.edits.optionField_make(line, '--cidr', 'CIDR', '10.20.0.0/16'),
       el('p', 'tdc-prose tdc-quiet', built === undefined
-        ? 'DECLARE declares the network; nothing is built. The same values replay to unchanged.'
-        : 'DECLARE declares the network and builds nothing. BUILD declares it and builds it: the plan comes first and asks before the apply; a second build reads nothing to do. The bastion admits this host\'s address alone.'),
+        ? 'DECLARE records the network; nothing is built. Running it again with the same values changes nothing.'
+        : 'DECLARE records the network and builds nothing. BUILD records it and builds it: it shows the plan and asks before applying; building again does nothing. The bastion admits only this host\'s address.'),
     ];
   }
 
@@ -170,13 +170,13 @@ export class NetSeat {
     const name: string = line_parse(line.text).subject ?? '';
     // loop: ss-net-teardown
     const teardown: HTMLButtonElement = this.face.rows.linePill_make('TEARDOWN', `net teardown ${name}`, step.key, 'destroy');
-    teardown.title = `sends: net teardown ${name} (refused while anything stands on it)`;
+    teardown.title = `runs: net teardown ${name} (refused while anything stands on it)`;
     return [
       this.face.rows.lineBoxNumbered_make(line),
       // loop: ss-net-build
       this.face.rows.runRow_make(step, line, 'bill', [el('span', 'tdc-flex'), teardown]),
-      pairs_make([['NETWORK', name], ['BUILDS', 'the compartment, VCN, subnet, gateway, route, security list and bastion; asks before the apply']]),
-      el('p', 'tdc-prose tdc-quiet', 'A build plans first and asks; a second build reads nothing to do. The bastion admits this host\'s address alone.'),
+      pairs_make([['NETWORK', name], ['BUILDS', 'the compartment, VCN, subnet, gateway, route, security list and bastion; asks before applying']]),
+      el('p', 'tdc-prose tdc-quiet', 'A build shows its plan and asks first; building again does nothing. The bastion admits only this host\'s address.'),
     ];
   }
 
@@ -202,17 +202,17 @@ export class NetSeat {
     const side: HTMLElement = section_make('THE NETWORK · AS IT STANDS', 'ss-col-side', aside);
     const row: NetStatusRow | null = read?.row ?? null;
     if (read === null) {
-      side.append(el('p', 'tdc-prose tdc-quiet', 'reading what stands: net status'));
+      side.append(el('p', 'tdc-prose tdc-quiet', 'reading the network: net status'));
     } else if (row === null) {
       const absentText: string = read.read == null
-        ? 'The tenancy was not searched, and this host keeps no record of a network by that name: what stands there is not known.'
-        : 'Nothing of it stands: neither this host nor the tenancy holds a network by that name.';
+        ? 'The tenancy was not checked, and this host has no record of a network by that name, so whether it exists is unknown.'
+        : 'No network by that name exists on this host or in the tenancy.';
       side.append(el('p', 'tdc-prose', absentText));
     } else {
       side.append(netStanding_pairs(step, row));
     }
     const said: string = step.lines.map((line: ScriptLine): string => line.detail).filter((detail: string): boolean => detail !== '').join('; ');
-    if (said !== '') side.append(pairs_make([['SAID', said]]));
+    if (said !== '') side.append(pairs_make([['DETAIL', said]]));
     const running: HTMLElement | null = this.face.runningNote_make(step);
     if (running !== null) side.append(running);
     // An edit not saved is said here as on any seat, with SAVE.

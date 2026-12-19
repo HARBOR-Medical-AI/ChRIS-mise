@@ -92,14 +92,14 @@ describe('TD controller model branch pins', () => {
     expect(conditionWhy_derive({ ...cluster_make('quay'), condition: undefined })).toEqual({ text: ' · NOTHING BILLED', billing: false });
     expect(conditionWhy_derive(cluster_make('quay', { condition: 'GONE' }))).toEqual({ text: 'TORN DOWN · NOTHING BILLED', billing: false });
     expect(conditionWhy_derive(cluster_make('quay', { condition: 'TEARING DOWN', billing: true }))).toEqual({ text: 'BILLING · BEING TORN DOWN', billing: true });
-    expect(conditionWhy_derive(cluster_make('quay', { condition: 'PARTLY TORN' }))).toEqual({ text: 'TEARDOWN STOPPED PART WAY · TEAR DOWN RESUMES IT · NOTHING BILLED', billing: false });
+    expect(conditionWhy_derive(cluster_make('quay', { condition: 'PARTLY TORN' }))).toEqual({ text: 'TEARDOWN STOPPED PART WAY · TEAR DOWN TO FINISH · NOTHING BILLED', billing: false });
 
     const looksWithRead = teardownLooks_build(cluster_make('quay', { resourcesAt: '2026-11-05T14:22:00Z' }));
-    expect(looksWithRead[0]).toMatchObject({ name: 'destroy', word: 'STANDS', tone: 'stands', at: 'READ 14:22' });
-    expect(looksWithRead[1]).toMatchObject({ name: 'dns', word: 'NOT COUNTED', tone: 'stands', at: 'THE LINE COUNTS IT AS IT RUNS' });
+    expect(looksWithRead[0]).toMatchObject({ name: 'destroy', word: 'EXISTS', tone: 'stands', at: 'READ 14:22' });
+    expect(looksWithRead[1]).toMatchObject({ name: 'dns', word: 'NOT COUNTED', tone: 'stands', at: 'CHECKED WHEN TEARDOWN RUNS' });
 
     const base = cluster_make('quay');
-    expect(since_build(base, cluster_make('harbor', { condition: 'SIZING' }))).toEqual([{ label: 'HARBOR', text: 'ITS SPEC WRITTEN · NOTHING MADE' }]);
+    expect(since_build(base, cluster_make('harbor', { condition: 'SIZING' }))).toEqual([{ label: 'HARBOR', text: 'SPEC WRITTEN · NOTHING BUILT' }]);
     expect(since_build(base, cluster_make('harbor', { condition: 'UP' }))).toEqual([{ label: 'HARBOR', text: 'FIRST READ' }]);
     expect(since_build({ ...base, condition: undefined }, { ...base, condition: 'UP' })).toEqual([{ label: 'CONDITION', text: '? → UP' }]);
     expect(since_build({ ...base, condition: 'UP' }, { ...base, condition: undefined })).toEqual([{ label: 'CONDITION', text: 'UP → ?' }]);
@@ -119,7 +119,7 @@ describe('TD controller model branch pins', () => {
     const withPlan = cluster_make('quay', { plan: { create: 3, change: 0, replace: 0, drift: 0, destroy: 0, groups: [], at: null } });
     expect(since_build(base, withPlan)).toEqual([{ label: 'PLAN', text: '3 + · 0 ~ · 0 −' }]);
     expect(since_build(withPlan, { ...base, plan: undefined })).toEqual([{ label: 'PLAN', text: 'NONE' }]);
-    expect(since_build(cluster_make('quay', { protected: false }), cluster_make('quay', { protected: true }))).toEqual([{ label: 'LOCK', text: 'ON' }]);
+    expect(since_build(cluster_make('quay', { protected: false }), cluster_make('quay', { protected: true }))).toEqual([{ label: 'PROTECTED', text: 'YES' }]);
   });
 });
 
@@ -132,14 +132,14 @@ describe('TD controller views and screen branch pins', () => {
     controller.clusters_take([cluster_make('quay', { plan: undefined })]);
     controller.cluster_choose('quay');
     controller.view_show('build');
-    expect(body().textContent).toContain('No plan yet. BUILD makes it at infra-plan');
+    expect(body().textContent).toContain('No plan yet. BUILD makes one at infra-plan');
     const snapNoPlan = html_normalize(body());
     expect(snapNoPlan).toContain('tdc-col-strip');
 
     // 2. Adopted cluster with no plan
     controller.clusters_take([cluster_make('quay', { origin: 'adopted', plan: null })]);
     controller.view_show('build');
-    expect(body().textContent).toContain('No plan kept here. PLAN, under the tasks tier, plans against the adopted state');
+    expect(body().textContent).toContain('No plan saved. PLAN (with the tasks tier) plans against the adopted cluster');
 
     // 3. Running task on BUILD, arming and confirming KILL to leave a killed receipt
     controller.clusters_take([cluster_make('quay', { running: { job: 'quay-build', step: 'infra-apply', since: '2026-11-05T14:00:00Z' }, plan: null })]);
@@ -171,7 +171,7 @@ describe('TD controller views and screen branch pins', () => {
     })]);
     controller.view_show('build');
     expect(body().querySelector('.tdc-note-killed')).not.toBeNull();
-    expect(body().querySelector('.tdc-plan-count-note')?.textContent).toBe('2 ORACLE-TAGS DRIFT · 2 REAL');
+    expect(body().querySelector('.tdc-plan-count-note')?.textContent).toBe('2 ORACLE-TAGS DRIFT · 2 REAL CHANGES');
     expect(body().textContent).toContain('a · b · c · d … 1 more');
     expect(body().textContent).toContain('subnet · tag drift');
     expect(body().textContent).toContain('volume · replaced');
@@ -213,7 +213,7 @@ describe('TD controller views and screen branch pins', () => {
     expect(body().querySelector('.tdc-step-unheld')).not.toBeNull();
     expect(body().querySelector('.tdc-note-planned')).not.toBeNull();
     expect(body().querySelector('.tdc-note-spent')).not.toBeNull();
-    expect(body().textContent).toContain('THE TENANCY COUNTED 14:00 UTC');
+    expect(body().textContent).toContain('RESOURCES READ 14:00 UTC');
     expect(body().textContent).toContain('between steps');
 
     // Clicking a step cell opens BUILD and plays the step's voice pill
@@ -229,7 +229,7 @@ describe('TD controller views and screen branch pins', () => {
       running: { job: 'quay-build', step: 'dns', since: null },
     })]);
     controller.view_show('overview');
-    expect(body().textContent).toContain('BEFORE ITS TEARDOWN: 1 OF 1 PASS');
+    expect(body().textContent).toContain('BEFORE TEARDOWN: 1 OF 1 PASS');
     expect(body().querySelector('.tdc-note-planned')).toBeNull();
     expect(body().querySelector('.tdc-note-spent')).toBeNull();
 
@@ -241,7 +241,7 @@ describe('TD controller views and screen branch pins', () => {
 
     // CLUSTER view: verify null, verify undefined, verify with at: null and at: timestamp, and pass/fail/skip + writes/reads checks
     controller.view_show('cluster');
-    expect(body().textContent).toContain('NOT RUN HERE');
+    expect(body().textContent).toContain('NOT RUN ON THIS HOST');
     controller.clusters_take([cluster_make('harbor', { verify: null })]);
     controller.view_show('cluster');
     expect(body().textContent).toContain('NOT RUN. VERIFY runs the checks');
@@ -265,7 +265,7 @@ describe('TD controller views and screen branch pins', () => {
       verify: { at: null, checks: [{ name: 'api', ok: true, detail: '200', how: 'reads' }] },
     })]);
     controller.view_show('cluster');
-    expect(body().textContent).toContain('NOT RUN HERE');
+    expect(body().textContent).toContain('NOT RUN ON THIS HOST');
 
     controller.dispose();
     controller.root.remove();
@@ -283,8 +283,8 @@ describe('TD controller views and screen branch pins', () => {
     internal.sizing.fit_fill(document.createElement('div'));
     controller.view_show('size');
     // While cluster size is in flight, SIZE draws the one reading note, naming the line.
-    expect(body().querySelector('.tdc-note[role="status"] .tdc-reading')?.textContent).toBe('READING WHAT A CLUSTER IS SIZED AGAINST');
-    expect(body().textContent).toContain('cluster size: each zone\'s free cores and memory');
+    expect(body().querySelector('.tdc-note[role="status"] .tdc-reading')?.textContent).toBe('READING REGION CAPACITY AND PRICES');
+    expect(body().textContent).toContain('Running `cluster size`: free cores and memory per zone');
     await new Promise((resolve) => { setTimeout(resolve, 0); });
 
     // Now with size set, sizeReadAt null, and 2 controlPlane nodes across 4 zones (so AD-1 fits, AD-2 tightest, AD-3 bad, AD-4 null & nothing placed)
@@ -294,7 +294,7 @@ describe('TD controller views and screen branch pins', () => {
     controller.view_show('size');
     expect(body().textContent).toContain('READ … UTC');
     const verdicts = [...body().querySelectorAll('.tdc-zone-verdict')].map((v) => v.textContent);
-    expect(verdicts).toEqual(['FITS', 'FITS · TIGHTEST', 'DOES NOT FIT', 'NOT SAID']);
+    expect(verdicts).toEqual(['FITS', 'FITS · TIGHTEST', 'DOES NOT FIT', 'UNKNOWN']);
     expect(body().textContent).toContain('nothing placed');
 
     // Also test size with cores: null, memoryGib: null
@@ -328,7 +328,7 @@ describe('TD controller views and screen branch pins', () => {
       teardown: { started: '2026-11-05T14:00:00Z', steps: allDoneSteps },
     })]);
     controller.view_show('teardown');
-    expect(body().textContent).toContain('TEAR DOWN resumes at nothing, asking the name again.');
+    expect(body().textContent).toContain('TEAR DOWN continues from nothing and asks for the name again.');
 
     controller.clusters_take([cluster_make('quay', {
       condition: 'PARTLY TORN',
@@ -337,7 +337,7 @@ describe('TD controller views and screen branch pins', () => {
       teardown: undefined,
     })]);
     controller.view_show('teardown');
-    expect(body().textContent).toContain('the lock is on again, so LIFT THE LOCK first');
+    expect(body().textContent).toContain('The cluster is protected again, so UNPROTECT it first');
 
     // 3. Refused by a non-protected reason
     controller.clusters_take([cluster_make('quay', {
@@ -345,7 +345,7 @@ describe('TD controller views and screen branch pins', () => {
       refused: { teardown: 'adopted cluster' },
     })]);
     controller.view_show('teardown');
-    expect(body().querySelector('.tdc-note-title')?.textContent).toBe('REFUSED BY NAME');
+    expect(body().querySelector('.tdc-note-title')?.textContent).toBe('TEARDOWN BLOCKED');
 
     // 4. teardownRefused with cost and without cost
     controller.clusters_take([cluster_make('quay', {
@@ -356,7 +356,7 @@ describe('TD controller views and screen branch pins', () => {
       teardownRefused: { at: '2026-11-05T14:00:00Z', why: 'kube unreachable' },
     })]);
     controller.view_show('teardown');
-    expect(body().querySelector('.tdc-note-teardown-refused')?.textContent).toContain('Everything it made still stands and bills $0.50 an hour.');
+    expect(body().querySelector('.tdc-note-teardown-refused')?.textContent).toContain('Nothing was removed; it still bills $0.50 an hour.');
 
     controller.clusters_take([cluster_make('quay', {
       condition: 'UP',
@@ -366,7 +366,7 @@ describe('TD controller views and screen branch pins', () => {
       teardownRefused: { at: '2026-11-05T14:00:00Z', why: 'kube unreachable' },
     })]);
     controller.view_show('teardown');
-    expect(body().querySelector('.tdc-note-teardown-refused')?.textContent).toContain('Everything it made still stands.');
+    expect(body().querySelector('.tdc-note-teardown-refused')?.textContent).toContain('Nothing was removed.');
 
     controller.clusters_take([cluster_make('quay', {
       condition: 'UP',
@@ -376,7 +376,7 @@ describe('TD controller views and screen branch pins', () => {
       teardownRefused: { at: '2026-11-05T14:00:00Z', why: 'kube unreachable' },
     })]);
     controller.view_show('teardown');
-    expect(body().querySelector('.tdc-note-teardown-refused')?.textContent).toContain('Everything it made still stands.');
+    expect(body().querySelector('.tdc-note-teardown-refused')?.textContent).toContain('Nothing was removed.');
 
     controller.dispose();
     controller.root.remove();

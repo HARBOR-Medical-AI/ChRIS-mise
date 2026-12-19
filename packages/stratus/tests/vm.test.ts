@@ -90,7 +90,7 @@ describe('a VM\'s spec', () => {
     expect(vmSpec_read(options_make([...STORE_LINE, '--ssh', '2222', '--ssh-user', 'root', '--ssh-key', key]), null)).toEqual({ error: expect.stringContaining('not root or ubuntu') });
     expect(vmSpec_read(options_make([...STORE_LINE, '--ssh', '2222']), null)).toEqual({ error: expect.stringContaining('public key') });
     expect(vmSpec_read(options_make([...STORE_LINE, '--ssh', 'off']), null)).toEqual({ spec: SPEC });
-    expect(vmSpec_read(options_make([...STORE_LINE, '--ssh', 'off', '--ssh-key', key]), null)).toEqual({ error: '--ssh off: no SSH door was declared to close' });
+    expect(vmSpec_read(options_make([...STORE_LINE, '--ssh', 'off', '--ssh-key', key]), null)).toEqual({ error: '--ssh off: no SSH was declared, so there is nothing to close' });
     expect(vmSpec_read(options_make([...STORE_LINE, '--ssh', 'nope', '--ssh-key', key]), null)).toEqual({ error: '--ssh nope: a whole number from 1 to 65535, or off' });
     expect(vmSpec_read(options_make([...STORE_LINE, '--ssh-user', 'ops', '--ssh-key', key]), null)).toEqual({ error: '--ssh <port> opens SSH to the internet (22, or another port)' });
     expect(vmSpec_read(options_make(['--ssh-user', 'admin']), opened.spec)).toEqual({ spec: { ...SPEC, ssh: { port: 2222, user: 'admin', key, on: true } } });
@@ -115,9 +115,9 @@ describe('a VM\'s spec', () => {
     const built: VmRecord = { name: 'store', built: '2026-11-07T00:00:00Z', host: { ports: [80, 443], ssh: null } } as VmRecord;
     expect(vmHost_owed(built, { ...SPEC, ssh: door })).toEqual(['public SSH opened on 2222 for ops, key-only, with sudo']);
     expect(vmHost_owed({ ...built, host: { ports: [80, 443, 2222], ssh: door } } as VmRecord, { ...SPEC, ssh: { ...door, on: false } })).toEqual(['public SSH on 2222 closed (ops and its key kept)']);
-    expect(vmHost_owed({ ...built, host: { ports: [80, 443, 2222], ssh: door } } as VmRecord, { ...SPEC, ssh: { port: 2223, user: 'admin', key: 'ssh-ed25519 BBB', on: true } })).toEqual(['public SSH moved 2222 → 2223', "public SSH's user ops → admin", "admin's SSH key replaced"]);
-    expect(vmHost_owed(built, { ...SPEC, open: [80, 443, 8080] })).toEqual(['its firewall admits 80,443,8080']);
-    expect(vmHost_owed(built, { ...SPEC, open: [] })).toEqual(['its firewall admits no port']);
+    expect(vmHost_owed({ ...built, host: { ports: [80, 443, 2222], ssh: door } } as VmRecord, { ...SPEC, ssh: { port: 2223, user: 'admin', key: 'ssh-ed25519 BBB', on: true } })).toEqual(['public SSH moved 2222 → 2223', "public SSH user ops → admin", "admin's SSH key replaced"]);
+    expect(vmHost_owed(built, { ...SPEC, open: [80, 443, 8080] })).toEqual(['its firewall allows 80,443,8080']);
+    expect(vmHost_owed(built, { ...SPEC, open: [] })).toEqual(['its firewall allows no port']);
     expect(vmHost_owed({ name: 'store' } as VmRecord, SPEC)).toEqual([]);
     expect(vmHost_owed(built, SPEC)).toEqual([]);
   });
@@ -276,12 +276,12 @@ describe('vm, over the fake cloud', () => {
   };
 
   it('declares protected, says unchanged on the same line, and the change on a different one', async () => {
-    expect(plain((await vm_run(context, ['new', 'store', ...STORE_LINE])).rendered)).toBe('store: declared, 2 vCPU · 8 GiB · disk 50 GB · data 50 GB (daily backups) · ubuntu-26.04 · open 80,443 · on scratch, in us-ashburn-1; protected; vm build store builds it\nkept in the tenancy: every session reads this declaration\n');
+    expect(plain((await vm_run(context, ['new', 'store', ...STORE_LINE])).rendered)).toBe('store: declared, 2 vCPU · 8 GiB · disk 50 GB · data 50 GB (daily backups) · ubuntu-26.04 · open 80,443 · on scratch, in us-ashburn-1; protected; vm build store builds it\nsaved in the tenancy, so every session sees this declaration\n');
     // Unchanged, a MANAGE session still keeps the declaration in the tenancy (one made at READ reaches it this way).
-    expect(plain((await vm_run(context, ['new', 'store', ...STORE_LINE])).rendered)).toBe('store: unchanged\nkept in the tenancy: every session reads this declaration\n');
+    expect(plain((await vm_run(context, ['new', 'store', ...STORE_LINE])).rendered)).toBe('store: unchanged\nsaved in the tenancy, so every session sees this declaration\n');
     // The status carries the same rows as a model, for a surface's tile, from the records alone.
     expect((await vm_run(context, ['status'])).model).toMatchObject({ kind: 'stratus.vm.status', data: { vms: [{ name: 'store', state: 'declared', region: 'us-ashburn-1', spec: { vcpu: 2, memory: 8, net: 'scratch' }, address: null, inside: null, protected: true, built: null, chris: null }] } });
-    expect(plain((await vm_run(context, ['new', 'store', '--memory', '16'])).rendered)).toBe('store: memory 8 → 16\nkept in the tenancy: every session reads this declaration\n');
+    expect(plain((await vm_run(context, ['new', 'store', '--memory', '16'])).rendered)).toBe('store: memory 8 → 16\nsaved in the tenancy, so every session sees this declaration\n');
     expect(store.record_read('store')?.protected).toBe(true);
     expect((await vm_run(context, ['new', 'Store', ...STORE_LINE])).renderedErr).toContain('a VM\'s name is a hostname');
   });
@@ -290,7 +290,7 @@ describe('vm, over the fake cloud', () => {
     expect(plain((await vm_run(context, ['cost'])).rendered)).toContain('no VM declared');
     const lone = await vm_run(context, ['cost', 'blt', '--vcpu', '2', '--memory', '8', '--disk', '50', '--data', '50', '--data-backup', 'daily', '--os', 'ubuntu-26.04']);
     // The first price reads the price list and says so; the session keeps it, so no later price says it again.
-    expect(plain(lone.rendered)).toBe('read Oracle\'s price list, kept for this session: every price after this is worked out here\nblt (not declared): 2 vCPU · 8 GiB · disk 50 GB · data 50 GB (daily backups): $0.052 an hour, $37.83 a month (the data alone, kept after a teardown: $0.003 an hour, $2.13 a month)\n');
+    expect(plain(lone.rendered)).toBe('read Oracle\'s price list and saved it for this session; later prices are worked out from it\nblt (not declared): 2 vCPU · 8 GiB · disk 50 GB · data 50 GB (daily backups): $0.052 an hour, $37.83 a month (the data alone, kept after a teardown: $0.003 an hour, $2.13 a month)\n');
     // The model under the text: a surface prices a step from it as its levers move.
     expect(lone.model).toMatchObject({ kind: 'stratus.vm.cost', data: { vms: [{ name: 'blt', declared: false, spec: { vcpu: 2, memory: 8, data: 50 }, changes: [], before: null }], pricesRead: '2026-11-04T23:00:00.000Z' } });
     expect((lone.model?.data as { vms: Array<{ cost: { currency: string } }> }).vms[0]?.cost.currency).toBe('USD');
@@ -341,7 +341,7 @@ describe('vm, over the fake cloud', () => {
     surface.answers = ['n'];
     const built = await vm_run(context, ['build', 'store']);
     const said: string = plain(built.rendered);
-    expect(said).toContain('vm build store: what is declared was not kept in the tenancy first (HTTP 502); the machine\'s apply keeps it again\n');
+    expect(said).toContain('vm build store: the declaration could not be saved to the tenancy first (HTTP 502); the machine\'s apply tries again\n');
     // The build went on to its plan and its question.
     expect(surface.asked.at(-1)).toContain('vm build store: data 3 to create');
     expect(said).toContain('stopped before the apply');
@@ -370,7 +370,7 @@ describe('vm, over the fake cloud', () => {
     surface.answers = ['n'];
     const built: CommandEnvelope = await vm_run(reading, ['build', 'store']);
     expect(thrown).toBe(1);
-    expect(plain(built.rendered)).toContain('vm build store: what is declared was not kept in the tenancy first (no status); the machine\'s apply keeps it again\n');
+    expect(plain(built.rendered)).toContain('vm build store: the declaration could not be saved to the tenancy first (no status); the machine\'s apply tries again\n');
     expect(`${built.rendered ?? ''}${built.renderedErr ?? ''}`).not.toContain('SENTINEL');
     // The build went on to its plan and its question, once.
     expect(surface.asked.filter((asked: string): boolean => asked.startsWith('vm build store: data 3 to create'))).toHaveLength(1);
@@ -383,14 +383,14 @@ describe('vm, over the fake cloud', () => {
     if (context.builder !== null) context.builder.keep_write = async (kept: { content: string }): Promise<void> => { throw new Error(`could not store SENTINEL-ECHOED ${kept.content.slice(0, 40)}`); };
     surface.answers = ['n'];
     const echoed = await vm_run(context, ['build', 'store']);
-    expect(plain(echoed.rendered)).toContain('was not kept in the tenancy first (no status)');
+    expect(plain(echoed.rendered)).toContain('could not be saved to the tenancy first (no status)');
     expect(`${echoed.rendered ?? ''}${echoed.renderedErr ?? ''}`).not.toContain('SENTINEL-ECHOED');
     expect(surface.asked.at(-1)).toContain('vm build store: data 3 to create');
     // A kept record that is not JSON: the parser's own error would quote a piece of it.
     world.kept.set('mise-vm-store', 'SENTINEL-KEPT-SECRET{not json');
     surface.answers = ['n'];
     const malformed = await vm_run(context, ['build', 'store']);
-    expect(plain(malformed.rendered)).toContain('was not kept in the tenancy first (mise-vm-store: the tenancy\'s secret is not a readable record)');
+    expect(plain(malformed.rendered)).toContain('could not be saved to the tenancy first (mise-vm-store: the tenancy\'s secret is not a readable record)');
     expect(`${malformed.rendered ?? ''}${malformed.renderedErr ?? ''}`).not.toContain('SENTINEL-KEPT');
     expect(surface.asked.at(-1)).toContain('vm build store: data 3 to create');
   });
@@ -402,7 +402,7 @@ describe('vm, over the fake cloud', () => {
     expect(built.renderedErr ?? '').toBe('');
     // The declaration it applies is written already, and the free stack its plan made; the machine, planned once its data stands, is asked apart.
     expect(surface.asked).toEqual([
-      'vm build store: data 3 to create, 0 to change, 0 to destroy; machine planned once its data stands (2 vCPU, 8 GiB, disk 50 GB). It bills $37.83 a month ($0.052 an hour). A NO builds nothing; the declaration stays written. Made to plan it, free, and kept on a NO: its data stack fake-stack-vmData-store. Continue? [y/N]',
+      'vm build store: data 3 to create, 0 to change, 0 to destroy; machine planned once its data volume is built (2 vCPU, 8 GiB, disk 50 GB). It bills $37.83 a month ($0.052 an hour). A NO builds nothing; the declaration stays written. Already made, free, for the plan, and kept if you answer no: its data stack fake-stack-vmData-store. Continue? [y/N]',
       'vm build store: its data stands; now the machine: 3 to create, 0 to change, 0 to destroy (2 vCPU, 8 GiB, disk 50 GB). It bills $0.052 an hour, $37.83 a month (the data alone, kept after a teardown: $0.003 an hour, $2.13 a month) with its data. A NO makes no machine: its data stays, billing $0.003 an hour, $2.13 a month, until vm teardown store --all. Continue? [y/N]',
     ]);
     expect(plain(built.rendered)).toContain('store  built  protected');
@@ -415,7 +415,7 @@ describe('vm, over the fake cloud', () => {
     expect(existsSync(join(store.folder_derive('store'), 'ssh', 'known_hosts'))).toBe(false);
     expect(world.moduleStacks.get('fake-stack-vmMachine-store')?.applied?.['sshPublicKey']).toMatch(/^ssh-ed25519 \S+ stratus-store$/);
     surface.asked = [];
-    expect(plain((await vm_run(context, ['build', 'store'])).rendered)).toBe('store: built, and the plan reads nothing to do\n');
+    expect(plain((await vm_run(context, ['build', 'store'])).rendered)).toBe('store: built; the plan has nothing to do\n');
     expect(surface.asked).toEqual([]);
   });
 
@@ -466,7 +466,7 @@ describe('vm, over the fake cloud', () => {
     expect(lines[0]?.input).toContain('Port 2222');
     expect(store.record_read('store')?.host).toEqual({ ports: [80, 443, 2222], ssh: { port: 2222, user: 'ops', key, on: true } });
     // Nothing owed: nothing asked, nothing run.
-    expect(plain((await vm_run(reaching, ['build', 'store'])).rendered)).toBe('store: built, and the plan reads nothing to do\n');
+    expect(plain((await vm_run(reaching, ['build', 'store'])).rendered)).toBe('store: built; the plan has nothing to do\n');
     expect(lines).toHaveLength(1);
     // Closed: the port leaves the group and the machine; the user and the key are kept.
     await vm_run(reaching, ['new', 'store', '--ssh', 'off']);
@@ -480,7 +480,7 @@ describe('vm, over the fake cloud', () => {
   it('asks before any apply, naming the free stack its plan made, and a no makes nothing that bills', async () => {
     await vm_run(context, ['new', 'store', ...STORE_LINE]);
     surface.answers = ['n'];
-    expect(plain((await vm_run(context, ['build', 'store'])).rendered)).toContain('stopped before the apply; nothing was built (the declaration stands as written; made to plan it, free: its data stack fake-stack-vmData-store; vm build store plans and asks again)');
+    expect(plain((await vm_run(context, ['build', 'store'])).rendered)).toContain('stopped before the apply; nothing was built (the declaration is kept as written; made, free, for the plan: its data stack fake-stack-vmData-store; vm build store plans and asks again)');
     expect(world.moduleStacks.get('fake-stack-vmData-store')?.applied).toBeNull();
     expect(world.moduleStacks.has('fake-stack-vmMachine-store')).toBe(false);
   });
@@ -515,11 +515,11 @@ describe('vm, over the fake cloud', () => {
     const failing: VmCommandContext = { ...context, remote_open: async () => ({ run: async () => ({ code: 1, stdout: '', stderr: 'resize2fs: busy' }) }) };
     await vm_run(failing, ['new', 'store', '--data', '120']);
     surface.answers = ['y'];
-    expect((await vm_run(failing, ['build', 'store'])).renderedErr).toContain('vm build: store: the disks grew, their filesystems did not: vm-store-grow: failed: growing /srv/data: resize2fs: busy (vm build store grows them again)');
+    expect((await vm_run(failing, ['build', 'store'])).renderedErr).toContain('vm build: store: the disks grew but their filesystems did not: vm-store-grow: failed: growing /srv/data: resize2fs: busy (vm build store tries again)');
     expect(store.record_read('store')?.growOwed).toEqual({ boot: false, data: true });
     // The data volume grew alone (no machine applied): the build is still done for what was declared.
     expect(store.record_read('store')?.builtSpec).toMatchObject({ data: 120, disk: 80, vcpu: 4 });
-    expect(plain((await vm_run(resizing, ['build', 'store'])).rendered)).toContain('store: the plan reads nothing to do; growing the filesystems a build left ungrown');
+    expect(plain((await vm_run(resizing, ['build', 'store'])).rendered)).toContain('store: the plan has nothing to do; growing the filesystems an earlier build did not grow');
     expect(store.record_read('store')?.growOwed).toBeUndefined();
     // A shrink and a new OS (a new machine) are refused unless asked by name.
     await vm_run(resizing, ['new', 'store', '--os', 'ubuntu-24.04']);
@@ -587,20 +587,20 @@ describe('vm, over the fake cloud', () => {
     expect((await vm_run(context, ['teardown', 'store'])).renderedErr).toBe('vm teardown: store: protected (vm protect store off)\n');
     const lines = new Map(lineStatusProviders_make({ nets, vms: store }).map((provider) => [provider.verb, provider]));
     // The lock and teardown lines stand as the record and the tenancy say, never 'no verb reads it'.
-    expect(await lines.get('vm')?.read(['vm', 'protect', 'store', 'off'])).toEqual({ state: 'ready', detail: expect.stringMatching(/^protected now \(kept in the tenancy, set \d{4}-\d\d-\d\d \d\d:\d\d UTC\); this line lifts the lock \(the teardown after it still asks\)$/) });
+    expect(await lines.get('vm')?.read(['vm', 'protect', 'store', 'off'])).toEqual({ state: 'ready', detail: expect.stringMatching(/^protected now \(kept in the tenancy, set \d{4}-\d\d-\d\d \d\d:\d\d UTC\); this line removes the protection \(the teardown after it still asks first\)$/) });
     expect(await lines.get('vm')?.read(['vm', 'teardown', 'store'])).toMatchObject({ state: 'not yet', detail: expect.stringContaining('protected (vm protect store off first)') });
-    expect(plain((await vm_run(context, ['protect', 'store', 'off'])).rendered)).toBe('store: unprotected: vm teardown store may remove it\nkept in the tenancy: every session reads this lock\n');
+    expect(plain((await vm_run(context, ['protect', 'store', 'off'])).rendered)).toBe('store: unprotected: vm teardown store may remove it\nsaved in the tenancy, so every session sees it\n');
     expect(await lines.get('vm')?.read(['vm', 'protect', 'store', 'off'])).toEqual({ state: 'done', detail: expect.stringMatching(/^unprotected \(kept in the tenancy, set .* UTC\)$/) });
     surface.answers = ['y'];
-    expect(plain((await vm_run(context, ['teardown', 'store'])).rendered)).toBe('store: its machine is gone; its data and address stay (vm build store makes the machine again over them)\n');
+    expect(plain((await vm_run(context, ['teardown', 'store'])).rendered)).toBe('store: its machine is gone; its data and address stay (vm build store rebuilds the machine on them)\n');
     expect(surface.asked.at(-1)).toContain('keep its data volume, backups and address 203.0.113.10 ($0.003 an hour, $2.13 a month)');
     expect([requests.at(-1)?.purpose, requests.at(-1)?.subject]).toEqual(['stratus.vm.teardown.machine', { vm: 'store' }]);
     expect(world.removed).toEqual(['stack fake-stack-vmMachine-store']);
     // Each part is a step on the record, the state shown as each began and ended: the machine gone, the data kept.
-    expect(store.record_read('store')?.teardown?.steps).toMatchObject({ machine: { state: 'done', started: expect.any(String), ended: expect.any(String) }, data: { state: 'kept', note: expect.stringContaining('stay') } });
+    expect(store.record_read('store')?.teardown?.steps).toMatchObject({ machine: { state: 'done', started: expect.any(String), ended: expect.any(String) }, data: { state: 'kept', note: expect.stringContaining('kept: the data volume') } });
     await vm_run(context, ['status']);
     expect(await lines.get('vm')?.read(['vm', 'teardown', 'store'])).toMatchObject({ state: 'done', detail: expect.stringMatching(/^its machine is gone \(read from the tenancy \d\d:\d\d UTC\)$/) });
-    expect(await lines.get('vm')?.read(['vm', 'teardown', 'store', '--all'])).toMatchObject({ state: 'ready', detail: expect.stringContaining('its machine is gone; its data stands') });
+    expect(await lines.get('vm')?.read(['vm', 'teardown', 'store', '--all'])).toMatchObject({ state: 'ready', detail: expect.stringContaining('its machine is gone; its data remains') });
     const row = ((await vm_run(context, ['status'])).model as { data: { vms: Array<{ name: string; retired?: boolean; teardown?: { steps: Array<{ name: string; state: string }> } | null }> } }).data.vms.find((one) => one.name === 'store');
     expect(row?.teardown?.steps.map((one) => `${one.name}:${one.state}`)).toEqual(['machine:done', 'data:kept']);
     // What the teardown keeps by its own default is kept on purpose: the machine with only its data left is retired.
@@ -613,7 +613,7 @@ describe('vm, over the fake cloud', () => {
     expect(plain((await vm_run(context, ['teardown', 'store', '--all'])).rendered)).toContain('stor is not store: nothing removed');
     expect([requests.at(-1)?.purpose, requests.at(-1)?.subject]).toEqual(['stratus.vm.teardown', { vm: 'store' }]);
     surface.answers = ['store'];
-    expect(plain((await vm_run(context, ['teardown', 'store', '--all'])).rendered)).toBe('store: torn down whole; its spec stays (vm build store builds it again, empty)\n');
+    expect(plain((await vm_run(context, ['teardown', 'store', '--all'])).rendered)).toBe('store: torn down completely; its spec stays (vm build store builds it again, empty)\n');
     expect(world.removed.slice(-2)).toEqual(['stack fake-stack-vmMachine-store', 'stack fake-stack-vmData-store']);
     expect(store.record_read('store')?.teardown?.steps['data']?.state).toBe('done');
     expect(store.record_read('store')).toMatchObject({ gone: expect.any(String) });
@@ -678,7 +678,7 @@ describe('vm, over the fake cloud', () => {
     // Torn down whole from either host, the tenancy's keep goes with it, and the other host's cache says so.
     await vm_run(there, ['protect', 'store', 'off']);
     surface.answers = ['store'];
-    expect(plain((await vm_run(there, ['teardown', 'store', '--all'])).rendered)).toContain('store: torn down whole');
+    expect(plain((await vm_run(there, ['teardown', 'store', '--all'])).rendered)).toContain('store: torn down completely');
     expect(world.kept.has('mise-vm-store')).toBe(false);
     await vm_run(context, ['status']);
     expect(store.record_read('store')).toMatchObject({ gone: expect.any(String) });
@@ -690,10 +690,10 @@ describe('vm, over the fake cloud', () => {
     const third: VmCommandContext = { ...context, store: new VmStore(join(root, 'vms-third')), nets: new NetStore(join(root, 'nets-third')) };
     const keyless = ((await vm_run(third, ['status'])).model as { data: { vms: Array<{ name: string; keyless?: boolean }> } }).data.vms.find((one) => one.name === 'old');
     expect(keyless?.keyless).toBe(true);
-    expect((await vm_run(third, ['build', 'old'])).renderedErr).toContain('vm build: old: the tenancy keeps no SSH key for it, and this host holds none');
+    expect((await vm_run(third, ['build', 'old'])).renderedErr).toContain('vm build: old: the tenancy has no SSH key for it, and neither does this host');
     // A VM made outside stratus is read, never taken over.
     seen.instances = [{ name: 'lab-box', id: 'ocid1.instance.lab', state: 'running', region: 'us-ashburn-1', created: '', tags: {}, raw: {}, shape: 'VM.Standard.E5.Flex', zone: 'AD-1', ips: ['10.0.0.9'], vcpus: 2, memoryGib: 8, containerId: built.placeId as string }];
-    expect((await vm_run(there, ['protect', 'lab-box', 'off'])).renderedErr).toContain('vm protect: lab-box: made outside stratus (no mise-service tag): stratus acts only on what it built');
+    expect((await vm_run(there, ['protect', 'lab-box', 'off'])).renderedErr).toContain('vm protect: lab-box: made outside stratus (no mise-service tag): stratus only changes what it built');
   });
 
   it('keeps a declaration in the tenancy from a MANAGE session, so another host reads it declared and not built; at READ it stays here and says so', async () => {
@@ -701,7 +701,7 @@ describe('vm, over the fake cloud', () => {
     surface.answers = ['y', 'y'];
     await vm_run(context, ['build', 'store']);
     // A bigger disk declared here reaches the vault with when it was declared.
-    expect(plain((await vm_run(context, ['new', 'store', '--disk', '180'])).rendered)).toContain('disk 50 → 180; built: vm build store plans the change and asks\nkept in the tenancy: every session reads this declaration');
+    expect(plain((await vm_run(context, ['new', 'store', '--disk', '180'])).rendered)).toContain('disk 50 → 180; already built: vm build store plans the change and asks first\nsaved in the tenancy, so every session sees this declaration');
     expect(JSON.parse(world.kept.get('mise-vm-store') as string).declared).toMatchObject({ spec: { disk: 180 } });
     // Another host reads the store whole from the tenancy: built at 50, declared 180, and its build line says what a build would change.
     const there: VmCommandContext = { ...context, store: new VmStore(join(root, 'vms-there')), nets: new NetStore(join(root, 'nets-there')) };
@@ -727,7 +727,7 @@ describe('vm, over the fake cloud', () => {
     expect(there.store.spec_read('store')).toMatchObject({ spec: { disk: 200 } });
     // At READ a declaration stays on this host and says so; the vault keeps the last one a MANAGE session made.
     (surface.capabilities as { tasks?: boolean }).tasks = false;
-    expect(plain((await vm_run(context, ['new', 'store', '--disk', '220'])).rendered)).toContain('kept on this host only: a session with the tasks tier keeps it in the tenancy');
+    expect(plain((await vm_run(context, ['new', 'store', '--disk', '220'])).rendered)).toContain('kept on this host only; to keep it in the tenancy, run vm new again');
     expect(JSON.parse(world.kept.get('mise-vm-store') as string).declared.spec.disk).toBe(200);
     (surface.capabilities as { tasks?: boolean }).tasks = true;
     // Two keeps as one: each part from whichever holds it, the newer declaration of the two.
@@ -743,7 +743,7 @@ describe('vm, over the fake cloud', () => {
     const there: VmCommandContext = { ...context, store: new VmStore(join(root, 'vms-there')), nets: new NetStore(join(root, 'nets-there')) };
     await vm_run(there, ['status']);
     // Lifted here, the vault keeps it with when; the other host reads it lifted on its next listing.
-    expect(plain((await vm_run(context, ['protect', 'store', 'off'])).rendered)).toContain('kept in the tenancy: every session reads this lock');
+    expect(plain((await vm_run(context, ['protect', 'store', 'off'])).rendered)).toContain('saved in the tenancy, so every session sees it');
     expect(JSON.parse(world.kept.get('mise-vm-store') as string).lock).toEqual({ protected: false, at: expect.any(String) });
     const row = async (): Promise<{ protected: boolean; lock?: { at: string; kept: boolean } } | undefined> =>
       ((await vm_run(there, ['status'])).model as { data: { vms: Array<{ name: string; protected: boolean; lock?: { at: string; kept: boolean } }> } }).data.vms.find((one) => one.name === 'store');
@@ -758,7 +758,7 @@ describe('vm, over the fake cloud', () => {
     // At READ the lock is this host's alone, and the line and the listing say so.
     (surface.capabilities as { tasks?: boolean }).tasks = false;
     await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(plain((await vm_run(there, ['protect', 'store', 'off'])).rendered)).toContain('kept on this host only: a session with the tasks tier keeps the lock in the tenancy');
+    expect(plain((await vm_run(there, ['protect', 'store', 'off'])).rendered)).toContain('kept on this host only; to keep the lock in the tenancy, run vm protect again');
     expect(JSON.parse(world.kept.get('mise-vm-store') as string).lock.protected).toBe(true);
     expect(await row()).toMatchObject({ protected: false, lock: { kept: false } });
     (surface.capabilities as { tasks?: boolean }).tasks = true;
@@ -789,7 +789,7 @@ describe('vm, over the fake cloud', () => {
     world.kept.set('mise-vm-store', JSON.stringify({ ...keep, vm: 'store', lock: { protected: true, at: '2099-01-01T00:00:00.000Z' }, declared: { spec: { ...spec, vcpu: 0 }, at: '2099-01-01T00:00:00.000Z' } }));
     const asked: number = requests.length;
     surface.answers = ['y', 'store'];
-    expect((await vm_run(context, ['teardown', 'store'])).renderedErr).toMatch(/^vm teardown: store: mise-vm-store: the tenancy's secret is not a VM's keep \(declared\.spec: vcpu /);
+    expect((await vm_run(context, ['teardown', 'store'])).renderedErr).toMatch(/^vm teardown: store: mise-vm-store: the tenancy's secret is not a VM record \(declared\.spec: vcpu /);
     expect(requests.length).toBe(asked);
     expect(store.record_read('store')?.machineStackRef).toBeDefined();
   });
@@ -809,7 +809,7 @@ describe('vm, over the fake cloud', () => {
     seen.stacks = [{ tagKey: 'mise-service', name: 'old', stack: { id: 'ocid1.ormstack.old', state: 'active', compartmentId: 'c' }, compartmentId: null, region: 'us-ashburn-1' }];
     await vm_run(context, ['new', 'mine', '--net', 'scratch', '--vcpu', '2', '--memory', '8', '--disk', '50', '--data', '50', '--os', 'ubuntu-26.04']);
     const status: CommandEnvelope = await vm_run(context, ['status']);
-    expect(status.rendered).toContain('store  found running  built by stratus, not kept in this session');
+    expect(status.rendered).toContain('store  found running  built by stratus, no record in this session');
     expect(status.rendered).toContain('lab-box  found stopped  made outside stratus');
     expect(status.rendered).toContain('old  found data only');
     expect(status.rendered).toContain('address  129.158.63.113');
@@ -876,16 +876,16 @@ describe('vm, over the fake cloud', () => {
     seen.instances = [];
     // vmTakeover_run direct error and data-only branches:
     seen.stacks = [{ tagKey: 'mise-service', name: 'placeless', stack: null, compartmentId: null, region: 'us-ashburn-1' }];
-    expect(await vmTakeover_run({ store, nets, driver: context.driver, builder: context.builder, region: 'us-ashburn-1' }, 'placeless')).toEqual({ error: 'placeless: the cloud does not say where it stands' });
+    expect(await vmTakeover_run({ store, nets, driver: context.driver, builder: context.builder, region: 'us-ashburn-1' }, 'placeless')).toEqual({ error: 'placeless: the cloud does not report its compartment' });
     seen.stacks = [{ tagKey: 'mise-service', name: 'orphan', stack: null, compartmentId: 'ocid1.compartment.orphan', region: 'us-ashburn-1' }];
-    expect(await vmTakeover_run({ store, nets, driver: context.driver, builder: null, region: 'us-ashburn-1' }, 'orphan')).toEqual({ error: "orphan: this cloud cannot read a VM's stacks back" });
+    expect(await vmTakeover_run({ store, nets, driver: context.driver, builder: null, region: 'us-ashburn-1' }, 'orphan')).toEqual({ error: "orphan: this cloud cannot read a VM's stacks" });
     world.moduleStacks.set('s-orphan-d', { module: 'vmData', owner: 'orphan', tag: 'mise-service', placeId: 'ocid1.compartment.orphan', planned: {}, applied: {} });
-    expect(await vmTakeover_run({ store, nets, driver: context.driver, builder: context.builder, region: 'us-ashburn-1' }, 'orphan')).toEqual({ error: 'orphan: its network is not found (no mise-net tag on its place)' });
+    expect(await vmTakeover_run({ store, nets, driver: context.driver, builder: context.builder, region: 'us-ashburn-1' }, 'orphan')).toEqual({ error: 'orphan: its network was not found (no mise-net tag on its compartment)' });
     seen.stacks.push({ tagKey: 'mise-net', name: 'badnet', stack: null, compartmentId: 'ocid1.compartment.orphan', region: 'us-ashburn-1' } as never);
     const netFirstDriver = Object.assign(Object.create(context.driver) as CloudDriver, {
       clusters_find: async (tagKey: string, reg: string) => tagKey === 'mise-net' ? [{ name: 'badnet', stack: null, compartmentId: 'ocid1.compartment.orphan', region: reg }] : context.driver.clusters_find(tagKey, reg),
     });
-    expect(await vmTakeover_run({ store, nets, driver: netFirstDriver, builder: context.builder, region: 'us-ashburn-1' }, 'orphan')).toEqual({ error: 'orphan: the network badnet: no stack of it was found in its place' });
+    expect(await vmTakeover_run({ store, nets, driver: netFirstDriver, builder: context.builder, region: 'us-ashburn-1' }, 'orphan')).toEqual({ error: 'orphan: the network badnet: no stack for it was found in its compartment' });
     const dataOnlyTook = await vmTakeover_run({ store, nets, driver: context.driver, builder: context.builder, region: 'us-ashburn-1' }, 'store');
     expect('taken' in dataOnlyTook && dataOnlyTook.taken.builtSpec).toMatchObject({ vcpu: 2, memory: 8, dataBackup: 'daily', os: 'ubuntu-26.04' });
     world.moduleStacks.set('fake-stack-vmData-store', { module: 'vmData', owner: 'store', tag: 'mise-service', placeId: place, planned: {}, applied: { dataBackup: 'none' } });
@@ -898,9 +898,9 @@ describe('vm, over the fake cloud', () => {
     const unpriced: VmCommandContext = { ...context, driver: { ...context.driver, prices_list: async (): Promise<never> => { throw new Error('no prices'); } } as unknown as CloudDriver };
     expect(plain((await vm_run(unpriced, ['cost', 'store'])).rendered)).toContain('store: 2 vCPU · 8 GiB · disk 50 GB · data 50 GB (daily backups): not priced (the cloud gave no list price for its shape or storage)\n');
     const unsearched: VmCommandContext = { ...context, driver: { ...context.driver, instances_find: async (): Promise<never> => { throw new Error('no search'); } } as unknown as CloudDriver };
-    expect(plain((await vm_run(unsearched, ['cost'])).rendered)).toContain('the tenancy was not searched (no search): what runs is as last read\n');
+    expect(plain((await vm_run(unsearched, ['cost'])).rendered)).toContain('could not search the tenancy (no search): showing what ran at the last read\n');
     const offline: VmCommandContext = { ...context, region: (): null => null };
-    expect(plain((await vm_run(offline, ['cost'])).rendered)).toContain('not connected: what runs was not read\n');
+    expect(plain((await vm_run(offline, ['cost'])).rendered)).toContain('not connected: could not read what runs\n');
   });
 
   it('with nothing to plan but the machine\'s own setup owed, asks; a no leaves the machine as it is, a yes sets it up', async () => {
@@ -913,7 +913,7 @@ describe('vm, over the fake cloud', () => {
     surface.asked = [];
     surface.answers = ['n'];
     const declined: CommandEnvelope = await vm_run(reaching, ['build', 'store']);
-    expect(surface.asked).toEqual(['vm build store: its firewall admits 80,443. Nothing bills. A NO changes nothing on the machine. Continue? [y/N]']);
+    expect(surface.asked).toEqual(['vm build store: its firewall allows 80,443. Nothing bills. A NO changes nothing on the machine. Continue? [y/N]']);
     // Its own purpose: it acts on the machine and bills nothing, so no surface draws it in the billing tone.
     expect([requests.at(-1)?.purpose, requests.at(-1)?.subject]).toEqual(['stratus.vm.build.host', { vm: 'store' }]);
     expect(plain(declined.rendered)).toBe('stopped before setting the machine up; nothing changed on it (vm build store asks again)\n');
@@ -928,15 +928,15 @@ describe('vm, over the fake cloud', () => {
   it('refuses a verb it does not have, by name', async () => {
     expect((await vm_run(context, ['restart', 'store'])).renderedErr).toContain("vm: unexpected operand 'store'");
     expect(plain((await vm_run(context, ['constructor'])).rendered)).toContain('no VMs here or in the tenancy');
-    expect((await vm_run(context, ['BadVerb'])).renderedErr).toContain('not a verb');
+    expect((await vm_run(context, ['BadVerb'])).renderedErr).toContain('neither a verb');
     expect(plain((await vm_run({ ...context, region: () => null }, ['status'])).rendered)).toContain('the tenancy was not searched for VMs (not connected)');
     expect(plain((await vm_run(context, ['status'])).rendered)).toBe('no VMs here or in the tenancy: vm new <name> --net <network> --vcpu … declares one\n');
     expect((await vm_run(context, ['new', 'store', '--vcpu', '2'])).renderedErr).toBe('vm new: --net <network> is needed (net new declares one)\n');
-    expect((await vm_run({ ...context, region: () => null }, ['new', 'store', ...STORE_LINE])).renderedErr).toBe("vm new: not connected: the region a VM is built in is the session's\n");
+    expect((await vm_run({ ...context, region: () => null }, ['new', 'store', ...STORE_LINE])).renderedErr).toBe("vm new: not connected: a VM is built in the session's region\n");
     const errDriver = { ...context.driver, instances_find: async (): Promise<never> => { throw new Error('search err'); } } as unknown as CloudDriver;
-    expect((await vm_run({ ...context, driver: errDriver }, ['new', 'store', ...STORE_LINE])).renderedErr).toBe('vm new: store: the tenancy was not searched (search err): refusing, a VM by that name may already run\n');
+    expect((await vm_run({ ...context, driver: errDriver }, ['new', 'store', ...STORE_LINE])).renderedErr).toBe('vm new: store: could not search the tenancy (search err); refused, since a VM by that name may already exist\n');
     const strErrDriver = { ...context.driver, instances_find: async (): Promise<never> => { throw 'raw search err'; } } as unknown as CloudDriver;
-    expect((await vm_run({ ...context, driver: strErrDriver }, ['new', 'store', ...STORE_LINE])).renderedErr).toBe('vm new: store: the tenancy was not searched (raw search err): refusing, a VM by that name may already run\n');
+    expect((await vm_run({ ...context, driver: strErrDriver }, ['new', 'store', ...STORE_LINE])).renderedErr).toBe('vm new: store: could not search the tenancy (raw search err); refused, since a VM by that name may already exist\n');
     expect(plain((await vm_run({ ...context, driver: errDriver }, ['status'])).rendered)).toContain('the tenancy was not searched for VMs (search err)');
     expect(plain((await vm_run({ ...context, driver: strErrDriver }, ['status'])).rendered)).toContain('the tenancy was not searched for VMs (raw search err)');
     const untaggedCollisionDriver = {
@@ -957,7 +957,7 @@ describe('vm, over the fake cloud', () => {
     ]);
     store.record_update('store', (rec): void => { delete rec.teardown; });
     const badSpecStore = Object.assign(Object.create(store) as VmStore, { spec_read: () => ({ error: 'bad yaml' }) });
-    expect(plain((await vm_run({ ...context, store: badSpecStore }, ['status'])).rendered)).toContain('spec.yaml does not read');
+    expect(plain((await vm_run({ ...context, store: badSpecStore }, ['status'])).rendered)).toContain('spec.yaml cannot be read');
     expect(plain((await vm_run({ ...context, store: badSpecStore }, ['cost'])).rendered)).toContain('its spec cannot be read');
     // Unpriced cost change and runs not priced:
     const unpricedDriver = { ...context.driver, prices_list: async (): Promise<never> => { throw new Error('no prices'); } } as unknown as CloudDriver;
@@ -969,7 +969,7 @@ describe('vm, over the fake cloud', () => {
     expect((await vm_run({ ...context, builder: null }, ['build', 'store'])).renderedErr).toBe('vm build: this cloud builds nothing yet\n');
     expect((await vm_run(context, ['teardown', 'nope'])).renderedErr).toContain('nope: no such VM');
     expect(plain((await vm_run(context, ['teardown', 'store', '--all'])).rendered)).toBe('store: nothing of it is built\n');
-    expect(plain((await vm_run(context, ['teardown', 'store'])).rendered)).toBe('store: nothing of it but its kept data is built (vm teardown --all takes that)\n');
+    expect(plain((await vm_run(context, ['teardown', 'store'])).rendered)).toBe('store: only its kept data is built (vm teardown --all removes that)\n');
     // Shell error paths:
     (surface.capabilities as { engineProcesses?: boolean }).engineProcesses = true;
     expect((await vm_run(context, ['shell', 'nope'])).renderedErr).toContain('nope: no such VM');

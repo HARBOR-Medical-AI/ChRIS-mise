@@ -352,8 +352,8 @@ function scriptsTile_make(hooks: StratusTileHooks, scripts: ScriptSeen[]): Launc
     key: 'scripts', name: 'SCRIPTS', hue: '--harvestgold', numeral: '',
     figures: [
       { text: scripts.length === 0 ? 'NONE' : `${scripts.length} SCRIPT${scripts.length === 1 ? '' : 'S'}` },
-      ...(scripts.some((script: ScriptSeen): boolean => script.running !== null) ? [{ text: 'A STEP RUNS' }] : []),
-      ...(scripts.some((script: ScriptSeen): boolean => /CHANGED/.test(script.standing)) ? [{ text: 'CHANGED UNDER A BUILD', errored: true }] : []),
+      ...(scripts.some((script: ScriptSeen): boolean => script.running !== null) ? [{ text: 'A STEP IS RUNNING' }] : []),
+      ...(scripts.some((script: ScriptSeen): boolean => /CHANGED/.test(script.standing)) ? [{ text: 'CHANGED SINCE BUILT', errored: true }] : []),
     ],
     rows: scripts.slice(0, 6).map((script: ScriptSeen): LauncherRow => ({
       text: `${scriptName_derive(script.path)}  ${script.source.toUpperCase()}  ${script.standing}`,
@@ -440,7 +440,7 @@ export function stratusTiles_make(hooks: StratusTileHooks): () => Promise<TileCo
       beforeFiles: [domainsTile, scriptsTile],
       afterFiles: [capacityTile],
       afterPanes: [],
-      about: { files: { text: 'Your home: the clusters this session knows, each a folder of its spec, settings, state and steps.' } },
+      about: { files: { text: 'Your home folder: one folder per cluster this session knows, holding its spec, settings, state and steps.' } },
     };
   };
 }

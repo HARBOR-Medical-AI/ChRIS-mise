@@ -173,8 +173,8 @@ export async function clusterNew_run(context: BuildCommandContext, name: string,
   if (named !== undefined && zones.length > 0 && !zones.includes(named)) return envelope_error('', undefined, `cluster new: --base-domain ${named}: no such zone in the tenancy (${zones.join(', ')})\n`);
   const baseDomain: string | null = named ?? baseDomain_default(context, zones);
   if (baseDomain === null) {
-    const why: string = zones.length === 0 ? 'the tenancy holds no DNS zone to find' : `the tenancy holds ${zones.length}: ${zones.join(', ')}`;
-    return envelope_error('', undefined, `cluster new: --base-domain <zone> is needed: the DNS zone the cluster's names live under (${why})\n`);
+    const why: string = zones.length === 0 ? 'the tenancy has no DNS zone' : `the tenancy has ${zones.length}: ${zones.join(', ')}`;
+    return envelope_error('', undefined, `cluster new: --base-domain <zone> is needed: the DNS zone for the cluster's names (${why})\n`);
   }
   const sized = specOptions_apply(SPEC_DEFAULT, sizingOptions_pick(options));
   const compartmentId: string | undefined = options.get('--compartment');
@@ -206,9 +206,9 @@ export async function clusterNew_run(context: BuildCommandContext, name: string,
 function clusterNew_replay(context: BuildCommandContext, kept: ClusterRecord, options: ReadonlyMap<string, string>): CommandEnvelope {
   const name: string = kept.name;
   const zone: string | undefined = options.get('--base-domain');
-  if (zone !== undefined && zone !== kept.baseDomain) return envelope_error('', undefined, `cluster new: ${name}: its names live under ${kept.baseDomain}; --base-domain ${zone} would be another cluster\n`);
+  if (zone !== undefined && zone !== kept.baseDomain) return envelope_error('', undefined, `cluster new: ${name}: its names are under ${kept.baseDomain}; --base-domain ${zone} would make it a different cluster\n`);
   const compartment: string | undefined = options.get('--compartment');
-  if (compartment !== undefined && compartment !== kept.compartmentId) return envelope_error('', undefined, `cluster new: ${name}: it lives in ${kept.compartmentId ?? 'a compartment of its own'}; --compartment ${compartment} would be another cluster\n`);
+  if (compartment !== undefined && compartment !== kept.compartmentId) return envelope_error('', undefined, `cluster new: ${name}: it is in ${kept.compartmentId ?? 'its own compartment'}; --compartment ${compartment} would make it a different cluster\n`);
   const keptSpec: ClusterSpec = context.store.spec_read(name)?.spec ?? SPEC_DEFAULT;
   const sized = specOptions_apply(keptSpec, sizingOptions_pick(options));
   if ('error' in sized) return envelope_error('', undefined, `cluster new: ${sized.error}\n`);
@@ -219,8 +219,8 @@ function clusterNew_replay(context: BuildCommandContext, kept: ClusterRecord, op
   // The spec and its `declared`, one write.
   context.store.spec_declare(name, sized.spec);
   const note: string = kept.adopted !== undefined
-    ? chalk.gray(`; adopted from ${kept.adopted.from}: building on it is refused until it is allowed by name`)
-    : kept.steps[FIRST_BILLING_STEP]?.state === 'done' ? chalk.gray(`; built: cluster build ${name} plans the change and asks`) : '';
+    ? chalk.gray(`; adopted from ${kept.adopted.from}: stratus does not build on an adopted cluster`)
+    : kept.steps[FIRST_BILLING_STEP]?.state === 'done' ? chalk.gray(`; already built: cluster build ${name} plans the change and asks first`) : '';
   return envelope_ok(`${name}: ${changes.join(', ')}${note}\n`);
 }
 
@@ -266,7 +266,7 @@ export function builtCluster_need(context: BuildCommandContext, verb: string, na
   if (cluster === null) return { error: `cluster ${verb}: ${chosen}: no such cluster` };
   const record: ClusterRecord | null = context.store.record_read(chosen);
   const spec = context.store.spec_read(chosen);
-  if (record === null || spec === null || spec.spec === null) return { error: `cluster ${verb}: ${chosen}: its spec.yaml does not read${spec?.error !== undefined ? ` (${spec.error})` : ''}` };
+  if (record === null || spec === null || spec.spec === null) return { error: `cluster ${verb}: ${chosen}: its spec.yaml cannot be read${spec?.error !== undefined ? ` (${spec.error})` : ''}` };
   return { cluster, record, spec: spec.spec };
 }
 
@@ -336,7 +336,7 @@ export async function workersBill_confirm(context: BuildCommandContext, line: st
  */
 function zoneFit_line(fit: ZoneFit): string {
   const room_words = (needed: number, free: number | null, unit: string): string => `${String(needed)} of ${free === null ? '?' : String(free)} ${unit}`;
-  const verdict: string = fit.fits === null ? chalk.gray('not said') : fit.fits ? chalk.cyan('fits') : chalk.red('does not fit');
+  const verdict: string = fit.fits === null ? chalk.gray('unknown') : fit.fits ? chalk.cyan('fits') : chalk.red('does not fit');
   return `  ${fit.zone.padEnd(24)} ${fit.nodes.join(' ').padEnd(28)} ${room_words(fit.coresNeeded, fit.coresFree, 'cores')}, ${room_words(fit.memoryNeeded, fit.memoryFree, 'GiB')}  ${verdict}`;
 }
 
@@ -356,12 +356,12 @@ function infraPlan_lines(context: BuildCommandContext, name: string, record: Clu
   const planText: string | null = context.store.file_read(name, 'plan.json');
   if (planText !== null) {
     const counts = plan_count(infraPlan_read(planText, `${name}: plan.json`));
-    lines.push(`plan  ${planCounts_words(counts)}${planCounts_alter(counts) ? chalk.red(' · an apply would touch what exists: refused unless allowed by name') : ''}`);
-    if (record.adopted !== undefined) lines.push(chalk.gray(`      adopted from ${record.adopted.from}: planned against, never built on`));
+    lines.push(`plan  ${planCounts_words(counts)}${planCounts_alter(counts) ? chalk.red(' · an apply would change what exists, so it is refused') : ''}`);
+    if (record.adopted !== undefined) lines.push(chalk.gray(`      adopted from ${record.adopted.from}: it can be planned against but never built on`));
   } else if (!tasks_granted() && record.adopted === undefined) {
     lines.push(chalk.gray(`plan  the infrastructure plan: ${TIER_REFUSAL}`));
   } else {
-    lines.push(chalk.gray(`plan  not made yet: cluster build ${name} --through infra-plan makes it, and nothing it makes bills`));
+    lines.push(chalk.gray(`plan  not made yet: cluster build ${name} --through infra-plan makes it without billing anything`));
   }
   return lines;
 }
@@ -450,7 +450,7 @@ export async function job_runFollowed(id: string, label: string, run: Parameters
   sink_dataLine(chalk.gray(`following /proc/${STEPS_SOURCE}/${id}; Ctrl-C stops following, not the task (wait ${id} follows it again)`));
   const ended: JobRecord | undefined = await run_follow(runner, id);
   if (ended === undefined) return { error: `/proc/${STEPS_SOURCE}/${id}: gone` };
-  if (!taskState_isOver(ended.state)) return { error: `stopped following; /proc/${STEPS_SOURCE}/${id} goes on` };
+  if (!taskState_isOver(ended.state)) return { error: `stopped following; /proc/${STEPS_SOURCE}/${id} keeps running` };
   if (ended.state !== 'done') return { error: `${id}: ${ended.state}${ended.outcome !== undefined ? `: ${ended.outcome}` : ''}` };
   return { record: ended };
 }
@@ -484,7 +484,7 @@ async function billing_question(context: BuildCommandContext, name: string, reco
 async function makes_question(context: BuildCommandContext, name: string, record: ClusterRecord, spec: ClusterSpec): Promise<string> {
   const cost: SpecCost | null = await cost_read(context, record.region, spec);
   const rate: string = cost === null ? 'an unpriced rate' : cost_words(cost);
-  return `cluster build ${name}: before anything bills it makes the compartment clusters/${name}, the cluster and its infra-env at Red Hat, a discovery ISO with a public link valid seven days, and the infra plan; then it asks again before ${FIRST_BILLING_STEP}, which starts billing at ${rate}. Already written: its spec, on this host (cluster new); a NO keeps it and makes nothing else. Continue? [y/N]`;
+  return `cluster build ${name}: before anything bills, it makes the compartment clusters/${name}, the cluster and its infra-env at Red Hat, a discovery ISO with a public link valid seven days, and the infra plan; then it asks again before ${FIRST_BILLING_STEP}, which starts billing at ${rate}. Its spec is already written on this host (cluster new); a NO keeps it and makes nothing else. Continue? [y/N]`;
 }
 
 /**
@@ -505,9 +505,9 @@ async function resume_question(context: BuildCommandContext, name: string, recor
   const cost: SpecCost | null = await cost_read(context, record.region, spec);
   const rate: string = cost === null ? 'an unpriced rate' : cost_words(cost);
   const stopped: string = record.steps[next]?.started !== undefined
-    ? ` ${next} was stopped part way: a cloud job it started may have run on; the step reads back what stands and makes only what is missing.`
+    ? ` ${next} was stopped partway: a cloud job it started may still have run; the step checks what exists and makes only what is missing.`
     : '';
-  return `cluster build ${name}: resumes at ${next}, ${left.length} step${left.length === 1 ? '' : 's'} left (${left.join(', ')}); what stands bills on at ${rate}.${stopped} A NO changes nothing. Continue? [y/N]`;
+  return `cluster build ${name}: resumes at ${next}, ${left.length} step${left.length === 1 ? '' : 's'} left (${left.join(', ')}); what exists keeps billing at ${rate}.${stopped} A NO changes nothing. Continue? [y/N]`;
 }
 
 /**
@@ -641,7 +641,7 @@ function buildEnd_summary(name: string, record: ClusterRecord): string {
   if (next === null) return `${name}: every step done`;
   const previous: string = BUILD_STEPS[BUILD_STEPS.indexOf(next) - 1] ?? '';
   return !STEPS_WRITTEN.includes(next)
-    ? `${name}: built through ${previous}; ${next} and after are not steps this session has yet`
+    ? `${name}: built through ${previous}; this session cannot run ${next} or the steps after it yet`
     : `${name}: done through ${previous}; next: ${next}`;
 }
 
@@ -727,8 +727,8 @@ export async function clusterBuild_run(context: BuildCommandContext, named: stri
   if (through !== undefined && !BUILD_STEPS.includes(through)) return envelope_error('', undefined, `cluster build: --through ${through}: no such step (${BUILD_STEPS.join(' ')})\n`);
   const need = builtCluster_need(context, 'build', named);
   if ('error' in need) return envelope_error('', undefined, `${need.error}\n`);
-  if (need.record.adopted !== undefined) return envelope_error('', undefined, `cluster build: ${need.cluster.name}: adopted from ${need.record.adopted.from}: building on it is refused until it is allowed by name\n`);
-  if (context.deps === null) return envelope_error('', undefined, 'cluster build: this cloud\'s build steps are not written yet; stratus --fake builds over the fake cloud\n');
+  if (need.record.adopted !== undefined) return envelope_error('', undefined, `cluster build: ${need.cluster.name}: adopted from ${need.record.adopted.from}: stratus does not build on an adopted cluster\n`);
+  if (context.deps === null) return envelope_error('', undefined, 'cluster build: stratus cannot build on this cloud yet; stratus --fake builds on the fake cloud\n');
   const runner: JobRunner | null = runner_get();
   if (runner === null) return envelope_error('', undefined, 'cluster build: this session runs no tasks\n');
   const name: string = need.cluster.name;
@@ -770,13 +770,13 @@ export async function clusterBuild_run(context: BuildCommandContext, named: stri
  */
 async function clusterBuild_watch(context: BuildCommandContext, runner: JobRunner, name: string): Promise<CommandEnvelope> {
   const id: string = buildJob_id(name);
-  sink_dataLine(chalk.gray(`following /proc/${STEPS_SOURCE}/${id} (entered as READ: watched, never resumed here); Ctrl-C stops following, not the build`));
+  sink_dataLine(chalk.gray(`following /proc/${STEPS_SOURCE}/${id} (entered as READ: you can watch it here, not resume it); Ctrl-C stops following, not the build`));
   const ended: JobRecord | undefined = await run_follow(runner, id, (): void => { clusterState_show(context, name); });
   if (ended === undefined) return envelope_error('', undefined, `cluster build: /proc/${STEPS_SOURCE}/${id}: gone\n`);
   if (!taskState_isOver(ended.state)) return envelope_ok(`${chalk.gray(`stopped following; the build goes on (wait ${id})`)}\n`);
   if (ended.state !== 'done') return envelope_error('', undefined, `cluster build: ${name}: ${ended.state}${ended.outcome !== undefined ? `: ${ended.outcome}` : ''}\n`);
   const stoppedBefore: string | undefined = ended.data['stoppedBefore'] as string | undefined;
-  return envelope_ok(`${name}: the build ${stoppedBefore === undefined || stoppedBefore === '' ? 'ended' : `stopped before ${stoppedBefore}`}; going on asks MANAGE (${TIER_HELD})\n`);
+  return envelope_ok(`${name}: the build ${stoppedBefore === undefined || stoppedBefore === '' ? 'ended' : `stopped before ${stoppedBefore}`}; continuing needs MANAGE (${TIER_HELD})\n`);
 }
 
 /**
@@ -798,11 +798,11 @@ async function account_askWhenMissing(context: BuildCommandContext, record: Clus
   sink_dataLine(chalk.yellow(`The build needs Red Hat's service account (console.redhat.com, Service Accounts); none is kept in ${account.path}.`));
   clusterState_show(context, record.name, 'Red Hat service account client id:');
   const clientId: string = (await repl_question('Red Hat service account client id:')).trim();
-  if (clientId === '') return 'no client id given; nothing kept, nothing started';
+  if (clientId === '') return 'no client id given; nothing saved or started';
   const secret: string = (await repl_questionHidden('Its client secret:')).trim();
-  if (secret === '') return 'no secret given; nothing kept, nothing started';
+  if (secret === '') return 'no secret given; nothing saved or started';
   account.keep(clientId, secret);
-  sink_dataLine(chalk.gray(`kept in ${account.path}, mode 600, on this host only`));
+  sink_dataLine(chalk.gray(`saved to ${account.path} (mode 600), on this host only`));
   return null;
 }
 
@@ -824,7 +824,7 @@ async function adoptTarget_find(
   try {
     found = (await context.driver.clusters_find(CLUSTER_TAG, region)).find((entry: FoundCluster): boolean => entry.name === name);
   } catch (error: unknown) {
-    return { envelope: envelope_error('', undefined, `cluster adopt: the tenancy was not searched: ${error instanceof Error ? error.message : String(error)}\n`) };
+    return { envelope: envelope_error('', undefined, `cluster adopt: could not search the tenancy: ${error instanceof Error ? error.message : String(error)}\n`) };
   }
   if (found === undefined) return { envelope: envelope_error('', undefined, `cluster adopt: ${name}: nothing in the tenancy is tagged ${CLUSTER_TAG}=${name}\n`) };
   if (found.stack !== null && context.builder?.stack_describe !== undefined) {
@@ -861,7 +861,7 @@ function adoptedLines_make(
   const compartmentWords: string = compartmentId !== undefined ? `, compartment ${compartmentId}` : '';
   return [
     `${chalk.bold(name)}  adopted from the tenancy: ${stackWords}${compartmentWords}`,
-    `  kept here: its record${hasSpec ? ' and the spec its stack says' : ' and the default spec (its stack said no sizes)'} in ${folder}; ${instances > 0 ? `${instances} instances live, so it bills` : 'nothing live'}`,
+    `  saved here: its record${hasSpec ? ' and the spec from its stack' : ' and the default spec (its stack has no sizes)'} in ${folder}; ${instances > 0 ? `${instances} instances live, so it bills` : 'nothing live'}`,
     chalk.gray(`  its kubeconfig and CUBE token are not in the cloud: copy them into ${folder}/auth/ before cluster verify or attach`),
   ];
 }

@@ -163,22 +163,22 @@ export function refusals_derive(cluster: ShownCluster, record: ClusterRecord | n
   if (cluster.origin === 'found') {
     // Nothing left but its tag: there is nothing to plan, verify or build on, and teardown removes the tag's carriers.
     if (cluster.found?.condition === 'GONE') {
-      const why: string = `nothing of it is left in the tenancy but its tag: cluster teardown ${cluster.name} removes that`;
+      const why: string = `only its tag is left in the tenancy: cluster teardown ${cluster.name} removes it`;
       return { plan: why, verify: why, build: why };
     }
-    const why: string = `found in the tenancy, not adopted: cluster adopt ${cluster.name} first`;
+    const why: string = `found in the tenancy but not adopted: run cluster adopt ${cluster.name} first`;
     return { plan: why, verify: why, build: why, teardown: why };
   }
-  if (record === null) return { build: 'not kept here', teardown: 'not kept here' };
+  if (record === null) return { build: 'not recorded on this host', teardown: 'not recorded on this host' };
   if (record.gone !== undefined) return { build: 'torn down', teardown: 'already torn down' };
   if (partlyTorn_is(record)) {
     // Nothing is built on or planned against what is half gone; the teardown finishes it (its lock still guards it).
-    const why: string = `torn down part way: cluster teardown ${cluster.name} finishes it`;
-    return record.protected !== false ? { build: why, plan: why, verify: why, teardown: `protected (cluster protect ${cluster.name} off lifts it)` } : { build: why, plan: why, verify: why };
+    const why: string = `partly torn down: cluster teardown ${cluster.name} finishes it`;
+    return record.protected !== false ? { build: why, plan: why, verify: why, teardown: `protected: cluster protect ${cluster.name} off allows teardown` } : { build: why, plan: why, verify: why };
   }
   // An adopted cluster is never built on; it is torn down as a built one is, once its lock is lifted.
   const build: Record<string, string> = record.adopted !== undefined ? { build: `adopted from ${record.adopted.from}` } : {};
-  return record.protected !== false ? { ...build, teardown: `protected (cluster protect ${cluster.name} off lifts it)` } : build;
+  return record.protected !== false ? { ...build, teardown: `protected: cluster protect ${cluster.name} off allows teardown` } : build;
 }
 
 /**

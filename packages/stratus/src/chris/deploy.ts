@@ -215,7 +215,7 @@ async function berthImage_pull(remote: VmRemote, context: JobContext): Promise<s
  */
 async function cloudInit_wait(remote: VmRemote, vm: string, tick: number, context: JobContext): Promise<void> {
   context.log_write('waiting for the VM\'s cloud-init (Docker, the data volume)');
-  if (!await until(async (): Promise<boolean> => (await remote.run('test -f /var/lib/cloud/stratus-ready')).code === 0, 90, tick, context.signal)) throw new Error(`${vm}: cloud-init has not finished in fifteen minutes (/var/lib/cloud/stratus-ready)`);
+  if (!await until(async (): Promise<boolean> => (await remote.run('test -f /var/lib/cloud/stratus-ready')).code === 0, 90, tick, context.signal)) throw new Error(`${vm}: cloud-init did not finish within fifteen minutes (/var/lib/cloud/stratus-ready)`);
 }
 
 /**
@@ -262,7 +262,7 @@ async function berthPolicy_write(remote: VmRemote, request: DeployRequest, recor
   await run_must(remote, `sudo install -d -o ${PORTER_UID} -g ${PORTER_UID} -m 0700 ${BERTH_DIR} ${BERTH_DIR}/run`, `making ${BERTH_DIR}`);
   const berthFiles: Array<[string, string, string]> = [[BERTH_LAUNCHER_SECRET_FILE, `${request.secrets.launcherSecret}\n`, '0600'], [BERTH_POLICY_FILE, `${JSON.stringify({ cpus: berthLimits.cpus, memoryGib: berthLimits.memoryGib })}\n`, '0644']];
   for (const [file, text, mode] of berthFiles) await run_must(remote, `sudo sh -c 'umask 077 && cat > ${BERTH_DIR}/${file}.new && chown ${PORTER_UID}:${PORTER_UID} ${BERTH_DIR}/${file}.new && chmod ${mode} ${BERTH_DIR}/${file}.new && mv ${BERTH_DIR}/${file}.new ${BERTH_DIR}/${file}'`, `writing ${file}`, text);
-  context.log_write(`wrote ${BERTH_LAUNCHER_SECRET_FILE} and ${BERTH_POLICY_FILE} (${berthLimits.cpus} CPU, ${berthLimits.memoryGib} GiB a berth) to ${BERTH_DIR} (the image's node user's)`);
+  context.log_write(`wrote ${BERTH_LAUNCHER_SECRET_FILE} and ${BERTH_POLICY_FILE} (${berthLimits.cpus} CPU, ${berthLimits.memoryGib} GiB per berth) to ${BERTH_DIR}, owned by the image's node user`);
   return launcherRestart;
 }
 
@@ -301,12 +301,12 @@ async function services_start(remote: VmRemote, request: DeployRequest, record: 
   if (!berths && record.chris?.berths === 'launcher') {
     // Berths turned off: the launcher is gone with --remove-orphans; the berths and wires it made go too, the homes kept.
     await run_must(remote, `docker ps -aq --filter label=${BERTH_LABEL} | xargs -r docker rm -f && docker network ls -q --filter label=${BERTH_LABEL} | xargs -r docker network rm`, 'stopping the berths');
-    context.log_write('berths off: the running berths and their wires are removed; every person\'s home is kept');
+    context.log_write('berths off: removed the running berths and their networks; every person\'s home is kept');
   }
   if (launcherRestart) {
     // `up -d` does not recreate the launcher for a changed policy file; it reads the file when it starts.
     await run_must(remote, `cd ${CHRIS_DIR} && docker compose restart berth-launcher`, 'restarting the berth launcher');
-    context.log_write('the berth limits changed: the berth launcher is restarted to read them; running berths keep their limits until their next start');
+    context.log_write('the berth limits changed: restarted the berth launcher to load them; running berths keep their old limits until they next start');
   }
   return { porterVersion, berthImage };
 }
@@ -326,7 +326,7 @@ async function launcherSocket_wait(remote: VmRemote, tick: number, context: JobC
     const logs: RemoteAnswer = await remote.run(`docker logs --tail 5 ${LAUNCHER_CONTAINER} 2>&1`);
     throw new Error(`the berth launcher did not answer on its socket in five minutes: ${logs.stdout.trim().split('\n').join(' / ')}`);
   }
-  context.log_write('the berth launcher answers on its socket: porter starts a berth for each person');
+  context.log_write('the berth launcher is up: porter can start a berth for each person');
 }
 
 /**
@@ -359,9 +359,9 @@ async function cubeUp_wait(remote: VmRemote, tick: number, context: JobContext):
 async function adminHome_give(remote: VmRemote, context: JobContext): Promise<void> {
   const home: RemoteAnswer = await remote.run(CUBE_PYTHON_LINE, adminHomeProgram_render());
   const homeLine: string | undefined = home.stdout.split('\n').find((line: string): boolean => line.startsWith(`${HOME_MARK} `));
-  if (home.code !== 0 || homeLine === undefined) throw new Error(`giving chris its home in CUBE: exit ${home.code}: ${(home.stderr || home.stdout).trim().split('\n').slice(-3).join(' / ')}`);
+  if (home.code !== 0 || homeLine === undefined) throw new Error(`setting up chris's home in CUBE: exit ${home.code}: ${(home.stderr || home.stdout).trim().split('\n').slice(-3).join(' / ')}`);
   const homeMade: string = homeLine.slice(HOME_MARK.length + 1);
-  context.log_write(homeMade === 'there' ? 'chris has its home (/home/chris/feeds, uploads)' : `made chris's home: ${homeMade}`);
+  context.log_write(homeMade === 'there' ? 'chris\'s home is already set up (/home/chris/feeds, uploads)' : `made chris's home: ${homeMade}`);
 }
 
 /**
@@ -401,8 +401,8 @@ async function computeResource_register(remote: VmRemote, request: DeployRequest
  */
 async function adminApi_check(remote: VmRemote, secrets: ChrisSecrets, context: JobContext): Promise<void> {
   const root = await cube_ask(remote, secrets, 'api/v1/');
-  if (root.status !== 200 || !root.body.includes('/chris-admin/')) throw new Error(`chris does not see the admin API at /api/v1/ (HTTP ${root.status}): the upload jobs would be refused`);
-  context.log_write('chris sees the admin API: plugin uploads can register');
+  if (root.status !== 200 || !root.body.includes('/chris-admin/')) throw new Error(`chris cannot reach the admin API at /api/v1/ (HTTP ${root.status}): plugin uploads would fail`);
+  context.log_write('chris can reach the admin API: plugin uploads can register');
 }
 
 /**
@@ -420,7 +420,7 @@ async function instance_tagRun(deps: DeployDeps, request: DeployRequest, instanc
     // The caller asked that it is there: read once more here, as the call reads it.
     await deps.builder.instance_tag?.({ region: deps.store.record_read(request.vm)?.region ?? '', instanceId, tags: { [CHRIS_URL_TAG]: url, ...(request.porter !== null ? { [CHRIS_PORTER_TAG]: request.porter } : {}) } }, { log: (line: string): void => context.log_write(line), signal: context.signal });
   } catch (error: unknown) {
-    context.log_write(`the instance was not tagged with what runs on it (${error instanceof Error ? error.message : String(error)}): a session reading the tenancy will not know it is ChRIS`);
+    context.log_write(`could not tag the instance as running ChRIS (${error instanceof Error ? error.message : String(error)}): other sessions reading the tenancy will not know it runs ChRIS`);
   }
 }
 
@@ -455,20 +455,20 @@ function chrisRecord_write(deps: DeployDeps, request: DeployRequest, url: string
  * @throws {Error} When a name does not resolve or a door does not answer yet (a deploy again resumes here).
  */
 async function publicNames_wait(deps: DeployDeps, request: DeployRequest, host: string, address: string, url: string, tick: number, context: JobContext): Promise<void> {
-  context.log_write(`waiting for public DNS to give ${host} the address ${address} (each minute, for an hour)`);
+  context.log_write(`waiting for public DNS to resolve ${host} to ${address} (checking each minute, for up to an hour)`);
   const seen: boolean = await until(async (): Promise<boolean> => (await deps.resolve(host)).includes(address), 60, tick * 6, context.signal);
-  if (!seen) throw new Error(`waiting on DNS: ${host} does not resolve to ${address} yet (chris deploy again resumes here)`);
+  if (!seen) throw new Error(`${host} does not resolve to ${address} yet: run chris deploy again to resume from here`);
   context.log_write(`${host} resolves to ${address}; waiting for Caddy's certificate`);
   const secure: boolean = await until(async (): Promise<boolean> => { const status: number | null = await deps.status_get(url); return status === 200 || status === 401; }, 30, tick, context.signal);
-  if (!secure) throw new Error(`${url} does not answer over HTTPS yet: Caddy may still be asking for the certificate (chris deploy again resumes here)`);
+  if (!secure) throw new Error(`${url} does not answer over HTTPS yet: Caddy may still be getting the certificate; run chris deploy again to resume from here`);
   context.log_write(`${url} answers over HTTPS`);
   if (request.porter !== null) {
     const porter: string = request.porter;
     const door: string = `https://${porter}/login`;
-    context.log_write(`waiting for public DNS to give ${porter} the address ${address}, then for porter's certificate`);
-    if (!await until(async (): Promise<boolean> => (await deps.resolve(porter)).includes(address), 60, tick * 6, context.signal)) throw new Error(`waiting on DNS: ${porter} does not resolve to ${address} yet (chris deploy again resumes here)`);
-    if (!await until(async (): Promise<boolean> => await deps.status_get(door) === 200, 30, tick, context.signal)) throw new Error(`${door} does not answer over HTTPS yet: Caddy may still be asking for the certificate, or porter still starting (chris deploy again resumes here)`);
-    context.log_write(`${door} answers over HTTPS: porter's door`);
+    context.log_write(`waiting for public DNS to resolve ${porter} to ${address}, then for porter's certificate`);
+    if (!await until(async (): Promise<boolean> => (await deps.resolve(porter)).includes(address), 60, tick * 6, context.signal)) throw new Error(`${porter} does not resolve to ${address} yet: run chris deploy again to resume from here`);
+    if (!await until(async (): Promise<boolean> => await deps.status_get(door) === 200, 30, tick, context.signal)) throw new Error(`${door} does not answer over HTTPS yet: Caddy may still be getting the certificate, or porter is still starting; run chris deploy again to resume from here`);
+    context.log_write(`${door} answers over HTTPS: porter's login page`);
   }
 }
 
@@ -575,10 +575,10 @@ export async function kept_write(deps: DeployDeps, vm: string, context: JobConte
   if (deps.builder.keep_write === undefined) return false;
   try {
     const kept: string | null = await vmKept_write(deps.builder, deps.store, vm, deps.store.record_read(vm)?.region ?? '', { log: (line: string): void => context.log_write(line), signal: context.signal });
-    if (kept !== null) context.log_write(`${vm}: ${kept} kept in the tenancy`);
+    if (kept !== null) context.log_write(`${vm}: saved ${kept} in the tenancy`);
     return kept !== null;
   } catch (error: unknown) {
-    context.log_write(`${vm}: NOT kept in the tenancy (${error instanceof Error ? error.message : String(error)}): only this host holds ChRIS's passwords until chris deploy ${vm} runs again`);
+    context.log_write(`${vm}: NOT saved in the tenancy (${error instanceof Error ? error.message : String(error)}): only this host has ChRIS's passwords until chris deploy ${vm} runs again`);
     return false;
   }
 }

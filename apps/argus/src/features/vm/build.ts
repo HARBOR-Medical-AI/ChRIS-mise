@@ -137,7 +137,7 @@ export class VmBuild {
     const runningSettings = this.face.settings.settingRuns_get(this.face.chrisRow_get(name));
     const profile: string = this.face.chrisRow_get(name)?.profile ?? (deployText === null ? null : lineOption_get(deployText, '--profile')) ?? 'minimal';
     const holds: string | null = this.face.settings.berthsHold_get(deployText, runningSettings, profile, true, lineText);
-    const readWords: string = runs === null ? 'NOT BUILT YET' : `RUNS AS READ FROM THE TENANCY ${runs.at.slice(11, 16)} UTC`;
+    const readWords: string = runs === null ? 'NOT BUILT YET' : `RUNNING SIZE READ FROM THE TENANCY ${runs.at.slice(11, 16)} UTC`;
     return `${readWords}${holds === null ? '' : ` · ${holds.toUpperCase()}`}`;
   }
 
@@ -159,8 +159,8 @@ export class VmBuild {
     // A new OS is a new machine: on one that stands it is not offered here (teardown, then build, is that act).
     if (runs !== null) {
       const field: HTMLInputElement | null = os.querySelector('input');
-      if (field !== null) { field.disabled = true; field.title = 'a new OS is a new machine: not offered on a machine that stands'; }
-      os.append(el('span', 'tdc-prose tdc-quiet vm-os-fixed', 'fixed while the machine stands: a new OS is a new machine'));
+      if (field !== null) { field.disabled = true; field.title = 'a new OS needs a new machine, so it is not offered on one that exists'; }
+      os.append(el('span', 'tdc-prose tdc-quiet vm-os-fixed', 'fixed while the machine exists: a new OS needs a new machine (teardown, then build)'));
     }
     return [where, os];
   }
@@ -176,7 +176,7 @@ export class VmBuild {
     const main: HTMLElement = el('div', 'vm-size-main');
     const limits: VmLimitsModel | null = this.face.pricing.limits;
     if (limits === null) {
-      main.append(el('p', 'tdc-prose tdc-quiet', 'reading what the shape sells: vm limits'));
+      main.append(el('p', 'tdc-prose tdc-quiet', 'reading the shape\'s limits: vm limits'));
       return main;
     }
     const group: HTMLElement = el('div', 'tdc-lever-group vm-levers');
@@ -218,7 +218,7 @@ export class VmBuild {
     if (floor > spec.min) {
       const first: Element | null = row.querySelector('.tdc-slider-ends > span:first-child');
       if (first !== null) first.textContent = `${floor} · ONLY GROWS`;
-      row.title = `${spec.label.toLowerCase()} only grows: ${floor} ${spec.unit} runs, so less is not offered`;
+      row.title = `${spec.label.toLowerCase()} can only grow: ${floor} ${spec.unit} runs now, so less is not offered`;
     }
     this.leverNumber_wire(row, spec, floor);
     const delta: HTMLElement = el('span', 'vm-lever-delta', '');
@@ -278,7 +278,7 @@ export class VmBuild {
     typed.classList.toggle('vm-lever-wrong', !fits);
     // Below what runs on a disk that only grows, the hint says so; otherwise it says the range.
     const rangeWords: string = `${min}–${max}${spec.unit === '' ? '' : ` ${spec.unit}`}, steps of ${step}`;
-    hint.textContent = fits ? '' : floor > spec.min && value < floor ? `${floor} runs: only grows` : rangeWords;
+    hint.textContent = fits ? '' : floor > spec.min && value < floor ? `${floor} runs now: it can only grow` : rangeWords;
     if (!fits || slider.value === typed.value) return;
     slider.value = typed.value;
     slider.dispatchEvent(new Event('input'));
@@ -381,7 +381,7 @@ export class VmBuild {
       return;
     }
     if (would.length === 0) {
-      lines.append(el('span', 'tdc-prose tdc-quiet', 'nothing changes · what runs is what is sized'));
+      lines.append(el('span', 'tdc-prose tdc-quiet', 'nothing changes · the machine already runs at this size'));
       return;
     }
     for (const one of would) lines.append(this.changeRow_make(one, shares, currency));
@@ -463,11 +463,11 @@ export class VmBuild {
     if (means === null) return;
     means.replaceChildren();
     if (would.some((one: BuildWould): boolean => one.tone === 'reboot')) {
-      means.append(el('span', 'tdc-prose ss-would-reboot', 'the machine restarts: it, and the ChRIS on it, are down a few minutes'));
+      means.append(el('span', 'tdc-prose ss-would-reboot', 'the machine restarts: it and its ChRIS are down for a few minutes'));
     }
     // Declared before and not built (here or by another session): said, so the offer is not taken for a fresh edit.
     if (this.face.editedSeats_get().length === 0 && would.length > 0 && stepBuildLine_get(step)?.state === 'changed') {
-      means.append(el('span', 'tdc-prose tdc-quiet vm-change-declared', 'declared already, kept in the tenancy, and not built yet: BUILD applies it'));
+      means.append(el('span', 'tdc-prose tdc-quiet vm-change-declared', 'already declared and kept in the tenancy, but not built yet: BUILD applies it'));
     }
   }
 
@@ -509,7 +509,7 @@ export class VmBuild {
     // BUILD stands only when it has something it can build and this session can build it; a button that cannot be pressed is not drawn.
     build.hidden = valid.length === 0 || hold === 'held';
     build.disabled = this.face.acting_is();
-    build.title = `sends: ${this.declaredValid_derive(line.text, runs, would)}, then ${build.dataset['build'] ?? ''}`;
+    build.title = `runs: ${this.declaredValid_derive(line.text, runs, would)}, then ${build.dataset['build'] ?? ''}`;
     says.textContent = this.buildSays_derive(hold, valid.length, build.disabled, refused);
   }
 
@@ -528,7 +528,7 @@ export class VmBuild {
     if (disabled) return '';
     const prefix: string = hold === 'asks' ? 'asks your password first, then ' : '';
     const leftOut: string = refused !== undefined ? `; ${refused.change} is left out` : '';
-    return `${prefix}plans, then asks with the cost before anything bills${leftOut}`;
+    return `${prefix}plans, then shows the cost and asks before anything bills${leftOut}`;
   }
 
   /**
@@ -752,7 +752,7 @@ export class VmBuild {
    */
   public preparing_word(): string {
     const line: string = this.face.busy?.line ?? '';
-    return line.startsWith('touch ') ? 'writing the script' : line.startsWith('vm new ') ? 'writing the declaration' : line.startsWith('vm build ') ? 'keeping it, readying the stacks' : 'writing the declaration';
+    return line.startsWith('touch ') ? 'writing the script' : line.startsWith('vm new ') ? 'writing the declaration' : line.startsWith('vm build ') ? 'saving it to the tenancy, preparing the stacks' : 'writing the declaration';
   }
 
   /** The run block and the band, redrawn in place: the levers under the hand are never redrawn for a line printed. */

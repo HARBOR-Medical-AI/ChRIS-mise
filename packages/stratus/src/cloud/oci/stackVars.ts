@@ -45,7 +45,7 @@ export function familyShape_resolve(family: string): { shape: string; vcpuPerOcp
  */
 export function pool_variables(prefix: string, pool: NodePool, family: string): Record<string, string> {
   const { shape, vcpuPerOcpu } = familyShape_resolve(family);
-  if (pool.vcpu % vcpuPerOcpu !== 0) throw new Error(`${prefix}: ${pool.vcpu} vCPU is not whole OCPUs on ${family} (${vcpuPerOcpu} vCPU an OCPU)`);
+  if (pool.vcpu % vcpuPerOcpu !== 0) throw new Error(`${prefix}: ${pool.vcpu} vCPU is not whole OCPUs on ${family} (${vcpuPerOcpu} vCPU per OCPU)`);
   const vpus: number | undefined = TIER_VPUS[pool.bootTier];
   if (vpus === undefined) throw new Error(`${prefix}: boot tier ${pool.bootTier} is not one of ${Object.keys(TIER_VPUS).join(', ')}`);
   return {

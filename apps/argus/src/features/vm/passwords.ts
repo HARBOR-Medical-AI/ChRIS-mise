@@ -88,7 +88,7 @@ export class VmPasswords {
    */
   private passwordConfirm_make(name: string): HTMLElement {
     const ask: HTMLElement = el('div', 'vm-password-ask');
-    ask.append(el('span', 'tdc-prose ss-would-reboot', `Set ${name}'s new password? CUBE starts again to take it and is down a minute or so; this host keeps it, and the tenancy.`));
+    ask.append(el('span', 'tdc-prose ss-would-reboot', `Set ${name}'s new password? CUBE restarts to apply it and is down for about a minute. The password is saved on this host and in the tenancy.`));
     // loop: vm-user-passwd
     const yes: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-bill vm-password-yes', 'YES · SET AND RESTART CUBE');
     yes.type = 'button';
@@ -114,7 +114,7 @@ export class VmPasswords {
       return el('span', `tdc-prose vm-password-receipt${tone}`, this.receiptWords_derive(name, admin, run));
     }
     if (admin && run === undefined) {
-      return el('span', 'tdc-prose tdc-quiet', 'a new password for chris restarts CUBE, asked here first');
+      return el('span', 'tdc-prose tdc-quiet', 'a new password for chris restarts CUBE; you are asked here first');
     }
     return null;
   }
@@ -128,8 +128,8 @@ export class VmPasswords {
    * @returns The receipt text.
    */
   private receiptWords_derive(name: string, admin: boolean, run: NonNullable<ReturnType<VmPasswords['passwordRuns']['get']>>): string {
-    if (run.state === 'setting') return `setting ${name}'s password${admin ? ': CUBE is starting again' : ''}…`;
-    if (run.state === 'set') return `password set · ${run.at.slice(11, 16)} UTC${admin ? ' · CUBE took it' : ''}`;
+    if (run.state === 'setting') return `setting ${name}'s password${admin ? ': CUBE is restarting' : ''}…`;
+    if (run.state === 'set') return `password set · ${run.at.slice(11, 16)} UTC${admin ? ' · CUBE restarted with it' : ''}`;
     if (run.state === 'declined') return 'NO: the password was not changed';
     return `not set: ${run.why}`;
   }
@@ -146,7 +146,7 @@ export class VmPasswords {
   private passwordSays_derive(hold: ReadHold, why: string | null, admin: boolean, hidden: boolean): string {
     if (hidden) return hold === 'held' && why === null ? READ_HELD_SHORT : '';
     const prefix: string = hold === 'asks' ? 'asks your password first, then ' : '';
-    const act: string = admin ? 'asks here first: CUBE restarts to take it' : 'sets it now, nothing else changes';
+    const act: string = admin ? 'asks here first: CUBE restarts to apply it' : 'sets it now, nothing else changes';
     return `${prefix}${act}`;
   }
 
@@ -208,7 +208,7 @@ export class VmPasswords {
       check.textContent = !started ? '' : why ?? 'the two match';
       check.classList.toggle('ss-would-refused', started && why !== null);
       const generated: string | null = current.generated;
-      shown.textContent = generated === null ? '' : `generated: ${generated} · shown this once: keep it now`;
+      shown.textContent = generated === null ? '' : `generated: ${generated} · shown only once: save it now`;
       shown.hidden = generated === null;
       // SET stands only when the two can be set and this session can set them.
       set.hidden = why !== null || hold === 'held' || run?.state === 'setting' || run?.state === 'confirm';

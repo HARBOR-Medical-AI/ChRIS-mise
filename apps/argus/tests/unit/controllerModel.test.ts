@@ -65,7 +65,7 @@ describe('the TD controller model', () => {
     // Not heard lately: what was read is said as such, never drawn running now.
     expect([stepLooks_build(live, false)[1]?.word, stepLooks_build(live, false)[1]?.pulse]).toEqual(['LAST HEARD RUNNING', false]);
     // The record says it runs and no task does (the task died mid-step), or a teardown runs: never RUNNING.
-    expect(stepLooks_build(cluster_make({ steps, running: null }))[1]?.word).toBe('NO TASK RUNS IT');
+    expect(stepLooks_build(cluster_make({ steps, running: null }))[1]?.word).toBe('NO TASK RUNNING');
     expect(stepLooks_build(cluster_make({ steps, running: { job: 'quay-teardown', step: 'teardown', since: null } }))[1]?.tone).toBe('unknown');
     // A task between steps runs none of them.
     expect(stepInFlight_is(cluster_make({ steps, running: { job: 'quay-build', step: null, since: null } }), 'hosts')).toBe(false);
@@ -83,10 +83,10 @@ describe('the TD controller model', () => {
     // Beside the record's word, what the tenancy holds of what each step makes, as its compartment was counted.
     const counted = (resources: Record<string, number>): Array<[string, string | null, boolean]> =>
       stepLooks_build(cluster_make({ resources, resourcesAt: '2026-11-05T14:00:00Z' })).map((look): [string, string | null, boolean] => [look.name, look.held, look.unheld]);
-    expect(counted({ instances: 3, loadbalancers: 1, dns: 1 })).toEqual([['compartment', 'COUNTED IN THE TENANCY', false], ['infra-plan', null, false], ['infra-apply', 'HOLDS 3 INSTANCES · 1 BALANCER', false], ['dns', null, false]]);
+    expect(counted({ instances: 3, loadbalancers: 1, dns: 1 })).toEqual([['compartment', 'EXISTS', false], ['infra-plan', null, false], ['infra-apply', 'LIVE: 3 INSTANCES · 1 BALANCER', false], ['dns', null, false]]);
     // A step done of which the tenancy holds nothing is the disagreement, drawn so.
     const done: ClusterSummary = cluster_make({ resources: {}, resourcesAt: '2026-11-05T14:00:00Z', steps: [{ folder: '01-compartment', name: 'compartment', state: 'done' }, { folder: '02-infra-apply', name: 'infra-apply', state: 'done' }] });
-    expect(stepLooks_build(done).map((look) => [look.held, look.unheld])).toEqual([['COUNTED IN THE TENANCY', false], ['HOLDS NONE', true]]);
+    expect(stepLooks_build(done).map((look) => [look.held, look.unheld])).toEqual([['EXISTS', false], ['NONE LIVE', true]]);
     expect(stepLooks_build(cluster_make({ resources: null }))[0]?.held).toBeNull();
     // Torn down whole, a step that was done does not stand: said so, never DONE.
     expect(stepLooks_build(cluster_make({ condition: 'GONE' }))[0]?.word).toBe('WAS DONE · GONE');
@@ -106,7 +106,7 @@ describe('the TD controller model', () => {
     expect(conditionWhy_derive(cluster_make())).toEqual({ text: 'NOTHING BUILT · NOTHING BILLED', billing: false });
     expect(conditionWhy_derive(cluster_make({ origin: 'adopted', billing: true, condition: 'UP' }))).toEqual({ text: 'BILLING · ADOPTED', billing: true });
     expect(conditionWhy_derive(cluster_make({ billing: true, condition: 'BUILDING' }))).toEqual({ text: 'BILLING · BUILDING', billing: true });
-    expect(conditionWhy_derive(cluster_make({ condition: 'PLANNED', next: 'infra-apply', billingStep: 'infra-apply' }))).toEqual({ text: 'PLANNED, NOTHING MADE · NOTHING BILLED', billing: false });
+    expect(conditionWhy_derive(cluster_make({ condition: 'PLANNED', next: 'infra-apply', billingStep: 'infra-apply' }))).toEqual({ text: 'PLANNED · NOTHING BUILT · NOTHING BILLED', billing: false });
     expect(conditionWhy_derive(cluster_make({ condition: 'PARTLY BUILT', next: 'iso', billingStep: 'infra-apply' }))).toEqual({ text: 'NOT FINISHED · NOTHING BILLED', billing: false });
     expect(conditionWhy_derive(cluster_make({ condition: 'PARTLY BUILT', billing: true, next: 'dns', billingStep: 'infra-apply' }))).toEqual({ text: 'BILLING · NOT FINISHED', billing: true });
   });
@@ -125,7 +125,7 @@ describe('the TD controller model', () => {
       { label: 'INFRA-APPLY', text: 'NOT DONE → RUNNING' },
       { label: 'VERIFY', text: '1 OF 1 PASS' },
     ]);
-    expect(since_build(before, cluster_make({ protected: false }))).toEqual([{ label: 'LOCK', text: 'OFF' }]);
+    expect(since_build(before, cluster_make({ protected: false }))).toEqual([{ label: 'PROTECTED', text: 'NO' }]);
     expect(since_build(before, cluster_make({ cost: { hourly: 1.2, soFar: 3, currency: 'USD' } }))).toEqual([{ label: 'PER HOUR', text: '$0.71 → $1.20' }]);
   });
 
@@ -165,7 +165,7 @@ describe('the TD controller model', () => {
       .toBe('cluster new quay --family E4 --workers 2x8/32 --data 100 --database 10 --queue 2');
     expect(newLine_build('quay', { ...SPEC, controlPlane: { ...SPEC.controlPlane, vcpu: 16 } }, SPEC)).toBe('cluster new quay --plane 3x16/24');
     expect(nameRefusal_derive('', [])).toBe('NAME IT FIRST');
-    expect(nameRefusal_derive('Quay', [])).toContain('DNS LABEL');
+    expect(nameRefusal_derive('Quay', [])).toContain('STARTING WITH A LETTER');
     expect(nameRefusal_derive('harbor', ['harbor'])).toBe('HARBOR IS TAKEN');
     expect(nameRefusal_derive('quay', ['harbor'])).toBeNull();
   });

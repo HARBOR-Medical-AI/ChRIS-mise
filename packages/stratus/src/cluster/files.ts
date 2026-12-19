@@ -178,7 +178,7 @@ async function moduleStack_apply(call: FilesStepCall, module: 'clusterFiles' | '
   const plan: InfraPlan = await builder.modulePlan_run({ module, owner: { tag, name: call.name }, region, placeId, inputs }, call);
   const counts: PlanCounts = plan_count(plan);
   const what: string = module === 'clusterFiles' ? 'files' : 'mount';
-  if (planCounts_alter(counts)) throw new Error(`the ${what} plan touches what exists (${planCounts_words(counts)}): refused`);
+  if (planCounts_alter(counts)) throw new Error(`the ${what} plan would change existing resources (${planCounts_words(counts)}); nothing was applied`);
   if (plan.stackRef === undefined) throw new Error(`the ${what} plan names no stack`);
   const outputs: Record<string, string> = await builder.moduleApply_run({ region, stackRef: plan.stackRef, plan, label: `${call.name} ${what}` }, call);
   return { stackRef: plan.stackRef, made: counts.create > 0, outputs };
@@ -237,7 +237,7 @@ export async function clusterFiles_build(call: FilesStepCall): Promise<string> {
   const handle: FilesHandle | undefined = filesHandle_read(record);
   if (recordId_read(record, 'mountTargetId') !== undefined && handle !== undefined) return `already made: ${handle.volumeHandle.replace(/:(?=[^:]*:[^:]*$)/, ' at ')}`;
   if (call.builder.modulePlan_run === undefined || call.builder.filesPlace_resolve === undefined) return 'this cloud makes no file store: every claim is a block volume';
-  if (record.compartmentId === undefined) throw new Error('no compartment recorded: compartment has not been done');
+  if (record.compartmentId === undefined) throw new Error('no compartment recorded: the compartment step is not done');
   const files: FileSystemAnswer = await fileSystem_ensure(call);
   const zone: string = recordId_read(stepRecord_read(call), 'filesZone') ?? '';
   const mount: ModuleApplied = await moduleStack_apply(call, 'clusterMount', record.compartmentId, { fileSystemId: files.id, availabilityDomain: zone });
@@ -412,14 +412,14 @@ export async function storebaseStorage_ensure(call: StorebaseCall): Promise<Stor
   if (claim !== null) {
     const held: unknown = field_read(claim, 'spec', 'storageClassName');
     if (held !== FILES_STORAGE_CLASS) {
-      call.log(`the file-store claim ${call.claim} stays on ${typeof held === 'string' ? held : 'its class'}: it holds this ChRIS's files`);
+      call.log(`the claim ${call.claim} stays on ${typeof held === 'string' ? held : 'its storage class'}, not the file store: it already holds this ChRIS's files`);
       return STOREBASE_BLOCK;
     }
   }
   const named: string = `${call.namespace}-${call.claim}`;
   if (await object_find(call.kube, `/api/v1/persistentvolumes/${named}`) === null) {
     await call.kube.json_post('/api/v1/persistentvolumes', filesVolume_manifest(call.files, { namespace: call.namespace, name: call.claim }, call.gib));
-    call.log(`volume ${named} made over the kept file system, bound to ${call.claim}`);
+    call.log(`made volume ${named} on the kept file system, bound to ${call.claim}`);
   }
   return { shared: true, args: ['--set-string', `pfcon.storage.storageClass=${FILES_STORAGE_CLASS}`, '--set', 'pfcon.storage.accessModes={ReadWriteMany}'] };
 }
@@ -524,5 +524,5 @@ export function filesKept_record(store: ClusterStore, name: string): string | nu
  * filesKept_line('trial', 'ocid1.filesystem.oc1..f'); // 'the file system ocid1.filesystem.oc1..f is kept (…); …'
  */
 export function filesKept_line(name: string, id: string): string {
-  return `the file system ${id} is kept (OCI File Storage, billed by the GB it holds); a rebuild of ${name} mounts it again, cluster teardown ${name} --all deletes it`;
+  return `the file system ${id} is kept (OCI File Storage, billed per GB stored); rebuilding ${name} mounts it again; cluster teardown ${name} --all deletes it`;
 }

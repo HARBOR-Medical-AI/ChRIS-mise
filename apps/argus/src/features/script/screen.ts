@@ -50,7 +50,7 @@ const SCRIPT_LOOK: ScreenLook = {
   brand: { name: 'STRATUS', sub: 'SCRIPT · OCI', mark: true },
   banner: 'STRATUS • SCRIPT',
   stage: { title: 'THE LIBRARY', note: 'SCRIPTS' },
-  log: { title: 'SCRIPT LOG', note: 'THE SESSION\'S LINES · TYPE BELOW' },
+  log: { title: 'SCRIPT LOG', note: 'COMMANDS AND OUTPUT · TYPE BELOW' },
   labels: { views: 'Steps', log: 'Script log' },
   seatLabel: 'The script',
 };
@@ -585,7 +585,7 @@ export class ScriptScreen {
       if (parts.verb.join(' ') !== 'chris user add' || parts.subject === null || line.running !== null || line.state === 'done') return line;
       const live = this.chrisRow_get(lineOption_get(line.text, '--on') ?? '')?.live ?? null;
       if (live?.accounts == null || !live.accounts.some((one): boolean => one.username === parts.subject)) return line;
-      return { ...line, state: 'done', detail: `in CUBE, read from it ${live.at.slice(11, 16)} UTC` };
+      return { ...line, state: 'done', detail: `in CUBE (checked ${live.at.slice(11, 16)} UTC)` };
     });
   }
 
@@ -832,7 +832,7 @@ export class ScriptScreen {
    */
   public async line_send(line: string, step: string | null, keepLog: boolean = false): Promise<boolean> {
     if (this.busy !== null) {
-      this.log_add(`the lane is held by: ${this.busy.line} (STOP FOLLOWING frees it; the line goes on)`, 'note');
+      this.log_add(`busy: ${this.busy.line} is still running (STOP FOLLOWING frees the console; the line keeps running)`, 'note');
       return false;
     }
     this.lineStart_record(line, step, keepLog);
@@ -997,7 +997,7 @@ export class ScriptScreen {
     const costRows: Array<[string, string]> = [['STANDS NOW', standing]];
     // What is declared, apart, when it is not what stands: declared, not built, it bills nothing yet.
     const declared: string = rate_words(this.pricing.declaredRate, HOURS_PER_MONTH);
-    if (this.pricing.declaredRate !== null && declared !== rate_words(this.pricing.standing, HOURS_PER_MONTH)) costRows.push(['AS DECLARED', `${declared} · NOT WHAT RUNS`]);
+    if (this.pricing.declaredRate !== null && declared !== rate_words(this.pricing.standing, HOURS_PER_MONTH)) costRows.push(['AS DECLARED', `${declared} · DIFFERS FROM WHAT RUNS`]);
     const stepShown: ScriptStep | undefined = this.steps.find((each: ScriptStep): boolean => each.key === this.view);
     if (stepShown?.kind === 'vm new') costRows.push([this.pricing.stepCost?.declared === true ? 'THIS STEP' : 'WOULD ADD', stepRate === null ? '…' : rate_words(stepRate, HOURS_PER_MONTH)]);
     // Whose cost it is, named: the machine shown, the script's own machines, or every machine the tenancy runs.
@@ -1015,13 +1015,13 @@ export class ScriptScreen {
     if (this.busy !== null && this.ask === null && this.following_is()) {
       const stop: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', 'STOP FOLLOWING');
       stop.type = 'button';
-      stop.title = 'Ctrl-C at the console: the lane is freed, the task goes on';
+      stop.title = 'Sends Ctrl-C: stops following; the task keeps running';
       stop.addEventListener('click', (): void => { this.hooks.voice.pill('STOP FOLLOWING'); this.log_add('^C (stops following, not the task)', 'note'); this.hooks.stop(); });
       lanePills.push(stop);
     } else if (this.busy === null && runningStep?.running != null && runningStep.running !== ANSWERED_GOING) {
       const follow: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-plain', 'FOLLOW');
       follow.type = 'button';
-      follow.title = `sends: wait ${runningStep.running}`;
+      follow.title = `runs: wait ${runningStep.running}`;
       follow.addEventListener('click', (): void => { this.hooks.voice.pill('FOLLOW'); this.running_follow(); });
       lanePills.push(follow);
     }
@@ -1042,7 +1042,7 @@ export class ScriptScreen {
     const step: ScriptStep | undefined = this.steps.find((each: ScriptStep): boolean => each.key === this.view);
     if (step === undefined) {
       body.dataset['view'] = 'library';
-      body.append(empty_make('NO STEP', 'Open a script from the LIBRARY; its lines become the rail.'));
+      body.append(empty_make('NO STEP', 'Open a script from the LIBRARY to see its steps.'));
       this.strip.errand_place();
       return;
     }
@@ -1060,7 +1060,7 @@ export class ScriptScreen {
   protected saved_place(): void {
     if (this.edited || this.saved === null || this.saved.path !== this.path || this.saved.view !== this.view) return;
     const note: HTMLElement = el('div', 'tdc-note tdc-note-found ss-note-saved');
-    note.append(el('span', 'tdc-note-title', `SAVED · ${this.saved.at.slice(11, 16)}`), el('span', 'tdc-prose', `${this.saved.path}: this host's working copy, opened from there; nothing was built or billed.`));
+    note.append(el('span', 'tdc-note-title', `SAVED · ${this.saved.at.slice(11, 16)}`), el('span', 'tdc-prose', `Saved to ${this.saved.path}, your working copy on this host, and opened from there. Nothing was built or billed.`));
     const first: Element | null = this.parts.body.querySelector('section');
     if (first === null) this.parts.body.prepend(note);
     else first.insertBefore(note, first.children[1] ?? null);
@@ -1073,9 +1073,9 @@ export class ScriptScreen {
     const note: HTMLElement = el('div', 'tdc-note tdc-note-refused ss-note-refusal');
     if (refused.declined) {
       note.className = 'tdc-note tdc-note-found ss-note-refusal';
-      note.append(el('span', 'tdc-note-title', `DECLINED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', 'You answered no: the line stopped at its question, and nothing it asked about was made or changed.'), el('span', 'tdc-prose tdc-quiet', refused.line));
+      note.append(el('span', 'tdc-note-title', `DECLINED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', 'You answered no. The line stopped and nothing was made or changed.'), el('span', 'tdc-prose tdc-quiet', refused.line));
     } else {
-      note.append(el('span', 'tdc-note-title', `REFUSED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', refused.why), el('span', 'tdc-prose tdc-quiet', `${refused.line}: nothing it would have changed was changed`));
+      note.append(el('span', 'tdc-note-title', `REFUSED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', refused.why), el('span', 'tdc-prose tdc-quiet', `${refused.line}: nothing was changed`));
     }
     const first: Element | null = this.parts.body.querySelector('section');
     if (first === null) this.parts.body.prepend(note);
@@ -1178,15 +1178,15 @@ export class ScriptScreen {
   protected state_make(step: ScriptStep): HTMLElement {
     const side: HTMLElement = section_make('WHERE IT STANDS', 'ss-col-side');
     const words: Readonly<Record<LineState, string>> = {
-      'not yet': 'What this line stands on is not built yet: the step before it runs first.',
-      ready: 'The line may run. Nothing it needs is missing.',
-      done: 'The line has run and would replay to unchanged or nothing to do.',
-      changed: 'An earlier line changed under it: replaying it plans, prices and asks before anything is made.',
+      'not yet': 'What this line needs is not built yet. Run the step before it first.',
+      ready: 'Ready to run. Everything it needs is in place.',
+      done: 'Done. Running it again would change nothing.',
+      changed: 'Something this line depends on has changed. Running it again shows the plan and price, and asks before anything is made.',
     };
     const declares: boolean = step.kind === 'net new' || step.kind === 'vm new';
-    side.append(el('p', 'tdc-prose', step.state === null ? 'No verb reads this line\'s state; it runs when sent.'
-      : declares && step.state === 'changed' ? 'This line differs from what is declared: DECLARE declares it as shown, and the build plans and asks before anything is made.' : words[step.state]));
-    if (step.lines.length === 1 && (step.lines[0]?.detail ?? '') !== '') side.append(pairs_make([['SAID', step.lines[0]?.detail ?? '']]));
+    side.append(el('p', 'tdc-prose', step.state === null ? 'This line has no tracked state. It runs when you send it.'
+      : declares && step.state === 'changed' ? 'This line differs from what is declared. DECLARE records it as shown; BUILD shows the plan and asks before anything is made.' : words[step.state]));
+    if (step.lines.length === 1 && (step.lines[0]?.detail ?? '') !== '') side.append(pairs_make([['DETAIL', step.lines[0]?.detail ?? '']]));
     const running: HTMLElement | null = this.runningNote_make(step);
     if (running !== null) side.append(running);
     side.append(this.edits.editedSlot_make());
@@ -1197,7 +1197,7 @@ export class ScriptScreen {
   protected runningNote_make(step: ScriptStep): HTMLElement | null {
     if (step.running === null) return null;
     const note: HTMLElement = el('div', 'tdc-note ss-note-running');
-    note.append(el('span', 'tdc-note-title', 'RUNNING NOW'), pairs_make([['TASK', step.running]]), el('span', 'tdc-prose', 'The line runs as a task of the session: LEAVE and STOP FOLLOWING free the lane and the task goes on; the screen follows it again when the script opens, and FOLLOW in the header follows it now.'));
+    note.append(el('span', 'tdc-note-title', 'RUNNING NOW'), pairs_make([['TASK', step.running]]), el('span', 'tdc-prose', 'This line runs as a background task. LEAVE or STOP FOLLOWING frees the console and the task keeps running. Reopen the script, or press FOLLOW in the header, to follow it again.'));
     return note;
   }
 
@@ -1297,10 +1297,10 @@ export class ScriptScreen {
     if (words[0] === 'vm' && words[1] === 'protect' && words[2] !== undefined) {
       const off: boolean = words[3] === 'off';
       // loop: ss-vm-protect
-      return [this.rows.lineBoxNumbered_make(line), this.rows.runRow_make(step, line), el('p', 'tdc-prose', off ? `Writes ${words[2]}'s lock off in the tenancy and removes nothing; a teardown after it still asks first, with what goes and what still bills.` : `Writes ${words[2]}'s lock on in the tenancy: a teardown refuses until the lock is lifted. Nothing else changes.`)];
+      return [this.rows.lineBoxNumbered_make(line), this.rows.runRow_make(step, line), el('p', 'tdc-prose', off ? `Removes protection from ${words[2]}. Nothing is torn down; a later teardown still asks first and shows what goes and what still bills.` : `Protects ${words[2]}: teardown is blocked until you unprotect it (\`vm protect ${words[2]} off\`). Nothing else changes.`)];
     }
     // loop: ss-line-run
-    return [this.rows.lineBoxNumbered_make(line), this.rows.runRow_make(step, line), el('p', 'tdc-prose tdc-quiet', 'The screen has no form for this verb: the line runs as written. A line that would act asks first where its verb asks; one that only reads answers in THE STEP\'S OUTPUT.')];
+    return [this.rows.lineBoxNumbered_make(line), this.rows.runRow_make(step, line), el('p', 'tdc-prose tdc-quiet', 'This command has no form here; the line runs as written. If it normally asks before acting, it asks here too. Its output appears in THE STEP\'S OUTPUT.')];
   }
 
   // -------------------------------------------------------------- the strip

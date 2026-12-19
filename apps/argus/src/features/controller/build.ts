@@ -74,8 +74,8 @@ export class TdBuildRun {
     const plan: HTMLElement = section_make('THE PLAN', 'tdc-plan', cluster.plan?.at ? `MADE ${cluster.plan.at.slice(0, 16).replace('T', ' ')}` : undefined);
     if (cluster.plan === null || cluster.plan === undefined) {
       const empty: string = cluster.origin === 'adopted'
-        ? 'No plan kept here. PLAN, under the tasks tier, plans against the adopted state; an apply is refused.'
-        : 'No plan yet. BUILD makes it at infra-plan, and nothing it makes bills.';
+        ? 'No plan saved. PLAN (with the tasks tier) plans against the adopted cluster; applying a plan is blocked.'
+        : 'No plan yet. BUILD makes one at infra-plan; planning bills nothing.';
       plan.append(el('p', 'tdc-prose', empty));
     } else {
       plan.append(this.planCounts_make(cluster.plan), this.planRows_make(cluster.plan));
@@ -101,7 +101,7 @@ export class TdBuildRun {
       if (note !== undefined) box.append(el('span', 'tdc-plan-count-note', note));
       return box;
     };
-    const driftNote: string | undefined = plan.drift > 0 ? `${plan.drift} ORACLE-TAGS DRIFT · ${plan.change + plan.replace} REAL` : undefined;
+    const driftNote: string | undefined = plan.drift > 0 ? `${plan.drift} ORACLE-TAGS DRIFT · ${plan.change + plan.replace} REAL CHANGES` : undefined;
     counts.append(
       count_make('TO CREATE', plan.create, 'create'),
       count_make('TO CHANGE', plan.change + plan.replace + plan.drift, 'change', driftNote),
@@ -149,7 +149,7 @@ export class TdBuildRun {
   public running_make(cluster: ClusterSummary, running: NonNullable<ClusterSummary['running']>): HTMLElement {
     const teardown: boolean = running.job.endsWith('-teardown');
     const now: HTMLElement = section_make(`RUNNING · ${(running.step ?? 'between steps').toUpperCase()}`, 'tdc-running', `/proc/steps/${running.job}`);
-    now.append(pairs_make([['SINCE', this.face.sinceClock_text(running.since)], ['THE TASK', `goes on with every surface closed, and after a daemon restart${teardown ? '; what goes is listed beside, in that order, and the cluster is GONE when it ends' : ''}`]]));
+    now.append(pairs_make([['SINCE', this.face.sinceClock_text(running.since)], ['THE TASK', `keeps running if you close every screen or restart the daemon${teardown ? '. What it removes is listed alongside, in order; the cluster is GONE when it ends' : ''}`]]));
     // The clock moves between reads (the ticker rewrites it).
     now.querySelector('.tdc-pair-value')?.classList.add('tdc-running-clock');
     const controls: HTMLElement = el('div', 'tdc-commands');
@@ -161,7 +161,7 @@ export class TdBuildRun {
     const kill: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-destroy', armed ? 'KILL · NOW' : 'KILL');
     kill.hidden = stopping;
     kill.type = 'button';
-    kill.title = `stops following, then sends: ${LINES.kill(running.job)}`;
+    kill.title = `stops following, then runs: ${LINES.kill(running.job)}`;
     // KILL asks in place before it sends (a-change-is-a-loop, clause 4): the first press says what stopping leaves, the second stops it.
     kill.addEventListener('click', (): void => {
       this.face.hooks.voice.pill(armed ? 'KILL' : 'KILL · NOW');
@@ -173,14 +173,14 @@ export class TdBuildRun {
     });
     if (stopping) {
       const sent: HTMLElement = el('div', 'tdc-note tdc-note-refused tdc-note-killed');
-      sent.append(el('span', 'tdc-note-title', `KILL SENT · ${(this.killed as { at: string }).at.slice(11, 16)} · STOPPING`), el('span', 'tdc-prose', `It stops when ${running.step ?? 'the step it is in'} ends; what it made stays${cluster.billing === true ? ' and bills' : ''}. Read again until it has stopped.`));
+      sent.append(el('span', 'tdc-note-title', `KILL SENT · ${(this.killed as { at: string }).at.slice(11, 16)} · STOPPING`), el('span', 'tdc-prose', `It stops when ${running.step ?? 'the current step'} ends. What it created stays${cluster.billing === true ? ' and keeps billing' : ''}. The screen refreshes until it has stopped.`));
       controls.append(sent);
     }
     if (armed) {
       const stop: HTMLElement = el('div', 'tdc-note tdc-note-refused');
       stop.append(el('span', 'tdc-note-title', 'KILL STOPS IT PART WAY'), el('span', 'tdc-prose', teardown
-        ? 'What it removed stays removed; what stands stays and still bills. TEAR DOWN resumes at the first step not done.'
-        : `${running.step ?? 'The step'} stops where it is; what it made stays and bills if it bills. BUILD · THROUGH RUN asks first, then resumes at the first step not done.`));
+        ? 'What it removed stays removed; what is left stays and still bills. TEAR DOWN continues from the first step not done.'
+        : `${running.step ?? 'The step'} stops where it is. What it created stays, and keeps billing if it bills. BUILD · THROUGH RUN asks first, then continues from the first step not done.`));
       const back: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', 'KEEP IT RUNNING');
       back.type = 'button';
       back.addEventListener('click', (): void => { this.face.hooks.voice.pill('KEEP IT RUNNING'); this.killArmed = null; this.face.screen_draw(); });
@@ -192,10 +192,10 @@ export class TdBuildRun {
     const follow: HTMLButtonElement = following ? el('button', 'tdc-pill tdc-pill-quiet', 'STOP FOLLOWING') : this.face.linePill_make('FOLLOW', teardown ? LINES.wait(running.job) : LINES.follow(cluster.name), 'quiet');
     if (following) {
       follow.type = 'button';
-      follow.title = 'Ctrl-C: stops following; the task goes on';
+      follow.title = 'Ctrl-C: stops following; the task keeps running';
       follow.addEventListener('click', (): void => { this.face.hooks.voice.pill('STOP FOLLOWING'); this.face.hooks.stop(); });
     }
-    controls.append(kill, el('span', 'tdc-commands-label', 'ASKS THE TASK TO STOP · NEVER FORCES'), el('span', 'tdc-flex'), follow);
+    controls.append(kill, el('span', 'tdc-commands-label', 'ASKS THE TASK TO STOP · DOES NOT FORCE IT'), el('span', 'tdc-flex'), follow);
     now.append(controls);
     return now;
   }
@@ -213,8 +213,8 @@ export class TdBuildRun {
     if (killed === null || killed.cluster !== cluster.name) return null;
     const at = cluster.steps.find((step): boolean => (step.name ?? '') === killed.step);
     const note: HTMLElement = el('div', 'tdc-note tdc-note-refused tdc-note-killed');
-    const where: string = killed.step === null ? 'the task' : `${killed.step} (${(at?.state ?? 'not read').toUpperCase()} as read now)`;
-    note.append(el('span', 'tdc-note-title', `KILLED · ${killed.at.slice(11, 16)}`), el('span', 'tdc-prose', `${killed.job} was stopped in ${where}. What it made stays${cluster.billing === true ? ' and bills' : ''}; BUILD · THROUGH RUN asks first, then resumes at the first step not done.`));
+    const where: string = killed.step === null ? 'the task' : `${killed.step} (now ${(at?.state ?? 'not read').toUpperCase()})`;
+    note.append(el('span', 'tdc-note-title', `KILLED · ${killed.at.slice(11, 16)}`), el('span', 'tdc-prose', `${killed.job} was stopped in ${where}. What it created stays${cluster.billing === true ? ' and keeps billing' : ''}. BUILD · THROUGH RUN asks first, then continues from the first step not done.`));
     return note;
   }
 
@@ -250,7 +250,7 @@ export class TdBuildRun {
     const logBox: HTMLElement = section_make('THE STEP\'S LOG', 'tdc-col-steplog', this.face.stepLogLine ?? (running ? `/proc/steps/${running.job}/log` : undefined));
     const lines: HTMLElement = el('div', 'tdc-steplog');
     const shown: string[] = this.face.stepLog.slice(-60);
-    if (shown.length === 0) lines.append(el('span', 'tdc-quiet', running ? `following shows it here (FOLLOW, or: cat /proc/steps/${running.job}/log)` : 'nothing run from here yet'));
+    if (shown.length === 0) lines.append(el('span', 'tdc-quiet', running ? `press FOLLOW to show it here, or run: cat /proc/steps/${running.job}/log` : 'nothing run from this screen yet'));
     for (const one of shown) lines.append(el('span', 'tdc-steplog-line', one));
     logBox.append(lines);
     return logBox;

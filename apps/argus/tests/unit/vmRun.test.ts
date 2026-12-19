@@ -88,7 +88,7 @@ describe('a build run', () => {
     // The machine's own question, answered no.
     run = buildRun_answer(buildRun_ask(run), false);
     const ended: BuildRun = buildRun_end(run, { tone: 'declined', why: '' }, '2026-11-06T21:50:00.000Z');
-    expect(ended.outcome?.words).toBe('STOPPED AT A NO · ITS DATA STANDS, AS APPLIED BEFORE IT');
+    expect(ended.outcome?.words).toBe('STOPPED AT A NO · ALREADY APPLIED AND KEPT: ITS DATA');
     expect([ended.phases['apply-data'], ended.phases['apply-machine']]).toEqual(['done', 'waiting']);
   });
 

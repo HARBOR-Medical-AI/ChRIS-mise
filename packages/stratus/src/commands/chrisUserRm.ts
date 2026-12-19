@@ -126,7 +126,7 @@ function candidate_pick(context: ChrisUserRmContext, on: string | undefined): Ca
     ?? all.find((one: Candidate): boolean => one.kind === 'cluster' && one.record.target.name === on);
   if (named !== undefined) return named;
   if (context.vms.record_read(on) !== null) return refusal_make(`--on ${on}: no ChRIS deployed there (chris deploy ${on} --profile minimal)`);
-  return refusal_make(`--on ${on}: no VM, cluster or ChRIS of that name carries a ChRIS this stratus deployed`);
+  return refusal_make(`--on ${on}: no VM, cluster or ChRIS by that name has a ChRIS this stratus deployed`);
 }
 
 /**
@@ -210,7 +210,7 @@ async function cube_ask(target: RmTarget, username: string, mode: 'read' | 'dele
   const label: string = mode === 'read' ? `read what ${username} holds on the ChRIS ${target.where}` : `delete ${username} from the ChRIS ${target.where}`;
   const ran = await job_runFollowed(USER_JOBS.rm(target.name), label, chrisUserRmRun_make(target.where, { username, mode }, target.runner, result));
   if ('error' in ran) return refusal_make(ran.error);
-  if (result.answer === undefined) return refusal_make(`${target.where}: CUBE said nothing`);
+  if (result.answer === undefined) return refusal_make(`${target.where}: CUBE gave no answer`);
   return { answer: result.answer };
 }
 
@@ -242,7 +242,7 @@ function answer_refuse(target: RmTarget, username: string, answer: UserRmAnswer)
 function question_words(target: RmTarget, username: string, held: UserHeld): string {
   const count_get = (label: string): number => held.counts[label] ?? 0;
   const gone: string = `${String(count_get('feeds.Feed'))} feeds, ${String(count_get('plugininstances.PluginInstance'))} plugin instances, ${String(count_get('core.ChrisFile'))} files`;
-  return `chris user rm ${username}: deletes ${username} from the ChRIS at ${target.url}, on ${target.where}, and with it everything listed (${gone}); none of it can be had back. A NO deletes nothing. Continue? [y/N]`;
+  return `chris user rm ${username}: deletes ${username} from the ChRIS at ${target.url}, on ${target.where}, and with it everything listed (${gone}); none of it can be recovered. A NO deletes nothing. Continue? [y/N]`;
 }
 
 /**
@@ -268,7 +268,7 @@ export async function chrisUserRm_run(context: ChrisUserRmContext, username: str
   const refused: Refused | null = answer_refuse(target, username, read.answer);
   if (refused !== null || read.answer.kind !== 'held') return (refused ?? refusal_make('nothing read')).envelope;
   const held: UserHeld = read.answer.held;
-  sink_dataLine(`chris user rm ${username}: on the ChRIS at ${target.url}, on ${target.where}, deleting ${username} deletes with it:`);
+  sink_dataLine(`chris user rm ${username}: on the ChRIS at ${target.url}, on ${target.where}, deleting ${username} also deletes:`);
   for (const line of userHeld_lines(held)) sink_dataLine(line);
   const line: string = `chris user rm ${username}${options.has('--on') ? ` --on ${options.get('--on') ?? ''}` : ''}`;
   if (!force && !await repl_confirm(question_words(target, username, held), { purpose: STRATUS_PROMPT_PURPOSES.chrisUserRemove, subject: { chris: target.name, account: username } })) {

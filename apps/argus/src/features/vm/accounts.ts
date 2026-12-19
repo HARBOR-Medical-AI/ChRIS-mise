@@ -163,7 +163,7 @@ export class VmAccounts {
   private accountListing_ensure(): HTMLElement {
     if (this.accountListingMount !== null) return this.accountListingMount;
     this.accountListingMount = el('section', 'vm-listing vm-account-listing');
-    this.accountListingMount.setAttribute('aria-label', 'The ChRIS\'s users');
+    this.accountListingMount.setAttribute('aria-label', 'ChRIS users');
     this.accountListing = new Listing<AccountRow>({
       mount: this.accountListingMount,
       traits: [
@@ -185,9 +185,9 @@ export class VmAccounts {
       },
       row: {
         className: (row: AccountRow): string => `vm-account-row vm-account-${row.kind}${row.pending ? ' vm-account-pending' : ''}${row.key === this.accountOpen ? ' vm-account-open' : ''}`,
-        decorate: (element: HTMLElement, row: AccountRow): void => { element.title = row.kind === 'lined' ? 'its line in the script adds it' : row.key === this.accountOpen ? 'closes its editor' : `edits ${row.name}`; },
+        decorate: (element: HTMLElement, row: AccountRow): void => { element.title = row.kind === 'lined' ? 'added when its script line runs' : row.key === this.accountOpen ? 'closes the editor' : `edits ${row.name}`; },
       },
-      empty: (): HTMLElement => el('p', 'tdc-prose tdc-quiet', 'CUBE holds no account.'),
+      empty: (): HTMLElement => el('p', 'tdc-prose tdc-quiet', 'CUBE has no accounts.'),
     });
     return this.accountListingMount;
   }
@@ -236,12 +236,12 @@ export class VmAccounts {
    */
   private accessNotes_append(nodes: HTMLElement[], users: ScriptStep | undefined, berthsWhy: string | null, berthsOff: boolean): void {
     if (berthsOff) nodes.push(el('p', 'tdc-prose tdc-quiet vm-access-why', 'berths are off'));
-    else if (berthsWhy !== null) nodes.push(el('p', 'tdc-prose tdc-quiet vm-access-why', `HOST ACCESS was not read: ${berthsWhy}.`));
-    nodes.push(el('p', 'tdc-prose tdc-quiet vm-access-note', 'Starting a berth, stopping it and removing a person\'s home are not controls here yet.'));
+    else if (berthsWhy !== null) nodes.push(el('p', 'tdc-prose tdc-quiet vm-access-why', `Could not read HOST ACCESS: ${berthsWhy}.`));
+    nodes.push(el('p', 'tdc-prose tdc-quiet vm-access-note', 'You cannot start or stop a berth, or remove a user\'s home, from here yet.'));
     // The script's user lines, the accounts it declares; THE SCRIPT shows them as written.
     if (users !== undefined && users.lines.length > 0) {
       const lines: HTMLElement = el('div', 'vm-size-lines');
-      lines.append(el('span', 'tdc-section-title', 'THE SCRIPT · ITS USER LINES'));
+      lines.append(el('span', 'tdc-section-title', 'THE SCRIPT · USER LINES'));
       for (const line of users.lines) lines.append(this.face.rows.lineBoxNumbered_make(line));
       nodes.push(lines);
     }
@@ -312,7 +312,7 @@ export class VmAccounts {
     return {
       key: `line-${line.number}`,
       kind: 'lined',
-      name: `${name} · its line adds it`,
+      name: `${name} · added by its script line`,
       uid: '—',
       gid: '—',
       groups: [ALL_USERS_GROUP, ...extraGroups].join(', '),
@@ -351,7 +351,7 @@ export class VmAccounts {
     if (context === null) return [];
     const heldNames: Set<string> = new Set(context.held.map((one: HeldAccount): string => one.username));
     const lined: AccountChange[] = (context.users?.lines ?? []).filter((line: ScriptLine): boolean => { const name: string = line_parse(line.text).subject ?? ''; return name !== '' && !heldNames.has(name); })
-      .map((line: ScriptLine): AccountChange => ({ account: line_parse(line.text).subject ?? '', words: `add user ${line_parse(line.text).subject ?? ''} · its line in the script`, line: line.text, why: null, declares: false }));
+      .map((line: ScriptLine): AccountChange => ({ account: line_parse(line.text).subject ?? '', words: `add user ${line_parse(line.text).subject ?? ''} · from the script`, line: line.text, why: null, declares: false }));
     return [...lined, ...accountChanges_derive(context.held, this.accountEdits, this.accountDrafts, this.face.vm)];
   }
 
@@ -381,7 +381,7 @@ export class VmAccounts {
     const groups: HTMLElement = el('div', 'tdc-families vm-account-groups');
     groups.append(el('span', 'tdc-pair-label', 'GROUPS'));
     if (held === null) {
-      groups.append(el('span', 'tdc-prose tdc-quiet', 'CUBE\'s groups were not read: none is offered'));
+      groups.append(el('span', 'tdc-prose tdc-quiet', 'Could not read CUBE\'s groups, so none are offered'));
     } else {
       const chosen = (): ReadonlyArray<string> => (account === undefined ? draft_read().groups : edit_read().groups ?? account.groups);
       for (const name of held) {
@@ -477,8 +477,8 @@ export class VmAccounts {
     };
     const whyOf = (name: string): (() => string | null) => (): string | null => this.accountChanges_get().find((one: AccountChange): boolean => one.account === name && one.why !== null)?.why ?? null;
     if (account === undefined) {
-      field('name', 'NAME', draft().name, 'a login, as ana.lima', (value: string): void => { this.accountDrafts[draftAt] = { ...draft(), name: value }; }, (): string | null => whyOf(draft().name)());
-      field('email', 'EMAIL', draft().email, 'where CUBE writes to', (value: string): void => { this.accountDrafts[draftAt] = { ...draft(), email: value }; }, (): string | null => whyOf(draft().name)());
+      field('name', 'NAME', draft().name, 'a login, e.g. ana.lima', (value: string): void => { this.accountDrafts[draftAt] = { ...draft(), name: value }; }, (): string | null => whyOf(draft().name)());
+      field('email', 'EMAIL', draft().email, 'where CUBE sends mail', (value: string): void => { this.accountDrafts[draftAt] = { ...draft(), email: value }; }, (): string | null => whyOf(draft().name)());
     } else {
       field('email', 'EMAIL', edit().email ?? account.email, account.email, (value: string): void => { const { email: _was, ...rest } = edit(); edit_set(value === '' || value === account.email ? rest : { ...rest, email: value }); }, whyOf(account.username));
     }
@@ -486,7 +486,7 @@ export class VmAccounts {
     // PASSWORD: set in this row, never batched; never shown, except a generated one, once, until it is set.
     const password: HTMLElement = el('div', 'vm-account-password');
     if (account === undefined) {
-      password.append(el('span', 'tdc-pair-label', 'PASSWORD'), el('span', 'tdc-prose tdc-quiet', 'asked when APPLY makes the account, hidden: typed twice, or empty for one generated and shown once'));
+      password.append(el('span', 'tdc-pair-label', 'PASSWORD'), el('span', 'tdc-prose tdc-quiet', 'asked at APPLY, hidden and typed twice; leave it empty to generate one, shown once'));
     } else {
       password.append(...this.face.passwords.passwordSet_make(account.username));
     }
@@ -535,7 +535,7 @@ export class VmAccounts {
   private accountRun_append(box: HTMLElement, run: NonNullable<VmAccounts['accountRun']>): boolean {
     const lines: HTMLElement = el('div', 'vm-change-lines vm-account-run');
     for (const change of run.changes) {
-      const suffix: string = change.state === 'going' ? 'asking, then doing' : change.state === 'skipped' ? 'not done: stopped before it' : change.state;
+      const suffix: string = change.state === 'going' ? 'asking, then applying' : change.state === 'skipped' ? 'not done: stopped earlier' : change.state;
       lines.append(el('span', `vm-change-line vm-account-${change.state}`, `${change.words} · ${suffix}`));
     }
     box.append(lines);
@@ -570,15 +570,15 @@ export class VmAccounts {
    */
   private applyCommit_say(hold: ReadHold, valid: ReadonlyArray<AccountChange>, refused: ReadonlyArray<AccountChange>): string {
     const declaresAny: boolean = valid.some((one: AccountChange): boolean => one.declares);
-    const intro: string = hold === 'asks' ? 'asks your password first, then each change in turn' : 'each change in turn';
-    const passwdNote: string = declaresAny ? '; a new user\'s password is asked there hidden, typed twice, or empty for one generated and shown once' : '';
-    const said: string[] = [`${intro}, asked on the strip in plain words before it is done${passwdNote}`];
+    const intro: string = hold === 'asks' ? 'asks your password first, then applies each change in turn' : 'applies each change in turn';
+    const passwdNote: string = declaresAny ? '; a new user\'s password is asked there, hidden and typed twice, or left empty to generate one shown once' : '';
+    const said: string[] = [`${intro}, asking on the strip before each one${passwdNote}`];
     if (declaresAny) said.push('a new user\'s line is saved to the script first');
     const lined: Set<string> = new Set((this.accountContext?.users?.lines ?? []).map((line: ScriptLine): string => line_parse(line.text).subject ?? ''));
     if (valid.some((one: AccountChange): boolean => one.line.startsWith('chris user mod ') && lined.has(one.account))) {
-      said.push('an account the script declares has its line rewritten to match, saved first');
+      said.push('if the script declares an account, its line is updated to match and saved first');
     }
-    said.push('a NO stops there and leaves the rest as they are');
+    said.push('a NO stops there and leaves the rest unchanged');
     if (refused.length > 0) {
       said.push(`${refused.map((one: AccountChange): string => one.account || 'the new user').join(', ')} ${refused.length === 1 ? 'is' : 'are'} left out`);
     }
@@ -714,12 +714,12 @@ export class VmAccounts {
     const last = run.changes.find((one): boolean => one.state !== 'done');
     if (last === undefined) {
       const countWords: string = run.changes.length === 1 ? 'done' : `all ${run.changes.length} done`;
-      return { tone: 'done', words: `${countWords}, read again from CUBE ${new Date().toISOString().slice(11, 16)} UTC` };
+      return { tone: 'done', words: `${countWords}; CUBE re-read at ${new Date().toISOString().slice(11, 16)} UTC` };
     }
     if (last.state === 'declined') {
-      return { tone: 'declined', words: `${last.words}: NO, nothing changed for it; what came after was not done` };
+      return { tone: 'declined', words: `${last.words}: answered NO, nothing changed; later changes were not made` };
     }
     const refusalWhy: string = this.face.refusal?.why ? ` (${this.face.refusal.why})` : '';
-    return { tone: 'failed', words: `${last.words}: refused${refusalWhy}; what came after was not done` };
+    return { tone: 'failed', words: `${last.words}: refused${refusalWhy}; later changes were not made` };
   }
 }

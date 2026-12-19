@@ -186,13 +186,13 @@ export function vmApplyRun_make(name: string, part: VmPart, deps: VmDeps): JobRu
     // session on any host reaches the machine, and a key that cannot be kept stops the build before it bills.
     if (part === 'machine' && deps.builder.keep_write !== undefined) {
       const kept: string | null = await vmKept_write(deps.builder, deps.store, name, record.region, call);
-      if (kept !== null) context.log_write(`${name}: ${kept} kept in the tenancy`);
+      if (kept !== null) context.log_write(`${name}: saved ${kept} in the tenancy`);
     }
     const outputs: Record<string, string> = await builder.moduleApply_run({ region: record.region, stackRef, plan, label: `${name} ${part}` }, call);
     deps.store.file_remove(name, planFile_derive(part));
     if (part === 'data') {
       deps.store.record_update(name, (current: VmRecord): void => { current.dataOutputs = outputs; delete current.gone; });
-      context.log_write(`${name}: its data stands (volume ${outputs['volume_id']}, address ${outputs['public_ip']})`);
+      context.log_write(`${name}: its data is built (volume ${outputs['volume_id']}, address ${outputs['public_ip']})`);
       return;
     }
     const publicIpId: string | undefined = record.dataOutputs?.['public_ip_id'];
@@ -209,7 +209,7 @@ export function vmApplyRun_make(name: string, part: VmPart, deps: VmDeps): JobRu
       current.seen = { instanceId: outputs['instance_id'] ?? '', vcpus: spec.vcpu, memoryGib: spec.memory };
       delete current.machineGone; delete current.gone;
     });
-    context.log_write(`${name}: built (instance ${outputs['instance_id']}, ${outputs['private_ip']} inside, ${record.dataOutputs?.['public_ip']} outside)`);
+    context.log_write(`${name}: built (instance ${outputs['instance_id']}, private ${outputs['private_ip']}, public ${record.dataOutputs?.['public_ip']})`);
   };
 }
 
@@ -240,7 +240,7 @@ export function vmTeardownRun_make(name: string, all: boolean, deps: VmDeps, sho
       shown();
     };
     const part_run = async (part: 'machine' | 'data', stackRef: string | undefined, label: string): Promise<void> => {
-      if (stackRef === undefined) { step(part, 'done', 'nothing of it stands'); return; }
+      if (stackRef === undefined) { step(part, 'done', 'nothing to remove'); return; }
       step(part, 'running');
       try {
         const lines: string[] = await builder.moduleDestroy_run({ region: record.region, stackRef, label }, call);
@@ -260,7 +260,7 @@ export function vmTeardownRun_make(name: string, all: boolean, deps: VmDeps, sho
       deps.store.file_remove(name, planFile_derive('machine'));
     }
     if (context.signal.aborted) return;
-    if (!all) { step('data', 'kept', 'kept: the data volume, its backups and the address stay'); return; }
+    if (!all) { step('data', 'kept', 'kept: the data volume, its backups and the address'); return; }
     await part_run('data', record.dataStackRef, `${name} data`);
     deps.store.record_update(name, (current: VmRecord): void => {
       delete current.dataStackRef; delete current.dataOutputs; delete current.image; delete current.placeId; delete current.machineGone;

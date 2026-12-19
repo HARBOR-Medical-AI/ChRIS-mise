@@ -92,8 +92,8 @@ export async function chrisKept_read(builder: CloudBuilder, name: string, region
     throw new KeepFault(`${chrisKeepName_derive(name)}: the tenancy's secret is not a readable record`);
   }
   const read = chrisKeptSchema.safeParse(data);
-  if (!read.success) throw new KeepFault(`${chrisKeepName_derive(name)}: the tenancy's secret is not a ChRIS's keep (${issue_say(read.error)})`);
-  if (read.data.chris !== name) throw new KeepFault(`${chrisKeepName_derive(name)}: the tenancy's secret is not a ChRIS's keep (chris: names another)`);
+  if (!read.success) throw new KeepFault(`${chrisKeepName_derive(name)}: the tenancy's secret is not a ChRIS record (${issue_say(read.error)})`);
+  if (read.data.chris !== name) throw new KeepFault(`${chrisKeepName_derive(name)}: the tenancy's secret is not a ChRIS record (it names another ChRIS)`);
   return read.data;
 }
 

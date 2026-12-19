@@ -70,7 +70,7 @@ export function hostState_words(host: HostSummary): string {
  */
 function foundCube_words(cube: FoundCube): string {
   // UP or DOWN first: a narrow column cuts the address, never whether it answers.
-  return `${cube.up ? 'UP' : 'DOWN'} · ${cube.version} · ${cube.url ?? 'publishes no port'}`;
+  return `${cube.up ? 'UP' : 'DOWN'} · ${cube.version} · ${cube.url ?? 'no port published'}`;
 }
 
 /**
@@ -117,7 +117,7 @@ export function hostRead_words(host: HostSummary): string {
  * ```
  */
 export function hostRow_title(host: HostSummary): string {
-  return `${host.name}: found, not built by stratus; read only (host status ${host.name} reads it)`;
+  return `${host.name}: found, not built by stratus. Read only; \`host status ${host.name}\` shows it.`;
 }
 
 /**

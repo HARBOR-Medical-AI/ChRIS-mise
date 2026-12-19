@@ -127,7 +127,7 @@ export class VmSeat {
     const limits: VmLimitsModel = this.face.pricing.limits;
     const group: HTMLElement = el('div', 'tdc-lever-group');
     const runs = this.face.runs_get(name);
-    group.append(el('span', 'tdc-section-title', `SIZE · ${limits.shape}${runs === null ? '' : ` · RUNS AS READ FROM THE TENANCY ${runs.at.slice(11, 16)} UTC`}`));
+    group.append(el('span', 'tdc-section-title', `SIZE · ${limits.shape}${runs === null ? '' : ` · RUNNING SIZE READ FROM THE TENANCY ${runs.at.slice(11, 16)} UTC`}`));
     for (const spec of vmSliders_build(limits)) group.append(this.slider_make(line, spec, limits));
     return [group, this.backupPills_make('tdc-families', line, runs?.backup ?? null)];
   }
@@ -140,12 +140,12 @@ export class VmSeat {
    */
   private vmNewProse_text(built: ScriptLine | undefined): string {
     if (built === undefined) {
-      return 'DECLARE declares the VM; nothing is built. On a built VM a changed size is planned and asked by its build line; a smaller data volume is refused unless named.';
+      return 'DECLARE records the VM; nothing is built. For a VM that already runs, its build line shows the plan for a new size and asks first. A smaller data volume is refused without --allow-alter.';
     }
     if (this.face.offerDeclare_is()) {
-      return 'DECLARE saves the size and builds nothing. BUILD declares it and builds it: on a built VM the change is planned, priced and asked before anything bills, and a reboot is said first; a smaller data volume is refused unless named.';
+      return 'DECLARE records the size and builds nothing. BUILD records it and builds it. For a VM that already runs, BUILD shows the plan and cost, warns of any reboot, and asks before anything bills. A smaller data volume is refused without --allow-alter.';
     }
-    return 'BUILD declares the size and builds it: the change is planned, priced and asked in place before anything bills, and what runs is read back after.';
+    return 'BUILD records the size and builds it. It shows the plan and cost and asks before anything bills, then reads back what runs.';
   }
 
   public vmNew_make(step: ScriptStep): HTMLElement[] {
@@ -186,7 +186,7 @@ export class VmSeat {
     }
     const note: string = spec.word === '--memory' && limits.memory.perVcpu !== null
       ? `${limits.memory.perVcpu.min} TO ${limits.memory.perVcpu.max} GiB PER vCPU`
-      : spec.word === '--data' ? 'KEPT BY A TEARDOWN' : '';
+      : spec.word === '--data' ? 'KEPT ON TEARDOWN' : '';
     return { min, max, note };
   }
 
@@ -301,13 +301,13 @@ export class VmSeat {
     const read: string = `read from the tenancy ${runs.at.slice(11, 16)} UTC`;
     const note: HTMLElement = el('div', `tdc-note ss-note-would${would.length === 0 ? '' : would.some((one: BuildWould): boolean => one.tone === 'refused') ? ' tdc-note-refused' : ' tdc-note-bill'}`);
     if (would.length === 0) {
-      note.append(el('span', 'tdc-note-title', this.face.builtHere === step.key ? 'BUILT · WHAT RUNS IS WHAT WAS OFFERED' : 'WHAT RUNS IS WHAT IS OFFERED'), el('span', 'tdc-prose tdc-quiet', `${read}; BUILD has nothing to change`));
+      note.append(el('span', 'tdc-note-title', this.face.builtHere === step.key ? 'BUILT · RUNNING AS SIZED' : 'ALREADY RUNNING AS SIZED'), el('span', 'tdc-prose tdc-quiet', `${read}; BUILD has nothing to change`));
       return note;
     }
     note.append(el('span', 'tdc-note-title', 'BUILD WOULD'));
     for (const one of would) note.append(el('span', `tdc-prose ss-would-${one.tone}`, `${one.change}: ${one.consequence}`));
     const declaredHere: boolean = this.face.declaredHere_is(step);
-    note.append(el('span', 'tdc-prose tdc-quiet', `against what runs, ${read}${declaredHere ? '; this size is declared on this host only until a MANAGE session keeps it' : ''}. BUILD plans it, says the cost and asks here before anything bills.`));
+    note.append(el('span', 'tdc-prose tdc-quiet', `Compared with what runs, ${read}${declaredHere ? '; this size is recorded on this host only until a MANAGE session saves it to the tenancy' : ''}. BUILD shows the plan and cost and asks before anything bills.`));
     return note;
   }
 
@@ -337,15 +337,15 @@ export class VmSeat {
     const owed: string = built.detail.replace(/^declared, not built: /, '').replace(/; the build plans and asks$/, '');
     note.append(
       el('span', 'tdc-note-title', 'DECLARED · NOT BUILT'),
-      el('span', 'tdc-prose', built.state === 'ready' && built.detail === '' ? `Declared; nothing that bills is made yet${this.face.ask !== null ? ': the question names what its plan made, free, to plan it' : ''}.` : owed),
-      el('span', 'tdc-prose tdc-quiet', 'BUILD applies it: it plans, says the cost and asks before anything bills.'),
+      el('span', 'tdc-prose', built.state === 'ready' && built.detail === '' ? `Declared; nothing that bills exists yet${this.face.ask !== null ? '. The question lists the free resources made while planning' : ''}.` : owed),
+      el('span', 'tdc-prose tdc-quiet', 'BUILD applies it. It shows the plan and cost and asks before anything bills.'),
     );
     return note;
   }
 
   /** What a VM's build makes, as pairs. */
   private vmBuilds_make(name: string): HTMLElement {
-    return pairs_make([['VM', name], ['BUILDS', 'the data volume, its backups and the address, then the machine; asks before the apply with the cost'], ['OVER', 'kept data, when the machine alone was torn down']]);
+    return pairs_make([['VM', name], ['BUILDS', 'the data volume, its backups and the address, then the machine; shows the cost and asks before applying'], ['REUSES', 'kept data, if only the machine was torn down']]);
   }
 
   /** A VM's lock and undoing, each a line of its own, when this screen shows them under the build. */
@@ -366,11 +366,11 @@ export class VmSeat {
   public vmGoes_make(name: string, machineStands: boolean, anyStands: boolean): HTMLElement {
     const rate = this.face.pricing.costRows.get(name)?.runs?.rate ?? null;
     const month = (hourly: number): string => rate === null ? '' : ` · STOPS ${money_text(hourly * HOURS_PER_MONTH, rate.currency)} A MONTH`;
-    if (!anyStands) return pairs_make([['NOTHING STANDS', `nothing of ${name} is left to tear down`]]);
+    if (!anyStands) return pairs_make([['NOTHING LEFT', `nothing of ${name} is left to tear down`]]);
     return pairs_make([
-      ...(machineStands ? [['TEARDOWN', `the machine and its boot disk; the data, its backups and the address stay${month(rate?.machineHour ?? 0)}`] as [string, string]] : []),
-      ['TEARDOWN · ALL', `the machine, the data volume and its backups, the address: the data cannot be had back${month((rate?.machineHour ?? 0) + (rate?.dataHour ?? 0))}`],
-      ['EITHER', 'asks first, with what goes and what still bills; ALL asks for the name typed back'],
+      ...(machineStands ? [['TEARDOWN', `the machine and its boot disk; the data, its backups and the address are kept${month(rate?.machineHour ?? 0)}`] as [string, string]] : []),
+      ['TEARDOWN · ALL', `the machine, the data volume and its backups, and the address; the data cannot be recovered${month((rate?.machineHour ?? 0) + (rate?.dataHour ?? 0))}`],
+      ['EITHER', 'asks first and shows what goes and what still bills; ALL asks you to type the name to confirm'],
     ]);
   }
 
@@ -382,9 +382,9 @@ export class VmSeat {
    */
   private vmLock_label(row: VmStatusRow | null): string {
     if (row === null) return 'THE LOCK · NOT READ';
-    if (row.state === 'gone') return 'THE LOCK · NOTHING STANDS TO LOCK';
+    if (row.state === 'gone') return 'THE LOCK · NOTHING TO LOCK';
     const where: string | null = lockWhere_text(row.lock);
-    return `THE LOCK · ${row.protected ? 'PROTECTED' : 'UNLOCKED'}${where !== null ? ` · ${where.toUpperCase()}` : ''}`;
+    return `THE LOCK · ${row.protected ? 'PROTECTED' : 'UNPROTECTED'}${where !== null ? ` · ${where.toUpperCase()}` : ''}`;
   }
 
   /**
@@ -397,11 +397,11 @@ export class VmSeat {
     const machineStands: boolean = row === null || (row.stands != null ? row.stands.vcpu !== null : row.state === 'built');
     const anyStands: boolean = row === null || row.state !== 'gone';
     if (row?.stands != null) {
-      const machineWord: string = row.stands.vcpu !== null ? 'MACHINE STANDS' : 'NO MACHINE';
-      const dataWord: string = row.stands.data !== null ? 'DATA STANDS' : 'NO DATA';
+      const machineWord: string = row.stands.vcpu !== null ? 'MACHINE EXISTS' : 'NO MACHINE';
+      const dataWord: string = row.stands.data !== null ? 'DATA EXISTS' : 'NO DATA';
       return { machineStands, anyStands, what: `UNDOING · ${machineWord} · ${dataWord} · READ ${row.stands.at.slice(11, 16)}` };
     }
-    return { machineStands, anyStands, what: row?.state === 'gone' ? 'UNDOING · NOTHING OF IT STANDS' : 'UNDOING' };
+    return { machineStands, anyStands, what: row?.state === 'gone' ? 'UNDOING · NOTHING LEFT' : 'UNDOING' };
   }
 
   /**
@@ -421,11 +421,11 @@ export class VmSeat {
     };
     if (this.vmsSeenRead && (row === null || row.state === 'gone')) {
       const why: string = row === null
-        ? `${name} is not in the tenancy nor kept here: declare and build it first`
-        : `nothing of ${name} stands: there is nothing to lock or tear down`;
+        ? `${name} is not in the tenancy or recorded here: declare and build it first`
+        : `nothing of ${name} is left to protect or tear down`;
       for (const pill of [...protectPills, ...teardownPills]) hold(pill, why, 'NOTHING BUILT');
     } else if (row?.protected === true) {
-      for (const pill of teardownPills) hold(pill, `${name} is protected: PROTECT · OFF lifts the lock, as a line of its own`, 'LOCKED');
+      for (const pill of teardownPills) hold(pill, `${name} is protected. Teardown is blocked until you unprotect it (vm protect ${name} off)`, 'LOCKED');
     }
   }
 
@@ -442,17 +442,17 @@ export class VmSeat {
     const teardown: HTMLElement = el('div', 'tdc-commands');
     // loop: ss-vm-teardown
     const machine: HTMLButtonElement = this.face.rows.linePill_make('TEARDOWN', `vm teardown ${name}`, step, 'destroy');
-    machine.title = `sends: vm teardown ${name} (the machine; the data, its backups and the address stay)`;
+    machine.title = `runs: vm teardown ${name} (the machine; the data, its backups and the address are kept)`;
     // loop: ss-vm-teardown
     const all: HTMLButtonElement = this.face.rows.linePill_make('TEARDOWN · ALL', `vm teardown ${name} --all`, step, 'destroy');
     all.classList.add('ss-pill-redder');
-    all.title = `sends: vm teardown ${name} --all (the data too; asks for the name typed back)`;
+    all.title = `runs: vm teardown ${name} --all (the data too; asks you to type the name)`;
     const { machineStands, anyStands, what } = this.vmStanding_summary(row);
     // Held, and saying why, where the act cannot run: the lock is on, or nothing of the VM is known to the tenancy.
     this.vmUndoing_hold(name, row, [on, off], [machine, all]);
     teardown.append(el('span', 'tdc-commands-label', what), ...(machineStands ? [machine] : []), ...(anyStands ? [all] : []));
     const goes: HTMLElement = this.vmGoes_make(name, machineStands, anyStands);
-    return [el('p', 'tdc-prose tdc-quiet', 'A VM is born protected: teardown refuses until PROTECT · OFF, a line of its own. A teardown returns the build to ready.'), protect, teardown, goes];
+    return [el('p', 'tdc-prose tdc-quiet', 'A new VM is protected: teardown is blocked until you unprotect it (PROTECT · OFF). After a teardown, the build line reads ready again.'), protect, teardown, goes];
   }
 
   public vmBuild_make(step: ScriptStep): HTMLElement[] {

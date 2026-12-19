@@ -569,7 +569,7 @@ export class VmScreen extends ScriptScreen {
       const spec: ScriptStep | undefined = steps.find((step: ScriptStep): boolean => step.label === 'SPEC');
       if (label === 'SERVICES') { if (spec !== undefined) steps.push({ ...spec, key: SERVICES_KEY, label }); continue; }
       const number: number = (lines.at(-1)?.number ?? 0) + 1;
-      if (label === 'CHRIS') steps.push({ key: 'chris', label, kind: 'chris deploy', lines: [{ number, text: `chris deploy ${this.vm} --profile minimal --compute ${this.vm}`, state: null, detail: 'not in the script yet: RUN appends it', running: null }], state: null, running: null, template: true });
+      if (label === 'CHRIS') steps.push({ key: 'chris', label, kind: 'chris deploy', lines: [{ number, text: `chris deploy ${this.vm} --profile minimal --compute ${this.vm}`, state: null, detail: 'not in the script yet: RUN adds it', running: null }], state: null, running: null, template: true });
       else if (label === 'USERS') steps.push({ key: 'users', label, kind: 'users', lines: [], state: null, running: null });
       else if (label === 'TEARDOWN') steps.push({ key: TEARDOWN_KEY, label, kind: 'other', lines: mine.filter((line: ScriptLine): boolean => line_parse(line.text).verb.join(' ') === 'vm build'), state: null, running: null, template: true });
     }
@@ -857,7 +857,7 @@ export class VmScreen extends ScriptScreen {
       chips.append(el('span', 'tdc-chip', whyWord));
     }
     if (row !== null) {
-      chips.append(el('span', `tdc-chip tdc-lock${row.protected ? ' tdc-lock-on' : ' tdc-lock-off'}`, row.protected ? 'PROTECTED' : 'UNLOCKED'));
+      chips.append(el('span', `tdc-chip tdc-lock${row.protected ? ' tdc-lock-on' : ' tdc-lock-off'}`, row.protected ? 'PROTECTED' : 'UNPROTECTED'));
     }
     if (this.vm === '' || keyless) return chips;
     const editedOn: string[] = this.editedSeats_get();
@@ -890,7 +890,7 @@ export class VmScreen extends ScriptScreen {
     }
     if (this.busy !== null) return [['LINE', this.busy.line], ['FOR', duration_text(Date.now() - this.busy.since)]];
     if (running !== undefined && running.running !== null) {
-      return [['TASK', running.running], ['FOR', this.followDeclined ? 'not followed: FOLLOW follows it' : 'following']];
+      return [['TASK', running.running], ['FOR', this.followDeclined ? 'not following: press FOLLOW to follow it' : 'following']];
     }
     return [['NOTHING', 'runs now']];
   }
@@ -926,14 +926,14 @@ export class VmScreen extends ScriptScreen {
     if (this.busy !== null && this.ask === null && this.following_is()) {
       const stop: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', 'STOP FOLLOWING');
       stop.type = 'button';
-      stop.title = 'frees the screen; the task goes on, and FOLLOW follows it again';
-      stop.addEventListener('click', (): void => { this.hooks.voice.pill('STOP FOLLOWING'); this.followDeclined = true; this.log_add('^C (stops following, not the task)', 'note'); this.hooks.stop(); });
+      stop.title = 'frees the screen; the task keeps running, and FOLLOW picks it up again';
+      stop.addEventListener('click', (): void => { this.hooks.voice.pill('STOP FOLLOWING'); this.followDeclined = true; this.log_add('^C (stops following; the task keeps running)', 'note'); this.hooks.stop(); });
       return [stop];
     }
     if (this.busy === null && running?.running != null && this.followDeclined) {
       const follow: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-plain', 'FOLLOW');
       follow.type = 'button';
-      follow.title = `sends: wait ${running.running}`;
+      follow.title = `runs: wait ${running.running}`;
       follow.addEventListener('click', (): void => { this.hooks.voice.pill('FOLLOW'); this.followDeclined = false; this.running_follow(); });
       return [follow];
     }
@@ -1108,14 +1108,14 @@ export class VmScreen extends ScriptScreen {
     if (edited && this.busy === null) {
       box.className = 'ss-line ss-line-changed';
       const state: Element | null = box.querySelector('.ss-line-state');
-      if (state !== null) state.textContent = '~ EDITED · NOT BUILT: BUILD writes it, then builds it';
+      if (state !== null) state.textContent = '~ EDITED · NOT BUILT: BUILD saves it, then builds it';
       // Its standing was read for the text before the edit: it is not this line's, so it is not said under it.
       box.querySelector('.ss-line-detail')?.remove();
     }
     // A deploy line edited is the deploy's to write and run: said in CHRIS's words, never BUILD's.
     if (differs && this.busy === null && line_parse(line.text).verb.join(' ') === 'chris deploy') {
       const state: Element | null = box.querySelector('.ss-line-state');
-      if (state !== null) state.textContent = '~ EDITED · NOT DEPLOYED: its button writes it, then deploys it';
+      if (state !== null) state.textContent = '~ EDITED · NOT DEPLOYED: its button saves it, then deploys it';
     }
     return box;
   }

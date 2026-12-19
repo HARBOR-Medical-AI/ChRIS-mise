@@ -102,7 +102,7 @@ function sshDoor_owed(was: VmSsh | null, will: VmSsh | null): string[] {
   if (!sshDoor_isOpen(will) || !sshDoor_isOpen(was)) return [];
   const words: string[] = [];
   if (was.port !== will.port) words.push(`public SSH moved ${was.port} → ${will.port}`);
-  if (was.user !== will.user) words.push(`public SSH's user ${was.user} → ${will.user}`);
+  if (was.user !== will.user) words.push(`public SSH user ${was.user} → ${will.user}`);
   if (was.key !== will.key) words.push(`${will.user}'s SSH key replaced`);
   return words;
 }
@@ -122,7 +122,7 @@ export function vmHost_owed(record: VmRecord, spec: VmSpec): string[] {
   const words: string[] = sshDoor_owed(now.ssh, want.ssh);
   const ports = (list: ReadonlyArray<number>): string => list.join(',');
   const sshPorts = (state: VmHostState): number[] => state.ports.filter((port: number): boolean => port !== state.ssh?.port || state.ssh?.on !== true);
-  if (record.built !== undefined && ports(sshPorts(now)) !== ports(sshPorts(want))) words.push(`its firewall admits ${ports(sshPorts(want)) || 'no port'}`);
+  if (record.built !== undefined && ports(sshPorts(now)) !== ports(sshPorts(want))) words.push(`its firewall allows ${ports(sshPorts(want)) || 'no port'}`);
   return words;
 }
 
@@ -188,6 +188,6 @@ export function vmHostRun_make(name: string, spec: VmSpec, deps: VmDeps, remote_
     const answer = await remote.run(VM_HOST_LINE, vmHostScript_render(want, now));
     if (answer.code !== 0) throw new Error(`setting up ${name}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' ')}`);
     deps.store.record_update(name, (current: VmRecord): void => { current.host = want; });
-    context.log_write(`its firewall admits ${want.ports.join(',') || 'no port'}; public SSH ${want.ssh === null ? 'none' : want.ssh.on ? `on ${want.ssh.port} for ${want.ssh.user}` : `off (${want.ssh.user} kept)`}`);
+    context.log_write(`its firewall allows ${want.ports.join(',') || 'no port'}; public SSH ${want.ssh === null ? 'none' : want.ssh.on ? `on ${want.ssh.port} for ${want.ssh.user}` : `off (${want.ssh.user} kept)`}`);
   };
 }

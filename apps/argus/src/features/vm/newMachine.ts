@@ -83,9 +83,9 @@ export class VmNew {
       row.append(tag, input);
       return row;
     };
-    form.append(field('name', 'NAME', 'a hostname label, as store'), field('net', 'NETWORK', NET_DEFAULT));
+    form.append(field('name', 'NAME', 'a hostname label, e.g. store'), field('net', 'NETWORK', NET_DEFAULT));
     if (this.face.pricing.limits === null) {
-      form.append(el('p', 'tdc-prose tdc-quiet', 'reading what the shape sells: vm limits'));
+      form.append(el('p', 'tdc-prose tdc-quiet', 'reading the shape\'s limits: vm limits'));
     } else {
       const limits: VmLimitsModel = this.face.pricing.limits;
       const group: HTMLElement = el('div', 'tdc-lever-group');
@@ -103,7 +103,7 @@ export class VmNew {
     lineBox.dataset['line'] = '1';
     lineBox.append(el('span', 'ss-line-state', '—'), el('code', 'tdc-mono ss-line-text vm-new-line', this.newLine_text()));
     form.append(commands, lineBox,
-      el('p', 'tdc-prose tdc-quiet ss-new-writes', `BUILD writes /scripts/mine/${this.newForm.name === '' ? '<name>' : this.newForm.name}.mise with this line and its build, declares the machine, then builds it: the plan, the cost and the question come here before anything bills, and the machine's own plan is asked again once its data stands. Nothing is sent before BUILD.`));
+      el('p', 'tdc-prose tdc-quiet ss-new-writes', `BUILD writes /scripts/mine/${this.newForm.name === '' ? '<name>' : this.newForm.name}.mise with this line and its build, declares the machine, then builds it. The plan, the cost and the question appear here before anything bills; once the data volume exists, you are asked again about the machine itself. Nothing is sent before BUILD.`));
     this.newCommit_redraw(commit);
     const side: HTMLElement = section_make('COST · AS SIZED', 'ss-col-side tdc-col-cost', 'FROM THE PRICE LIST · vm cost');
     const box: HTMLElement = el('div', 'ss-cost');
@@ -173,7 +173,7 @@ export class VmNew {
     // Held until priced: BUILD bills, so the offer's price stands before it can be pressed (a-change-is-a-loop, clause 2).
     const priced: boolean = this.face.pricing.stepCost !== null && this.face.pricing.stepCost.cost !== null;
     if (name === '') return 'NAME IT';
-    if (!VM_NAME.test(name)) return 'NAME IS A HOSTNAME';
+    if (!VM_NAME.test(name)) return 'NAME MUST BE A HOSTNAME';
     if (this.face.vms.some((row: VmStatusRow): boolean => row.name === name)) return 'ALREADY IN THE TENANCY';
     if (this.newForm.net === '') return 'NETWORK';
     if (!priced) return 'PRICING';

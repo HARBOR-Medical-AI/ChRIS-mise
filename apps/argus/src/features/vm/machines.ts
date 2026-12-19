@@ -156,7 +156,7 @@ export class VmMachines {
     const list: HTMLElement = el('section', 'ss-col-wide vm-machines');
     if (this.machineListingMount === null) {
       this.machineListingMount = el('section', 'vm-listing vm-machines-listing');
-      this.machineListingMount.setAttribute('aria-label', 'The Trusted Domains the tenancy holds');
+      this.machineListingMount.setAttribute('aria-label', 'Trusted Domains in the tenancy');
       this.machineListing = new Listing<DomainRow>({
         mount: this.machineListingMount,
         traits: this.machineTraits_declare(),
@@ -165,7 +165,7 @@ export class VmMachines {
         control: DOMAIN_CONTROL,
         activate: (row: DomainRow): void => { this.domain_open(row); },
         row: { className: (row: DomainRow): string => `vm-row vm-row-${(row.vm?.state ?? row.cluster?.condition ?? (row.host === null ? 'cluster' : 'found')).toLowerCase().replace(/\s+/g, '-')} vm-row-kind-${row.kind.toLowerCase()}`, decorate: (element: HTMLElement, row: DomainRow): void => { element.title = row.host === null ? `opens ${row.name}` : hostRow_title(row.host); } },
-        empty: (): HTMLElement => el('p', 'tdc-prose tdc-quiet', 'The tenancy holds no Trusted Domain.'),
+        empty: (): HTMLElement => el('p', 'tdc-prose tdc-quiet', 'No Trusted Domains in the tenancy.'),
       });
     }
     list.append(this.machineListingMount);
@@ -252,9 +252,9 @@ export class VmMachines {
    */
   public facts_make(): HTMLElement[] {
     const row: VmStatusRow | null = this.face.vmRow_get();
-    const facts: HTMLElement = section_make('THE MACHINE', 'ss-col-wide', row === null ? 'NOT KEPT HERE' : row.region.toUpperCase());
+    const facts: HTMLElement = section_make('THE MACHINE', 'ss-col-wide', row === null ? 'NO RECORD HERE' : row.region.toUpperCase());
     if (row === null) {
-      facts.append(el('p', 'tdc-prose', `The tenancy runs no machine called ${this.face.vm}.`));
+      facts.append(el('p', 'tdc-prose', `No machine called ${this.face.vm} in the tenancy.`));
       return [facts];
     }
     facts.append(this.machinePairs_make(row), el('p', 'tdc-prose', this.machineWhy_text(row)));
@@ -285,8 +285,8 @@ export class VmMachines {
    */
   private machinePairs_make(row: VmStatusRow): HTMLElement {
     const chris: string = row.found?.chris != null
-      ? `${row.found.chris.url} (as its instance's tag says)`
-      : row.chris != null ? row.chris.url : 'not said on the machine';
+      ? `${row.found.chris.url} (from its instance tag)`
+      : row.chris != null ? row.chris.url : 'not recorded on the machine';
     return pairs_make([
       ['DOING', row.state === 'found' ? (row.found?.state ?? '?') : row.state],
       ['SIZE', this.machineSize_text(row)],
@@ -305,10 +305,10 @@ export class VmMachines {
   private machineWhy_text(row: VmStatusRow): string {
     if (row.state === 'found') {
       return row.found?.tagged === true
-        ? 'found: built by stratus, and its stacks did not read into this host. TEARDOWN removes it.'
-        : 'Made outside stratus: seen here, changed in the cloud\'s own console. TEARDOWN removes it.';
+        ? 'Found: built by stratus, but its stacks are not on this host. TEARDOWN removes it.'
+        : 'Made outside stratus. You can see it here; change it in the cloud console. TEARDOWN removes it.';
     }
-    return 'Read from the tenancy, which keeps no SSH key for it (built before stratus kept keys there): vm build, on the host that holds the key, keeps it. Its size, build and ChRIS need that key; TEARDOWN removes it.';
+    return `The tenancy has no SSH key for this machine (it was built before stratus stored keys there). Run \`vm build ${row.name}\` on the host that has the key to store it. Size, build and ChRIS need that key. TEARDOWN removes the machine.`;
   }
 }
 
@@ -413,14 +413,14 @@ export const DOMAIN_TYPES: ReadonlyArray<DomainType> = [
   {
     kind: 'OPENSHIFT',
     label: 'OPENSHIFT',
-    what: 'An OpenShift cluster sized in the tenancy, ChRIS deployed onto it.',
+    what: 'An OpenShift cluster sized in the tenancy, with ChRIS deployed on it.',
     runtime: 'Kubernetes',
     seat_open(face: DomainTypeFace): void { face.clusterNew_open(); },
   },
   {
     kind: 'METAL',
     label: 'HOST',
-    what: 'This machine\'s Docker or Podman; the CUBEs already running on it list as found.',
+    what: 'Docker or Podman on this machine. CUBEs already running on it are listed as found.',
     runtime: 'Docker / Podman',
     held_read(hosts: ReadonlyArray<HostSummary>): string | null { return hostLocalHeld_read(hosts); },
     seat_open(face: DomainTypeFace): void { void hostLocal_declare(face); },
@@ -471,7 +471,7 @@ function typeRuntime_read(type: DomainType): string {
  */
 export function readingTransient_make(): HTMLElement[] {
   const pane: HTMLElement = el('section', 'ss-col-wide vm-machines vm-reading');
-  pane.append(readingNote_make('READING THE TENANCY', 'vm status, cluster status and host status: the machines, clusters and hosts this host keeps. The Trusted Domains show when they answer.'));
+  pane.append(readingNote_make('READING THE TENANCY', 'Asking vm status, cluster status and host status for the machines, clusters and hosts this host knows. Trusted Domains appear as each one answers.'));
   return [pane];
 }
 
@@ -519,7 +519,7 @@ export class VmTypes {
     const list: HTMLElement = el('section', 'ss-col-wide vm-machines vm-types');
     if (this.typeListingMount === null) {
       this.typeListingMount = el('section', 'vm-listing vm-types-listing');
-      this.typeListingMount.setAttribute('aria-label', 'The types a new Trusted Domain can be');
+      this.typeListingMount.setAttribute('aria-label', 'Types of Trusted Domain');
       this.typeListing = new Listing<DomainType>({
         mount: this.typeListingMount,
         traits: this.typeTraits_declare(),

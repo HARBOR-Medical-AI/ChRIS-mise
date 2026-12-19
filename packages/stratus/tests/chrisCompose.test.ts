@@ -41,6 +41,6 @@ describe('compose_render', () => {
   });
 
   it('refuses a profile naming a service there is none of', () => {
-    expect(() => compose_render({ ...EVERY, name: 'odd', services: ['db', 'pman'] })).toThrow('the profile odd names pman, which no service is');
+    expect(() => compose_render({ ...EVERY, name: 'odd', services: ['db', 'pman'] })).toThrow('the profile odd names pman, which is not a service');
   });
 });
