@@ -160,7 +160,7 @@ interface ChrisLaunch {
 interface StratusLaunch {
   /** Its kind. */
   kind: 'stratus';
-  /** The person's OCI config and Red Hat service account. */
+  /** The person's OCI config, Red Hat service account and SSH public key. */
   creds: StratusCredentials;
   /** Whether it has the tasks tier. */
   spend: boolean;
@@ -964,9 +964,11 @@ export class ProcessHost implements SessionHost {
     if (this.stratusEntry === null) return this.boot_end(record, 'failed', 'this porter has no stratus to start');
     const config: string[] = launch.creds.ociConfig === null ? [] : ['--config', launch.creds.ociConfig];
     // The person's own, beside their OCI key: under porter the session's `~` is a sandbox of its own, so stratus's
-    // default would ask again in every new session, and porter's own HOME is never handed to anyone's session.
+    // defaults would ask again in every new session (or find no SSH key at all), and porter's own HOME is never handed
+    // to anyone's session.
     const account: string[] = launch.creds.redhatAccount === null ? [] : ['--redhat-account', launch.creds.redhatAccount];
-    const argv: string[] = [this.stratusEntry, ...config, ...account, ...this.stratusArgs, ...(launch.spend ? ['--host-control=tasks'] : [])];
+    const sshKey: string[] = launch.creds.sshKey === null ? [] : ['--ssh-key', launch.creds.sshKey];
+    const argv: string[] = [this.stratusEntry, ...config, ...account, ...sshKey, ...this.stratusArgs, ...(launch.spend ? ['--host-control=tasks'] : [])];
     this.armed.set(record.identity, launch.spend);
     return { argv, stdin: '' };
   }

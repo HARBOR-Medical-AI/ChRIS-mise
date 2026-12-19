@@ -199,6 +199,15 @@ describe('the OCI builder\'s build and teardown', () => {
     expect(none['compartment']?.note).toBe('none chosen: cluster new --compartment <ocid>');
   });
 
+  it('names where the nodes\' SSH key belongs when it is missing, and what it takes', async () => {
+    const keyless: OciBuilder = new OciBuilder({ rm: () => rm, api: () => api, sshPublicKey: () => null, sshKeyPath: '/state/creds/ab12/ssh/id_ed25519.pub' });
+    const checks = await keyless.preflight({ cluster: 'trial', spec: SPEC_DEFAULT, region: 'us-ashburn-1', baseDomain: 'b.org', compartmentId: 'c' }, call());
+    const ssh = checks.find((check) => check.name === 'SSH key');
+    expect(ssh).toMatchObject({ ok: false, note: expect.stringContaining('at /state/creds/ab12/ssh/id_ed25519.pub') });
+    expect(ssh?.note).toContain('OpenSSH public key');
+    expect(ssh?.note).toContain('nodes will trust');
+  });
+
   it('copies the image again while a bucket just made answers not found', async () => {
     const put = api.object_put.bind(api);
     let refusals: number = 1;

@@ -4,8 +4,9 @@
  *
  * The ChRIS login is the only login (docs/stratus.adoc, D14). A ChRIS
  * identity is the master, and what it needs to act in another backend hangs
- * off it here: an OCI API key and its config, for `:stratus oci`, and the
- * Red Hat service account its cluster builds ask for (`redhat/`). A
+ * off it here: an OCI API key and its config, for `:stratus oci`, the
+ * Red Hat service account its cluster builds ask for (`redhat/`), and the
+ * SSH public key the cluster's nodes trust (`ssh/`). A
  * session porter starts for a person reads only that person's entry, so no
  * one reaches another's tenancy through the door. Nothing here is sent back
  * over the wire: the files are written on this host (an import run here, or
@@ -106,10 +107,28 @@ export class CredentialStore {
   }
 
   /**
+   * Where a person's SSH public key is kept, there or not yet: their stratus session is started on it, and a
+   * cluster's nodes trust it. A build's preflight names this path when the file is missing; the operator puts there
+   * the public key (one line) the person chose. Never porter's own `~/.ssh`, which would hand one key to everyone.
+   *
+   * @param identity - The person's ChRIS identity.
+   * @returns The file's path.
+   *
+   * @example
+   * ```ts
+   * new CredentialStore('/var/lib/porter').sshKey_derive('rudolph@https://cube.example.org/api/v1/');
+   * // '/var/lib/porter/creds/<key>/ssh/id_ed25519.pub'
+   * ```
+   */
+  sshKey_derive(identity: string): string {
+    return join(this.folder_derive(identity, 'ssh'), 'id_ed25519.pub');
+  }
+
+  /**
    * The credential files a person's stratus session starts on.
    *
    * @param identity - The person's ChRIS identity.
-   * @returns Their OCI config and Red Hat account, or null when no OCI config is filed for them.
+   * @returns Their OCI config, Red Hat account and SSH public key, or null when no OCI config is filed for them.
    *
    * @example
    * ```ts
@@ -119,7 +138,7 @@ export class CredentialStore {
    */
   stratusCreds_find(identity: string): StratusCredentials | null {
     const ociConfig: string | null = this.ociConfig_find(identity);
-    return ociConfig === null ? null : { ociConfig, redhatAccount: this.redhatAccount_derive(identity) };
+    return ociConfig === null ? null : { ociConfig, redhatAccount: this.redhatAccount_derive(identity), sshKey: this.sshKey_derive(identity) };
   }
 
   /**

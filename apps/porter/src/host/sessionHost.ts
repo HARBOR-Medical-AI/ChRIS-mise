@@ -38,7 +38,7 @@ export interface BerthAccess {
  *
  * @example
  * ```ts
- * const creds: StratusCredentials = { ociConfig: '/var/lib/porter/creds/ab12/oci/config', redhatAccount: '/var/lib/porter/creds/ab12/redhat/service-account.env' };
+ * const creds: StratusCredentials = { ociConfig: '/var/lib/porter/creds/ab12/oci/config', redhatAccount: '/var/lib/porter/creds/ab12/redhat/service-account.env', sshKey: '/var/lib/porter/creds/ab12/ssh/id_ed25519.pub' };
  * ```
  */
 export interface StratusCredentials {
@@ -50,6 +50,12 @@ export interface StratusCredentials {
    * account's own).
    */
   readonly redhatAccount: string | null;
+  /**
+   * Where the person's SSH public key is kept, there or not yet: the cluster's nodes trust it, and a build's preflight
+   * names this path when it is missing. Null leaves stratus on its own default under the session's HOME (tug, whose
+   * HOME is the account's own).
+   */
+  readonly sshKey: string | null;
 }
 
 /**
@@ -232,7 +238,7 @@ export interface SessionHost {
    * at once: the boot is followed through {@link boot_follow}.
    *
    * @param identity - The session's own identity (`stratus:oci@<chris identity>`).
-   * @param creds - The person's credential files on this host: the OCI config and the Red Hat service account.
+   * @param creds - The person's credential files on this host: the OCI config, the Red Hat service account and the SSH public key.
    * @param spend - Whether it may change the cloud and bill (the tasks tier).
    * @param replace - Whether a daemon up for it is ended first (to change its tier).
    * @param door - Where a READ session is raised: the person's CUBE (by password) or, in tug, this machine (by confirmation).

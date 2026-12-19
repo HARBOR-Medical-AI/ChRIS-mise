@@ -158,12 +158,12 @@ describe('a session porter starts', () => {
     process.env = { ...PARENT };
     const host: ProcessHost = host_make();
     const door = { cubeUrl: 'https://cube.example.org/api/v1/', user: 'chris' };
-    host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env' }, false, false, door);
+    host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env', sshKey: '/creds/ssh/id_ed25519.pub' }, false, false, door);
     const read = await spawned(1);
     expect(read.env).toEqual({ ...GIVEN, ...own_expected(host, STRATUS), CALYPSO_ELEVATION_URL: door.cubeUrl, CALYPSO_ELEVATION_USER: 'chris' });
     expect(tiers_effective(read)).toEqual([]);
     const armedIdentity: string = `stratus:oci@other@https://cube.example.org/api/v1/`;
-    host.stratus_begin(armedIdentity, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env' }, true, false);
+    host.stratus_begin(armedIdentity, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env', sshKey: '/creds/ssh/id_ed25519.pub' }, true, false);
     const armed = await spawned(2);
     expect(armed.env).toEqual({ ...GIVEN, ...own_expected(host, armedIdentity) });
     expect(tiers_effective(armed)).toEqual(['tasks']);
@@ -175,8 +175,8 @@ describe('a session porter starts', () => {
       process.env = { PATH: '/usr/bin', ...(value !== undefined ? { CALYPSO_HOST_CONTROL: value } : {}) };
       const host: ProcessHost = host_make();
       void host.spawn(`u${i}@https://cube.example.org/api/v1/`, `u${i}`, 'https://cube.example.org/api/v1/', 'MINTED').catch(() => undefined);
-      host.stratus_begin(`stratus:oci@r${i}@https://cube.example.org/api/v1/`, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env' }, false, false);
-      host.stratus_begin(`stratus:oci@a${i}@https://cube.example.org/api/v1/`, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env' }, true, false);
+      host.stratus_begin(`stratus:oci@r${i}@https://cube.example.org/api/v1/`, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env', sshKey: '/creds/ssh/id_ed25519.pub' }, false, false);
+      host.stratus_begin(`stratus:oci@a${i}@https://cube.example.org/api/v1/`, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env', sshKey: '/creds/ssh/id_ed25519.pub' }, true, false);
       const [chris, read, armed] = [await spawned(n + 1), await spawned(n + 2), await spawned(n + 3)];
       n += 3;
       for (const call of [chris, read, armed]) expect(call.env['CALYPSO_HOST_CONTROL']).toBeUndefined();
@@ -396,7 +396,7 @@ describe('the identity marker at adoption and at setup', () => {
     const host: ProcessHost = host_make();
     const root: string = join(host.dirs_build(STRATUS).config, '..');
     mkdirSync(join(root, 'identity'), { recursive: true });
-    host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env' }, false, false);
+    host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env', sshKey: '/creds/ssh/id_ed25519.pub' }, false, false);
     let report: { state: string; reason?: string } | undefined;
     for (let i = 0; i < 50; i++) {
       const followed = host.boot_follow(STRATUS, { line: () => undefined, done: () => undefined });
@@ -410,7 +410,7 @@ describe('the identity marker at adoption and at setup', () => {
     // Refused again and again, it leaves nothing new in the session's folder.
     const before: string[] = nodeFs.readdirSync(root).sort();
     for (let i = 0; i < 3; i++) {
-      host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env' }, false, false);
+      host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env', sshKey: '/creds/ssh/id_ed25519.pub' }, false, false);
       await new Promise((r) => setTimeout(r, 20));
     }
     expect(nodeFs.readdirSync(root).sort()).toEqual(before);
@@ -470,7 +470,7 @@ describe('the identity marker at adoption and at setup', () => {
       open_close: (fd) => { nodeFs.closeSync(fd); },
     };
     const host: ProcessHost = new ProcessHost({ stateDir, chellEntry: '/opt/chell/dist/index.js', stratusEntry: '/opt/stratus/dist/stratus.js', spawn, alive: async (): Promise<BerthLiveness> => 'dead', bootTimeoutMs: 60, pollMs: 10, settleFs: fs });
-    host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env' }, false, false);
+    host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env', sshKey: '/creds/ssh/id_ed25519.pub' }, false, false);
     let report: { state: string; reason?: string } | undefined;
     for (let i = 0; i < 50; i++) {
       const followed = host.boot_follow(STRATUS, { line: () => undefined, done: () => undefined });
@@ -533,7 +533,7 @@ describe('the identity marker at adoption and at setup', () => {
     };
     const host: ProcessHost = new ProcessHost({ stateDir, chellEntry: '/opt/chell/dist/index.js', stratusEntry: '/opt/stratus/dist/stratus.js', spawn, alive: async (): Promise<BerthLiveness> => 'dead', bootTimeoutMs: 60, pollMs: 10, settleFs: fs });
     const root: string = join(host.dirs_build(STRATUS).config, '..');
-    host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env' }, false, false);
+    host.stratus_begin(STRATUS, { ociConfig: '/creds/oci/config', redhatAccount: '/creds/redhat/service-account.env', sshKey: '/creds/ssh/id_ed25519.pub' }, false, false);
     let report: { state: string; reason?: string } | undefined;
     for (let i = 0; i < 50; i++) {
       const followed = host.boot_follow(STRATUS, { line: () => undefined, done: () => undefined });

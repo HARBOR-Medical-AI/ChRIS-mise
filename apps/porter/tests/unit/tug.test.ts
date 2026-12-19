@@ -21,6 +21,7 @@ interface Begun {
   readonly identity: string;
   readonly configPath: string | null;
   readonly redhatAccount: string | null;
+  readonly sshKey: string | null;
   readonly spend: boolean;
   readonly replace: boolean;
   readonly door: ElevationDoorInfo | undefined;
@@ -38,7 +39,7 @@ class TugHost implements SessionHost {
   async evict(): Promise<boolean> { return true; }
   restart_begin(): undefined { return undefined; }
   stratus_begin(identity: string, creds: StratusCredentials, spend: boolean, replace: boolean, door?: ElevationDoorInfo): void {
-    this.begun.push({ identity, configPath: creds.ociConfig, redhatAccount: creds.redhatAccount, spend, replace, door });
+    this.begun.push({ identity, configPath: creds.ociConfig, redhatAccount: creds.redhatAccount, sshKey: creds.sshKey, spend, replace, door });
     this.up.set(identity, { identity, url: 'ws://127.0.0.1:4444', token: 'A' });
   }
   stratus_armed(): boolean | null { return false; }
@@ -178,7 +179,7 @@ describe('the tier', () => {
   it('starts the session read-only, with this machine as its door, raised only by the person\'s confirmation', async () => {
     tug.session_begin();
     tug.session_begin();
-    expect(host.begun).toEqual([{ identity: 'stratus:oci@me@tug', configPath: null, redhatAccount: null, spend: false, replace: false, door: { confirm: true, user: 'me' } }]);
+    expect(host.begun).toEqual([{ identity: 'stratus:oci@me@tug', configPath: null, redhatAccount: null, sshKey: null, spend: false, replace: false, door: { confirm: true, user: 'me' } }]);
     // A restart is read-only too: MANAGE is never carried over a new daemon.
     const cookie: string = String((await pass_present(pass_read(tug.address_mint()))).headers['set-cookie']).split(';')[0] ?? '';
     const restarted = await tug.app.inject({ method: 'POST', url: '/restart', headers: { host: HOST_HEADER, origin: `http://${HOST_HEADER}`, cookie, accept: 'application/json' } });
