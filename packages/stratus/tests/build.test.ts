@@ -199,6 +199,10 @@ describe('building a cluster over the fakes', () => {
     expect(record.teardown?.steps['dns']?.state).toBe('done');
     expect(['done', 'skipped']).toContain(record.teardown?.steps['installer']?.state);
     expect(clusterReadout_build(context.clusters.cluster_read('trial') as ShownCluster, store, second).condition).toBe('GONE');
+    // CUBE's own host survives the teardown on the record, so a rebuild can be given it again.
+    expect(clusterReadout_build(context.clusters.cluster_read('trial') as ShownCluster, store, second).cubeHost).toBeNull();
+    store.record_update('trial', (kept: ClusterRecord): void => { kept.cubeRecords = [{ name: 'trial.example.org', type: 'CNAME', target: 'cube.apps.trial.fake.example', written: false }]; });
+    expect(clusterReadout_build(context.clusters.cluster_read('trial') as ShownCluster, store, second).cubeHost).toBe('trial.example.org');
   });
 
   it('runs the one teardown list every surface draws', () => {

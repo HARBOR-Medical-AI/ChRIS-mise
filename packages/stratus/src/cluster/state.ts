@@ -323,7 +323,7 @@ export class ClusterStore extends SecretFolders<ClusterRecord> {
     if (kept?.gone === undefined) throw new Error(`${record.name}: only a cluster torn down is started over`);
     const folder: string = this.folder_derive(record.name);
     const last: string = path.join(folder, `torn-down-${kept.gone.replace(/[:.]/g, '-')}.json`);
-    fs.copyFileSync(path.join(folder, 'state.json'), last);
+    recordFile_write(last, fs.readFileSync(path.join(folder, 'state.json'), 'utf-8'));
     keptDocument_write(folder, record, specYaml_render(spec));
     return last;
   }

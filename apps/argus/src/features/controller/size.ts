@@ -253,9 +253,10 @@ export class TdSizing {
   /**
    * FIPS: whether OpenShift installs in FIPS mode, a pill in the tier pills' markup. On a new cluster it reads
    * `FIPS: OFF` (orange) or `FIPS: ON` (green), and pressing it turns it over; BUILD's line carries `--fips on` or off.
-   * When stratus says FIPS cannot be had (`fipsRefused`), the pill reads `FIPS: OFF`, greyed, with the reason as its
-   * title, and presses nothing: a control that cannot act is not offered. FIPS is set at install, so on a cluster
-   * that stands the pill only says which it is, pressing nothing.
+   * When stratus says FIPS cannot be had (`fipsRefused`), an OFF pill is greyed with the reason as its title and
+   * presses nothing: a control that cannot act is not offered. An ON pill there (a torn-down cluster built again as
+   * it was) still reads ON and presses one way, to OFF, while BUILD says it is held. FIPS is set at install, so on a
+   * cluster that stands the pill only says which it is, pressing nothing.
    *
    * @param spec - The spec on the levers.
    * @param existing - Whether the cluster stands.
@@ -263,15 +264,19 @@ export class TdSizing {
    * @returns The pill.
    */
   private fipsPill_make(spec: ClusterSpecModel, existing: boolean, refused: string | undefined): HTMLButtonElement {
-    const unoffered: boolean = !existing && refused !== undefined;
-    const fips: boolean = unoffered ? false : spec.fips;
+    const fips: boolean = spec.fips;
+    const unoffered: boolean = !existing && refused !== undefined && !fips;
+    const onRefused: boolean = !existing && refused !== undefined && fips;
     const pill: HTMLButtonElement = el('button', `tdc-family tdc-fips${fips ? '' : ' tdc-fips-off'}${unoffered ? ' vm-row-unoffered' : ''}`, fipsPill_text(fips));
     pill.type = 'button';
     pill.disabled = existing || unoffered;
     pill.title = existing ? 'set at install; changing it means a rebuild'
-      : unoffered ? `FIPS on is not offered: ${refused ?? ''}` : 'OpenShift installs in FIPS mode. Set at install; cannot be changed later.';
+      : unoffered ? `FIPS on is not offered: ${refused ?? ''}`
+      : onRefused ? `FIPS on is not offered: ${refused ?? ''}. Press to turn it off.` : 'OpenShift installs in FIPS mode. Set at install; cannot be changed later.';
     pill.addEventListener('click', (): void => {
       if (existing || unoffered || this.levers === null) return;
+      // Where FIPS on is refused, the pill turns it off and never back on.
+      if (refused !== undefined && !this.levers.fips) return;
       this.levers.fips = !this.levers.fips;
       this.face.hooks.voice.pill(fipsPill_text(this.levers.fips));
       this.face.screen_draw();
@@ -409,7 +414,7 @@ export class TdSizing {
     const size: ClusterSizeModel = this.size;
     levers.append(
       ...existing ? [el('p', 'tdc-prose tdc-quiet', 'A cluster\'s spec is written once, by cluster new. These are its sizes, against the region now; + NEW sizes another.')]
-        : rebuild !== null ? [el('p', 'tdc-prose tdc-quiet', `${rebuild} was torn down. These are its last sizes; change any of them. BUILD makes it again under the same name and mounts the file system its teardown kept.`), this.cubeHostRow_make()]
+        : rebuild !== null ? [el('p', 'tdc-prose tdc-quiet', `${rebuild} was torn down. Everything is as it was: its sizes, FIPS and CUBE address. Change anything here. BUILD makes it again under the same name and mounts the file system its teardown kept.`), this.cubeHostRow_make()]
         : [this.nameRow_make(), this.cubeHostRow_make()],
       this.families_make(spec, size, existing),
     );
@@ -432,6 +437,7 @@ export class TdSizing {
     if (rebuild === null && this.rebuildOf !== null) {
       // Off a torn-down cluster's SIZE, its name is not left as the next new one's.
       if (this.newName === this.rebuildOf) this.newName = '';
+      this.newCubeHost = '';
       this.rebuildOf = null;
     }
     if (cluster === null) {
@@ -441,14 +447,14 @@ export class TdSizing {
       return;
     }
     if (rebuild !== null) {
-      // Its last sizes, once, then the levers move as a new cluster's; FIPS opens as stratus starts one.
+      // Everything as it was (its sizes, FIPS, CUBE's host), once; then the levers move as a new cluster's.
       if (this.rebuildOf === rebuild && this.levers !== null) return;
       this.rebuildOf = rebuild;
       this.newName = rebuild;
       this.leversStanding = false;
       if (this.size === null) { this.levers = null; return; }
       this.levers = cluster.spec == null ? this.leversStart_make(this.size) : spec_copy(cluster.spec);
-      this.levers.fips = this.size.start.fips;
+      this.newCubeHost = cluster.cubeHost ?? '';
       this.tier = tierKey_derive(this.levers);
       return;
     }
@@ -687,7 +693,8 @@ export class TdSizing {
     // Held while the family is read: what BUILD sends is priced by what that read answers.
     // A torn-down cluster's own name is free to it: BUILD starts it over.
     const taken: string[] = this.face.names_get().filter((known: string): boolean => known !== this.rebuildOf);
-    const refusal: string | null = this.reading !== null ? 'READING' : nameRefusal_derive(this.newName, taken) ?? cubeHostRefusal_derive(this.newCubeHost) ?? (this.zone === null ? 'NO ZONE' : null);
+    const fipsHeld: string | null = this.levers.fips && this.size.fipsRefused !== undefined ? 'FIPS ON IS REFUSED' : null;
+    const refusal: string | null = this.reading !== null ? 'READING' : nameRefusal_derive(this.newName, taken) ?? fipsHeld ?? cubeHostRefusal_derive(this.newCubeHost) ?? (this.zone === null ? 'NO ZONE' : null);
     // The zone goes on the line only when it is not the one the session would take.
     const line: string = newLine_build(this.newName || '<name>', this.levers, this.size.start, this.zone !== this.size.baseDomain ? this.zone : null);
     const tenant: string = LINES.tenant(this.newName || '<name>', this.newCubeHost);

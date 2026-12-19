@@ -242,6 +242,8 @@ export const clusterSummarySchema = z.object({
   retired: z.boolean().optional(),
   /** The ChRIS that stand on it, by name; absent from an older daemon. */
   chris: z.array(foundationChrisSchema).optional(),
+  /** CUBE's public host when it was given one beyond the cluster's own (D20), from the records its deploy pointed there; null when none; absent from an older daemon. */
+  cubeHost: z.string().nullable().optional(),
 });
 
 /** What `cluster status` answers. */
