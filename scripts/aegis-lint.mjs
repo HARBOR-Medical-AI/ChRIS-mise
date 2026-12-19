@@ -743,6 +743,23 @@ LINT_CHECKS['a-change-is-a-loop'] = () => {
   for (const id of rows.keys()) if (!marked.has(id)) fail(law, `ledger row '${id}' is marked by no control in the takeover screens`);
 };
 
+LINT_CHECKS['the-seat-you-are-on-is-the-one-that-is-hollow'] = () => {
+  // One rule draws the seat you are on in every gutter, keyed on aria-current="page" and nothing else: the seat
+  // black with its own colour as its words and rule, a bar to the stage. A colour alone could not say it (butter,
+  // the old lit colour, is an ordinary seat's colour too), and a second flag beside the attribute could disagree.
+  const law = 'the-seat-you-are-on-is-the-one-that-is-hollow';
+  const rule = css.match(/\.left-frame button\[aria-current='page'\],\n\.takeover-gutter button\[aria-current='page'\] \{([^}]*)\}/);
+  if (!rule) fail(law, "argus.css has no one rule for the seat you are on in both gutters (.left-frame and .takeover-gutter button[aria-current='page'])");
+  else if (!/background-color: #000;/.test(rule[1]) || !/color: var\(--seat\);/.test(rule[1]) || !/box-shadow: inset 0 0 0 var\(--seat-rule\) var\(--seat\);/.test(rule[1])) fail(law, 'the seat you are on is not drawn hollow: black, its own colour (--seat) as its words and its rule');
+  if (!/button\[aria-current='page'\]::after \{[^}]*left: 100%;/.test(css)) fail(law, 'the seat you are on has no bar from its right edge to the stage');
+  for (const sheet of stylesheets) {
+    if (/takeover-view-on|first-lit/.test(sheet.text)) fail(law, `${sheet.path} keys a seat on a mark other than aria-current="page"`);
+  }
+  const frame = readFileSync('apps/argus/src/features/takeover/frame.ts', 'utf8');
+  if (/takeover-view-on|firstLit/.test(frame)) fail(law, 'frame.ts marks the seat you are on with a class or flag beside aria-current');
+  if (!/gutterSeats_mark\(/.test(readFileSync('apps/argus/src/app/surfaceStage.ts', 'utf8'))) fail(law, "the page's gutter is not marked from the stage after a render (surfaceStage.ts, gutterSeats_mark)");
+};
+
 LINT_CHECKS['a-busy-thing-shows-it-is-alive'] = () => {
   // The one activity mark draws every busy thing: scripts/active-state.mjs holds the rules, and its baseline the
   // code that predates the law, which only shrinks.

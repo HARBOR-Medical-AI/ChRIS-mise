@@ -240,9 +240,60 @@ button.panel-lang {
   line-height: 1.1;
 }
 
-.panel-1, .panel-4, .panel-spacer { background-color: var(--orange); }
-.panel-2, .panel-3, .panel-6 { background-color: var(--october-sunset); }
-.panel-5, .panel-7, .panel-gather { background-color: var(--harvestgold); }
+.panel-1, .panel-4, .panel-spacer { --seat: var(--orange); background-color: var(--seat); }
+.panel-2, .panel-3, .panel-6 { --seat: var(--october-sunset); background-color: var(--seat); }
+.panel-5, .panel-7, .panel-gather { --seat: var(--harvestgold); background-color: var(--seat); }
+
+/* The seat you are on is the hollow one. Every gutter (the page's, and every
+ * takeover's) marks the view on stage with aria-current="page" and nothing
+ * else, and this one rule draws it: the seat inverted, black with its own
+ * colour as its words and its rule, and a short bar from its right edge to
+ * the stage, so it reads as joined to what it shows. A colour alone cannot
+ * say it: butter, the lit colour, is a seat's ordinary colour too. The first
+ * seat carries the elbow, which stays solid: that seat keeps its fill and a
+ * black hollow is cut into it below the band's height, its corner turned on
+ * the elbow's own curve, so the corner still turns solid into the band. The
+ * elbow is that seat's join to the stage, so it wears no bar. */
+.left-frame button[aria-current='page'],
+.takeover-gutter button[aria-current='page'] {
+  --seat-rule: 4px;
+  --seat-bar: 14px;
+  background-color: #000;
+  color: var(--seat);
+  box-shadow: inset 0 0 0 var(--seat-rule) var(--seat);
+  opacity: 1;
+}
+.left-frame button[aria-current='page']::after,
+.takeover-gutter button[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 100%;
+  width: var(--seat-bar);
+  height: calc(2 * var(--seat-rule));
+  translate: 0 -50%;
+  background-color: var(--seat);
+}
+.left-frame > div:first-child > button[aria-current='page']:first-child,
+.takeover-gutter > div:first-child > button[aria-current='page']:first-child {
+  isolation: isolate;
+  background-color: var(--seat);
+  box-shadow: none;
+}
+.left-frame > div:first-child > button[aria-current='page']:first-child::after,
+.takeover-gutter > div:first-child > button[aria-current='page']:first-child::after {
+  content: none;
+}
+.left-frame > div:first-child > button[aria-current='page']:first-child::before,
+.takeover-gutter > div:first-child > button[aria-current='page']:first-child::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: var(--bar-height) var(--seat-rule) var(--seat-rule) var(--seat-rule);
+  border-top-left-radius: calc(var(--elbow-radius) - var(--seat-rule));
+  background-color: #000;
+}
 
 .panel-spacer {
   width: var(--lfw);
@@ -4816,6 +4867,12 @@ body[data-zoom] #header-restore {
   clip-path: polygon(var(--pharos-cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--pharos-cut));
   transition: margin-left 0.18s ease-out, width 0.18s ease-out;
 }
+/* The seat you are on keeps its rule over the lit band and its cut, and the
+ * cut reaches past its right edge far enough to show the bar to the stage. */
+[data-theme='pharos'] .left-frame button[aria-current='page'] {
+  box-shadow: inset 0 0 0 var(--seat-rule) var(--seat);
+  clip-path: polygon(var(--pharos-cut) 0, calc(100% + var(--seat-bar)) 0, calc(100% + var(--seat-bar)) 100%, 0 100%, 0 var(--pharos-cut));
+}
 [data-theme='pharos'] .roster-cap,
 [data-theme='pharos'] .roster-cap:first-of-type,
 [data-theme='pharos'] .roster-cap:last-of-type,
@@ -5708,7 +5765,8 @@ body[data-zoom] #header-restore {
   flex: 1.2 1 0;
   min-height: 2.4rem;
   padding: var(--left-frame-padding);
-  background-color: var(--harvestgold);
+  --seat: var(--harvestgold);
+  background-color: var(--seat);
   border-bottom: var(--panel-border);
 }
 
@@ -5721,7 +5779,8 @@ body[data-zoom] #header-restore {
   flex: 2 1 0;
   min-height: 3rem;
   padding: var(--left-frame-padding);
-  background-color: var(--october-sunset);
+  --seat: var(--october-sunset);
+  background-color: var(--seat);
   border-bottom: var(--panel-border);
 }
 

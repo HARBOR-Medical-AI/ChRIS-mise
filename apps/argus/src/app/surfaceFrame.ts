@@ -20,6 +20,7 @@ import { consoleZoom_toggle } from './consoleDrawer.js';
 import { argusHost_build } from './consoleHost.js';
 import { editor_wire } from './editor.js';
 import { gamesPane_wire } from './gamesPane.js';
+import { domainHere_is } from './gutterSeat.js';
 import { helpPane_wire } from './helpPane.js';
 import { keys_wire } from './keys.js';
 import { landing_isLauncher } from './landingStore.js';
@@ -350,9 +351,10 @@ export function surfaceGutter_wire(s: Pick<SurfaceState, 'consoleFocused_set' | 
     // Already there means the domain's own pane is on stage, not only that
     // its preset was the last applied: KEYS opened from the dashboard
     // stands in home's place, and FILES-02 then sent the gutter away
-    // instead of bringing the files back. (Each preset's primary pane
-    // shares its name.)
-    if (s.layout.activePreset_get() === preset && s.layout.panes_shown().includes(preset)) {
+    // instead of bringing the files back. The hollow seat reads the same
+    // question (gutterSeat.ts), so the seat drawn as here is the one whose
+    // press sends the gutter away.
+    if (domainHere_is(s.layout, preset)) {
       s.gutterAway_set(true);
       return;
     }
