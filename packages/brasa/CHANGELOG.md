@@ -1,5 +1,51 @@
 # @fnndsc/brasa
 
+## 0.59.0
+
+### Minor Changes
+
+- 6f28702: A script can leave a setting out: `${X:-word}` and `${X:+word}` expand as POSIX expands them, and nothing else does.
+
+  `${X:-word}` is X's value when X is set and not empty, else `word`; `${X:+word}` is `word` when X is set and not empty, else nothing. `word` may hold references of its own, such as `${HOST:+--host ${HOST}}`. Bare, an expansion of nothing leaves no operand, so an argument that was only `${X:+…}` drops out of the line, and `word` splits at its own unquoted spaces; in double quotes it is one operand, empty when nothing is there. A plain `${X}` with nothing there still refuses its line, and so does a line whose command word expands to nothing. `@param HOST =` declares a parameter empty unless given. A resolver now answers no values for a name with nothing there (unset or empty) and keeps null for a refusal of its own; `X=${Y:+word}` with Y empty sets X empty. No other parameter expansion is read: `:=`, `:?`, `#` and `%` stay text.
+
+- 311ba50: The /proc index says when it is retrying and what is on disk, in `proc stat`, the warm-up and the prompt.
+
+  `proc stat` shows feeds indexed of all roster feeds, jobs indexed, the topology line's retry (`retrying: retry 3 at 15:42:10 — no server response (page timeout 120 s)`), the last instance page's time, and the `on disk` line as `1.3 MB · 5,035 feeds · 15:38`. `proc retry` also cuts a retrying index's pause short. A daemon's warm-up logs each retry as a row and, once something is on disk, an `On disk` row with the same three values. The prompt context carries the index's progress in feeds (`unit: 'feeds'`), its retry, and `procOnDisk`; `procIndex.jobs` is the cache's job count. A restored checkpoint is no longer called complete at once: the index walks the feeds it lacks, after the roster sync, and is complete when the last lands.
+
+### Patch Changes
+
+- bf863d4: A play stopped by a refused line says why on its stop line, in the refused line's own words.
+- 19ed33f: A daemon now says whether its /proc index is kept on disk, in `proc stat` and its warm-up, and why not when it is not.
+
+  A daemon that keeps no checkpoint, or whose checkpoint write fails, holds an `On disk` failure that the prompt and ARGUS's INDEX row carry until a later write lands.
+
+- 8155671: A stratus session has a home of its own, `/home/<user>`, holding the person's scripts and the host's records.
+
+  `cd` alone and `~` land in `/home/<user>` on the daemon's host, and a new session starts there, connected or not. `~/scripts/` is the script library's own folder, the same one `/scripts/mine` shows. `~/vms/`, `~/clusters/` and `~/chris/` hold one read-only file per record this host keeps, whose text is what `vm status`, `cluster status` and `chris status` show of it from the record; secrets never appear, and a write there is refused. `tenant.mise` moves from the tenancy's `clusters/` to the home, so `play ~/tenant.mise` still finds it. The prompt context carries `home`, the session's home directory, from both the stratus and the ChRIS backend.
+
+- fc991c6: Listing /usr/bin no longer repeats the games: they are in /usr/games alone, and every other command in /usr/bin. The shelf's tools (`date`, `cal`, `file`, `xxd` and the like) stay in `/usr/bin`, as on BSD; `help games` still lists the whole shelf by category.
+- Updated dependencies [685b053]
+- Updated dependencies [8c40745]
+- Updated dependencies [78f1ba5]
+- Updated dependencies [baf959b]
+- Updated dependencies [19ed33f]
+- Updated dependencies [311ba50]
+- Updated dependencies [1961e73]
+- Updated dependencies [71a8863]
+- Updated dependencies [311ba50]
+- Updated dependencies [ad19ee4]
+- Updated dependencies [311ba50]
+- Updated dependencies [56ab9f8]
+- Updated dependencies [8155671]
+- Updated dependencies [1cbf984]
+- Updated dependencies [c8c08c2]
+- Updated dependencies [ee1c89a]
+- Updated dependencies [a7c62e3]
+  - @fnndsc/menu@0.45.0
+  - @fnndsc/cumin@3.33.0
+  - @fnndsc/salsa@4.7.0
+  - @fnndsc/chili@3.10.4
+
 ## 0.58.3
 
 ### Patch Changes

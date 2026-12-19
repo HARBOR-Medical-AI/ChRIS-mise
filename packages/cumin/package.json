@@ -1,6 +1,6 @@
 {
   "name": "@fnndsc/cumin",
-  "version": "3.32.2",
+  "version": "3.33.0",
   "description": "Utility library for ChILI and other ChRIS-related JavaScript applications",
   "repository": {
     "type": "git",
@@ -84,7 +84,7 @@
     "chalk": "^4.1.2",
     "figlet": "^1.7.0",
     "@fnndsc/fond": "^0.7.0",
-    "@fnndsc/menu": "^0.44.0",
+    "@fnndsc/menu": "^0.45.0",
     "proxy-from-env": "^2.1.0",
     "undici": "^7.30.1"
   }
