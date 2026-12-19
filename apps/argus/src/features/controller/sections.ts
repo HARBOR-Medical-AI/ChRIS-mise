@@ -93,16 +93,32 @@ export class TdSections {
     for (const look of stepLooks_build(cluster, this.face.inFlightFresh_is(cluster))) grid.append(this.stepCell_make(look));
     steps.append(grid, el('div', 'tdc-billing-line', `BILLING STARTS AT ${(cluster.billingStep ?? 'infra-apply').toUpperCase()} · EVERY STEP AFTER IT RUNS ON PAID MACHINES`));
     const commands: HTMLElement = el('div', 'tdc-commands');
+    const running = cluster.running ?? null;
+    if (running !== null) {
+      // While a build or teardown runs, only what works is offered: SPEND reads, and BUILD opens on the run in flight.
+      // PLAN and VERIFY wait for it; they are not drawn as refused pills, which read as a failure that never happened.
+      const building: HTMLButtonElement | null = this.buildRunning_make(cluster);
+      commands.append(el('span', 'tdc-commands-label', 'CLUSTER'),
+        // loop: td-spend
+        this.face.linePill_make('SPEND', LINES.spend(cluster.name)),
+        el('span', 'tdc-flex'),
+        ...(building === null ? [] : [building]));
+      steps.append(commands);
+      const kind: string = running.job.endsWith('-teardown') ? 'teardown' : 'build';
+      steps.append(el('p', 'tdc-prose tdc-quiet', `PLAN and VERIFY return when the ${kind} ends. SPEND only reads.`));
+      this.receiptNotes_append(steps, cluster);
+      return steps;
+    }
     commands.append(el('span', 'tdc-commands-label', 'CLUSTER'),
       // loop: td-plan
-      this.face.linePill_make('PLAN', LINES.plan(cluster.name), 'plain', this.face.runRefusal_get(cluster) ?? cluster.refused?.['plan']),
+      this.face.linePill_make('PLAN', LINES.plan(cluster.name), 'plain', cluster.refused?.['plan']),
       // loop: td-verify
-      this.face.linePill_make('VERIFY', LINES.verify(cluster.name), 'plain', this.face.runRefusal_get(cluster) ?? cluster.refused?.['verify']),
+      this.face.linePill_make('VERIFY', LINES.verify(cluster.name), 'plain', cluster.refused?.['verify']),
       // loop: td-spend
       this.face.linePill_make('SPEND', LINES.spend(cluster.name)),
       el('span', 'tdc-flex'),
       // loop: td-build
-      this.buildRunning_make(cluster) ?? this.face.linePill_make('BUILD', LINES.build(cluster.name), 'bill', this.face.runRefusal_get(cluster) ?? cluster.refused?.['build']));
+      this.face.linePill_make('BUILD', LINES.build(cluster.name), 'bill', cluster.refused?.['build']));
     steps.append(commands);
     // PLAN writes a plan job in the tenancy's Resource Manager and nothing else: said beside it, and its answer after.
     steps.append(el('p', 'tdc-prose tdc-quiet', 'PLAN makes a plan job in the tenancy\'s Resource Manager: nothing is built, changed or billed. VERIFY and SPEND only read.'));
