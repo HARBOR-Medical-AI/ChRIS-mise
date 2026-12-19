@@ -116,13 +116,13 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 .tdc-step.tdc-step-unknown { border-color: color-mix(in srgb, var(--orange) 60%, transparent); color: var(--honey); }
 .tdc-step.tdc-step-next { border-color: var(--harvestgold); color: var(--honey); }
 .tdc-step.tdc-step-billfrom { box-shadow: -0.3rem 0 0 var(--tdc-bill); }
-/* A step in flight breathes: its fill swings from the outline of a step not done to the fill of one done and back,
-   about 1.8 s a breath, so an hour's wait reads as alive across a room. The ink swings with the fill, so the words
-   read at both ends. No keyframe of the theme swings a fill and its ink together (lcars-breath swings brightness,
-   grip-breathe opacity); BUILD's pill, a flat block, breathes with lcars-breath itself. */
+/* A step in flight breathes: it keeps its orange outline and ink, and its fill swings from black to a tint of that
+   orange and back, about 1.8 s a breath, so an hour's wait reads as alive across a room without looking done. No
+   keyframe of the theme swings a fill alone under a steady outline (lcars-breath swings brightness, grip-breathe
+   opacity); BUILD's pill, a flat block, breathes with lcars-breath itself. */
 @keyframes tdc-step-breathe {
-  from { background: transparent; border-color: var(--october-sunset); color: var(--orange); }
-  to { background: color-mix(in srgb, var(--harvestgold) 85%, transparent); border-color: var(--harvestgold); color: #000; }
+  from { background: #000; border-color: var(--october-sunset); color: var(--orange); }
+  to { background: color-mix(in srgb, var(--october-sunset) 38%, #000); border-color: var(--october-sunset); color: var(--orange); }
 }
 .tdc-step.tdc-step-running.tdc-step-pulse, .tdc-strip-step.tdc-step-running.tdc-step-pulse { animation: tdc-step-breathe 0.9s ease-in-out infinite alternate; }
 .tdc-pill-running.tdc-pill-pulse { animation: lcars-breath 0.9s ease-in-out infinite alternate; }
