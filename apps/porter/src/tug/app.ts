@@ -210,8 +210,8 @@ function sessionActs_make(door: DoorContext, config: TugConfig, session: TugSess
       if (registry.identity_find(session.key) !== null) return;
       registry.pending_note(session.identity, session.user);
       // Read-only, always: MANAGE is the person's own act in the session, at its door (a confirmation here). The
-      // session's HOME is the account's own, so stratus finds its Red Hat account where a hand-started one would.
-      host.stratus_begin(session.identity, { ociConfig: config.ociConfig, redhatAccount: null }, false, false, { confirm: true, user: config.user });
+      // session's HOME is the account's own, so stratus finds its Red Hat account and SSH key where a hand-started one would.
+      host.stratus_begin(session.identity, { ociConfig: config.ociConfig, redhatAccount: null, sshKey: null }, false, false, { confirm: true, user: config.user });
       options.log?.(`starting the stratus session, read-only, ${cloud_describe(config)}`);
     },
     session_end: async (): Promise<void> => {

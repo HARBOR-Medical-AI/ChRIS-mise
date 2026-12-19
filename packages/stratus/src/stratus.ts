@@ -31,7 +31,7 @@ import { FakeDriver, fakeCloud_foundAdd, fakeCloud_sample } from './cloud/fake/d
 import { hostReach_fake } from './cloud/fake/host.js';
 import { ociApi_make } from './cloud/oci/api.js';
 import { ociBuildApi_make } from './cloud/oci/buildApi.js';
-import { OciBuilder } from './cloud/oci/builder.js';
+import { OciBuilder, sshKeyMissing_describe } from './cloud/oci/builder.js';
 import { regionApi_memoize } from './cloud/oci/clients.js';
 import { OciDriver } from './cloud/oci/driver.js';
 import { ociKeepApi_make } from './cloud/oci/keepApi.js';
@@ -83,12 +83,13 @@ function oci_buildParts(driver: CloudDriver, args: StratusArgs): Pick<StratusBac
       keep: regionApi_memoize((region: string) => ociKeepApi_make({ configFile: args.configFile, profile: args.profile, region })),
       driver,
       sshPublicKey,
+      sshKeyPath: sshKeyFile,
       nameservers_resolve: (zone: string): Promise<string[]> => resolver.resolveNs(zone),
     }),
     account: fileAccount_make(accountFile),
     installer: new AssistedInstaller({
       account: () => serviceAccount_read(readFileSync(accountFile, 'utf-8')),
-      sshPublicKey: (): string => { const key: string | null = sshPublicKey(); if (key === null) throw new Error(`${sshKeyFile}: no SSH public key`); return key; },
+      sshPublicKey: (): string => { const key: string | null = sshPublicKey(); if (key === null) throw new Error(`SSH key: ${sshKeyMissing_describe(sshKeyFile)}`); return key; },
     }),
   };
 }

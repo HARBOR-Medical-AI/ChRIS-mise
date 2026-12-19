@@ -125,6 +125,8 @@ export interface OciBuilderOptions {
   readonly driver?: CloudDriver;
   /** The nodes' SSH public key, read on the host, or null when there is none. */
   readonly sshPublicKey?: () => string | null;
+  /** The file {@link sshPublicKey} reads, named when it is missing so the operator knows where the key belongs. */
+  readonly sshKeyPath?: string;
   /** A zone's name servers from a resolver outside the tenancy. */
   readonly nameservers_resolve?: (zone: string) => Promise<string[]>;
   /** Fetches the discovery image: its bytes as a stream, and their length when known. */
@@ -137,6 +139,23 @@ export interface OciBuilderOptions {
 
 /** The bucket the discovery images live in, one object per cluster. */
 export const ISO_BUCKET: string = 'stratus-iso';
+
+/**
+ * Says where the nodes' SSH public key belongs when it is missing, so the operator can put it there.
+ *
+ * @param path - The file stratus reads it from, when known.
+ * @returns The line, naming the file and what it takes.
+ *
+ * @example
+ * ```ts
+ * sshKeyMissing_describe('/var/lib/porter/creds/ab12/ssh/id_ed25519.pub');
+ * // 'no public key at /var/lib/porter/creds/ab12/ssh/id_ed25519.pub: put there the OpenSSH public key (one line, ssh-ed25519 …) the cluster's nodes will trust'
+ * ```
+ */
+export function sshKeyMissing_describe(path: string | undefined): string {
+  const where: string = path === undefined ? 'on the host' : `at ${path}`;
+  return `no public key ${where}: put there the OpenSSH public key (one line, ssh-ed25519 …) the cluster's nodes will trust`;
+}
 
 /**
  * Fetches a discovery image as a stream.
@@ -427,7 +446,7 @@ export class OciBuilder implements CloudBuilder {
     });
     await check('SSH key', async () => {
       const key: string | null = this.options.sshPublicKey?.() ?? null;
-      return { ok: key !== null && key.trim() !== '', note: key === null ? 'no public key on the host' : 'present' };
+      return { ok: key !== null && key.trim() !== '', note: key === null ? sshKeyMissing_describe(this.options.sshKeyPath) : 'present' };
     });
     return checks;
   }
@@ -456,7 +475,7 @@ export class OciBuilder implements CloudBuilder {
     if (stackRef === undefined) {
       if (request.compartmentId === undefined || request.baseDomain === undefined || request.isoLink === undefined || request.isoLink === '') throw new Error('a new stack needs the compartment, the zone and the image\'s link');
       const sshPublicKey: string | null = this.options.sshPublicKey?.() ?? null;
-      if (sshPublicKey === null) throw new Error('no SSH public key on the host');
+      if (sshPublicKey === null) throw new Error(`SSH key: ${sshKeyMissing_describe(this.options.sshKeyPath)}`);
       const api: OciBuildApi = this.api_resolve(request.region);
       const tenancyId: string = (await api.tenancy_get()).id;
       const tagHome: string | null = await api.tagNamespaceCompartment_find(TAG_NAMESPACE);
