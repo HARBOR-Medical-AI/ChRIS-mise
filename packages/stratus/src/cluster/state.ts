@@ -96,6 +96,25 @@ export interface ClusterRecord {
   keptHeld?: string;
   /** The records CUBE's public host was pointed here with, one per host, beyond the cluster's own (D20). */
   cubeRecords?: CubeRecordKept[];
+  /** The time of the spec the tenancy's vault last held for this build of the name, as last read (`cluster/keep.ts`); absent when it holds none. */
+  specKept?: string;
+  /** Its history, oldest first: one line for each build's start and end and each teardown, the newest few kept (`cluster/keep.ts`). */
+  history?: ClusterEvent[];
+}
+
+/**
+ * One line of a cluster's history: when, and what happened, in a few plain words.
+ *
+ * @example
+ * ```ts
+ * const line: ClusterEvent = { at: '2026-12-19T03:10:00.000Z', what: 'build ended: every step done' };
+ * ```
+ */
+export interface ClusterEvent {
+  /** When it happened. */
+  at: string;
+  /** What happened. */
+  what: string;
 }
 
 /**

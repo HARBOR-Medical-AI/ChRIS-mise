@@ -20,16 +20,17 @@ import {
 import { CLUSTER_NAME, envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, options_bind, STRATUS_CLUSTER_STATE_EVENT, STRATUS_PROMPT_PURPOSES, taskState_isOver, type BoundOptions, type CommandEnvelope, type OptionShape } from '@fnndsc/menu';
 import chalk from 'chalk';
 
+import { clusterKeep_persist } from './protect.js';
 import type { VerifyReach } from './verify.js';
 import type { ShownCluster } from '../cluster/view.js';
 import { infraPlan_read, planCounts_alter, plan_count, planCounts_words, type CloudBuilder } from '../cloud/builder.js';
 import type { CloudDriver, CloudPrice, CloudShape, FoundCluster } from '../cloud/driver.js';
 import { foundCluster_describe, foundRecord_make } from '../cluster/found.js';
-import { clusterLock_write } from '../cluster/keep.js';
+import { clusterHistory_append, clusterKept_write, clusterRestore_read, specKept_is, type ClusterRestore, type RestoreRead } from '../cluster/keep.js';
 import { clusterSummary_read } from '../cluster/readout.js';
 import { cost_words, familyShape_find, specCostWhole_compute, specFit_read, workersCost_compute, type SpecCost, type ZoneFit } from '../cluster/sizing.js';
 import { clusterSpec_diff, fips_word, fipsChange_check, fipsFixed_read, SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../cluster/spec.js';
-import { CLUSTER_TAG, type ClusterRecord, type ClusterStore } from '../cluster/state.js';
+import { CLUSTER_TAG, type ClusterEvent, type ClusterRecord, type ClusterStore } from '../cluster/state.js';
 import { BUILD_STEPS, buildJob_id, buildRun_make, FIRST_BILLING_STEP, planRun_make, stepNext_find, STEPS_SOURCE, STEPS_WRITTEN, WORKERS_STEP, type BuildDeps } from '../cluster/steps.js';
 import { workersInstalled_read, workersUnaccepted_count } from '../cluster/workers.js';
 import type { InstallerAccountKeeper } from '../installer/account.js';
@@ -154,7 +155,14 @@ export function baseDomain_default(context: BuildCommandContext, zones: Readonly
 }
 
 /**
- * `cluster new <name> [options]`.
+ * `cluster new <name> [options]`. A cluster kept here is declared again
+ * ({@link clusterNew_replay}); one kept here torn down starts over under its
+ * name; one this host keeps no record of, which the tenancy keeps torn down
+ * (built from another host, or this host's state lost), starts over from the
+ * spec and zone the tenancy keeps ({@link clusterRestore_read}), the line's
+ * options over them. One the tenancy keeps standing is refused: it is another
+ * host's to build. The spec goes to the tenancy's keep too, with a line of
+ * its history, so every host reads it.
  *
  * @param context - The session.
  * @param name - The cluster.
@@ -167,11 +175,16 @@ export async function clusterNew_run(context: BuildCommandContext, name: string,
   if (kept !== null && kept.gone === undefined) return clusterNew_replay(context, kept, options);
   const region: string | null = context.region();
   if (region === null) return envelope_error('', undefined, 'cluster new: not connected\n');
-  const zone: ZoneFound | ZoneRefused = await baseDomain_resolve(context, region, options.get('--base-domain'));
+  const restore: RestoreRead = kept === null ? await clusterRestore_read(context.builder, name, region) : 'none';
+  if (restore === 'standing') return envelope_error('', undefined, `cluster new: ${name}: the tenancy keeps a cluster of that name that is not torn down, built or declared from another host; cluster status ${name} shows it, and cluster adopt ${name} takes it here\n`);
+  const restored: ClusterRestore | null = typeof restore === 'object' && 'spec' in restore ? restore : null;
+  // Named, the zone must be one the tenancy holds; unnamed, the one the tenancy kept, else the session's or the tenancy's only one.
+  const zone: ZoneFound | ZoneRefused = await baseDomain_resolve(context, region, options.get('--base-domain') ?? restored?.baseDomain);
   if ('error' in zone) return envelope_error('', undefined, `cluster new: ${zone.error}\n`);
-  const sized = specOptions_apply(SPEC_DEFAULT, sizingOptions_pick(options));
+  // Restored, its last sizes are the base; FIPS is off, as on every new spec (Red Hat's hosted installer cannot install it).
+  const sized = specOptions_apply(restored === null ? SPEC_DEFAULT : { ...restored.spec, fips: SPEC_DEFAULT.fips }, sizingOptions_pick(options));
   if ('error' in sized) return envelope_error('', undefined, `cluster new: ${sized.error}\n`);
-  return clusterNew_write(context, { name, region, baseDomain: zone.baseDomain, compartmentId: options.get('--compartment') }, sized.spec, kept);
+  return clusterNew_write(context, { name, region, baseDomain: zone.baseDomain, compartmentId: options.get('--compartment') }, sized.spec, { kept, restore, restored });
 }
 
 /** A zone found for a new cluster's names. */
@@ -204,6 +217,16 @@ async function baseDomain_resolve(context: BuildCommandContext, region: string, 
   return { error: `--base-domain <zone> is needed: the DNS zone for the cluster's names (${why})` };
 }
 
+/** What a new cluster starts from: a torn-down record kept here, or what the tenancy keeps of the name. */
+interface ClusterNewFrom {
+  /** This host's record of the name, torn down, or null. */
+  readonly kept: ClusterRecord | null;
+  /** What the tenancy's keep answered of the name. */
+  readonly restore: RestoreRead;
+  /** The spec and zone the tenancy keeps of a torn-down cluster, or null. */
+  readonly restored: ClusterRestore | null;
+}
+
 /** Where a new cluster is made: its name, region, zone and the compartment a line names. */
 interface ClusterPlace {
   /** The cluster's name. */
@@ -224,22 +247,90 @@ interface ClusterPlace {
  * @param context - The session.
  * @param place - Where it is made.
  * @param spec - Its spec.
- * @param kept - The torn-down cluster's record, or null for a new name.
+ * @param from - What it starts from: this host's torn-down record, or what the tenancy keeps.
  * @returns The envelope.
  */
-function clusterNew_write(context: BuildCommandContext, place: ClusterPlace, spec: ClusterSpec, kept: ClusterRecord | null): CommandEnvelope {
-  const { name, region, baseDomain, compartmentId } = place;
-  const ids: Record<string, string> = kept === null ? {} : filesIds_carry(kept);
-  const record: ClusterRecord = { name, created: new Date().toISOString(), region, baseDomain, steps: {}, ids, protected: true, ...(compartmentId !== undefined ? { compartmentId } : {}) };
-  const last: string | null = kept === null ? null : context.store.record_renew(record, spec);
-  if (kept === null) context.store.create(record, spec);
+async function clusterNew_write(context: BuildCommandContext, place: ClusterPlace, spec: ClusterSpec, from: ClusterNewFrom): Promise<CommandEnvelope> {
+  const record: ClusterRecord = newRecord_make(place, from);
+  const last: string | null = from.kept === null ? null : context.store.record_renew(record, spec);
+  if (from.kept === null) context.store.create(record, spec);
+  clusterHistory_append(context.store, place.name, newHistory_word(from));
   const lines: string[] = [
-    `${chalk.bold(name)}  ${name}.${baseDomain}  spec written: ${context.store.folder_derive(name)}/state.json`,
+    `${chalk.bold(place.name)}  ${place.name}.${place.baseDomain}  spec written: ${context.store.folder_derive(place.name)}/state.json`,
     `  ${spec_line(spec)}`,
-    ...last === null ? [] : [chalk.gray(`Started over: ${name} was torn down; its last state is kept in ${last}${Object.hasOwn(ids, 'fileSystemId') ? `, and the build mounts its kept file system ${ids['fileSystemId'] ?? ''} again` : ''}.`)],
-    chalk.gray(`Nothing is made in the tenancy until cluster build ${name}; cluster plan ${name} says what it takes and costs.`),
+    ...newFromLines_make(place.name, record.ids, last, from),
+    chalk.gray(`Nothing is made in the tenancy until cluster build ${place.name}; cluster plan ${place.name} says what it takes and costs.`),
   ];
-  return envelope_ok(`${lines.join('\n')}\n`);
+  return envelope_ok(`${lines.join('\n')}\n${await specKeep_say(context, place.name)}`);
+}
+
+/**
+ * A new cluster's first record: born protected, carrying a torn-down record's
+ * kept file system and the history of what it starts from.
+ *
+ * @param place - Where it is made.
+ * @param from - What it starts from.
+ * @returns The record.
+ */
+function newRecord_make(place: ClusterPlace, from: ClusterNewFrom): ClusterRecord {
+  const { name, region, baseDomain, compartmentId } = place;
+  const ids: Record<string, string> = from.kept === null ? {} : filesIds_carry(from.kept);
+  const history: ClusterEvent[] = [...(from.kept?.history ?? from.restored?.history ?? [])];
+  return { name, created: new Date().toISOString(), region, baseDomain, steps: {}, ids, protected: true, ...(compartmentId !== undefined ? { compartmentId } : {}), ...(history.length > 0 ? { history } : {}) };
+}
+
+/**
+ * The history line a new cluster's record begins with.
+ *
+ * @param from - What it starts from.
+ * @returns `started over`, `started over from the spec the tenancy keeps`, or `declared`.
+ */
+function newHistory_word(from: ClusterNewFrom): string {
+  if (from.kept !== null) return 'started over';
+  return from.restored !== null ? 'started over from the spec the tenancy keeps' : 'declared';
+}
+
+/**
+ * What `cluster new` says of what a new cluster started from: a torn-down
+ * record here, the tenancy's keep, or a tenancy that did not answer.
+ *
+ * @param name - The cluster.
+ * @param ids - Its record's ids.
+ * @param last - Where a torn-down record's last state was kept, or null.
+ * @param from - What it starts from.
+ * @returns The lines; none for a plain new cluster.
+ */
+function newFromLines_make(name: string, ids: Readonly<Record<string, string>>, last: string | null, from: ClusterNewFrom): string[] {
+  const lines: string[] = [];
+  if (last !== null) lines.push(chalk.gray(`Started over: ${name} was torn down; its last state is kept in ${last}${Object.hasOwn(ids, 'fileSystemId') ? `, and the build mounts its kept file system ${ids['fileSystemId'] ?? ''} again` : ''}.`));
+  if (from.restored !== null) lines.push(chalk.gray(restored_line(name, from.restored)));
+  if (typeof from.restore === 'object' && 'unread' in from.restore) lines.push(chalk.yellow(`The tenancy did not answer (${from.restore.unread}), so nothing it keeps of ${name} was read: this spec is new.`));
+  return lines;
+}
+
+/**
+ * Writes a cluster's spec to the tenancy's keep, where the cloud keeps one,
+ * and says where it is kept.
+ *
+ * @param context - The session.
+ * @param name - The cluster.
+ * @returns The line, or nothing when this cloud keeps nothing in the tenancy.
+ */
+async function specKeep_say(context: BuildCommandContext, name: string): Promise<string> {
+  return context.builder?.keep_write === undefined ? '' : await clusterKeep_persist(context, name, 'its spec', `cluster new ${name}`);
+}
+
+/**
+ * What `cluster new` says of a cluster started over from what the tenancy keeps.
+ *
+ * @param name - The cluster.
+ * @param restored - What the tenancy kept.
+ * @returns The line.
+ */
+function restored_line(name: string, restored: ClusterRestore): string {
+  const count: number = restored.history.length;
+  const cube: string = restored.cubeHosts.length === 0 ? '' : `; CUBE was at ${restored.cubeHosts.join(', ')}`;
+  return `Started over from the tenancy: ${name} was torn down ${restored.gone.slice(0, 16).replace('T', ' ')} UTC; its last spec and zone are the base, and ${String(count)} line${count === 1 ? '' : 's'} of its history ${count === 1 ? 'is' : 'are'} kept${cube}. A kept file system is found by its tag and mounted again.`;
 }
 
 /** The ids a torn-down cluster's record holds for the file system its teardown kept. */
@@ -268,32 +359,68 @@ function filesIds_carry(kept: ClusterRecord): Record<string, string> {
  * declared, so the build has a change to plan. The zone and the compartment
  * are the cluster's for life: naming another is refused, since that would be
  * another cluster. FIPS is fixed once the installer has made the cluster
- * ({@link fipsChange_check}): another FIPS is refused, with no override.
+ * ({@link fipsChange_check}): another FIPS is refused, with no override. A
+ * change goes to the tenancy's keep too.
  *
  * @param context - The session.
  * @param kept - The cluster's state.
  * @param options - The line's options.
  * @returns `unchanged`, or the changes.
  */
-function clusterNew_replay(context: BuildCommandContext, kept: ClusterRecord, options: ReadonlyMap<string, string>): CommandEnvelope {
+async function clusterNew_replay(context: BuildCommandContext, kept: ClusterRecord, options: ReadonlyMap<string, string>): Promise<CommandEnvelope> {
   const name: string = kept.name;
-  const zone: string | undefined = options.get('--base-domain');
-  if (zone !== undefined && zone !== kept.baseDomain) return envelope_error('', undefined, `cluster new: ${name}: its names are under ${kept.baseDomain}; --base-domain ${zone} would make it a different cluster\n`);
-  const compartment: string | undefined = options.get('--compartment');
-  if (compartment !== undefined && compartment !== kept.compartmentId) return envelope_error('', undefined, `cluster new: ${name}: it is in ${kept.compartmentId ?? 'its own compartment'}; --compartment ${compartment} would make it a different cluster\n`);
+  const moved: string | null = replayPlace_refuse(kept, options);
+  if (moved !== null) return envelope_error('', undefined, `cluster new: ${name}: ${moved}\n`);
   const keptSpec: ClusterSpec = context.store.spec_read(name)?.spec ?? SPEC_DEFAULT;
   const sized = specOptions_apply(keptSpec, sizingOptions_pick(options));
   if ('error' in sized) return envelope_error('', undefined, `cluster new: ${sized.error}\n`);
   const fixed: string | null = fipsChange_check(name, keptSpec.fips, sized.spec.fips, fipsFixed_read(kept));
   if (fixed !== null) return envelope_error('', undefined, `cluster new: ${fixed}\n`);
   const changes: string[] = clusterSpec_diff(keptSpec, sized.spec);
-  if (changes.length === 0) return envelope_ok(`${name}: unchanged\n`);
+  if (changes.length === 0) return envelope_ok(`${name}: unchanged\n${await replayOwed_say(context, kept)}`);
   // The spec and its `declared`, one write.
   context.store.spec_declare(name, sized.spec);
-  const note: string = kept.adopted !== undefined
-    ? chalk.gray(`; adopted from ${kept.adopted.from}: stratus does not build on an adopted cluster`)
-    : kept.steps[FIRST_BILLING_STEP]?.state === 'done' ? chalk.gray(`; already built: cluster build ${name} plans the change and asks first`) : '';
-  return envelope_ok(`${name}: ${changes.join(', ')}${note}\n`);
+  return envelope_ok(`${name}: ${changes.join(', ')}${replayNote_say(kept)}\n${await specKeep_say(context, name)}`);
+}
+
+/**
+ * Why a replayed `cluster new` names another cluster: a zone or a compartment
+ * other than the one the cluster has for life.
+ *
+ * @param kept - The cluster's state.
+ * @param options - The line's options.
+ * @returns Why, or null when the line names this cluster's own.
+ */
+function replayPlace_refuse(kept: ClusterRecord, options: ReadonlyMap<string, string>): string | null {
+  const zone: string | undefined = options.get('--base-domain');
+  if (zone !== undefined && zone !== kept.baseDomain) return `its names are under ${kept.baseDomain}; --base-domain ${zone} would make it a different cluster`;
+  const compartment: string | undefined = options.get('--compartment');
+  if (compartment !== undefined && compartment !== kept.compartmentId) return `it is in ${kept.compartmentId ?? 'its own compartment'}; --compartment ${compartment} would make it a different cluster`;
+  return null;
+}
+
+/**
+ * On an unchanged replay, writes a spec the tenancy does not hold yet
+ * (declared in a READ session, or before specs were kept) to its keep.
+ *
+ * @param context - The session.
+ * @param kept - The cluster's state.
+ * @returns Where it is kept, or nothing when nothing is owed.
+ */
+async function replayOwed_say(context: BuildCommandContext, kept: ClusterRecord): Promise<string> {
+  const owed: boolean = tasks_granted() && context.builder?.keep_write !== undefined && !specKept_is(kept);
+  return owed ? await specKeep_say(context, kept.name) : '';
+}
+
+/**
+ * What a changed replay adds about the cluster's standing: adopted, or already built.
+ *
+ * @param kept - The cluster's state.
+ * @returns The note, or nothing.
+ */
+function replayNote_say(kept: ClusterRecord): string {
+  if (kept.adopted !== undefined) return chalk.gray(`; adopted from ${kept.adopted.from}: stratus does not build on an adopted cluster`);
+  return kept.steps[FIRST_BILLING_STEP]?.state === 'done' ? chalk.gray(`; already built: cluster build ${kept.name} plans the change and asks first`) : '';
 }
 
 /**
@@ -607,7 +734,7 @@ async function buildPrepare_confirm(
   // The lock it was born with is kept in the tenancy as the build is accepted, so every session reads it, not this host alone.
   if (context.builder?.keep_write !== undefined) {
     try {
-      await clusterLock_write(context.builder, context.store, name, { log: (): void => undefined, signal: new AbortController().signal });
+      await clusterKept_write(context.builder, context.store, name, { log: (): void => undefined, signal: new AbortController().signal });
     } catch {
       // The vault did not take it: the lock stands on this host, and the guard says so.
     }

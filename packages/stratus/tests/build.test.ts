@@ -4,7 +4,7 @@
  * `cluster new`, `cluster plan` and `cluster build`.
  */
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BufferSink, HeadlessSurface, JobRunner, runner_install, sink_set, surface_set, type CommandEnvelope, type JobRecord, type PromptRequest } from '@fnndsc/brasa/core';
@@ -14,7 +14,8 @@ import { TIER_REFUSAL } from '../src/tier.js';
 import type { BuildCall, CloudBuilder, InfraPlan, PreflightCheck, TeardownStep } from '../src/cloud/builder.js';
 import { planCounts_alter, plan_count, planCounts_words, TEARDOWN_STEPS, teardownStep_run } from '../src/cloud/builder.js';
 import { teardownRun_make } from '../src/cluster/teardown.js';
-import { ClusterStore, clustersRoot_derive, clustersRoot_settle, type ClusterRecord } from '../src/cluster/state.js';
+import { ClusterStore, clustersRoot_derive, clustersRoot_settle, type ClusterEvent, type ClusterRecord } from '../src/cluster/state.js';
+import { CLUSTER_HISTORY_MAX, CLUSTER_KEEP_BYTES_MAX, clusterHistory_append, clusterKept_write, history_merge } from '../src/cluster/keep.js';
 import { FIPS_REFUSAL, SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../src/cluster/spec.js';
 import { BUILD_STEPS, buildJob_id, buildRun_make, stepNext_find, STEPS_SOURCE, teardownJob_id, type BuildDeps } from '../src/cluster/steps.js';
 import { cost_words, familyShape_find, specCost_compute, specFit_read } from '../src/cluster/sizing.js';
@@ -98,7 +99,7 @@ describe('building a cluster over the fakes', () => {
     otherStore.create({ name: 'trial', created: '2026-10-22T00:00:00.000Z', region: 'us-ashburn-1', baseDomain: 'fake.example', steps: {}, ids: { stackRef: 'stack-1' }, protected: false, protectedAt: '2026-10-23T00:00:00.000Z' }, SPEC_DEFAULT);
     // Locked here (as born, then set again): the vault keeps it; the other host, which holds it lifted and older, takes it.
     expect(plain((await cluster_run(here, ['protect', 'trial', 'on'])).rendered)).toBe('trial: protected; teardown is refused\nsaved in the tenancy, so every session sees this lock\n');
-    expect(JSON.parse(world.kept.get('mise-cluster-trial') as string)).toEqual({ cluster: 'trial', lock: { protected: true, at: expect.any(String) } });
+    expect(JSON.parse(world.kept.get('mise-cluster-trial') as string)).toEqual({ cluster: 'trial', lock: { protected: true, at: expect.any(String) }, declared: { spec: expect.stringContaining('family: E5'), baseDomain: 'fake.example', created: '2026-10-22T00:00:00.000Z', at: '2026-10-22T00:00:00.000Z' } });
     expect((await cluster_run(there, ['teardown', 'trial'])).renderedErr).toBe('cluster teardown: trial: Operation not permitted: protected (run cluster protect trial off first)\n');
     expect(otherStore.record_read('trial')?.protected).toBe(true);
     const summary = ((await cluster_run(there, ['status', 'trial'])).model as ClustersModel).data.clusters[0];
@@ -124,6 +125,72 @@ describe('building a cluster over the fakes', () => {
     // Below the tasks tier the word stays on this host, and says so.
     surface_set(new GrantedSurface(false));
     expect(plain((await cluster_run(there, ['keep', 'trial', 'dns'])).rendered)).toBe('trial: kept on purpose: dns\nkept on this host only; to keep this list in the tenancy, run cluster keep trial dns again in a session with the tasks tier\n');
+  });
+
+  it('keeps the spec, the zone and a short history in the tenancy: a host with no record of a torn-down cluster starts it over from them', async () => {
+    const world: FakeBuildWorld = new FakeBuildWorld(0);
+    const builder: FakeCloudBuilder = new FakeCloudBuilder(world);
+    const host = (folder: string): { store: ClusterStore; context: ClusterCommandContext } => {
+      const hostStore: ClusterStore = folder === '' ? store : new ClusterStore(join(root, folder));
+      const tree: ClusterTree = new ClusterTree({ owner: (): string => 'rudolph', now: (): Date => new Date('2026-10-22T12:00:00Z'), store: hostStore });
+      return { store: hostStore, context: { ...context, clusters: tree, build: { ...context.build!, clusters: tree, store: hostStore, builder } } };
+    };
+    const vault = (): Record<string, unknown> => JSON.parse(world.kept.get('mise-cluster-blt') as string) as Record<string, unknown>;
+    const here = host('');
+    expect(plain((await cluster_run(here.context, ['new', 'blt', '--workers', '2x8/32'])).rendered)).toContain('saved in the tenancy, so every session sees its spec\n');
+    expect(vault()).toMatchObject({ cluster: 'blt', declared: { spec: expect.stringContaining('count: 2'), baseDomain: 'fake.example' }, history: [{ what: 'declared' }] });
+    // A build's pass: a line at its start and its end, and its end writes the keep.
+    await runner.job_start(STEPS_SOURCE, buildJob_id('blt'), 'build blt', buildRun_make('blt', 'compartment', { ...deps, store, builder })).finished;
+    expect((vault()['history'] as Array<{ what: string }>).map((line) => line.what)).toEqual(['declared', 'build started at compartment', 'build stopped before preflight']);
+    // The status says where the spec and the history are kept, and how many lines.
+    expect(plain((await cluster_run(here.context, ['status', 'blt'])).rendered)).toMatch(/spec kept in the tenancy \(as of .+ UTC\); history: 3 lines kept \(the newest 20 at most\), last .+ build stopped before preflight/);
+    // Torn down: the keep says when, so another host may start it over; secrets never go there.
+    store.secret_write('blt', 'kubeconfig', 'secret-kubeconfig');
+    await runner.job_start(STEPS_SOURCE, teardownJob_id('blt'), 'teardown blt', teardownRun_make(store, builder, null, 'blt', [])).finished;
+    expect(vault()).toMatchObject({ declared: { gone: expect.any(String) } });
+    expect((vault()['history'] as Array<{ what: string }>).slice(-2).map((line) => line.what)).toEqual(['teardown started', 'torn down']);
+    expect(world.kept.get('mise-cluster-blt')).not.toContain('secret-kubeconfig');
+    // Another host, with no record of blt: cluster new takes the tenancy's spec and zone as the base, its options over them.
+    const there = host('clusters-there');
+    const made: string = plain((await cluster_run(there.context, ['new', 'blt', '--data', '40'])).rendered);
+    expect(made).toContain('blt  blt.fake.example  spec written');
+    expect(made).toContain('Started over from the tenancy: blt was torn down');
+    expect(made).toContain('5 lines of its history are kept');
+    expect(there.store.spec_read('blt')?.spec?.workers.count).toBe(2);
+    expect(there.store.spec_read('blt')?.spec?.chris.dataGib).toBe(40);
+    expect(there.store.record_read('blt')?.history?.at(-1)?.what).toBe('started over from the spec the tenancy keeps');
+    expect(vault()).toMatchObject({ declared: { created: there.store.record_read('blt')?.created } });
+    expect((vault()['declared'] as Record<string, unknown>)['gone']).toBeUndefined();
+    // A third host is refused: the tenancy now keeps blt standing, the other host's to build.
+    expect((await cluster_run(host('clusters-third').context, ['new', 'blt'])).renderedErr).toContain('cluster new: blt: the tenancy keeps a cluster of that name that is not torn down');
+    // A copy of the same build on a fourth host takes a spec declared since on the other host: the newer wins.
+    const fourth = host('clusters-fourth');
+    cpSync(there.store.folder_derive('blt'), fourth.store.folder_derive('blt'), { recursive: true });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(plain((await cluster_run(there.context, ['new', 'blt', '--data', '60'])).rendered)).toContain('data 40 → 60 GiB');
+    await cluster_run(fourth.context, ['status', 'blt']);
+    expect(fourth.store.spec_read('blt')?.spec?.chris.dataGib).toBe(60);
+    // The vault does not answer: the copy kept here is used, and the status says so.
+    const silent: FakeCloudBuilder = Object.assign(Object.create(builder) as FakeCloudBuilder, { keep_read: async (): Promise<string | null> => { throw new Error('vault down'); } });
+    const unreached: ClusterCommandContext = { ...fourth.context, build: { ...fourth.context.build!, builder: silent } };
+    expect(plain((await cluster_run(unreached, ['status', 'blt'])).rendered)).toContain('spec on this host only: the tenancy did not answer, so this is the copy kept here');
+    expect(fourth.store.spec_read('blt')?.spec?.chris.dataGib).toBe(60);
+  });
+
+  it('bounds the history and the keep\'s size: the newest lines kept, the keep well under what the vault takes', async () => {
+    const lines: ClusterEvent[] = Array.from({ length: 25 }, (_unused: unknown, index: number): ClusterEvent => ({ at: `2026-12-19T00:00:${String(index).padStart(2, '0')}.000Z`, what: `line ${String(index)}` }));
+    expect(history_merge(lines.slice(0, 15), lines.slice(10))).toEqual(lines.slice(-CLUSTER_HISTORY_MAX));
+    const world: FakeBuildWorld = new FakeBuildWorld(0);
+    const builder: FakeCloudBuilder = new FakeCloudBuilder(world);
+    record_new('big');
+    for (const line of lines) clusterHistory_append(store, 'big', `${line.what} ${'x'.repeat(1000)}`, line.at);
+    expect(store.record_read('big')?.history).toHaveLength(CLUSTER_HISTORY_MAX);
+    await clusterKept_write(builder, store, 'big', { log: (): void => undefined, signal: new AbortController().signal });
+    const content: string = world.kept.get('mise-cluster-big') as string;
+    expect(Buffer.byteLength(content, 'utf-8')).toBeLessThanOrEqual(CLUSTER_KEEP_BYTES_MAX);
+    const kept: ClusterEvent[] = (JSON.parse(content) as { history: ClusterEvent[] }).history;
+    expect(kept.length).toBeLessThan(CLUSTER_HISTORY_MAX);
+    expect(kept.at(-1)?.what).toContain('line 24');
   });
 
   it('moves the folder clusters were kept in as domains, once, and never over one already there', () => {

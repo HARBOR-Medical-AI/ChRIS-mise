@@ -32,8 +32,10 @@
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 
 import { clusterFiles_build, filesClass_ensure, filesHandle_read } from './files.js';
+import { clusterHistory_append, clusterKept_sync } from './keep.js';
 import { fips_word, specInstall_derive, specNodes_build, type ClusterSpec, type SpecNode } from './spec.js';
 import type { ClusterRecord, ClusterStore, StepRecord } from './state.js';
+import { jobCall_make } from './teardown.js';
 import { verify_run, verifyChecks_keep, type VerifyCheck } from './verify.js';
 import { workersInstalled_read, workersStep_run, workersUnaccepted_count } from './workers.js';
 import { infraPlan_read, planCounts_alter, plan_count, planCounts_words, type BuildCall, type CloudBuilder, type InfraOutputs, type InfraPlan, type PreflightCheck } from '../cloud/builder.js';
@@ -610,7 +612,10 @@ function stepGate_check(step: string | null, name: string, record: ClusterRecord
 }
 
 /**
- * The run that builds a cluster from its first step not done.
+ * The run that builds a cluster from its first step not done. Its start and
+ * its end each add a line to the cluster's history, and its end writes the
+ * cluster's keep to the tenancy (`cluster/keep.ts`): its spec, its lock, what
+ * it keeps and its history, so a rebuild can start from any host.
  *
  * @param name - The cluster.
  * @param through - The last step to run; absent, as far as this session's steps go.
@@ -620,22 +625,64 @@ function stepGate_check(step: string | null, name: string, record: ClusterRecord
 export function buildRun_make(name: string, through: string | undefined, deps: BuildDeps): JobRun {
   return async (context: JobContext): Promise<void> => {
     const spec: ClusterSpec = buildStart_validate(name, deps.store);
-    for (;;) {
-      if (context.signal.aborted) return;
-      const record: ClusterRecord | null = deps.store.record_read(name);
-      if (record === null) throw new Error(`${name}: no such cluster`);
-      const step: string | null = stepNext_find(record);
-      if (!stepGate_check(step, name, record, context, deps, spec)) return;
-      const call: StepCall = stepCall_start(name, step, spec, deps, context);
-      let note: string;
-      try {
-        note = await (STEP_WORK[step] as (call: StepCall) => Promise<string>)(call);
-      } catch (error: unknown) {
-        stepFailure_throw(deps.store, name, step, error);
-      }
-      if (!stepOutcome_record(deps.store, name, step, note, through, context)) return;
+    const begun: ClusterRecord | null = deps.store.record_read(name);
+    if (begun === null) throw new Error(`${name}: no such cluster`);
+    const first: string | null = stepNext_find(begun);
+    clusterHistory_append(deps.store, name, `build started${first === null ? '' : ` at ${first}`}`);
+    // The keep is written with a stop of its own: a build stopped part way still keeps what it did.
+    const keepCall: BuildCall = { ...jobCall_make(context), signal: new AbortController().signal };
+    try {
+      await buildSteps_run(name, through, deps, spec, context);
+    } catch (error: unknown) {
+      const failed: string | null = stepNow_find(deps.store, name);
+      clusterHistory_append(deps.store, name, `build failed${failed === null ? '' : ` at ${failed}`}`);
+      await clusterKept_sync(keepCall, deps.store, deps.builder, name);
+      throw error;
     }
+    const next: string | null = stepNow_find(deps.store, name);
+    clusterHistory_append(deps.store, name, next === null ? 'build ended: every step done' : `build stopped before ${next}`);
+    await clusterKept_sync(keepCall, deps.store, deps.builder, name);
   };
+}
+
+/**
+ * The cluster's first step not done, read now.
+ *
+ * @param store - The clusters.
+ * @param name - The cluster.
+ * @returns The step, or null when every step is done or the record is gone.
+ */
+function stepNow_find(store: ClusterStore, name: string): string | null {
+  const record: ClusterRecord | null = store.record_read(name);
+  return record === null ? null : stepNext_find(record);
+}
+
+/**
+ * A build's steps, run in order from the first not done until one stops the run.
+ *
+ * @param name - The cluster.
+ * @param through - The last step to run, if given.
+ * @param deps - What the steps run over.
+ * @param spec - Its spec.
+ * @param context - The task.
+ * @throws {Error} When a step fails, named by its step.
+ */
+async function buildSteps_run(name: string, through: string | undefined, deps: BuildDeps, spec: ClusterSpec, context: JobContext): Promise<void> {
+  for (;;) {
+    if (context.signal.aborted) return;
+    const record: ClusterRecord | null = deps.store.record_read(name);
+    if (record === null) throw new Error(`${name}: no such cluster`);
+    const step: string | null = stepNext_find(record);
+    if (!stepGate_check(step, name, record, context, deps, spec)) return;
+    const call: StepCall = stepCall_start(name, step, spec, deps, context);
+    let note: string;
+    try {
+      note = await (STEP_WORK[step] as (call: StepCall) => Promise<string>)(call);
+    } catch (error: unknown) {
+      stepFailure_throw(deps.store, name, step, error);
+    }
+    if (!stepOutcome_record(deps.store, name, step, note, through, context)) return;
+  }
 }
 
 /**
