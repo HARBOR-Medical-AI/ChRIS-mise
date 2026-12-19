@@ -220,4 +220,26 @@ describe('SIZE with tiers', () => {
     expect((body.querySelector('.tdc-tiers .tdc-fips') as HTMLButtonElement).disabled).toBe(false);
     controller.dispose(); controller.root.remove();
   });
+
+  it('a torn-down cluster is sized again under its name: its last sizes on levers that move, FIPS as a new one starts, and BUILD sends cluster new <name>', async () => {
+    const reason: string = "Red Hat's hosted Assisted Installer cannot install a FIPS cluster (see issue #1681)";
+    const { controller, body } = await sizeNew_open({ ...SIZE, start: { ...START, fips: false }, fipsRefused: reason });
+    const spec: ClusterSpecModel = { ...spec_copy(START), fips: true };
+    tier_apply(spec, tier_get('basic'));
+    const cluster = { name: 'blt', path: '/net/oci/t/clusters/blt', cluster: null, lastDone: null, steps: [], resources: null, cost: null, condition: 'GONE', billing: false, origin: 'built', protected: true, refused: {}, region: 'us-ashburn-1', compartment: null, gone: '2026-12-19T03:34:23.745Z', spec, next: null, billingStep: 'infra-apply', running: null, plan: null, verify: null, asking: null } as unknown as ClusterSummary;
+    controller.clusters_take([cluster]);
+    controller.cluster_choose('blt');
+    controller.view_show('size');
+    expect(body.querySelector('.tdc-col-levers .tdc-section-title')?.textContent).toContain('BLT AGAIN');
+    const fips: HTMLButtonElement = body.querySelector('.tdc-tiers .tdc-fips') as HTMLButtonElement;
+    expect(fips.textContent).toBe('FIPS: OFF');
+    expect(lit(body)).toBe('BASIC');
+    expect((pill(body, 'STANDARD') as HTMLButtonElement).disabled).toBe(false);
+    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new blt --plane 1x8/24 --workers 2x8/40');
+    expect(body.querySelector('.tdc-commands .tdc-pill-bill')?.textContent).toBe('BUILD');
+    // Off its SIZE, its name is not left as the next new cluster's.
+    ([...controller.root.querySelectorAll<HTMLButtonElement>('.tdc-cluster')].find((one: HTMLButtonElement): boolean => one.textContent === '+ NEW'))?.click();
+    expect((body.querySelector('#tdc-new-name') as HTMLInputElement).value).toBe('');
+    controller.dispose(); controller.root.remove();
+  });
 });

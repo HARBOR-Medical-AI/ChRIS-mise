@@ -164,7 +164,7 @@ export function baseDomain_default(context: BuildCommandContext, zones: Readonly
 export async function clusterNew_run(context: BuildCommandContext, name: string, options: ReadonlyMap<string, string>): Promise<CommandEnvelope> {
   if (!CLUSTER_NAME.test(name)) return envelope_error('', undefined, `cluster new: ${name}: a cluster's name is a DNS label: lower-case letters, digits and '-', starting with a letter, at most 54\n`);
   const kept: ClusterRecord | null = context.store.record_read(name);
-  if (kept !== null) return clusterNew_replay(context, kept, options);
+  if (kept !== null && kept.gone === undefined) return clusterNew_replay(context, kept, options);
   const region: string | null = context.region();
   if (region === null) return envelope_error('', undefined, 'cluster new: not connected\n');
   // The zone is found where it lives (D14): named, it must be one the tenancy holds; unnamed, the tenancy's only one.
@@ -179,14 +179,37 @@ export async function clusterNew_run(context: BuildCommandContext, name: string,
   const sized = specOptions_apply(SPEC_DEFAULT, sizingOptions_pick(options));
   const compartmentId: string | undefined = options.get('--compartment');
   if ('error' in sized) return envelope_error('', undefined, `cluster new: ${sized.error}\n`);
-  const record: ClusterRecord = { name, created: new Date().toISOString(), region, baseDomain, steps: {}, ids: {}, protected: true, ...(compartmentId !== undefined ? { compartmentId } : {}) };
-  context.store.create(record, sized.spec);
+  // A torn-down cluster starts over under its name: a new record and spec, its kept file system carried so the rebuild mounts it again.
+  const ids: Record<string, string> = kept === null ? {} : filesIds_carry(kept);
+  const record: ClusterRecord = { name, created: new Date().toISOString(), region, baseDomain, steps: {}, ids, protected: true, ...(compartmentId !== undefined ? { compartmentId } : {}) };
+  const last: string | null = kept === null ? null : context.store.record_renew(record, sized.spec);
+  if (kept === null) context.store.create(record, sized.spec);
   const lines: string[] = [
     `${chalk.bold(name)}  ${name}.${baseDomain}  spec written: ${context.store.folder_derive(name)}/state.json`,
     `  ${spec_line(sized.spec)}`,
+    ...last === null ? [] : [chalk.gray(`Started over: ${name} was torn down; its last state is kept in ${last}${Object.hasOwn(ids, 'fileSystemId') ? `, and the build mounts its kept file system ${ids['fileSystemId'] ?? ''} again` : ''}.`)],
     chalk.gray(`Nothing is made in the tenancy until cluster build ${name}; cluster plan ${name} says what it takes and costs.`),
   ];
   return envelope_ok(`${lines.join('\n')}\n`);
+}
+
+/** The ids a torn-down cluster's record holds for the file system its teardown kept. */
+const FILES_IDS: ReadonlyArray<string> = ['filesStackRef', 'fileSystemId', 'filesZone'];
+
+/**
+ * The file-system ids a torn-down cluster carries into its rebuild: the
+ * teardown keeps the file system, so the rebuild mounts it again.
+ *
+ * @param kept - The torn-down cluster's record.
+ * @returns The ids it holds of those.
+ */
+function filesIds_carry(kept: ClusterRecord): Record<string, string> {
+  const ids: Record<string, string> = {};
+  for (const key of FILES_IDS) {
+    const value: string | undefined = Object.hasOwn(kept.ids, key) ? kept.ids[key] : undefined;
+    if (value !== undefined) ids[key] = value;
+  }
+  return ids;
 }
 
 /**

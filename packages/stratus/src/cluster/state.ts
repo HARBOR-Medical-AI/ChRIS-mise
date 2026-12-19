@@ -304,6 +304,31 @@ export class ClusterStore extends SecretFolders<ClusterRecord> {
   }
 
   /**
+   * Starts a torn-down cluster over under its name: its last state is kept
+   * beside it as `torn-down-<when>.json`, and the new record and spec are
+   * written in its place.
+   *
+   * @param record - The new record.
+   * @param spec - Its spec.
+   * @returns Where the last state was kept.
+   * @throws {Error} When none is kept, or the one kept is not torn down.
+   *
+   * @example
+   * ```ts
+   * store.record_renew({ name: 'blt', created, region, baseDomain, steps: {}, ids: {}, protected: true }, SPEC_DEFAULT);
+   * ```
+   */
+  record_renew(record: ClusterRecord, spec: ClusterSpec): string {
+    const kept: ClusterRecord | null = this.record_read(record.name);
+    if (kept?.gone === undefined) throw new Error(`${record.name}: only a cluster torn down is started over`);
+    const folder: string = this.folder_derive(record.name);
+    const last: string = path.join(folder, `torn-down-${kept.gone.replace(/[:.]/g, '-')}.json`);
+    fs.copyFileSync(path.join(folder, 'state.json'), last);
+    keptDocument_write(folder, record, specYaml_render(spec));
+    return last;
+  }
+
+  /**
    * A cluster's spec, as written and as read.
    *
    * @param name - The cluster.

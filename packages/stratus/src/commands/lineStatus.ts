@@ -398,6 +398,7 @@ function clusterStep_isStale(record: ClusterRecord | null, step: StepRecord | un
 function clusterNew_status(words: ReadonlyArray<string>, record: ClusterRecord | null, keptSpec: ClusterSpec | null): LineStatus {
   const read = options_parse(words, 3, NEW_OPTIONS);
   if (read === null || record === null || keptSpec === null) return { state: 'ready', detail: '' };
+  if (record.gone !== undefined) return { state: 'ready', detail: 'torn down; this line starts it over' };
   const zone: string | undefined = read.options.get('--base-domain');
   if (zone !== undefined && zone !== record.baseDomain) return { state: 'ready', detail: `--base-domain ${zone}: its names are under ${record.baseDomain}, so this line is refused` };
   const compartment: string | undefined = read.options.get('--compartment');
