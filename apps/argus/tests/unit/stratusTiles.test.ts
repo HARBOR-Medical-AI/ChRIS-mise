@@ -76,7 +76,7 @@ describe('the stratus tiles', () => {
     expect(foundations.rows.map((r) => [r.text, r.errored])).toEqual([
       ['harbor  OPENSHIFT  09-run  $0.62/h  harbor.oci.example.org', true],
       ['lab  OPENSHIFT  NOTHING DONE', false],
-      ['store  VM  BUILT  cube.chrisproject.org  $0.05/h', false],
+      ['store  VM  RUNNING  cube.chrisproject.org  $0.05/h', false],
       ['blt  VM  DECLARED  4 vCPU · 16 GiB  $0.15/h', false],
     ]);
     foundations.rows[0]!.open!();
@@ -159,8 +159,8 @@ describe('the stratus tiles', () => {
       { name: 'quay', path: '/net/oci/t/clusters/quay', cluster: null, lastDone: null, steps: [], resources: null, origin: 'found', condition: 'GONE' },
     ] };
     const tiles = await stratusTiles_make(hooks_make({ 'cluster status': found, capacity: CAPACITY }, [], []))();
-    expect(tiles.beforeFiles![0]!.rows.map((r) => r.text)).toEqual(['harbor  OPENSHIFT  UP · NOT ADOPTED  harbor.oci.example.org', 'quay  OPENSHIFT  GONE']);
-    expect(tiles.beforeFiles![0]!.figures.map((f) => f.text)).toEqual(['1 TRUSTED DOMAIN', '1 GONE']);
+    expect(tiles.beforeFiles![0]!.rows.map((r) => r.text)).toEqual(['harbor  OPENSHIFT  RUNNING · NOT ADOPTED  harbor.oci.example.org', 'quay  OPENSHIFT  TORN DOWN']);
+    expect(tiles.beforeFiles![0]!.figures.map((f) => f.text)).toEqual(['1 TRUSTED DOMAIN', '1 TORN DOWN']);
   });
 
   it('order the home: TRUSTED DOMAINS then SCRIPTS before FILES, CAPACITY after it, and no lead to move them', async () => {

@@ -8,7 +8,7 @@
  *
  * @module
  */
-import { BERTH_CPUS, BERTH_LIMITS_DEFAULT, BERTH_MEMORY, berthCapacity_derive, EMAIL, HOST_NAME, SSH_KEY_LINE, sshUser_isAdmissible, USER_NAME, profileFloor_get, type BerthLimits, type ChrisProfileFloor, type HostSize, type ChrisBerthModel, type ChrisProfileOffer, type VmStatusRow, word_write } from '@fnndsc/menu';
+import { BERTH_CPUS, BERTH_LIMITS_DEFAULT, BERTH_MEMORY, berthCapacity_derive, EMAIL, HOST_NAME, SSH_KEY_LINE, sshUser_isAdmissible, USER_NAME, profileFloor_get, type BerthLimits, type ChrisProfileFloor, type HostSize, type ChrisBerthModel, type ChrisProfileOffer, type VmStatusRow, word_write, BUSY_WORD, vmStateWord_render } from '@fnndsc/menu';
 import { line_parse, type LineParts, type ScriptLine, type StepKind } from '../script/model.js';
 
 /** The seat a VM's line sits on: the controller's words for the script's verbs. */
@@ -372,14 +372,14 @@ export function vmScript_complete(text: string, name: string): string {
  *
  * @param row - The VM as `vm status` reads it, or null for one not yet declared.
  * @param busy - Whether a line of its own runs now.
- * @returns NEW, DECLARED, DATA ONLY, DATA KEPT, BUILT, GONE, FOUND · <the cloud's state>, or RUNNING.
+ * @returns NEW, DECLARED, DATA ONLY, DATA KEPT, RUNNING, TORN DOWN, FOUND · <the cloud's state>, or BUSY.
  */
 export function vmCondition_derive(row: VmStatusRow | null, busy: boolean): string {
-  if (busy) return 'RUNNING';
+  if (busy) return BUSY_WORD;
   if (row === null) return 'NEW';
   // A VM the tenancy runs that this session keeps no record of: what the cloud says it is doing.
   if (row.state === 'found') return `FOUND · ${(row.found?.state ?? 'unknown').toUpperCase()}`;
-  return row.state.toUpperCase();
+  return vmStateWord_render(row.state);
 }
 
 /**

@@ -16,7 +16,7 @@
  *
  * @module
  */
-import { capacityModelSchema, clustersModelSchema, manifestStatusModelSchema, MANIFEST_STATUS_MODEL_KIND, STRATUS_CAPACITY_MODEL_KIND, STRATUS_CLUSTERS_MODEL_KIND, type CapacityModel, type CapacityRow, type ClusterSummary, type ClustersModel, type ManifestStatusModel, STRATUS_VM_COST_MODEL_KIND, STRATUS_VM_STATUS_MODEL_KIND, vmCostModelSchema, vmStatusModelSchema, type VmCostModel, type VmCostRate, type VmCostRow, type VmStatusModel, type VmStatusRow, path_write } from '@fnndsc/menu';
+import { capacityModelSchema, clustersModelSchema, manifestStatusModelSchema, MANIFEST_STATUS_MODEL_KIND, STRATUS_CAPACITY_MODEL_KIND, STRATUS_CLUSTERS_MODEL_KIND, type CapacityModel, type CapacityRow, type ClusterSummary, type ClustersModel, type ManifestStatusModel, STRATUS_VM_COST_MODEL_KIND, STRATUS_VM_STATUS_MODEL_KIND, vmCostModelSchema, vmStatusModelSchema, type VmCostModel, type VmCostRate, type VmCostRow, type VmStatusModel, type VmStatusRow, path_write, TORN_DOWN_WORD, clusterConditionWord_render, vmStateWord_render } from '@fnndsc/menu';
 
 import type { TileContribution } from '../../app/dashboardTiles.js';
 import { answerModel_extract } from '../../calypso/answerModel.js';
@@ -250,9 +250,9 @@ function cluster_isWrong(cluster: ClusterSummary): boolean {
  * @returns The row.
  */
 function clusterRow_make(hooks: StratusTileHooks, cluster: ClusterSummary): LauncherRow {
-  const condition: string = cluster.condition === 'GONE' ? 'GONE'
+  const condition: string = cluster.condition === 'GONE' ? TORN_DOWN_WORD
     : cluster.condition === 'TEARING DOWN' || cluster.condition === 'PARTLY TORN' ? cluster.condition
-    : cluster.origin === 'found' ? `${cluster.condition ?? 'FOUND'} · NOT ADOPTED`
+    : cluster.origin === 'found' ? `${cluster.condition === undefined ? 'FOUND' : clusterConditionWord_render(cluster.condition)} · NOT ADOPTED`
     : cluster.lastDone ?? 'NOTHING DONE';
   // The rate before the cluster's long name, so a narrow tile cuts the name, not the money.
   const rate: string = cluster.cost !== undefined && cluster.cost !== null ? `  ${money_text(cluster.cost.hourly, cluster.cost.currency)}/h` : '';
@@ -276,7 +276,7 @@ function vmRow_make(hooks: StratusTileHooks, vm: VmSeen): LauncherRow {
   const where: string = vm.row.chris?.host ?? vm.row.address ?? (vm.row.spec === null ? '' : `${String(vm.row.spec.vcpu)} vCPU · ${String(vm.row.spec.memory)} GiB`);
   const rate: string = vm.rate === null ? '' : `  ${money_text(vm.rate.machineHour + vm.rate.dataHour, vm.rate.currency)}/h`;
   // A VM the tenancy runs that this session keeps no record of says so, and what the cloud says it is doing.
-  const state: string = vm.row.state === 'found' ? `FOUND · ${(vm.row.found?.state ?? 'unknown').toUpperCase()}` : vm.row.state.toUpperCase();
+  const state: string = vm.row.state === 'found' ? `FOUND · ${(vm.row.found?.state ?? 'unknown').toUpperCase()}` : vmStateWord_render(vm.row.state);
   return {
     text: `${vm.row.name}  VM  ${state}  ${where}${rate}`.trimEnd(),
     errored: false,
@@ -325,7 +325,7 @@ function trustedDomainsTile_make(hooks: StratusTileHooks, clusters: ClusterSumma
     key: 'domains', name: 'TRUSTED DOMAINS', hue: '--october-sunset', numeral: '',
     figures: [
       { text: `${String(standing)} TRUSTED DOMAIN${standing === 1 ? '' : 'S'}`, open: hooks.vm_open.bind(null, '') },
-      ...(goneCount > 0 ? [{ text: `${goneCount} GONE` }] : []),
+      ...(goneCount > 0 ? [{ text: `${goneCount} ${TORN_DOWN_WORD}` }] : []),
       ...(wrongCount > 0 ? [{ text: `${wrongCount} NEED${wrongCount === 1 ? 'S' : ''} A LOOK`, errored: true }] : []),
       ...foundationsHourly_figures(clusters, vms),
     ],

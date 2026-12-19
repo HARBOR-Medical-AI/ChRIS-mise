@@ -14,7 +14,7 @@
  *
  * @module
  */
-import { activity_derive, ACTIVITY_IDLE, type ActivityLook, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
+import { activity_derive, ACTIVITY_IDLE, TORN_DOWN_WORD, type ActivityLook, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
 import { CHRIS_STEPS, classBadge_render, LINES, stepLooks_build, verifyWords_render, type StepLook } from './model.js';
@@ -248,7 +248,8 @@ export class TdSections {
 
   private classNote_make(cluster: ClusterSummary): HTMLElement {
     const note: HTMLElement = el('div', `tdc-note tdc-note-${cluster.origin ?? 'built'}`);
-    const badge: string = classBadge_render(cluster);
+    const torn: boolean = cluster.gone !== null && cluster.gone !== undefined;
+    const badge: string = classBadge_render(cluster) ?? (torn ? TORN_DOWN_WORD : cluster.protected !== false ? 'PROTECTED' : 'UNPROTECTED');
     note.append(el('span', 'tdc-note-title', badge));
     if (cluster.origin === 'adopted') {
       note.append(el('span', 'tdc-prose', 'Adopted: you can plan against it but not build on it. Its steps show what the cloud reported; the rest stay UNKNOWN until you run VERIFY.'));

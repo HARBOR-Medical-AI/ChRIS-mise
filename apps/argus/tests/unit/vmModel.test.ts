@@ -47,9 +47,9 @@ describe('the VM controller model', () => {
 
   it('words the machine\'s condition', () => {
     expect(vmCondition_derive(null, false)).toBe('NEW');
-    expect(vmCondition_derive(ROW, false)).toBe('BUILT');
+    expect(vmCondition_derive(ROW, false)).toBe('RUNNING');
     expect(vmCondition_derive({ ...ROW, state: 'data only' }, false)).toBe('DATA ONLY');
-    expect(vmCondition_derive(ROW, true)).toBe('RUNNING');
+    expect(vmCondition_derive(ROW, true)).toBe('BUSY');
   });
   describe('the CHRIS settings rows', () => {
     const DEPLOY: string = 'chris deploy store --profile minimal --host cube.example.org --porter porter.example.org';

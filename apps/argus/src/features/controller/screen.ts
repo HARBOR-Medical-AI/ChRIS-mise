@@ -18,7 +18,7 @@
  *
  * @module
  */
-import { ACTIVITY_REREAD_MS, AnsiPlainStream, type ClusterSpecModel, type ClusterSummary, type PromptKind } from '@fnndsc/menu';
+import { ACTIVITY_REREAD_MS, AnsiPlainStream, clusterConditionWord_render, type ClusterSpecModel, type ClusterSummary, type PromptKind } from '@fnndsc/menu';
 
 import { TdBuildRun } from './build.js';
 import type { TdFace } from './face.js';
@@ -469,7 +469,7 @@ export class TdController {
   /** The tab title while the controller is up: the condition and the cluster (`ASKING · quay`). */
   public title_get(): string {
     const cluster: ClusterSummary | null = this.cluster_get();
-    return cluster === null ? 'SIZING · NEW TRUSTED DOMAIN' : `${cluster.condition ?? 'READING'} · ${cluster.name}`;
+    return cluster === null ? 'SIZING · NEW TRUSTED DOMAIN' : `${cluster.condition === undefined ? 'READING' : clusterConditionWord_render(cluster.condition)} · ${cluster.name}`;
   }
 
   /**
@@ -551,7 +551,7 @@ export class TdController {
     const pill: HTMLElement = el('div', 'tdc-condition');
     const condition: string = cluster?.condition ?? 'SIZING';
     pill.dataset['condition'] = condition;
-    pill.append(el('span', 'tdc-condition-label', 'CONDITION'), el('span', 'tdc-condition-name', condition));
+    pill.append(el('span', 'tdc-condition-label', 'CONDITION'), el('span', 'tdc-condition-name', cluster?.condition === undefined ? condition : clusterConditionWord_render(cluster.condition)));
     const why = cluster === null ? { text: 'NOTHING BUILT · NOTHING BILLED', billing: false } : conditionWhy_derive(cluster);
     const whyLine: HTMLElement = el('div', `tdc-condition-why${why.billing ? ' tdc-bill' : ''}`, why.text);
     const chips: HTMLElement = el('div', 'tdc-chips');
@@ -559,7 +559,8 @@ export class TdController {
       const steps = stepsDone_count(cluster);
       // Torn down, the build's count is history: what was done is gone, never drawn as standing (a-change-is-a-loop, clause 1c).
       const counted: string = cluster.condition === 'GONE' ? `WAS ${steps.done} OF ${steps.total} DONE · ALL REMOVED` : `${steps.done} OF ${steps.total} DONE`;
-      chips.append(el('span', 'tdc-chip', `${counted}${cluster.origin === 'found' ? ' · FROM THE CLOUD' : ''}`), el('span', 'tdc-chip tdc-chip-class', classBadge_render(cluster)));
+      const badge: string | null = classBadge_render(cluster);
+      chips.append(el('span', 'tdc-chip', `${counted}${cluster.origin === 'found' ? ' · FROM THE CLOUD' : ''}`), ...(badge === null ? [] : [el('span', 'tdc-chip tdc-chip-class', badge)]));
       // A found cluster with nothing left of it has nothing a lock would keep.
       if (!(cluster.origin === 'found' && cluster.condition === 'GONE')) chips.append(this.lock_make(cluster));
     } else {
