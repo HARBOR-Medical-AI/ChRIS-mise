@@ -90,6 +90,77 @@ export interface InstallStatus {
   percent: number;
   /** The installer's own words on where it is. */
   note: string;
+  /** The installer's own word for the state, where it has one (Assisted: `insufficient`, `preparing-for-installation`). */
+  phase?: string;
+}
+
+/**
+ * One line of the installer's event log for a cluster.
+ *
+ * @example
+ * const event: InstallerEvent = { at: '2026-12-19T03:16:56Z', severity: 'warning', name: 'prepare_installation_failed', message: 'Failed to prepare the installation …' };
+ */
+export interface InstallerEvent {
+  /** When, as the installer wrote it. */
+  readonly at: string;
+  /** `info`, `warning`, `error` or `critical`. */
+  readonly severity: string;
+  /** The event's kind (Assisted: `prepare_installation_failed`); empty when not named. */
+  readonly name: string;
+  /** The installer's own words. */
+  readonly message: string;
+}
+
+/** How long before an install's recorded start an event still counts as its own: the installer's clock and this host's differ. */
+const EVENT_SLACK_MS: number = 5 * 60_000;
+
+/** The longest refusal kept from an event, in characters. */
+const REFUSAL_LENGTH: number = 600;
+
+/**
+ * An event's message cut to what decides it: the first `level=error` line
+ * the installer's own tool wrote (its `msg=` text), else the whole message
+ * on one line; at most {@link REFUSAL_LENGTH} characters.
+ *
+ * @param message - The event's message.
+ * @returns The decisive words.
+ *
+ * @example
+ * ```ts
+ * eventMessage_trim('Failed: level=warning msg=x\nlevel=error msg=fips: Forbidden\nlevel=error msg=more');
+ * // 'fips: Forbidden'
+ * ```
+ */
+export function eventMessage_trim(message: string): string {
+  const line: string | undefined = message.split('\n').find((each: string): boolean => each.includes('level=error'));
+  const text: string = line === undefined ? message : line.slice(line.indexOf('level=error')).replace(/^level=error\s+(msg=)?/, '').replace(/^"(.*)"$/, '$1');
+  const flat: string = text.replace(/\s+/g, ' ').trim();
+  return flat.length > REFUSAL_LENGTH ? `${flat.slice(0, REFUSAL_LENGTH - 1)}…` : flat;
+}
+
+/**
+ * Why the installer put a started install back, from its event log: the
+ * newest event since the install started that is an error, else one that
+ * says an install step failed (Assisted: `prepare_installation_failed`, a
+ * warning), else the newest warning; its message trimmed
+ * ({@link eventMessage_trim}). Null when no event says why.
+ *
+ * @param events - The cluster's events, newest first.
+ * @param since - When the install was started, as recorded.
+ * @returns The installer's own words, or null.
+ *
+ * @example
+ * ```ts
+ * installRefusal_read(await installer.events_list(ids, 50), record.ids['installStarted']);
+ * ```
+ */
+export function installRefusal_read(events: ReadonlyArray<InstallerEvent>, since: string): string | null {
+  const from: number = Date.parse(since) - EVENT_SLACK_MS;
+  const recent: InstallerEvent[] = events.filter((event: InstallerEvent): boolean => Number.isNaN(from) || !(Date.parse(event.at) < from));
+  const decisive: InstallerEvent | undefined = recent.find((event: InstallerEvent): boolean => event.severity === 'error' || event.severity === 'critical')
+    ?? recent.find((event: InstallerEvent): boolean => /install/i.test(event.name) && /fail/i.test(event.name))
+    ?? recent.find((event: InstallerEvent): boolean => event.severity === 'warning');
+  return decisive === undefined ? null : eventMessage_trim(decisive.message);
 }
 
 /** A platform manifest the cloud asks the installer to apply (OCI: its cloud controller and CSI driver). */
@@ -160,6 +231,8 @@ export interface Installer {
   install_start(ids: InstallerIds): Promise<void>;
   /** Where the install stands. */
   install_status(ids: InstallerIds): Promise<InstallStatus>;
+  /** The cluster's latest events, newest first, at most `limit` of them. */
+  events_list(ids: InstallerIds, limit: number): Promise<InstallerEvent[]>;
   /** The cluster's kubeconfig, once installed. */
   kubeconfig_get(ids: InstallerIds): Promise<string>;
   /** The administrator's sign-in, once installed. */

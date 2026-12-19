@@ -15,7 +15,7 @@ import type { BuildCall, CloudBuilder, InfraPlan, PreflightCheck, TeardownStep }
 import { planCounts_alter, plan_count, planCounts_words, TEARDOWN_STEPS, teardownStep_run } from '../src/cloud/builder.js';
 import { teardownRun_make } from '../src/cluster/teardown.js';
 import { ClusterStore, clustersRoot_derive, clustersRoot_settle, type ClusterRecord } from '../src/cluster/state.js';
-import { SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../src/cluster/spec.js';
+import { FIPS_REFUSAL, SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../src/cluster/spec.js';
 import { BUILD_STEPS, buildJob_id, buildRun_make, stepNext_find, STEPS_SOURCE, teardownJob_id, type BuildDeps } from '../src/cluster/steps.js';
 import { cost_words, familyShape_find, specCost_compute, specFit_read } from '../src/cluster/sizing.js';
 import { builtCluster_read, type ShownCluster } from '../src/cluster/view.js';
@@ -270,6 +270,50 @@ describe('building a cluster over the fakes', () => {
     expect(runner.log_read(STEPS_SOURCE, buildJob_id('trial'))).toContain('trial-cp-2 registered');
   });
 
+  it('fails the run at the first read after the installer refuses the install, in its own words, and a build again starts it again', async () => {
+    record_new('trial');
+    store.record_update('trial', (record: ClusterRecord): void => { record.billingAccepted = 'now'; });
+    const installer: FakeInstaller = deps.installer as FakeInstaller;
+    installer.refusals.set('trial', 'failed generating install config: error running openshift-install manifests, level=warning msg=Found override for release image\nlevel=error msg=failed to create install config: invalid "install-config.yaml" file: fips: Forbidden: target cluster is in FIPS mode\nlevel=error msg=To obtain a suitable binary <TRUNCATED>: exit status 3. Please retry later');
+    let reads: number = 0;
+    const counting: FakeInstaller = Object.assign(Object.create(installer) as FakeInstaller, {
+      install_status: async (ids: { clusterId: string; infraEnvId: string }) => { reads += 1; return await installer.install_status(ids); },
+    });
+    const failed: JobRecord = await runner.job_start(STEPS_SOURCE, buildJob_id('trial'), 'build trial', buildRun_make('trial', undefined, { ...deps, installer: counting })).finished;
+    const why: string = 'the installer refused the install and put the cluster back to ready: failed to create install config: invalid "install-config.yaml" file: fips: Forbidden: target cluster is in FIPS mode; fix that, then run cluster build trial to start the install again';
+    expect(failed).toMatchObject({ state: 'failed', outcome: `run: ${why}` });
+    // One read before the start, one after: the refusal is never waited on.
+    expect(reads).toBe(2);
+    const record: ClusterRecord = store.record_read('trial') as ClusterRecord;
+    expect(record.steps['run']).toMatchObject({ state: 'failed', note: why });
+    expect(record.ids['installStarted']).toBeUndefined();
+    // The cause fixed, the build again starts the install again and finishes it.
+    const again: JobRecord = await runner.job_start(STEPS_SOURCE, buildJob_id('trial'), 'build trial', buildRun_make('trial', undefined, deps)).finished;
+    expect(again.state).toBe('done');
+    expect(store.record_read('trial')?.steps['run']).toMatchObject({ state: 'done', note: 'installed; the kubeconfig and the kubeadmin password are saved on this host' });
+    expect(runner.log_read(STEPS_SOURCE, buildJob_id('trial'))).toContain('run: install started');
+  });
+
+  it('fails the run when the installer puts a started install back with no reason in its log, or to insufficient', async () => {
+    record_new('quiet');
+    store.record_update('quiet', (record: ClusterRecord): void => {
+      for (const step of ['compartment', 'preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'files', 'dns', 'manifests', 'hosts']) record.steps[step] = { state: 'done' };
+      record.ids['clusterId'] = 'cluster-quiet';
+      record.ids['infraEnvId'] = 'infraenv-quiet';
+      record.ids['installStarted'] = new Date().toISOString();
+      record.billingAccepted = 'now';
+    });
+    const back = (phase: string): FakeInstaller => Object.assign(Object.create(deps.installer) as FakeInstaller, {
+      install_status: async () => ({ state: phase === 'ready' ? 'ready' : 'pending', percent: 0, note: phase, phase }),
+      events_list: async () => [],
+    });
+    const failed: JobRecord = await runner.job_start(STEPS_SOURCE, 'q1', 'q1', buildRun_make('quiet', 'run', { ...deps, installer: back('ready') })).finished;
+    expect(failed.outcome).toBe('run: the installer put the cluster back to ready after the install started, and its event log does not say why; run cluster build quiet to start the install again');
+    store.record_update('quiet', (record: ClusterRecord): void => { record.ids['installStarted'] = new Date().toISOString(); });
+    const short: JobRecord = await runner.job_start(STEPS_SOURCE, 'q2', 'q2', buildRun_make('quiet', 'run', { ...deps, installer: back('insufficient') })).finished;
+    expect(short.outcome).toContain('run: the installer put the cluster back to insufficient after the install started');
+  });
+
   it('builds a single-node cluster: one node asked of the installer, one registered, verify expecting one', async () => {
     record_new('solo', { ...SPEC_DEFAULT, controlPlane: { ...SPEC_DEFAULT.controlPlane, count: 1 } });
     store.record_update('solo', (record: ClusterRecord): void => { record.billingAccepted = 'now'; });
@@ -470,27 +514,32 @@ describe('building a cluster over the fakes', () => {
     const offline: ClusterCommandContext = { ...context, build: { ...context.build!, region: (): null => null } };
     expect((await cluster_run(offline, ['new', 'y'])).renderedErr).toBe('cluster new: not connected\n');
     expect(options_read(['a', '--x=1'], ['--x'])).toEqual({ options: new Map([['--x', '1']]), rest: ['a'] });
-    expect(spec_line(SPEC_DEFAULT)).toBe('E5 · plane 3 × 8 vCPU 24 GiB · workers 0 (compact) · ChRIS data 20 GiB · FIPS on');
+    expect(spec_line(SPEC_DEFAULT)).toBe('E5 · plane 3 × 8 vCPU 24 GiB · workers 0 (compact) · ChRIS data 20 GiB · FIPS off');
   });
 
-  it('makes a new cluster FIPS by default, changes it while nothing is made, and refuses it once the installer made the cluster', async () => {
+  it('makes a new cluster FIPS off by default, refuses FIPS on with the reason, and fixes FIPS once the installer made the cluster', async () => {
     const providers: Map<string, LineStatusProvider> = new Map(lineStatusProviders_make({ nets: new NetStore(join(root, 'nets')), vms: new VmStore(join(root, 'vms')), clusters: store, runner: (): JobRunner => runner }).map((provider: LineStatusProvider): [string, LineStatusProvider] => [provider.verb, provider]));
     const read = async (line: string): Promise<string> => { const answer = await (providers.get('cluster') as LineStatusProvider).read(line.split(' ')); return answer === null ? '—' : `${answer.state}${answer.detail === '' ? '' : ` (${answer.detail})`}`; };
-    // A new cluster's spec starts from the default: FIPS on, written as a line of its own.
-    expect(plain((await cluster_run(context, ['new', 'trial'])).rendered)).toContain('· FIPS on');
-    expect(store.spec_read('trial')?.spec?.fips).toBe(true);
-    expect(store.spec_read('trial')?.text).toMatch(/^fips: on\b/m);
+    // A new cluster's spec starts from the default: FIPS off, written as a line of its own.
+    expect(plain((await cluster_run(context, ['new', 'trial'])).rendered)).toContain('· FIPS off');
+    expect(store.spec_read('trial')?.spec?.fips).toBe(false);
+    expect(store.spec_read('trial')?.text).toMatch(/^fips: off\b/m);
     expect((await cluster_run(context, ['new', 'other', '--fips', 'maybe'])).renderedErr).toContain("--fips");
-    // Before the installer makes it, FIPS is a change like any other.
-    expect(plain((await cluster_run(context, ['new', 'trial', '--fips', 'off'])).rendered)).toBe('trial: fips on → off\n');
+    // FIPS on is refused, new or kept, and nothing is written: the hosted installer cannot install it.
+    const fipsOn: string = `--fips on is refused: ${FIPS_REFUSAL}`;
+    expect((await cluster_run(context, ['new', 'other', '--fips', 'on'])).renderedErr).toBe(`cluster new: ${fipsOn}\n`);
+    expect(store.record_read('other')).toBeNull();
+    expect((await cluster_run(context, ['new', 'trial', '--fips', 'on'])).renderedErr).toBe(`cluster new: ${fipsOn}\n`);
     expect(store.spec_read('trial')?.spec?.fips).toBe(false);
-    expect(await read('cluster new trial --fips on')).toBe('changed (fips off → on)');
-    // Once the installer has made it, FIPS is fixed: another is refused, and nothing is written.
-    store.record_update('trial', (record: ClusterRecord): void => { record.ids['clusterId'] = 'cluster-trial'; });
-    const refusal: string = "trial: FIPS is set at install, and trial was installed with FIPS off; FIPS on needs a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)";
-    expect((await cluster_run(context, ['new', 'trial', '--fips', 'on'])).renderedErr).toBe(`cluster new: ${refusal}\n`);
-    expect(store.spec_read('trial')?.spec?.fips).toBe(false);
-    expect(await read('cluster new trial --fips on')).toBe(`ready (${refusal}; this line is refused)`);
+    expect(await read('cluster new trial --fips on')).toBe(`ready (${fipsOn})`);
+    // A spec kept with FIPS on (an earlier stratus wrote it) turns off like any other change, until the installer makes it.
+    record_new('older', { ...SPEC_DEFAULT, fips: true });
+    expect(plain((await cluster_run(context, ['new', 'older', '--fips', 'off'])).rendered)).toBe('older: fips on → off\n');
+    record_new('made', { ...SPEC_DEFAULT, fips: true });
+    store.record_update('made', (record: ClusterRecord): void => { record.ids['clusterId'] = 'cluster-made'; });
+    const refusal: string = "made: FIPS is set at install, and made was installed with FIPS on; FIPS off needs a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)";
+    expect((await cluster_run(context, ['new', 'made', '--fips', 'off'])).renderedErr).toBe(`cluster new: ${refusal}\n`);
+    expect(await read('cluster new made --fips off')).toBe(`ready (${refusal}; this line is refused)`);
     expect(plain((await cluster_run(context, ['new', 'trial', '--fips', 'off'])).rendered)).toBe('trial: unchanged\n');
     expect(plain((await cluster_run(context, ['new', 'trial', '--data', '40'])).rendered)).toBe('trial: data 20 → 40 GiB\n');
   });

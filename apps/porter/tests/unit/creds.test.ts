@@ -3,7 +3,7 @@
  * ChRIS identity: an OCI profile read, a key copied in at mode 600.
  */
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
-import { mkdtempSync, rmSync, statSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { CredentialStore, credsPath_resolve, ociProfile_read } from '../../src/creds.js';
@@ -42,7 +42,7 @@ describe('the credential store', () => {
     const other: string = 'someone@https://cube.example.org/api/v1/';
     expect(store.redhatAccount_derive(OWNER)).toBe(join(store.folder_derive(OWNER, 'redhat'), 'service-account.env'));
     expect(store.redhatAccount_derive(OWNER)).not.toBe(store.redhatAccount_derive(other));
-    expect(store.sshKey_derive(OWNER)).toBe(join(store.folder_derive(OWNER, 'ssh'), 'id_ed25519.pub'));
+    expect(store.sshKey_derive(OWNER)).toBe(join(store.folder_derive(OWNER, 'ssh'), 'nodes.pub'));
     expect(store.sshKey_derive(OWNER)).not.toBe(store.sshKey_derive(other));
     expect(store.stratusCreds_find(OWNER)).toBeNull();
     writeFileSync(join(root, 'key.pem'), 'PRIVATE');
@@ -51,6 +51,25 @@ describe('the credential store', () => {
     // The account file need not be there: the session's build asks for it and keeps it at this path.
     expect(store.stratusCreds_find(OWNER)).toEqual({ ociConfig: store.ociConfig_find(OWNER), redhatAccount: store.redhatAccount_derive(OWNER), sshKey: store.sshKey_derive(OWNER) });
     expect(store.stratusCreds_find(other)).toBeNull();
+  });
+});
+
+describe("the nodes' SSH key", () => {
+  let root: string;
+  beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'porter-ssh-')); });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('is ssh/nodes.pub; a key under the earlier name is read only while nodes.pub is not there', () => {
+    const store: CredentialStore = new CredentialStore(join(root, 'state'));
+    const folder: string = store.folder_derive(OWNER, 'ssh');
+    // Nothing filed: the new name, where the preflight tells the operator to put it.
+    expect(store.sshKey_derive(OWNER)).toBe(join(folder, 'nodes.pub'));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'id_ed25519.pub'), 'ssh-ed25519 AAAA old\n');
+    expect(store.sshKey_derive(OWNER)).toBe(join(folder, 'id_ed25519.pub'));
+    // Renamed, or a new key filed: nodes.pub wins, whatever stands beside it.
+    writeFileSync(join(folder, 'nodes.pub'), 'ecdsa-sha2-nistp384 AAAA new\n');
+    expect(store.sshKey_derive(OWNER)).toBe(join(folder, 'nodes.pub'));
   });
 });
 

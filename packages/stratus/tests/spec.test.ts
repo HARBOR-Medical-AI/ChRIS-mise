@@ -3,7 +3,7 @@
  * `cluster new`'s options, and placed one node per zone.
  */
 import { describe, it, expect } from '@jest/globals';
-import { clusterSpec_diff, fipsChange_check, fipsFixed_read, poolArg_parse, SPEC_DEFAULT, specInstall_derive, specNodes_build, specOptions_apply, specYaml_parse, specYaml_render, workersInstalled_count, type ClusterSpec } from '../src/cluster/spec.js';
+import { clusterSpec_diff, FIPS_REFUSAL, fipsChange_check, fipsFixed_read, poolArg_parse, SPEC_DEFAULT, specInstall_derive, specNodes_build, specOptions_apply, specYaml_parse, specYaml_render, sshKeyFips_check, workersInstalled_count, type ClusterSpec } from '../src/cluster/spec.js';
 
 describe('the spec', () => {
   it('writes harbor-oci\'s shape and reads it back', () => {
@@ -25,18 +25,30 @@ describe('the spec', () => {
     expect(read.spec.chris.dataGib).toBe(100);
   });
 
-  it('makes a new cluster\'s spec FIPS, and writes it and reads it back either way', () => {
-    // A new spec starts from the default, never from a file: FIPS on.
-    expect(SPEC_DEFAULT.fips).toBe(true);
-    expect((specOptions_apply(SPEC_DEFAULT, new Map()) as { spec: ClusterSpec }).spec.fips).toBe(true);
+  it('makes a new cluster\'s spec FIPS off, refuses --fips on with the reason, and writes and reads FIPS back either way', () => {
+    // A new spec starts from the default, never from a file: FIPS off, since the hosted installer cannot install FIPS.
+    expect(SPEC_DEFAULT.fips).toBe(false);
+    expect((specOptions_apply(SPEC_DEFAULT, new Map()) as { spec: ClusterSpec }).spec.fips).toBe(false);
     const off: ClusterSpec = (specOptions_apply(SPEC_DEFAULT, new Map([['--fips', 'off']])) as { spec: ClusterSpec }).spec;
     expect(off.fips).toBe(false);
+    expect(specOptions_apply(SPEC_DEFAULT, new Map([['--fips', 'on']]))).toEqual({ error: `--fips on is refused: ${FIPS_REFUSAL}` });
+    expect(FIPS_REFUSAL).toContain("Red Hat's hosted Assisted Installer cannot install a FIPS cluster (see issue #1681)");
     expect(specOptions_apply(SPEC_DEFAULT, new Map([['--fips', 'yes']]))).toEqual({ error: "--fips takes on or off, not 'yes'" });
-    expect(specYaml_render(SPEC_DEFAULT)).toMatch(/^fips: on\b/m);
+    // A spec written with FIPS on (an earlier stratus wrote one) still reads and writes as it was.
+    const on: ClusterSpec = { ...SPEC_DEFAULT, fips: true };
+    expect(specYaml_render(on)).toMatch(/^fips: on\b/m);
     expect(specYaml_render(off)).toMatch(/^fips: off\b/m);
+    expect(specYaml_parse(specYaml_render(on))).toEqual({ spec: on });
     expect(specYaml_parse(specYaml_render(off))).toEqual({ spec: off });
     expect(specYaml_parse('fips: maybe\n')).toEqual({ error: "line 1: fips: wants on or off, not 'maybe'" });
-    expect(clusterSpec_diff(SPEC_DEFAULT, off)).toEqual(['fips on → off']);
+    expect(clusterSpec_diff(on, off)).toEqual(['fips on → off']);
+  });
+
+  it('takes an RSA or ECDSA key for a FIPS cluster, and refuses any other type, naming the ones that work', () => {
+    expect(sshKeyFips_check('ssh-rsa AAAA me')).toBeNull();
+    for (const type of ['ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521']) expect(sshKeyFips_check(`  ${type} AAAA me\n`)).toBeNull();
+    expect(sshKeyFips_check('ssh-ed25519 AAAA me')).toBe('the key is ssh-ed25519, which a FIPS cluster refuses; use an RSA or ECDSA key (ssh-rsa, ecdsa-sha2-nistp256, ecdsa-sha2-nistp384, ecdsa-sha2-nistp521)');
+    expect(sshKeyFips_check('')).toContain('the key is empty');
   });
 
   it('reads a kept spec without a fips line as FIPS off: it was written before the line, for a cluster installed without FIPS', () => {

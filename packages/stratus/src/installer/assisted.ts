@@ -16,8 +16,11 @@
  */
 import { z } from 'zod';
 
-import type { ClusterCreateRequest, DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from './installer.js';
+import type { ClusterCreateRequest, DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerEvent, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from './installer.js';
 import { json_read, jsonRows_read } from '../read.js';
+
+/** Red Hat's name for when an event happened. */
+const EVENT_TIME = 'event_time' as const;
 
 /**
  * What Red Hat's answers read as: the fields stratus reads, the rest kept.
@@ -37,6 +40,7 @@ export const ASSISTED_ANSWERS = {
   cluster: z.looseObject({ status: z.string(), status_info: z.string().nullish(), progress: z.looseObject({ total_percentage: z.number().nullish() }).nullish() }),
   credentials: z.looseObject({ username: z.string(), password: z.string(), console_url: z.string() }),
   installed: z.looseObject({ openshift_cluster_id: z.string(), openshift_version: z.string() }),
+  event: z.looseObject({ [EVENT_TIME]: z.string(), severity: z.string(), name: z.string().nullish(), message: z.string() }),
 };
 
 /** The host statuses a day-2 host reads as joined: written to disk and handed to the cluster. */
@@ -272,11 +276,33 @@ export class AssistedInstaller implements Installer {
     const cluster = json_read(await this.call('GET', `${ASSISTED_API}/clusters/${ids.clusterId}`, [200]), ASSISTED_ANSWERS.cluster, 'GET /clusters/…');
     const percent: number = cluster.progress?.total_percentage ?? 0;
     const note: string = cluster.status_info ?? cluster.status;
-    if (cluster.status === 'installed') return { state: 'installed', percent: 100, note };
-    if (cluster.status === 'ready') return { state: 'ready', percent, note };
-    if (cluster.status === 'error' || cluster.status === 'cancelled') return { state: 'error', percent, note: `${cluster.status}: ${note}` };
-    if (['insufficient', 'pending-for-input', 'adding-hosts'].includes(cluster.status)) return { state: 'pending', percent, note: `${cluster.status}: ${note}` };
-    return { state: 'installing', percent, note };
+    const phase: string = cluster.status;
+    if (cluster.status === 'installed') return { state: 'installed', percent: 100, note, phase };
+    if (cluster.status === 'ready') return { state: 'ready', percent, note, phase };
+    if (cluster.status === 'error' || cluster.status === 'cancelled') return { state: 'error', percent, note: `${cluster.status}: ${note}`, phase };
+    if (['insufficient', 'pending-for-input', 'adding-hosts'].includes(cluster.status)) return { state: 'pending', percent, note: `${cluster.status}: ${note}`, phase };
+    return { state: 'installing', percent, note, phase };
+  }
+
+  /**
+   * The cluster's latest events, newest first: `GET /v2/events` for the
+   * cluster, hosts' events with it, sorted here by time so the order holds
+   * whatever the service sends. A row that does not read is left out.
+   *
+   * @param ids - The cluster's ids.
+   * @param limit - At most this many.
+   * @returns The events.
+   *
+   * @example
+   * ```ts
+   * const events: InstallerEvent[] = await installer.events_list(ids, 50);
+   * ```
+   */
+  async events_list(ids: InstallerIds, limit: number): Promise<InstallerEvent[]> {
+    const query: string = new URLSearchParams([['cluster_id', ids.clusterId], ['limit', String(limit)], ['order', 'descending']]).toString();
+    const rows = jsonRows_read(await this.call('GET', `${ASSISTED_API}/events?${query}`, [200]), ASSISTED_ANSWERS.event, 'GET /events').kept;
+    return rows.map((row): InstallerEvent => ({ at: row[EVENT_TIME], severity: row.severity, name: row.name ?? '', message: row.message }))
+      .sort((a: InstallerEvent, b: InstallerEvent): number => b.at.localeCompare(a.at));
   }
 
   async kubeconfig_get(ids: InstallerIds): Promise<string> {

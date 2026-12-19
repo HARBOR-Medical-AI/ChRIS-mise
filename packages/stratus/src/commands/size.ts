@@ -17,7 +17,7 @@ import { envelope_error, envelope_ok, STRATUS_CLUSTER_SIZE_MODEL_KIND, type Capa
 import type { CloudPrice, CloudShape, CloudZone, ServicePrices } from '../cloud/driver.js';
 import { capacityRows_read } from './capacity.js';
 import { familyShape_find } from '../cluster/sizing.js';
-import { SPEC_DEFAULT } from '../cluster/spec.js';
+import { FIPS_REFUSAL, SPEC_DEFAULT } from '../cluster/spec.js';
 import { baseDomain_default, dnsZones_read, spec_line, type BuildCommandContext } from './build.js';
 
 /**
@@ -65,6 +65,7 @@ export async function clusterSize_run(context: BuildCommandContext, named: strin
     price: price === undefined ? null : { vcpuHour: price.vcpuHour, gibHour: price.gibHour, currency: price.currency },
     services: services === null ? null : { volumeGibMonth: services.volumeGibMonth, vpuGibMonth: services.vpuGibMonth, balancerHour: services.balancerHour, balancerMbpsHour: services.balancerMbpsHour },
     start: { ...SPEC_DEFAULT, family: shape.family },
+    fipsRefused: FIPS_REFUSAL,
     baseDomain: baseDomain_default(context, dnsZones),
     dnsZones,
   };

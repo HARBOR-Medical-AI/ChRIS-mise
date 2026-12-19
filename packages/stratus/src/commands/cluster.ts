@@ -457,7 +457,7 @@ const CLUSTER_GRAMMAR = {
       operands: [{ name: 'name', kind: 'word', summary: 'Its name, a DNS label' }],
       options: {
         family: { long: 'family', summary: 'The shape family (E5)', value: { name: 'family', kind: 'word' } },
-        fips: { long: 'fips', summary: 'FIPS mode, on or off (on); set at install, never changed after', value: { name: 'setting', kind: 'enum', values: ['on', 'off'] } },
+        fips: { long: 'fips', summary: 'FIPS mode, on or off (off); on is refused until a FIPS install route is proven; set at install, never changed after', value: { name: 'setting', kind: 'enum', values: ['on', 'off'] } },
         plane: { long: 'plane', summary: 'The control plane, count x vCPU / GiB (3x8/24)', value: { name: 'nodes', kind: 'word' } },
         workers: { long: 'workers', summary: 'The workers, count x vCPU / GiB (2x8/32)', value: { name: 'nodes', kind: 'word' } },
         data: { long: 'data', summary: 'ChRIS\'s data, in GiB', value: { name: 'GiB', kind: 'word' } },

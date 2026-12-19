@@ -199,11 +199,20 @@ describe('the OCI builder\'s build and teardown', () => {
     expect(none['compartment']?.note).toBe('none set: name one with cluster new --compartment <ocid>');
   });
 
+  it('refuses an ed25519 key with FIPS on, naming the types that work, and takes it with FIPS off', async () => {
+    const keyed = (key: string): OciBuilder => new OciBuilder({ rm: () => rm, api: () => api, sshPublicKey: () => key, sshKeyPath: '/state/creds/ab12/ssh/nodes.pub' });
+    const ssh = async (key: string, fips: boolean) => (await keyed(key).preflight({ cluster: 'trial', spec: { ...SPEC_DEFAULT, fips }, region: 'us-ashburn-1', baseDomain: 'b.org', compartmentId: 'c' }, call())).find((check) => check.name === 'SSH key');
+    expect(await ssh('ssh-ed25519 AAAA me\n', true)).toEqual({ name: 'SSH key', ok: false, note: 'the key is ssh-ed25519, which a FIPS cluster refuses; use an RSA or ECDSA key (ssh-rsa, ecdsa-sha2-nistp256, ecdsa-sha2-nistp384, ecdsa-sha2-nistp521) (/state/creds/ab12/ssh/nodes.pub)' });
+    expect(await ssh('ssh-ed25519 AAAA me\n', false)).toEqual({ name: 'SSH key', ok: true, note: 'present' });
+    expect(await ssh('ecdsa-sha2-nistp384 AAAA me\n', true)).toEqual({ name: 'SSH key', ok: true, note: 'present' });
+    expect(await ssh('ssh-rsa AAAA me\n', true)).toEqual({ name: 'SSH key', ok: true, note: 'present' });
+  });
+
   it('names where the nodes\' SSH key belongs when it is missing, and what it takes', async () => {
-    const keyless: OciBuilder = new OciBuilder({ rm: () => rm, api: () => api, sshPublicKey: () => null, sshKeyPath: '/state/creds/ab12/ssh/id_ed25519.pub' });
+    const keyless: OciBuilder = new OciBuilder({ rm: () => rm, api: () => api, sshPublicKey: () => null, sshKeyPath: '/state/creds/ab12/ssh/nodes.pub' });
     const checks = await keyless.preflight({ cluster: 'trial', spec: SPEC_DEFAULT, region: 'us-ashburn-1', baseDomain: 'b.org', compartmentId: 'c' }, call());
     const ssh = checks.find((check) => check.name === 'SSH key');
-    expect(ssh).toMatchObject({ ok: false, note: expect.stringContaining('at /state/creds/ab12/ssh/id_ed25519.pub') });
+    expect(ssh).toMatchObject({ ok: false, note: expect.stringContaining('at /state/creds/ab12/ssh/nodes.pub') });
     expect(ssh?.note).toContain('OpenSSH public key');
     expect(ssh?.note).toContain('nodes will trust');
   });

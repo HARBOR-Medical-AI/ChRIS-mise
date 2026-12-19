@@ -14,7 +14,7 @@ import { FakeDriver, fakeCloud_sample } from '../src/cloud/fake/driver.js';
 import { FakeBuildWorld, FakeCloudBuilder, FakeInstaller } from '../src/cloud/fake/builder.js';
 import { csrRequest_make } from '../src/cloud/fake/dayTwo.js';
 import { ClusterStore, type ClusterRecord } from '../src/cluster/state.js';
-import { SPEC_DEFAULT, type ClusterSpec } from '../src/cluster/spec.js';
+import { FIPS_REFUSAL, SPEC_DEFAULT, type ClusterSpec } from '../src/cluster/spec.js';
 import { buildRun_make, STEPS_SOURCE, teardownJob_id, type BuildDeps } from '../src/cluster/steps.js';
 import { teardownRun_make } from '../src/cluster/teardown.js';
 import { CLIENT_SIGNER, csrCommonName_read, csrNode_read, csrs_approve, NODE_BOOTSTRAPPER, SERVING_SIGNER, workersState_read } from '../src/cluster/workers.js';
@@ -88,10 +88,10 @@ describe('day-2 workers over the fakes', () => {
     expect(surface.purposes).toEqual(['stratus.cluster.build.prepare', 'stratus.cluster.build.bill']);
     expect(surface.asked[1]).toMatch(/\(compute and memory \(12 vCPU, 64 GiB\)/);
     expect(installer.created.get('solo')).toBe(1);
-    // Asked for in FIPS mode, the default; fixed from then on, so cluster new refuses another and cluster grow never asks.
-    expect(installer.fips.get('solo')).toBe(true);
-    expect((await cluster_run(context, ['new', 'solo', '--fips', 'off'])).renderedErr).toBe("cluster new: solo: FIPS is set at install, and solo was installed with FIPS on; FIPS off needs a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)\n");
-    expect(store.spec_read('solo')?.spec?.fips).toBe(true);
+    // Asked for with FIPS off, the default; FIPS on is refused, and cluster grow never asks.
+    expect(installer.fips.get('solo')).toBe(false);
+    expect((await cluster_run(context, ['new', 'solo', '--fips', 'on'])).renderedErr).toBe(`cluster new: --fips on is refused: ${FIPS_REFUSAL}\n`);
+    expect(store.spec_read('solo')?.spec?.fips).toBe(false);
     const record: ClusterRecord = store.record_read('solo') as ClusterRecord;
     expect(record.ids).toMatchObject({ installWorkers: '0', workersAccepted: '1' });
     // The install's plan held the node alone; the worker came by its own stack.

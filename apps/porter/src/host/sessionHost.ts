@@ -38,7 +38,7 @@ export interface BerthAccess {
  *
  * @example
  * ```ts
- * const creds: StratusCredentials = { ociConfig: '/var/lib/porter/creds/ab12/oci/config', redhatAccount: '/var/lib/porter/creds/ab12/redhat/service-account.env', sshKey: '/var/lib/porter/creds/ab12/ssh/id_ed25519.pub' };
+ * const creds: StratusCredentials = { ociConfig: '/var/lib/porter/creds/ab12/oci/config', redhatAccount: '/var/lib/porter/creds/ab12/redhat/service-account.env', sshKey: '/var/lib/porter/creds/ab12/ssh/nodes.pub' };
  * ```
  */
 export interface StratusCredentials {

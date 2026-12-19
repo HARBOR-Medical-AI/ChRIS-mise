@@ -150,9 +150,9 @@ describe('Red Hat\'s answers', () => {
 
   it('takes the nulls a new cluster answers today: no status words, no progress yet', async () => {
     const installer = redHat({ [`${ASSISTED_API}/clusters/c-1`]: { id: 'c-1', status: 'insufficient', status_info: null, progress: null } });
-    expect(await installer.install_status(IDS)).toEqual({ state: 'pending', percent: 0, note: 'insufficient: insufficient' });
+    expect(await installer.install_status(IDS)).toEqual({ state: 'pending', percent: 0, note: 'insufficient: insufficient', phase: 'insufficient' });
     const later = redHat({ [`${ASSISTED_API}/clusters/c-1`]: { id: 'c-1', status: 'installing', status_info: 'Installing', progress: { total_percentage: null } } });
-    expect(await later.install_status(IDS)).toEqual({ state: 'installing', percent: 0, note: 'Installing' });
+    expect(await later.install_status(IDS)).toEqual({ state: 'installing', percent: 0, note: 'Installing', phase: 'installing' });
   });
 
   it('a cluster answer of the wrong shape is refused by name', async () => {

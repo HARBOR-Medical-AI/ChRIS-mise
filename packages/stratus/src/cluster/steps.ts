@@ -38,7 +38,7 @@ import { verify_run, verifyChecks_keep, type VerifyCheck } from './verify.js';
 import { workersInstalled_read, workersStep_run, workersUnaccepted_count } from './workers.js';
 import { infraPlan_read, planCounts_alter, plan_count, planCounts_words, type BuildCall, type CloudBuilder, type InfraOutputs, type InfraPlan, type PreflightCheck } from '../cloud/builder.js';
 import type { VerifyReach } from '../commands/verify.js';
-import { platformManifests_read, type Installer, type InstallerHost, type InstallerIds, type InstallStatus, type PlatformManifest } from '../installer/installer.js';
+import { installRefusal_read, platformManifests_read, type Installer, type InstallerEvent, type InstallerHost, type InstallerIds, type InstallStatus, type PlatformManifest } from '../installer/installer.js';
 import type { ChrisWaits, ChrisWork, HostRun } from '../kube/chris.js';
 import type { KubeApi } from '../kube/kube.js';
 
@@ -396,6 +396,8 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
         call.log('install started');
         continue;
       }
+      // Started, then back to ready or insufficient: the installer refused it, and its event log says why. Never a wait.
+      if (Object.hasOwn(call.record().ids, 'installStarted') && (status.state === 'ready' || status.phase === 'insufficient')) await installRefusal_throw(call, ids, status);
       if (status.percent !== last) { call.progress({ current: status.percent, total: 100 }); last = status.percent; }
       call.wait_say(`install ${String(status.percent)}% · ${status.note}`);
       if (status.state === 'installed') {
@@ -439,6 +441,32 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
     return 'stopped while verifying';
   },
 };
+
+/** How many of the installer's latest events a refused install is read from. */
+const REFUSAL_EVENTS: number = 50;
+
+/**
+ * Fails the run step on an install the installer put back after it started:
+ * the reason is the installer's own, from its event log
+ * ({@link installRefusal_read}). The start is forgotten, so the next
+ * `cluster build` starts the install again.
+ *
+ * @param call - The run step's call.
+ * @param ids - The installer's ids.
+ * @param status - Where the installer says the cluster stands now.
+ * @throws {Error} Always: why the install stopped.
+ */
+async function installRefusal_throw(call: StepCall, ids: InstallerIds, status: InstallStatus): Promise<never> {
+  // When the install was started, as recorded: the caller holds it there.
+  const started: string = call.record().ids['installStarted'];
+  const back: string = status.phase === 'insufficient' ? 'insufficient' : 'ready';
+  const reason: string | null = installRefusal_read(await call.deps.installer.events_list(ids, REFUSAL_EVENTS).catch((): InstallerEvent[] => []), started);
+  call.deps.store.record_update(call.name, (record: ClusterRecord): void => { delete record.ids['installStarted']; });
+  const again: string = `run cluster build ${call.name} to start the install again`;
+  throw new Error(reason === null
+    ? `the installer put the cluster back to ${back} after the install started, and its event log does not say why; ${again}`
+    : `the installer refused the install and put the cluster back to ${back}: ${reason}; fix that, then ${again}`);
+}
 
 /**
  * Records a step's state.

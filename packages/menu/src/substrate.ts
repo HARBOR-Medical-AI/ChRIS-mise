@@ -280,6 +280,8 @@ export const clusterSizeModelSchema = z.object({
   services: z.object({ volumeGibMonth: z.number(), vpuGibMonth: z.number(), balancerHour: z.number(), balancerMbpsHour: z.number() }).nullable(),
   /** The spec a new cluster starts from. */
   start: clusterSpecSchema,
+  /** Why a new cluster cannot have FIPS on, when it cannot: a surface draws FIPS off with this reason and offers nothing to press. */
+  fipsRefused: z.string().optional(),
   /** The DNS zone a new cluster's names live under unless another is named: the session's, else the tenancy's only one; null when there is none to default to. */
   baseDomain: z.string().nullable(),
   /** The DNS zones the tenancy holds, by name; absent when the cloud cannot say. */
