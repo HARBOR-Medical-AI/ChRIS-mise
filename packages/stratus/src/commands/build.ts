@@ -251,24 +251,73 @@ interface ClusterPlace {
  * @returns The envelope.
  */
 async function clusterNew_write(context: BuildCommandContext, place: ClusterPlace, spec: ClusterSpec, from: ClusterNewFrom): Promise<CommandEnvelope> {
-  const { name, region, baseDomain, compartmentId } = place;
-  const { kept, restore, restored } = from;
-  const ids: Record<string, string> = kept === null ? {} : filesIds_carry(kept);
-  const history: ClusterEvent[] = [...(kept?.history ?? restored?.history ?? [])];
-  const record: ClusterRecord = { name, created: new Date().toISOString(), region, baseDomain, steps: {}, ids, protected: true, ...(compartmentId !== undefined ? { compartmentId } : {}), ...(history.length > 0 ? { history } : {}) };
-  const last: string | null = kept === null ? null : context.store.record_renew(record, spec);
-  if (kept === null) context.store.create(record, spec);
-  clusterHistory_append(context.store, name, kept !== null ? 'started over' : restored !== null ? 'started over from the spec the tenancy keeps' : 'declared');
+  const record: ClusterRecord = newRecord_make(place, from);
+  const last: string | null = from.kept === null ? null : context.store.record_renew(record, spec);
+  if (from.kept === null) context.store.create(record, spec);
+  clusterHistory_append(context.store, place.name, newHistory_word(from));
   const lines: string[] = [
-    `${chalk.bold(name)}  ${name}.${baseDomain}  spec written: ${context.store.folder_derive(name)}/state.json`,
+    `${chalk.bold(place.name)}  ${place.name}.${place.baseDomain}  spec written: ${context.store.folder_derive(place.name)}/state.json`,
     `  ${spec_line(spec)}`,
-    ...last === null ? [] : [chalk.gray(`Started over: ${name} was torn down; its last state is kept in ${last}${Object.hasOwn(ids, 'fileSystemId') ? `, and the build mounts its kept file system ${ids['fileSystemId'] ?? ''} again` : ''}.`)],
-    ...restored === null ? [] : [chalk.gray(restored_line(name, restored))],
-    ...typeof restore === 'object' && 'unread' in restore ? [chalk.yellow(`The tenancy did not answer (${restore.unread}), so nothing it keeps of ${name} was read: this spec is new.`)] : [],
-    chalk.gray(`Nothing is made in the tenancy until cluster build ${name}; cluster plan ${name} says what it takes and costs.`),
+    ...newFromLines_make(place.name, record.ids, last, from),
+    chalk.gray(`Nothing is made in the tenancy until cluster build ${place.name}; cluster plan ${place.name} says what it takes and costs.`),
   ];
-  const where: string = context.builder?.keep_write === undefined ? '' : await clusterKeep_persist(context, name, 'its spec', `cluster new ${name}`);
-  return envelope_ok(`${lines.join('\n')}\n${where}`);
+  return envelope_ok(`${lines.join('\n')}\n${await specKeep_say(context, place.name)}`);
+}
+
+/**
+ * A new cluster's first record: born protected, carrying a torn-down record's
+ * kept file system and the history of what it starts from.
+ *
+ * @param place - Where it is made.
+ * @param from - What it starts from.
+ * @returns The record.
+ */
+function newRecord_make(place: ClusterPlace, from: ClusterNewFrom): ClusterRecord {
+  const { name, region, baseDomain, compartmentId } = place;
+  const ids: Record<string, string> = from.kept === null ? {} : filesIds_carry(from.kept);
+  const history: ClusterEvent[] = [...(from.kept?.history ?? from.restored?.history ?? [])];
+  return { name, created: new Date().toISOString(), region, baseDomain, steps: {}, ids, protected: true, ...(compartmentId !== undefined ? { compartmentId } : {}), ...(history.length > 0 ? { history } : {}) };
+}
+
+/**
+ * The history line a new cluster's record begins with.
+ *
+ * @param from - What it starts from.
+ * @returns `started over`, `started over from the spec the tenancy keeps`, or `declared`.
+ */
+function newHistory_word(from: ClusterNewFrom): string {
+  if (from.kept !== null) return 'started over';
+  return from.restored !== null ? 'started over from the spec the tenancy keeps' : 'declared';
+}
+
+/**
+ * What `cluster new` says of what a new cluster started from: a torn-down
+ * record here, the tenancy's keep, or a tenancy that did not answer.
+ *
+ * @param name - The cluster.
+ * @param ids - Its record's ids.
+ * @param last - Where a torn-down record's last state was kept, or null.
+ * @param from - What it starts from.
+ * @returns The lines; none for a plain new cluster.
+ */
+function newFromLines_make(name: string, ids: Readonly<Record<string, string>>, last: string | null, from: ClusterNewFrom): string[] {
+  const lines: string[] = [];
+  if (last !== null) lines.push(chalk.gray(`Started over: ${name} was torn down; its last state is kept in ${last}${Object.hasOwn(ids, 'fileSystemId') ? `, and the build mounts its kept file system ${ids['fileSystemId'] ?? ''} again` : ''}.`));
+  if (from.restored !== null) lines.push(chalk.gray(restored_line(name, from.restored)));
+  if (typeof from.restore === 'object' && 'unread' in from.restore) lines.push(chalk.yellow(`The tenancy did not answer (${from.restore.unread}), so nothing it keeps of ${name} was read: this spec is new.`));
+  return lines;
+}
+
+/**
+ * Writes a cluster's spec to the tenancy's keep, where the cloud keeps one,
+ * and says where it is kept.
+ *
+ * @param context - The session.
+ * @param name - The cluster.
+ * @returns The line, or nothing when this cloud keeps nothing in the tenancy.
+ */
+async function specKeep_say(context: BuildCommandContext, name: string): Promise<string> {
+  return context.builder?.keep_write === undefined ? '' : await clusterKeep_persist(context, name, 'its spec', `cluster new ${name}`);
 }
 
 /**
@@ -320,28 +369,58 @@ function filesIds_carry(kept: ClusterRecord): Record<string, string> {
  */
 async function clusterNew_replay(context: BuildCommandContext, kept: ClusterRecord, options: ReadonlyMap<string, string>): Promise<CommandEnvelope> {
   const name: string = kept.name;
-  const zone: string | undefined = options.get('--base-domain');
-  if (zone !== undefined && zone !== kept.baseDomain) return envelope_error('', undefined, `cluster new: ${name}: its names are under ${kept.baseDomain}; --base-domain ${zone} would make it a different cluster\n`);
-  const compartment: string | undefined = options.get('--compartment');
-  if (compartment !== undefined && compartment !== kept.compartmentId) return envelope_error('', undefined, `cluster new: ${name}: it is in ${kept.compartmentId ?? 'its own compartment'}; --compartment ${compartment} would make it a different cluster\n`);
+  const moved: string | null = replayPlace_refuse(kept, options);
+  if (moved !== null) return envelope_error('', undefined, `cluster new: ${name}: ${moved}\n`);
   const keptSpec: ClusterSpec = context.store.spec_read(name)?.spec ?? SPEC_DEFAULT;
   const sized = specOptions_apply(keptSpec, sizingOptions_pick(options));
   if ('error' in sized) return envelope_error('', undefined, `cluster new: ${sized.error}\n`);
   const fixed: string | null = fipsChange_check(name, keptSpec.fips, sized.spec.fips, fipsFixed_read(kept));
   if (fixed !== null) return envelope_error('', undefined, `cluster new: ${fixed}\n`);
   const changes: string[] = clusterSpec_diff(keptSpec, sized.spec);
-  if (changes.length === 0) {
-    // Unchanged, but a spec the tenancy does not hold yet (declared in a READ session, or before specs were kept) goes there now.
-    const owed: boolean = tasks_granted() && context.builder?.keep_write !== undefined && !specKept_is(kept);
-    return envelope_ok(`${name}: unchanged\n${owed ? await clusterKeep_persist(context, name, 'its spec', `cluster new ${name}`) : ''}`);
-  }
+  if (changes.length === 0) return envelope_ok(`${name}: unchanged\n${await replayOwed_say(context, kept)}`);
   // The spec and its `declared`, one write.
   context.store.spec_declare(name, sized.spec);
-  const note: string = kept.adopted !== undefined
-    ? chalk.gray(`; adopted from ${kept.adopted.from}: stratus does not build on an adopted cluster`)
-    : kept.steps[FIRST_BILLING_STEP]?.state === 'done' ? chalk.gray(`; already built: cluster build ${name} plans the change and asks first`) : '';
-  const where: string = context.builder?.keep_write === undefined ? '' : await clusterKeep_persist(context, name, 'its spec', `cluster new ${name}`);
-  return envelope_ok(`${name}: ${changes.join(', ')}${note}\n${where}`);
+  return envelope_ok(`${name}: ${changes.join(', ')}${replayNote_say(kept)}\n${await specKeep_say(context, name)}`);
+}
+
+/**
+ * Why a replayed `cluster new` names another cluster: a zone or a compartment
+ * other than the one the cluster has for life.
+ *
+ * @param kept - The cluster's state.
+ * @param options - The line's options.
+ * @returns Why, or null when the line names this cluster's own.
+ */
+function replayPlace_refuse(kept: ClusterRecord, options: ReadonlyMap<string, string>): string | null {
+  const zone: string | undefined = options.get('--base-domain');
+  if (zone !== undefined && zone !== kept.baseDomain) return `its names are under ${kept.baseDomain}; --base-domain ${zone} would make it a different cluster`;
+  const compartment: string | undefined = options.get('--compartment');
+  if (compartment !== undefined && compartment !== kept.compartmentId) return `it is in ${kept.compartmentId ?? 'its own compartment'}; --compartment ${compartment} would make it a different cluster`;
+  return null;
+}
+
+/**
+ * On an unchanged replay, writes a spec the tenancy does not hold yet
+ * (declared in a READ session, or before specs were kept) to its keep.
+ *
+ * @param context - The session.
+ * @param kept - The cluster's state.
+ * @returns Where it is kept, or nothing when nothing is owed.
+ */
+async function replayOwed_say(context: BuildCommandContext, kept: ClusterRecord): Promise<string> {
+  const owed: boolean = tasks_granted() && context.builder?.keep_write !== undefined && !specKept_is(kept);
+  return owed ? await specKeep_say(context, kept.name) : '';
+}
+
+/**
+ * What a changed replay adds about the cluster's standing: adopted, or already built.
+ *
+ * @param kept - The cluster's state.
+ * @returns The note, or nothing.
+ */
+function replayNote_say(kept: ClusterRecord): string {
+  if (kept.adopted !== undefined) return chalk.gray(`; adopted from ${kept.adopted.from}: stratus does not build on an adopted cluster`);
+  return kept.steps[FIRST_BILLING_STEP]?.state === 'done' ? chalk.gray(`; already built: cluster build ${kept.name} plans the change and asks first`) : '';
 }
 
 /**

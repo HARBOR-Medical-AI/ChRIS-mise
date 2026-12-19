@@ -321,6 +321,21 @@ export function clusterRecord_lines(cluster: ShownCluster): string[] {
 }
 
 /**
+ * Reads the tenancy's keep of a cluster built here into its record (its lock,
+ * its spec, its history), and says where its spec and history are kept.
+ *
+ * @param context - The session.
+ * @param cluster - The cluster.
+ * @returns The line, or none for a cluster not kept here or a cloud that keeps nothing in the tenancy.
+ */
+async function clusterKeptLine_read(context: ClusterCommandContext, cluster: ShownCluster): Promise<string[]> {
+  const build: BuildCommandContext | undefined = context.build;
+  if (cluster.origin !== 'built' || build === undefined || build.store.record_read(cluster.name) === null) return [];
+  const refreshed: KeptRefresh = await clusterKept_refresh(build.builder, build.store, cluster.name);
+  return build.builder?.keep_read === undefined ? [] : [chalk.gray(`  ${clusterKept_line(refreshed.record, refreshed.reached)}`)];
+}
+
+/**
  * A cluster's `cluster status` block and summary: its record's lines, then
  * its compartment's live resources and its cost, read from the tenancy, and
  * where it stands as history.
@@ -339,11 +354,9 @@ export async function clusterStatus_read(context: ClusterCommandContext, cluster
   // A cluster's compartment is in its settings, else in its record: either way it is counted in the tenancy.
   const compartmentId: string | undefined = cluster.settings['OCI_COMPARTMENT_OCID'] ?? (cluster.state as { compartmentId?: string } | null)?.compartmentId;
   // The lock as the tenancy keeps it (a lock set on another host holds here), read before the summary draws it.
-  const refreshed: KeptRefresh | null = cluster.origin === 'built' && context.build !== undefined && context.build.store.record_read(cluster.name) !== null ? await clusterKept_refresh(context.build.builder, context.build.store, cluster.name) : null;
+  const keptLine: string[] = await clusterKeptLine_read(context, cluster);
   const [compartment, cost] = await Promise.all([compartment_count(context, compartmentId, found?.resources ?? null), clusterCost_read(context, cluster)]);
   const countedAt: string = new Date().toISOString();
-  // Where its spec and history are kept: said only where the cloud keeps anything in the tenancy.
-  const keptLine: string[] = refreshed === null || context.build?.builder?.keep_read === undefined ? [] : [chalk.gray(`  ${clusterKept_line(refreshed.record, refreshed.reached)}`)];
   const lines: string[] = [...clusterRecord_lines(cluster), ...keptLine, compartment.line, cost.line];
   const summary: ClusterSummary = {
     ...clusterSummary_read(context.build?.store ?? null, context.clustersPath(), cluster),

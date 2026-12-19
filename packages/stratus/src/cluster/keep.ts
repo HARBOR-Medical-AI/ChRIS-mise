@@ -323,17 +323,28 @@ export function clusterKept_adopt(store: ClusterStore, name: string, kept: Clust
   declared_adopt(store, record, kept?.declared);
   store.record_update(name, (current: ClusterRecord): void => {
     lock_adopt(current, kept?.lock, true);
-    const parts: KeptParts | undefined = keptParts_newer(current, kept?.kept);
-    if (parts !== undefined) { current.kept = [...parts.kinds]; current.keptAt = parts.at; }
-    current.keptHeld = kept?.kept?.at;
-    // A file system kept by a teardown on another host: its ids, so --all here destroys it.
-    if (kept?.files !== undefined && recordId_read(current, 'filesStackRef') === undefined && current.kept?.includes(FILES_KIND) === true) Object.assign(current.ids, { fileSystemId: kept.files.fileSystemId, filesStackRef: kept.files.stackRef });
+    keptParts_adopt(current, kept);
     // The spec's time the vault holds, when it holds this build's.
     if (kept?.declared !== undefined && kept.declared.created === current.created) current.specKept = kept.declared.at;
     else delete current.specKept;
     const history: ClusterEvent[] = history_merge(current.history, kept?.history);
     if (history.length > 0) current.history = history;
   });
+}
+
+/**
+ * Takes the vault's kept parts into a record being updated when newer, keeps
+ * their time as the tenancy's, and takes the ids of a file system a teardown
+ * on another host kept, so `--all` here destroys it.
+ *
+ * @param current - The record, being updated.
+ * @param kept - The vault's keep, or null.
+ */
+function keptParts_adopt(current: ClusterRecord, kept: ClusterKept | null): void {
+  const parts: KeptParts | undefined = keptParts_newer(current, kept?.kept);
+  if (parts !== undefined) { current.kept = [...parts.kinds]; current.keptAt = parts.at; }
+  current.keptHeld = kept?.kept?.at;
+  if (kept?.files !== undefined && recordId_read(current, 'filesStackRef') === undefined && current.kept?.includes(FILES_KIND) === true) Object.assign(current.ids, { fileSystemId: kept.files.fileSystemId, filesStackRef: kept.files.stackRef });
 }
 
 /**
