@@ -242,27 +242,33 @@ export class TdSizing {
     const custom: HTMLElement = el('span', `tdc-family tdc-tier${shown === TIER_CUSTOM ? ' tdc-family-on' : ''}`, 'CUSTOM');
     custom.dataset['tier'] = TIER_CUSTOM;
     custom.title = 'any slider moved away from a tier';
-    row.append(custom, el('span', 'tdc-flex'), this.fipsPill_make(spec, existing));
+    row.append(custom, el('span', 'tdc-flex'), this.fipsPill_make(spec, existing, size.fipsRefused));
     const lines: Array<[string, string]> = CLUSTER_TIERS.map((tier: ClusterTier): [string, string] => [tier.label, this.tierLine_text(tier, spec, size)]);
     return [row, pairs_make(lines, 'tdc-tier-lines')];
   }
 
   /**
    * FIPS: whether OpenShift installs in FIPS mode, a pill in the tier pills' markup. On a new cluster it reads
-   * `FIPS: ON` (green) and pressing it turns it `FIPS: OFF` (orange) and back; BUILD's line carries `--fips off`.
-   * FIPS is set at install, so on a cluster that stands the pill only says which it is, pressing nothing.
+   * `FIPS: OFF` (orange) or `FIPS: ON` (green), and pressing it turns it over; BUILD's line carries `--fips on` or off.
+   * When stratus says FIPS cannot be had (`fipsRefused`), the pill reads `FIPS: OFF`, greyed, with the reason as its
+   * title, and presses nothing: a control that cannot act is not offered. FIPS is set at install, so on a cluster
+   * that stands the pill only says which it is, pressing nothing.
    *
    * @param spec - The spec on the levers.
    * @param existing - Whether the cluster stands.
+   * @param refused - Why FIPS on cannot be had, from `cluster size`, or undefined when it can.
    * @returns The pill.
    */
-  private fipsPill_make(spec: ClusterSpecModel, existing: boolean): HTMLButtonElement {
-    const pill: HTMLButtonElement = el('button', `tdc-family tdc-fips${spec.fips ? '' : ' tdc-fips-off'}`, fipsPill_text(spec.fips));
+  private fipsPill_make(spec: ClusterSpecModel, existing: boolean, refused: string | undefined): HTMLButtonElement {
+    const unoffered: boolean = !existing && refused !== undefined;
+    const fips: boolean = unoffered ? false : spec.fips;
+    const pill: HTMLButtonElement = el('button', `tdc-family tdc-fips${fips ? '' : ' tdc-fips-off'}${unoffered ? ' vm-row-unoffered' : ''}`, fipsPill_text(fips));
     pill.type = 'button';
-    pill.disabled = existing;
-    pill.title = existing ? 'set at install; changing it means a rebuild' : 'OpenShift installs in FIPS mode. Set at install; cannot be changed later.';
+    pill.disabled = existing || unoffered;
+    pill.title = existing ? 'set at install; changing it means a rebuild'
+      : unoffered ? `FIPS on is not offered: ${refused ?? ''}` : 'OpenShift installs in FIPS mode. Set at install; cannot be changed later.';
     pill.addEventListener('click', (): void => {
-      if (existing || this.levers === null) return;
+      if (existing || unoffered || this.levers === null) return;
       this.levers.fips = !this.levers.fips;
       this.face.hooks.voice.pill(fipsPill_text(this.levers.fips));
       this.face.screen_draw();

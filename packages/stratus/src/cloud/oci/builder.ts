@@ -22,7 +22,7 @@
  */
 import { createHash } from 'node:crypto';
 import { jobLogLine_keep } from './jobLog.js';
-import type { ClusterSpec } from '../../cluster/spec.js';
+import { sshKeyFips_check, type ClusterSpec } from '../../cluster/spec.js';
 import { jobWait_text, teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { filesModule_digest, filesModule_zip, filesVariables_build, mountVariables_build } from './modules/files.js';
 import { netModule_digest, netModule_zip, netVariables_build } from './modules/net.js';
@@ -148,13 +148,13 @@ export const ISO_BUCKET: string = 'stratus-iso';
  *
  * @example
  * ```ts
- * sshKeyMissing_describe('/var/lib/porter/creds/ab12/ssh/id_ed25519.pub');
- * // 'no public key at /var/lib/porter/creds/ab12/ssh/id_ed25519.pub: put there the OpenSSH public key (one line, ssh-ed25519 …) the cluster's nodes will trust'
+ * sshKeyMissing_describe('/var/lib/porter/creds/ab12/ssh/nodes.pub');
+ * // 'no public key at /var/lib/porter/creds/ab12/ssh/nodes.pub: put there the OpenSSH public key (one line, as ssh-ed25519 …; RSA or ECDSA for a FIPS cluster) the cluster's nodes will trust'
  * ```
  */
 export function sshKeyMissing_describe(path: string | undefined): string {
   const where: string = path === undefined ? 'on the host' : `at ${path}`;
-  return `no public key ${where}: put there the OpenSSH public key (one line, ssh-ed25519 …) the cluster's nodes will trust`;
+  return `no public key ${where}: put there the OpenSSH public key (one line, as ssh-ed25519 …; RSA or ECDSA for a FIPS cluster) the cluster's nodes will trust`;
 }
 
 /**
@@ -457,7 +457,11 @@ export class OciBuilder implements CloudBuilder {
     });
     await check('SSH key', async () => {
       const key: string | null = this.options.sshPublicKey?.() ?? null;
-      return { ok: key !== null && key.trim() !== '', note: key === null ? sshKeyMissing_describe(this.options.sshKeyPath) : 'present' };
+      if (key === null || key.trim() === '') return { ok: false, note: sshKeyMissing_describe(this.options.sshKeyPath) };
+      // FIPS allows RSA and ECDSA keys only: Red Hat refuses any other at install, after the machines bill.
+      const refused: string | null = request.spec.fips ? sshKeyFips_check(key) : null;
+      const where: string = this.options.sshKeyPath === undefined ? '' : ` (${this.options.sshKeyPath})`;
+      return refused === null ? { ok: true, note: 'present' } : { ok: false, note: `${refused}${where}` };
     });
     return checks;
   }

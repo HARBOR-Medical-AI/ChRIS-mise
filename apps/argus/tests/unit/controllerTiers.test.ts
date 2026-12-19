@@ -6,8 +6,9 @@
  * lever moves off one, the tiers stratus cannot build greyed and pressing
  * nothing; each block's plain line; Red Hat's least and the suggested value
  * marked on the levers, from the one minimum stratus refuses below. FIPS at
- * the tier row's end: ON by default, pressed OFF and back on a new cluster,
- * shown and never pressed on a standing one.
+ * the tier row's end: pressed OFF and back on a new cluster while stratus
+ * offers it, OFF and pressing nothing with the reason while stratus refuses
+ * it, shown and never pressed on a standing one.
  */
 import { describe, it, expect } from '@jest/globals';
 import { CLUSTER_NODE_MINIMUMS, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
@@ -36,13 +37,14 @@ const flush = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve
 /**
  * A controller on NEW · SIZE, `cluster size` answered.
  *
+ * @param size - What `cluster size` answers.
  * @returns The controller and its body.
  */
-async function sizeNew_open(): Promise<{ controller: TdController; body: HTMLElement }> {
+async function sizeNew_open(size: ClusterSizeModel = SIZE): Promise<{ controller: TdController; body: HTMLElement }> {
   const hooks: ControllerHooks = {
     run: async (): Promise<boolean> => true,
     refresh: async (): Promise<void> => undefined,
-    size_read: async (): Promise<ClusterSizeModel> => SIZE,
+    size_read: async (): Promise<ClusterSizeModel> => size,
     stop: (): void => undefined,
     leave: (): void => undefined,
     manage_is: (): boolean | null => true,
@@ -176,6 +178,21 @@ describe('SIZE with tiers', () => {
     expect(fips().textContent).toBe('FIPS: ON');
     expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --plane 1x8/24 --workers 1x8/40');
     expect(fipsPill_text(false)).toBe('FIPS: OFF');
+    controller.dispose(); controller.root.remove();
+  });
+
+  it('FIPS that stratus refuses stands OFF, greyed, with the reason as its title, and pressing it changes nothing', async () => {
+    const reason: string = "Red Hat's hosted Assisted Installer cannot install a FIPS cluster (see issue #1681)";
+    const { controller, body } = await sizeNew_open({ ...SIZE, start: { ...START, fips: false }, fipsRefused: reason });
+    const fips = (): HTMLButtonElement => body.querySelector('.tdc-tiers .tdc-fips') as HTMLButtonElement;
+    expect(fips().textContent).toBe('FIPS: OFF');
+    expect(fips().classList.contains('tdc-fips-off')).toBe(true);
+    expect(fips().classList.contains('vm-row-unoffered')).toBe(true);
+    expect(fips().disabled).toBe(true);
+    expect(fips().title).toBe(`FIPS on is not offered: ${reason}`);
+    fips().click();
+    expect(fips().textContent).toBe('FIPS: OFF');
+    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new <name> --workers 3x8/40');
     controller.dispose(); controller.root.remove();
   });
 

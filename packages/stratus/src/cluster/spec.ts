@@ -39,10 +39,10 @@ export interface ClusterSpec {
   chris: ChrisSizing;
 }
 
-/** The spec a new cluster starts from: `harbor-oci`'s compact cluster, installed in FIPS mode. */
+/** The spec a new cluster starts from: `harbor-oci`'s compact cluster, FIPS off ({@link FIPS_REFUSAL}). */
 export const SPEC_DEFAULT: ClusterSpec = {
   family: 'E5',
-  fips: true,
+  fips: false,
   controlPlane: { count: 3, vcpu: 8, ramGib: 24, bootGib: 200, bootTier: 'ultra' },
   workers: { count: 0, vcpu: 8, ramGib: 32, bootGib: 120, bootTier: 'balanced' },
   chris: { dataGib: 20, databaseGib: 5, queueGib: 1 },
@@ -52,9 +52,41 @@ export const SPEC_DEFAULT: ClusterSpec = {
  * What a kept `spec.yaml` without a `fips:` line means: no FIPS. Every spec
  * stratus writes carries the line, so a file without it was written by an
  * earlier stratus or by `harbor-oci`, for a cluster installed without FIPS. A new cluster's spec starts from
- * {@link SPEC_DEFAULT}, with FIPS on, and is never read from a file.
+ * {@link SPEC_DEFAULT}, with FIPS off, and is never read from a file.
  */
 export const FIPS_UNWRITTEN: boolean = false;
+
+/**
+ * Why FIPS on is not offered: the one route stratus installs by cannot make a
+ * FIPS cluster. Red Hat's hosted Assisted Installer writes the install config
+ * with an installer that is not FIPS-capable, and refuses `fips: true` ("use
+ * the FIPS-capable installer binary for RHEL 9 on a host with FIPS enabled").
+ * `cluster new --fips on` is refused with it, and SIZE draws FIPS off with it.
+ */
+export const FIPS_REFUSAL: string = "Red Hat's hosted Assisted Installer cannot install a FIPS cluster (see issue #1681). Possible routes, not yet proven: FIPS support in the Assisted Installer itself, or the agent-based installer run on a RHEL 9 host with FIPS on";
+
+/** The SSH key types a FIPS cluster's nodes take: RSA and ECDSA. */
+export const FIPS_SSH_KEY_TYPES: ReadonlyArray<string> = ['ssh-rsa', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521'];
+
+/**
+ * Why a public key cannot go on a FIPS cluster's nodes, when it cannot: FIPS
+ * allows RSA and ECDSA keys only, and Red Hat refuses any other type
+ * ("SSH key type ssh-ed25519 unavailable when FIPS is enabled").
+ *
+ * @param key - The OpenSSH public key, one line (`<type> <base64> [comment]`).
+ * @returns The refusal, or null when the key's type works with FIPS.
+ *
+ * @example
+ * ```ts
+ * sshKeyFips_check('ssh-ed25519 AAAA me'); // 'the key is ssh-ed25519, which a FIPS cluster refuses; use an RSA or ECDSA key (...)'
+ * sshKeyFips_check('ecdsa-sha2-nistp384 AAAA me'); // null
+ * ```
+ */
+export function sshKeyFips_check(key: string): string | null {
+  const type: string = key.trim().split(/\s+/)[0] ?? '';
+  if (FIPS_SSH_KEY_TYPES.includes(type)) return null;
+  return `the key is ${type === '' ? 'empty' : type}, which a FIPS cluster refuses; use an RSA or ECDSA key (${FIPS_SSH_KEY_TYPES.join(', ')})`;
+}
 
 /**
  * The word a spec writes for FIPS, and `--fips` takes.
@@ -450,6 +482,7 @@ function specOption_apply(spec: ClusterSpec, name: string, value: string): strin
   if (name === '--fips') {
     const fips: boolean | null = fipsWord_read(value);
     if (fips === null) return `--fips takes on or off, not '${value}'`;
+    if (fips) return `--fips on is refused: ${FIPS_REFUSAL}`;
     spec.fips = fips;
     return null;
   }

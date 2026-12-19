@@ -22,6 +22,15 @@ import { home_expand } from '@fnndsc/fond';
 
 import type { StratusCredentials } from './host/sessionHost.js';
 
+/** The file a person's nodes' SSH public key is kept in, under their `ssh/` folder. */
+export const SSH_KEY_FILE: string = 'nodes.pub';
+
+/**
+ * The name the key was kept under before {@link SSH_KEY_FILE}: read while it is the only one there. Renaming the
+ * file to `nodes.pub` retires it; the fallback goes once no host keeps a key under it.
+ */
+export const SSH_KEY_FILE_EARLIER: string = 'id_ed25519.pub';
+
 /** One OCI profile, as `~/.oci/config` holds it. */
 export interface OciProfile {
   user: string;
@@ -108,8 +117,11 @@ export class CredentialStore {
 
   /**
    * Where a person's SSH public key is kept, there or not yet: their stratus session is started on it, and a
-   * cluster's nodes trust it. A build's preflight names this path when the file is missing; the operator puts there
-   * the public key (one line) the person chose. Never porter's own `~/.ssh`, which would hand one key to everyone.
+   * cluster's nodes trust it. The file is `ssh/nodes.pub`, named for what it is for and not for a key type, since a
+   * FIPS cluster takes RSA or ECDSA keys only. A key filed under the earlier name, `ssh/id_ed25519.pub`, is still
+   * read while no `nodes.pub` stands beside it ({@link SSH_KEY_FILE_EARLIER}). A build's preflight names this path
+   * when the file is missing; the operator puts there the public key (one line) the person chose. Never porter's own
+   * `~/.ssh`, which would hand one key to everyone.
    *
    * @param identity - The person's ChRIS identity.
    * @returns The file's path.
@@ -117,11 +129,14 @@ export class CredentialStore {
    * @example
    * ```ts
    * new CredentialStore('/var/lib/porter').sshKey_derive('rudolph@https://cube.example.org/api/v1/');
-   * // '/var/lib/porter/creds/<key>/ssh/id_ed25519.pub'
+   * // '/var/lib/porter/creds/<key>/ssh/nodes.pub'
    * ```
    */
   sshKey_derive(identity: string): string {
-    return join(this.folder_derive(identity, 'ssh'), 'id_ed25519.pub');
+    const folder: string = this.folder_derive(identity, 'ssh');
+    const named: string = join(folder, SSH_KEY_FILE);
+    const earlier: string = join(folder, SSH_KEY_FILE_EARLIER);
+    return !existsSync(named) && existsSync(earlier) ? earlier : named;
   }
 
   /**

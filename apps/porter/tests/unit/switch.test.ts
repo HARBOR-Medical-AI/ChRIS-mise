@@ -180,7 +180,7 @@ describe('POST /switch', () => {
     // The person's own Red Hat account, beside their OCI key, never porter's own ~/.config/ocm: a build asks for it once and keeps it there.
     const redhatAccount: string = join(stateDir, 'creds', berthKey_compute(OWNER), 'redhat', 'service-account.env');
     // The nodes' SSH key likewise: the session's sandboxed `~` holds none.
-    const sshKey: string = join(stateDir, 'creds', berthKey_compute(OWNER), 'ssh', 'id_ed25519.pub');
+    const sshKey: string = join(stateDir, 'creds', berthKey_compute(OWNER), 'ssh', 'nodes.pub');
     expect(host.begun).toEqual([{ identity: STRATUS, configPath: new CredentialStore(stateDir).ociConfig_find(OWNER), redhatAccount, sshKey, spend: false, replace: false, door: { cubeUrl: 'https://cube.example.org/api/v1/', user: 'rudolph' } }]);
     expect(String(reply.headers['set-cookie'])).toContain(reply.json().key);
   });

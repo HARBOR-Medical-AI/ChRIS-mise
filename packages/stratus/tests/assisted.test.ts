@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, beforeEach } from '@jest/globals';
 import { AssistedInstaller, ASSISTED_API, highAvailabilityMode_derive, InstallerError, OCM_API, RED_HAT_SSO_URL, serviceAccount_read, type InstallerFetch } from '../src/installer/assisted.js';
+import { eventMessage_trim, installRefusal_read, type InstallerEvent } from '../src/installer/installer.js';
 
 /** One call made. */
 interface Call { method: string; url: string; body?: string; auth?: string }
@@ -139,6 +140,24 @@ describe('the Assisted Installer', () => {
     expect(JSON.parse(calls.at(-1)?.body ?? '{}')).toEqual({ host_role: 'master' });
   });
 
+  it('reads the cluster\'s latest events, newest first, and a refused install\'s reason from them', async () => {
+    answers[`GET ${ASSISTED_API}/events?cluster_id=c-1&limit=50&order=descending`] = { status: 200, body: [
+      { cluster_id: 'c-1', event_time: '2026-12-19T03:16:54.489Z', message: 'Updated status of the cluster to preparing-for-installation', name: 'cluster_status_updated', severity: 'info' },
+      { cluster_id: 'c-1', event_time: '2026-12-19T03:17:05.420Z', message: 'Updated status of the cluster to ready', name: 'cluster_status_updated', severity: 'info' },
+      { cluster_id: 'c-1', event_time: '2026-12-19T03:16:56.370Z', message: 'Failed to prepare the installation due to an unexpected error: failed generating install config for cluster c-1: error running openshift-install manifests,  level=warning msg=Found override for release image (quay.io/x). Release Image Architecture is unknown\nlevel=error msg=failed to fetch Master Machines: failed to load asset "Install Config": failed to create install config: invalid "install-config.yaml" file: fips: Forbidden: target cluster is in FIPS mode, use the FIPS-capable installer binary for RHEL 9 on a host with FIPS enabled.\nlevel=error msg=To obtain a suitable binary, download the openshift <TRUNCATED>: exit status 3. Please retry later', name: 'prepare_installation_failed', severity: 'warning' },
+      { cluster_id: 'c-1', event_time: 'unread' },
+    ] };
+    const events: InstallerEvent[] = await installer.events_list(IDS, 50);
+    expect(events.map((event: InstallerEvent): string => event.at)).toEqual(['2026-12-19T03:17:05.420Z', '2026-12-19T03:16:56.370Z', '2026-12-19T03:16:54.489Z']);
+    expect(installRefusal_read(events, '2026-12-19T03:16:54.000Z')).toBe('failed to fetch Master Machines: failed to load asset "Install Config": failed to create install config: invalid "install-config.yaml" file: fips: Forbidden: target cluster is in FIPS mode, use the FIPS-capable installer binary for RHEL 9 on a host with FIPS enabled.');
+    // Long before this start, an event is not its reason; an error outranks a warning; a message with no level line is kept whole, on one line.
+    expect(installRefusal_read(events, '2026-12-20T00:00:00.000Z')).toBeNull();
+    const errored: InstallerEvent[] = [{ at: '2026-12-19T03:18:00Z', severity: 'warning', name: 'host_status_updated', message: 'Host x disconnected' }, { at: '2026-12-19T03:17:59Z', severity: 'error', name: 'cluster_install_failed', message: 'sshKey: SSH key type\n ssh-ed25519 unavailable when FIPS is enabled' }];
+    expect(installRefusal_read(errored, '2026-12-19T03:17:00Z')).toBe('sshKey: SSH key type ssh-ed25519 unavailable when FIPS is enabled');
+    expect(installRefusal_read([errored[0] as InstallerEvent], 'not a time')).toBe('Host x disconnected');
+    expect(eventMessage_trim('x'.repeat(700))).toHaveLength(600);
+  });
+
   it('starts the install and reads its states, then the credentials; deleting what is gone is no error', async () => {
     answers[`POST ${ASSISTED_API}/clusters/c-1/actions/install`] = { status: 202, body: '' };
     await installer.install_start(IDS);
@@ -149,9 +168,9 @@ describe('the Assisted Installer', () => {
       { status: 200, body: { status: 'error', status_info: 'bootkube failed' } },
       { status: 200, body: { status: 'installed', status_info: 'Cluster is installed' } },
     ];
-    expect(await installer.install_status(IDS)).toEqual({ state: 'ready', percent: 0, note: 'Cluster ready to be installed' });
-    expect(await installer.install_status(IDS)).toEqual({ state: 'installing', percent: 42, note: 'Installation in progress' });
-    expect((await installer.install_status(IDS)).state).toBe('pending');
+    expect(await installer.install_status(IDS)).toEqual({ state: 'ready', percent: 0, note: 'Cluster ready to be installed', phase: 'ready' });
+    expect(await installer.install_status(IDS)).toEqual({ state: 'installing', percent: 42, note: 'Installation in progress', phase: 'installing' });
+    expect(await installer.install_status(IDS)).toMatchObject({ state: 'pending', phase: 'insufficient' });
     expect(await installer.install_status(IDS)).toMatchObject({ state: 'error', note: 'error: bootkube failed' });
     expect(await installer.install_status(IDS)).toMatchObject({ state: 'installed', percent: 100 });
     answers[`GET ${ASSISTED_API}/clusters/c-1/downloads/credentials?file_name=kubeconfig`] = { status: 200, body: 'apiVersion: v1\n' };

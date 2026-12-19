@@ -8,7 +8,7 @@
  */
 import type { ClusterSpec } from '../../cluster/spec.js';
 import { specNodes_build, type SpecNode } from '../../cluster/spec.js';
-import type { ClusterCreateRequest, DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from '../../installer/installer.js';
+import type { ClusterCreateRequest, DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerEvent, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from '../../installer/installer.js';
 import { jobWait_text, teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { FakeDayTwo } from './dayTwo.js';
 
@@ -630,6 +630,15 @@ export class FakeInstaller implements Installer {
   readonly fips: Map<string, boolean> = new Map();
   /** Each cluster imported as a day-2 cluster, by name, in order. */
   readonly imported: string[] = [];
+  /**
+   * The next install start to refuse, by cluster name, and the message its
+   * event log says it with: the install is put back to `ready` at once, as
+   * Red Hat's hosted installer does when it cannot write the install config.
+   * A refusal is used once; the start after it installs.
+   */
+  readonly refusals: Map<string, string> = new Map();
+  /** Each cluster's event log, by name, newest first. */
+  readonly events: Map<string, InstallerEvent[]> = new Map();
 
   constructor(private readonly world: FakeBuildWorld, private readonly installTicks: number = 6) {}
 
@@ -677,13 +686,62 @@ export class FakeInstaller implements Installer {
     this.roles.set(host.name, role);
   }
 
+  /**
+   * Starts the install, or refuses it once as {@link refusals} says: then the cluster stands ready again and its
+   * event log says why.
+   *
+   * @param ids - The cluster's ids.
+   *
+   * @example
+   * ```ts
+   * installer.refusals.set('trial', 'fips: Forbidden');
+   * await installer.install_start({ clusterId: 'cluster-trial', infraEnvId: 'infraenv-trial' });
+   * ```
+   */
   async install_start(ids: InstallerIds): Promise<void> {
-    this.world.cluster_resolve(ids.clusterId.replace(/^cluster-/, '')).installStarted = Date.now();
+    const name: string = ids.clusterId.replace(/^cluster-/, '');
+    const refusal: string | undefined = this.refusals.get(name);
+    const at: string = new Date().toISOString();
+    if (refusal === undefined) {
+      this.world.cluster_resolve(name).installStarted = Date.now();
+      this.event_add(name, { at, severity: 'info', name: 'cluster_status_updated', message: 'Updated status of the cluster to preparing-for-installation' });
+      return;
+    }
+    // Refused while it prepares: the cluster stands ready again, and only its event log says why.
+    this.refusals.delete(name);
+    this.event_add(name, { at, severity: 'warning', name: 'prepare_installation_failed', message: `Failed to prepare the installation due to an unexpected error: ${refusal}` });
+    this.event_add(name, { at, severity: 'info', name: 'cluster_status_updated', message: 'Updated status of the cluster to ready' });
+  }
+
+  /**
+   * Writes one event at the head of a cluster's log.
+   *
+   * @param name - The cluster.
+   * @param event - The event.
+   */
+  private event_add(name: string, event: InstallerEvent): void {
+    this.events.set(name, [event, ...(this.events.get(name) ?? [])]);
+  }
+
+  /**
+   * The cluster's event log, newest first.
+   *
+   * @param ids - The cluster's ids.
+   * @param limit - At most this many.
+   * @returns The events.
+   *
+   * @example
+   * ```ts
+   * const events: InstallerEvent[] = await installer.events_list({ clusterId: 'cluster-trial', infraEnvId: 'infraenv-trial' }, 50);
+   * ```
+   */
+  events_list(ids: InstallerIds, limit: number): Promise<InstallerEvent[]> {
+    return Promise.resolve((this.events.get(ids.clusterId.replace(/^cluster-/, '')) ?? []).slice(0, limit));
   }
 
   async install_status(ids: InstallerIds): Promise<InstallStatus> {
     const started: number | undefined = this.world.cluster_resolve(ids.clusterId.replace(/^cluster-/, '')).installStarted;
-    if (started === undefined) return { state: 'ready', percent: 0, note: 'ready to install' };
+    if (started === undefined) return { state: 'ready', percent: 0, note: 'ready to install', phase: 'ready' };
     const span: number = Math.max(this.world.tickMs * this.installTicks, 1);
     const percent: number = this.world.tickMs <= 0 ? 100 : Math.min(100, Math.round(((Date.now() - started) / span) * 100));
     return percent >= 100 ? { state: 'installed', percent: 100, note: 'installed' } : { state: 'installing', percent, note: percent < 50 ? 'writing the image to disk' : 'waiting for the control plane' };
