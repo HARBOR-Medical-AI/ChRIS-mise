@@ -321,7 +321,7 @@
     "@typescript-eslint/no-confusing-void-expression": 24,
     "@typescript-eslint/no-dynamic-delete": 2,
     "@typescript-eslint/no-unnecessary-boolean-literal-compare": 4,
-    "@typescript-eslint/no-unnecessary-condition": 131,
+    "@typescript-eslint/no-unnecessary-condition": 129,
     "@typescript-eslint/no-unnecessary-type-assertion": 37,
     "@typescript-eslint/no-unnecessary-type-conversion": 13,
     "@typescript-eslint/no-unsafe-argument": 1,
@@ -336,13 +336,13 @@
     "import/order": 128,
     "jsdoc/check-param-names": 62,
     "jsdoc/check-tag-names": 99,
-    "jsdoc/require-example": 542,
+    "jsdoc/require-example": 538,
     "jsdoc/require-jsdoc": 1477,
     "jsdoc/require-param": 207,
     "jsdoc/require-returns": 81,
     "jsdoc/require-throws": 1,
-    "jsdoc/require-throws-type": 30,
-    "local/file-overview-sections": 263
+    "jsdoc/require-throws-type": 28,
+    "local/file-overview-sections": 260
   },
   "packages/trek": {
     "@typescript-eslint/naming-convention": 233,

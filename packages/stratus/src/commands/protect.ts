@@ -15,7 +15,7 @@ import { envelope_error, envelope_ok, type CommandEnvelope } from '@fnndsc/menu'
 import chalk from 'chalk';
 
 import type { BuildCommandContext } from './build.js';
-import { clusterLock_refresh, clusterLock_write } from '../cluster/keep.js';
+import { clusterLock_refresh, clusterKept_write } from '../cluster/keep.js';
 import type { ClusterRecord } from '../cluster/state.js';
 import { lock_where } from '../kept/lock.js';
 import { tasks_granted } from '../tier.js';
@@ -59,7 +59,7 @@ export async function clusterKeep_persist(context: BuildCommandContext, name: st
     return `${chalk.yellow(`kept on this host only; to keep ${what} in the tenancy, run ${again} again in a session with the tasks tier`)}\n`;
   }
   try {
-    await clusterLock_write(context.builder, context.store, name, { log: (): void => undefined, signal: new AbortController().signal });
+    await clusterKept_write(context.builder, context.store, name, { log: (): void => undefined, signal: new AbortController().signal });
     return `${chalk.gray(`saved in the tenancy, so every session sees ${what}`)}\n`;
   } catch (error: unknown) {
     return `${chalk.yellow(`kept on this host only; saving it to the tenancy failed (${error instanceof Error ? error.message : String(error)})`)}\n`;

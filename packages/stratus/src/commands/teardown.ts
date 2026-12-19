@@ -19,12 +19,12 @@ import { cubeRecordHand_line } from '../chris/address.js';
 import { TEARDOWN_STEPS, type BuildCall, type CloudBuilder, type TeardownStep } from '../cloud/builder.js';
 import { FILES_KIND, filesClaims_read, filesKept_line, filesStack_drop, recordId_read } from '../cluster/files.js';
 import { foundClusters_describe, foundRecord_make } from '../cluster/found.js';
-import { clusterLock_refresh } from '../cluster/keep.js';
+import { clusterHistory_append, clusterKept_sync, clusterLock_refresh } from '../cluster/keep.js';
 import { SPEC_DEFAULT } from '../cluster/spec.js';
 import { HOURS_PER_MONTH, money_words, spend_read } from '../cluster/spend.js';
 import type { ClusterRecord, CubeRecordKept, TeardownStepRecord } from '../cluster/state.js';
 import { teardownJob_id } from '../cluster/steps.js';
-import { clusterKeep_sync, clusterVolumes_read, jobCall_make, teardownRun_make, zoneRecords_read } from '../cluster/teardown.js';
+import { clusterVolumes_read, jobCall_make, teardownRun_make, zoneRecords_read } from '../cluster/teardown.js';
 import type { KubeApi } from '../kube/kube.js';
 import { tierRefusal_get } from '../tier.js';
 
@@ -289,7 +289,8 @@ async function keptFiles_teardown(context: BuildCommandContext, name: string, re
   const ran = await job_runFollowed(teardownJob_id(name), `teardown ${name} --all`, async (job: JobContext): Promise<void> => {
     const call: BuildCall = jobCall_make(job);
     const went: string | null = await filesStack_drop(context.store, builder, name, call);
-    await clusterKeep_sync(call, context.store, builder, name);
+    if (went !== null) clusterHistory_append(context.store, name, 'its kept file system deleted');
+    await clusterKept_sync(call, context.store, builder, name);
     job.log_write(`gone: ${went ?? 'nothing'}`);
   });
   clusterState_show(context, name);
