@@ -10,18 +10,29 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
+import { activeState_check } from './active-state.mjs';
+
 const html = readFileSync('apps/argus/index.html', 'utf8');
 const css = readFileSync('apps/argus/src/lcars/argus.css', 'utf8');
 const aegis = readFileSync('apps/argus/docs/aegis.adoc', 'utf8');
 const smoke = readFileSync('apps/argus/tests/smoke/smoke.mjs', 'utf8');
-const sources = ['apps/argus/src/app/main.ts', 'apps/argus/src/console/argusLang.ts']
-  .map((p) => ({ path: p, text: readFileSync(p, 'utf8') }));
-
 /** Every feature panel's source, by path. */
 const features = readdirSync('apps/argus/src/features', { recursive: true })
   .filter((name) => String(name).endsWith('.ts'))
   .map((name) => `apps/argus/src/features/${String(name).replaceAll('\\', '/')}`)
   .map((path) => ({ path, text: readFileSync(path, 'utf8') }));
+
+/** The sources that may stamp classes: the page's boot, the console's language, every feature, and the activity mark. */
+const sources = [
+  ...['apps/argus/src/app/main.ts', 'apps/argus/src/console/argusLang.ts', 'apps/argus/src/lcars/alive.ts'].map((p) => ({ path: p, text: readFileSync(p, 'utf8') })),
+  ...features,
+];
+
+/** Every ARGUS stylesheet, by path: argus.css and the sheets beside the features and the mark. */
+const stylesheets = [
+  ...readdirSync('apps/argus/src/lcars').filter((name) => name.endsWith('.css')).map((name) => `apps/argus/src/lcars/${name}`),
+  ...readdirSync('apps/argus/src/features', { recursive: true }).filter((name) => String(name).endsWith('.css')).map((name) => `apps/argus/src/features/${String(name).replaceAll('\\', '/')}`),
+].map((path) => ({ path, text: readFileSync(path, 'utf8') }));
 
 const failures = [];
 const fail = (law, detail) => failures.push(`${law}: ${detail}`);
@@ -96,19 +107,49 @@ LINT_CHECKS['single-animation-author'] = () => {
   // class an ancestor selector reacts to (e.g. .drawer-closed gating a
   // descendant's beckon) is the correct single-author pattern: CSS decides
   // what animates under the state.
+  // A subject gated by an attribute (`.alive-row[data-alive='running']`) is the same pattern: the class is the
+  // mark's shape, and CSS decides from the state on it what moves. Every stylesheet is read, and every class
+  // a source stamps: by classList, by className, and by the class string an `el(tag, '…')` is made with.
   const animated = new Set();
-  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
-    const [, selectors, block] = m;
-    if (!/animation:\s*(?!none)[a-z]/.test(block)) continue;
-    for (const selector of selectors.split(',')) {
-      const subject = selector.trim().split(/[\s>+~]+/).pop() ?? '';
-      for (const cls of subject.matchAll(/\.([a-z-]+)/g)) animated.add(cls[1]);
+  for (const { text } of stylesheets) {
+    for (const m of text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const [, selectors, block] = m;
+      if (!/animation:\s*(?!none)[a-z]/.test(block)) continue;
+      for (const selector of selectors.split(',')) {
+        const compounds = selector.trim().split(/[\s>+~]+/);
+        const subject = compounds.pop() ?? '';
+        // Gated by an ancestor's state, or by an attribute on itself: CSS decides, the pattern this law asks for.
+        if (compounds.length > 0 || /\[/.test(subject) || /:is\(\[/.test(selector)) continue;
+        // A class bears the animation when it alone is the subject: stamping it starts the motion. A compound
+        // (`.tdc-strip-step.tdc-step-going`) bears it on the state class, which an ancestor-free stamp of the
+        // shape class alone does not start.
+        const classes = [...subject.matchAll(/\.([a-z][a-z0-9-]*)/g)].map((cls) => cls[1]);
+        if (classes.length === 1) animated.add(classes[0]);
+      }
     }
   }
+  const stamped = [
+    /classList\.(?:add|toggle)\(\s*'([^']+)'/g,
+    /\.className\s*=\s*'([^']+)'/g,
+    /\bel\(\s*'[a-z0-9]+'\s*,\s*'([^']+)'/g,
+    /\bel\(\s*'[a-z0-9]+'\s*,\s*`([^`$]+)/g,
+  ];
+  // The frame's at-rest affordances animate from the moment they are made, by design: never busy state.
+  const AT_REST = { 'mode-strip': 'the mode frame\'s strip breathes at rest', 'mode-fill': 'the mode frame\'s fill breathes at rest' };
+  // Busy looks made with their animation class, from before the activity mark; each moves onto the mark in its slice.
+  const STAMPS_UNTIL_MIGRATED = new Set([
+    'apps/argus/src/features/controller/screen.ts::tdc-since-reading',
+    'apps/argus/src/features/takeover/sections.ts::tdc-reading',
+    'apps/argus/src/features/dag/panel.ts::feedlist-loading',
+  ]);
   for (const { path, text } of sources) {
-    for (const m of text.matchAll(/classList\.(?:add|toggle)\(\s*'([^']+)'/g)) {
-      if (animated.has(m[1])) {
-        fail('single-animation-author', `${path} stamps animation-bearing class '${m[1]}'`);
+    for (const pattern of stamped) {
+      for (const m of text.matchAll(pattern)) {
+        for (const cls of m[1].split(/\s+/)) {
+          if (!animated.has(cls) || Object.hasOwn(AT_REST, cls)) continue;
+          if (STAMPS_UNTIL_MIGRATED.has(`${path}::${cls}`)) { console.log(`aegis-lint: debt — ${path} makes '${cls}' with its animation; it moves onto the activity mark`); continue; }
+          fail('single-animation-author', `${path} stamps animation-bearing class '${cls}'`);
+        }
       }
     }
   }
@@ -320,6 +361,7 @@ LINT_CHECKS['a-component-lands-with-its-reference'] = () => {
     'apps/argus/src/features/notes/panel.ts',
     'apps/argus/src/app/restart.ts',
     'apps/argus/src/features/feed/view.ts',
+    'apps/argus/src/lcars/alive.ts',
   ];
   if (!existsSync('apps/argus/docs/components.adoc')) {
     fail('a-component-lands-with-its-reference', 'apps/argus/docs/components.adoc is missing');
@@ -365,7 +407,8 @@ LINT_CHECKS['a-component-names-no-theme'] = () => {
     .map((name) => `apps/argus/src/features/roster/${String(name).replaceAll('\\', '/')}`);
   for (const path of [...componentSources, 'apps/argus/docs/components.adoc']) {
     const text = readFileSync(path, 'utf8');
-    const line = text.split('\n').findIndex((l) => THEME.test(l));
+    // A file's path is where it lives, not what it says: a component kept in the stylesheet layer's folder names no theme.
+    const line = text.split('\n').findIndex((l) => THEME.test(l.replace(/`[^`\s]*\/[^`\s]*`/g, '')));
     if (line >= 0) fail('a-component-names-no-theme', `${path}:${line + 1} names the theme; a component speaks its own vocabulary`);
   }
 };
@@ -698,6 +741,12 @@ LINT_CHECKS['a-change-is-a-loop'] = () => {
     });
   }
   for (const id of rows.keys()) if (!marked.has(id)) fail(law, `ledger row '${id}' is marked by no control in the takeover screens`);
+};
+
+LINT_CHECKS['a-busy-thing-shows-it-is-alive'] = () => {
+  // The one activity mark draws every busy thing: scripts/active-state.mjs holds the rules, and its baseline the
+  // code that predates the law, which only shrinks.
+  for (const fault of activeState_check()) fail('a-busy-thing-shows-it-is-alive', fault);
 };
 
 const lawsTable = aegis.match(/\| Law \| Statement \| Enforcement\n([\s\S]*?)\n\|===/);

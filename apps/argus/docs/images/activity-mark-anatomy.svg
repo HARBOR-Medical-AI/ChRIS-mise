@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="430" viewBox="0 0 1180 430" font-family="Antonio, 'Share Tech Mono', monospace">
+  <title>Activity mark anatomy</title>
+  <rect width="1180" height="430" fill="#000"/>
+  <!-- a row: removing, breathing in the destroy red -->
+  <text x="40" y="34" font-size="13" fill="#ffcc99">ROW · .alive.alive-row[data-alive='running'] · data-alive-since · data-alive-heard · --alive-hue: var(--tdc-destroy)</text>
+  <rect x="40" y="46" width="1100" height="34" rx="17" fill="#5c1a12" stroke="#f2402a" stroke-width="2"/>
+  <text x="62" y="69" font-size="16" fill="#ff9966">the stack's resources</text>
+  <text x="300" y="69" font-size="14" fill="#ff9966">Resource Manager destroy job in progress · module.x: Destroying...</text>
+  <text x="990" y="69" font-size="14" fill="#ff9966">REMOVING · 2:14</text>
+  <!-- a row: gone -->
+  <rect x="40" y="88" width="1100" height="34" rx="17" fill="#d9a54a" stroke="#ffaa33" stroke-width="2"/>
+  <text x="62" y="111" font-size="16" fill="#000">the file store's mount</text>
+  <text x="300" y="111" font-size="14" fill="#000">the mount stack and its resources</text>
+  <text x="900" y="111" font-size="14" fill="#000">GONE · 15:06 UTC · TOOK 4 s</text>
+  <!-- part labels -->
+  <text x="62" y="146" font-size="12" fill="#55aaff">1 name (.alive-name)</text>
+  <text x="300" y="146" font-size="12" fill="#55aaff">2 detail (.alive-detail): the wait while live, how it goes otherwise</text>
+  <text x="860" y="146" font-size="12" fill="#55aaff">3 word · 4 at · 5 clock (.alive-line)</text>
+  <!-- a tile -->
+  <text x="40" y="186" font-size="13" fill="#ffcc99">TILE · .alive.alive-tile</text>
+  <rect x="40" y="196" width="190" height="96" rx="14" fill="#4a2a10" stroke="#ff9966" stroke-width="2"/>
+  <text x="54" y="216" font-size="11" fill="#ff9966">05</text>
+  <text x="54" y="236" font-size="15" fill="#ff9966" font-weight="bold">hosts</text>
+  <text x="54" y="256" font-size="11" fill="#ff9966" font-weight="bold">1 of 3 hosts registered</text>
+  <text x="54" y="282" font-size="11" fill="#ff9966" font-weight="bold">RUNNING · 3:12</text>
+  <!-- a stale tile -->
+  <text x="260" y="186" font-size="13" fill="#ffcc99">STALE · data-alive='stale'</text>
+  <rect x="260" y="196" width="210" height="96" rx="14" fill="#000" stroke="#ff9966" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="274" y="236" font-size="15" fill="#ffcc99" font-weight="bold">hosts</text>
+  <text x="272" y="282" font-size="10" fill="#ffcc99" font-weight="bold">LAST HEARD RUNNING · 4 MIN AGO</text>
+  <!-- a pill -->
+  <text x="490" y="186" font-size="13" fill="#ffcc99">PILL · .alive.alive-pill (glows)</text>
+  <rect x="490" y="200" width="300" height="34" rx="17" fill="#ff9911"/>
+  <text x="510" y="223" font-size="15" fill="#000" font-weight="bold">BUILD · RUNNING · HOSTS · 3:12</text>
+  <!-- a value -->
+  <text x="490" y="262" font-size="13" fill="#ffcc99">VALUE · .alive.alive-value</text>
+  <text x="490" y="284" font-size="14" fill="#ffeecc">RUNNING · 14:54 UTC · 2:14</text>
+  <text x="490" y="302" font-size="12" fill="#ffeecc">Resource Manager destroy job in progress</text>
+  <!-- a text and a bar -->
+  <text x="840" y="186" font-size="13" fill="#ffcc99">TEXT · .alive.alive-text</text>
+  <text x="840" y="210" font-size="14" fill="#ffeecc">▸ RUNNING · 0:42 · the lane</text>
+  <text x="840" y="248" font-size="13" fill="#ffcc99">BAR · .alive.alive-bar</text>
+  <rect x="840" y="258" width="300" height="10" rx="5" fill="#3a2410"/>
+  <rect x="840" y="258" width="110" height="10" rx="5" fill="#ff9966"/>
+  <text x="840" y="290" font-size="12" fill="#55aaff">6 fill (.alive-fill): counted, or paces</text>
+  <!-- the clock -->
+  <text x="40" y="340" font-size="13" fill="#55aaff">one page clock (aliveClock): each second it rewrites every .alive-clock from data-alive-since,</text>
+  <text x="40" y="358" font-size="13" fill="#55aaff">and turns a mark not heard for 3 minutes stale in place</text>
+  <text x="40" y="382" font-size="13" fill="#55aaff">alive.css chooses every motion from data-alive; under reduced motion nothing moves, the word and clock still say it runs</text>
+  <text x="40" y="406" font-size="13" fill="#ffcc99">states: idle · running · waiting · retrying · stale · done · failed   (words and the stale rule: @fnndsc/menu activity.ts)</text>
+</svg>

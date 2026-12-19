@@ -13,11 +13,12 @@
  *
  * @module
  */
-import type { ClusterSummary } from '@fnndsc/menu';
+import { activity_derive, ACTIVITY_IDLE, ACTIVITY_WORDS, type ActivityLook, type ClusterSummary } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
 import { LINES, stepLooks_build } from './model.js';
-import { stepWord_make } from './sections.js';
+import { stepLook_derive, stepTone_classes } from './sections.js';
+import { aliveRow_make, aliveValue_make } from '../../lcars/alive.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, section_make } from '../takeover/sections.js';
 
@@ -148,10 +149,10 @@ export class TdBuildRun {
    */
   public running_make(cluster: ClusterSummary, running: NonNullable<ClusterSummary['running']>): HTMLElement {
     const teardown: boolean = running.job.endsWith('-teardown');
-    const now: HTMLElement = section_make(`RUNNING · ${(running.step ?? 'between steps').toUpperCase()}`, 'tdc-running', `/proc/steps/${running.job}`);
-    now.append(pairs_make([['SINCE', this.face.sinceClock_text(running.since)], ['THE TASK', `keeps running if you close every screen or restart the daemon${teardown ? '. What it removes is listed alongside, in order; the cluster is GONE when it ends' : ''}`]]));
-    // The clock moves between reads (the ticker rewrites it).
-    now.querySelector('.tdc-pair-value')?.classList.add('tdc-running-clock');
+    const now: HTMLElement = section_make(`${ACTIVITY_WORDS.running} · ${(running.step ?? 'between steps').toUpperCase()}`, 'tdc-running', `/proc/steps/${running.job}`);
+    now.append(pairs_make([['SINCE', ''], ['THE TASK', `keeps running if you close every screen or restart the daemon${teardown ? '. What it removes is listed alongside, in order; the cluster is GONE when it ends' : ''}`]]));
+    // SINCE is the activity mark's value: when the task started, its clock ticking, and what its step waits on now.
+    now.querySelector('.tdc-pair-value')?.replaceWith(aliveValue_make(this.task_look(cluster, running), { at: true, className: 'tdc-pair-value', key: cluster.name }));
     const controls: HTMLElement = el('div', 'tdc-commands');
     const following: boolean = this.face.following_is(cluster.name);
     const armed: boolean = this.killArmed === running.job;
@@ -198,6 +199,21 @@ export class TdBuildRun {
     controls.append(kill, el('span', 'tdc-commands-label', 'ASKS THE TASK TO STOP · DOES NOT FORCE IT'), el('span', 'tdc-flex'), follow);
     now.append(controls);
     return now;
+  }
+
+  /**
+   * The task running, as the activity mark draws it: since it started, and what its step waits on now.
+   *
+   * @param cluster - The cluster.
+   * @param running - Its task.
+   * @returns What is drawn.
+   */
+  private task_look(cluster: ClusterSummary, running: NonNullable<ClusterSummary['running']>): ActivityLook {
+    const heard = this.face.heard_get(cluster);
+    const waiting: string | null = running.job.endsWith('-teardown')
+      ? cluster.teardown?.steps.find((step): boolean => step.state === 'running')?.waiting ?? null
+      : cluster.steps.find((step): boolean => step.name === running.step)?.waiting ?? null;
+    return activity_derive({ ...ACTIVITY_IDLE, state: 'running', what: running.job, since: running.since, heardAt: heard.heardAt, followed: heard.followed, waiting }, Date.now());
   }
 
   /**
@@ -258,13 +274,10 @@ export class TdBuildRun {
 
   private strip_make(cluster: ClusterSummary): HTMLElement {
     const strip: HTMLElement = section_make('STEPS', 'tdc-col-strip');
-    for (const look of stepLooks_build(cluster, this.face.inFlightFresh_is(cluster))) {
+    for (const look of stepLooks_build(cluster, this.face.heard_get(cluster))) {
       if (look.billFrom) strip.append(el('div', 'tdc-billing-from', 'BILLING FROM HERE'));
-      const row: HTMLElement = el('div', `tdc-strip-step tdc-step-${look.tone}${look.pulse ? ' tdc-step-pulse' : ''}`);
-      row.setAttribute('aria-label', `${look.name}, ${look.word}${look.waiting !== null ? `, ${look.waiting}` : ''}`);
-      row.title = look.waiting ?? look.note;
-      row.append(el('span', 'tdc-strip-name', look.name), stepWord_make(look, 'tdc-strip-word'));
-      strip.append(row);
+      // The activity mark draws the row; the strip has room for the name and the word only, the wait in its title.
+      strip.append(aliveRow_make(stepLook_derive(look), look.name, { className: stepTone_classes('tdc-strip-step', look), how: look.note, key: cluster.name, parts: { name: 'tdc-strip-name', line: 'tdc-strip-word' } }));
     }
     return strip;
   }

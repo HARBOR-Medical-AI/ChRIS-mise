@@ -1,0 +1,81 @@
+{
+  "note": "Busy looks drawn before the law a-busy-thing-shows-it-is-alive (2026-12-19), counted per rule and file; scripts/active-state.mjs. Only shrinks; the last migration slice deletes this file.",
+  "counts": {
+    "AS1": {
+      "apps/argus/src/features/controller/controller.css": 1,
+      "apps/argus/src/lcars/argus.css": 6
+    },
+    "AS2": {
+      "apps/argus/src/features/controller/controller.css": 5,
+      "apps/argus/src/features/script/script.css": 3,
+      "apps/argus/src/lcars/argus.css": 25
+    },
+    "AS3": {
+      "apps/argus/src/app/indexInstrument.ts": 2,
+      "apps/argus/src/features/controller/model.ts": 1,
+      "apps/argus/src/features/dag/roster.ts": 1,
+      "apps/argus/src/features/files/transfer.ts": 1,
+      "apps/argus/src/features/pacs/series.ts": 1,
+      "apps/argus/src/features/script/model.ts": 1,
+      "apps/argus/src/features/vm/parts.ts": 1,
+      "packages/brasa/src/builtins/net/query.ts": 1,
+      "packages/brasa/src/builtins/res/runWait.ts": 1,
+      "packages/chell/src/core/prompt/theme_p10k.ts": 1
+    },
+    "AS4": {
+      "apps/argus/src/app/laneInstrument.ts": 4,
+      "apps/argus/src/console/progress.ts": 1,
+      "apps/argus/src/features/controller/build.ts": 2,
+      "apps/argus/src/features/controller/screen.ts": 3,
+      "apps/argus/src/features/controller/sections.ts": 4,
+      "apps/argus/src/features/controller/size.ts": 1,
+      "apps/argus/src/features/script/chrisSeat.ts": 2,
+      "apps/argus/src/features/script/edits.ts": 1,
+      "apps/argus/src/features/script/library.ts": 1,
+      "apps/argus/src/features/script/log.ts": 1,
+      "apps/argus/src/features/script/netSeat.ts": 1,
+      "apps/argus/src/features/script/pricing.ts": 1,
+      "apps/argus/src/features/script/screen.ts": 5,
+      "apps/argus/src/features/script/usersSeat.ts": 1,
+      "apps/argus/src/features/script/vmSeat.ts": 3,
+      "apps/argus/src/features/vm/accounts.ts": 1,
+      "apps/argus/src/features/vm/build.ts": 2,
+      "apps/argus/src/features/vm/deploy.ts": 2,
+      "apps/argus/src/features/vm/hosts.ts": 1,
+      "apps/argus/src/features/vm/machines.ts": 2,
+      "apps/argus/src/features/vm/passwords.ts": 2,
+      "apps/argus/src/features/vm/screen.ts": 1,
+      "apps/argus/src/features/vm/services.ts": 2,
+      "apps/argus/src/features/vm/teardown.ts": 3,
+      "packages/brasa/src/builtins/proc.ts": 1,
+      "packages/chell/src/core/progressRenderer.ts": 1
+    },
+    "AS5": {
+      "apps/argus/src/app/cascade.ts": 3,
+      "apps/argus/src/app/cycler.ts": 1,
+      "apps/argus/src/app/headerChrome.ts": 1,
+      "apps/argus/src/app/status.ts": 1,
+      "apps/argus/src/app/surfaceHost.ts": 1,
+      "apps/argus/src/app/surfaceStage.ts": 1,
+      "apps/argus/src/console/progress.ts": 1,
+      "apps/argus/src/features/dag/panel.ts": 1,
+      "apps/argus/src/features/script/timers.ts": 1
+    },
+    "AS6": {
+      "apps/argus/src/app/indexInstrument.ts": 1,
+      "apps/argus/src/app/laneInstrument.ts": 1,
+      "apps/argus/src/compositions/stratus/tiles.ts": 1,
+      "apps/argus/src/features/controller/model.ts": 1,
+      "apps/argus/src/features/controller/screen.ts": 1,
+      "apps/argus/src/features/controller/sections.ts": 1,
+      "apps/argus/src/features/feed/facts.ts": 1,
+      "apps/argus/src/features/script/model.ts": 2,
+      "apps/argus/src/features/script/screen.ts": 2,
+      "apps/argus/src/features/vm/build.ts": 2,
+      "apps/argus/src/features/vm/deploy.ts": 3,
+      "apps/argus/src/features/vm/model.ts": 1,
+      "apps/argus/src/features/vm/screen.ts": 1,
+      "apps/argus/src/features/vm/teardown.ts": 1
+    }
+  }
+}

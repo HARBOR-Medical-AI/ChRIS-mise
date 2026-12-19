@@ -12,14 +12,14 @@ import { FakeDriver, fakeCloud_sample } from '../src/cloud/fake/driver.js';
 import { FakeBuildWorld, FakeCloudBuilder, FakeInstaller } from '../src/cloud/fake/builder.js';
 import { TIER_REFUSAL } from '../src/tier.js';
 import type { BuildCall, CloudBuilder, InfraPlan, PreflightCheck, TeardownStep } from '../src/cloud/builder.js';
-import { planCounts_alter, plan_count, planCounts_words, teardownStep_run } from '../src/cloud/builder.js';
+import { planCounts_alter, plan_count, planCounts_words, TEARDOWN_STEPS, teardownStep_run } from '../src/cloud/builder.js';
 import { teardownRun_make } from '../src/cluster/teardown.js';
 import { ClusterStore, clustersRoot_derive, clustersRoot_settle, type ClusterRecord } from '../src/cluster/state.js';
 import { SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../src/cluster/spec.js';
 import { BUILD_STEPS, buildJob_id, buildRun_make, stepNext_find, STEPS_SOURCE, teardownJob_id, type BuildDeps } from '../src/cluster/steps.js';
 import { cost_words, familyShape_find, specCost_compute, specFit_read } from '../src/cluster/sizing.js';
 import { builtCluster_read, type ShownCluster } from '../src/cluster/view.js';
-import { condition_derive, clusterReadout_build, clusterRun_derive, planSummary_build, refusals_derive, summarySteps_map } from '../src/cluster/readout.js';
+import { condition_derive, clusterReadout_build, clusterRun_derive, planSummary_build, refusals_derive, summarySteps_map, teardownSummary_build } from '../src/cluster/readout.js';
 import { ClusterTree } from '../src/vfs/clusters.js';
 import { FakeKube, fakeChrisWork, verifyReach_fake } from '../src/kube/fakeKube.js';
 import type { KubeApi } from '../src/kube/kube.js';
@@ -29,7 +29,7 @@ import { lineStatusProviders_make } from '../src/commands/lineStatus.js';
 import { NetStore } from '../src/net/state.js';
 import { VmStore } from '../src/vm/state.js';
 import type { LineStatusProvider } from '@fnndsc/brasa/core';
-import { ansi_strip, STRATUS_CLUSTER_SIZE_MODEL_KIND, STRATUS_CLUSTER_STATE_EVENT, type ClusterSizeModel, type ClusterSummary, type ClustersModel } from '@fnndsc/menu';
+import { ansi_strip, CLUSTER_TEARDOWN_STEPS, STRATUS_CLUSTER_SIZE_MODEL_KIND, STRATUS_CLUSTER_STATE_EVENT, type ClusterSizeModel, type ClusterSummary, type ClustersModel } from '@fnndsc/menu';
 import { cluster_run } from './support/commandRun.js';
 
 const plain = (text: string | undefined): string => ansi_strip(text ?? '');
@@ -199,6 +199,40 @@ describe('building a cluster over the fakes', () => {
     expect(record.teardown?.steps['dns']?.state).toBe('done');
     expect(['done', 'skipped']).toContain(record.teardown?.steps['installer']?.state);
     expect(clusterReadout_build(context.clusters.cluster_read('trial') as ShownCluster, store, second).condition).toBe('GONE');
+  });
+
+  it('runs the one teardown list every surface draws', () => {
+    expect(TEARDOWN_STEPS).toBe(CLUSTER_TEARDOWN_STEPS);
+  });
+
+  it('keeps what a teardown step waits on while it runs, passes it to the readout, and drops it when the step ends', async () => {
+    record_new('trial');
+    store.record_update('trial', (record: ClusterRecord): void => { record.billingAccepted = 'now'; });
+    await runner.job_start(STEPS_SOURCE, buildJob_id('trial'), 'build trial', buildRun_make('trial', undefined, deps)).finished;
+    const seen: Array<string | null> = [];
+    const waiting: CloudBuilder = {
+      id: deps.builder.id,
+      teardown_run: async (_request, call): Promise<string[]> => {
+        await teardownStep_run(call, 'destroy', async (): Promise<string | null> => {
+          call.wait_say?.('Resource Manager destroy job in progress · module.x: Destroying...');
+          call.wait_say?.('Resource Manager destroy job in progress · module.x: Destroying...');
+          const summary = teardownSummary_build(store.record_read('trial'));
+          seen.push(summary?.steps.find((step): boolean => step.name === 'destroy')?.waiting ?? null);
+          return 'the stack';
+        });
+        // Said between steps, it lands nowhere.
+        call.wait_say?.('between steps');
+        return [];
+      },
+    } as unknown as CloudBuilder;
+    let shown: number = 0;
+    await runner.job_start(STEPS_SOURCE, teardownJob_id('trial'), 'teardown trial', teardownRun_make(store, waiting, null, 'trial', [], new Set(), (): void => { shown++; })).finished;
+    expect(seen).toEqual(['Resource Manager destroy job in progress · module.x: Destroying...']);
+    const record: ClusterRecord = store.record_read('trial') as ClusterRecord;
+    expect(record.teardown?.steps['destroy']).toMatchObject({ state: 'done', note: 'the stack' });
+    expect(record.teardown?.steps['destroy']?.waiting).toBeUndefined();
+    expect(teardownSummary_build(record)?.steps.every((step): boolean => step.waiting === null)).toBe(true);
+    expect(shown).toBeGreaterThan(0);
   });
 
   it('lands a step an earlier pass did without keeping it (an empty stack read before steps were kept)', async () => {

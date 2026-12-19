@@ -5,7 +5,7 @@
  * and a stop passed on as a cancel.
  */
 import { describe, it, expect, beforeEach } from '@jest/globals';
-import type { BuildCall } from '../src/cloud/builder.js';
+import { jobWait_text, type BuildCall } from '../src/cloud/builder.js';
 import { planRows_read, terraformType_kind, update_isDrift } from '../src/cloud/oci/planRead.js';
 import { OciBuilder, STACK_RELEASE, stackZip_check } from '../src/cloud/oci/builder.js';
 import type { RmApi, RmJobRecord, RmOperation } from '../src/cloud/oci/rmApi.js';
@@ -108,6 +108,16 @@ describe('the OCI builder over Resource Manager', () => {
     const plan = await builder.infra_plan({ cluster: 'h', spec: SPEC_DEFAULT, region: 'r', isoObject: '', stackRef: 's' }, call());
     expect(plan.ref).toBe('job-plan');
     expect(logged.filter((line: string): boolean => line.startsWith('line'))).toEqual(['line one', 'line two']);
+  });
+
+  it('says between log lines what each job is doing: its state and its last log line', async () => {
+    const said: string[] = [];
+    let reads: number = 0;
+    rm.jobLog_read = async (): Promise<string[]> => { reads++; return reads === 1 ? [] : ['module.x: Destroying...']; };
+    rm.states = ['ACCEPTED', 'IN_PROGRESS', 'SUCCEEDED'];
+    await builder.job_run(rm, 's', { kind: 'destroy' }, 'h: destroy', { ...call(), wait_say: (text: string): void => { said.push(text); } });
+    expect(said).toEqual(['Resource Manager destroy job accepted, not started yet', 'Resource Manager destroy job in progress · module.x: Destroying...']);
+    expect(jobWait_text('apply', 'CANCELING', null)).toBe('Resource Manager apply job canceling');
   });
 
   it('says how a job failed, and passes a stop on as a cancel never forced', async () => {

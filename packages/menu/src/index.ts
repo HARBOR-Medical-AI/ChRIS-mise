@@ -32,6 +32,33 @@ export {
   type ProgressStatus,
 } from './progress.js';
 export { TASK_STATES, taskState_isOver, type TaskState, type TaskProgress, type Task } from './task.js';
+export {
+  ACTIVITY_STATES,
+  ACTIVITY_IDLE,
+  ACTIVITY_STALE_MS,
+  ACTIVITY_REREAD_MS,
+  ACTIVITY_WORDS,
+  ACTIVITY_ORPHAN_WORD,
+  ACTIVITY_ORPHAN_REASON,
+  activity_derive,
+  activity_isLive,
+  activity_isStale,
+  activity_segment,
+  activityFromProgress_derive,
+  activityFromWarmup_derive,
+  elapsed_text,
+  span_text,
+  age_text,
+  wallClock_text,
+  type Activity,
+  type ActivityState,
+  type ActivitySaid,
+  type ActivityCount,
+  type ActivityPercent,
+  type ActivityProgress,
+  type ActivityLook,
+  type ActivityWords,
+} from './activity.js';
 export { CONTRACT_VERSION, version_isCompatible } from './version.js';
 export { listingItemSchema, type ListingItem } from './listing.js';
 export { EDIT_BINARY_EXTENSIONS, EDIT_CONFIRM_BYTES, editExtension_extract, path_isEditable } from './edit.js';
@@ -338,6 +365,8 @@ export {
   STRATUS_CLUSTER_STATE_EVENT,
   STRATUS_CLUSTER_SIZE_MODEL_KIND,
   CLUSTER_CONDITIONS,
+  CLUSTER_TEARDOWN_STEPS,
+  type ClusterTeardownStep,
   clusterStepSchema,
   clusterSpecSchema,
   nodePoolSchema,

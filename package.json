@@ -37,6 +37,7 @@
     "lint:prompt": "node scripts/prompt-parity.mjs",
     "lint:wire": "node scripts/wire-escapes.mjs",
     "lint:listings": "node scripts/listing-bounds.mjs",
+    "lint:active-state": "node scripts/active-state.mjs",
     "lint:rpn": "node scripts/rpn-prepositions.mjs",
     "lint:lines": "node scripts/line-builders.mjs",
     "lint:chili": "node scripts/chili-ratchet.mjs",

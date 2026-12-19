@@ -1,0 +1,59 @@
+/* The activity mark (lcars/alive.ts): the one home of a busy look on the page.
+ * Every busy thing is drawn by a mark carrying data-alive="<state>"; this
+ * sheet chooses its motion from that state, so script never adds an animation.
+ * A live mark breathes; its clock ticks (the page clock rewrites .alive-clock);
+ * a stale one stands still, dashed, and reads LAST HEARD; one that ends lands
+ * with a flash, once. Colours are tokens; a surface may set only --alive-hue. */
+
+@keyframes alive-breathe-fill { from { background: #000; } to { background: color-mix(in srgb, var(--alive-hue) 38%, #000); } }
+@keyframes alive-breathe-glow { from { filter: brightness(0.82); } to { filter: brightness(1.28); } }
+@keyframes alive-breathe-ink { from { opacity: 1; } to { opacity: 0.55; } }
+@keyframes alive-pace { from { transform: translateX(-100%); } to { transform: translateX(285%); } }
+@keyframes alive-land { from { box-shadow: 0 0 0 0.25rem var(--alive-land); } to { box-shadow: 0 0 0 0 transparent; } }
+
+.alive { --alive-hue: var(--october-sunset); --alive-period: 0.9s; }
+.alive[data-alive='retrying'] { --alive-hue: var(--honey); }
+
+/* A tile or a row under way: its outline and ink held, its fill swinging from black to a tint of its hue and back,
+   about 1.8 s a breath, so an hour's wait reads as alive across a room without looking done. */
+.alive-tile:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying']),
+.alive-row:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying']) {
+  border-color: var(--alive-hue);
+  animation: alive-breathe-fill var(--alive-period) ease-in-out infinite alternate;
+}
+/* A pill that opens running work: a flat block, so its brightness breathes; held still under the pointer. */
+.alive-pill:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying']) { animation: alive-breathe-glow var(--alive-period) ease-in-out infinite alternate; }
+.alive-pill:hover { animation: none; }
+/* A value or an inline text: the word breathes, the clock never dims, so it stays readable. */
+.alive-value:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying']) .alive-word,
+.alive-text:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying']) .alive-mark { animation: alive-breathe-ink var(--alive-period) ease-in-out infinite alternate; }
+
+/* Stale: never breathes, never reads RUNNING; the page clock wrote LAST HEARD and how long ago. */
+.alive[data-alive='stale'] { border-style: dashed; color: var(--honey); }
+
+/* Ended, the moment the word arrived: one flash, the clock stopped. */
+.alive[data-alive='done'][data-alive-land='yes'] { --alive-land: var(--state-done); animation: alive-land 0.4s ease-out 1; }
+.alive[data-alive='failed'][data-alive-land='yes'] { --alive-land: var(--state-error); animation: alive-land 0.4s ease-out 1; }
+
+/* The parts: the word and the clock on one line, the separators drawn here so a clock that appears or goes needs no redraw. */
+.alive-clock, .alive-at { font-variant-numeric: tabular-nums; }
+.alive-at:empty, .alive-clock:empty, .alive-what:empty, .alive-value .alive-detail:empty, .alive-text .alive-detail:empty { display: none; }
+.alive-label::after { content: ' · '; }
+.alive-at:not(:empty)::before, .alive-clock:not(:empty)::before, .alive-what:not(:empty)::before { content: ' · '; }
+.alive-value .alive-detail { display: block; font-size: 0.8em; opacity: 0.85; }
+.alive-tile:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying'], [data-alive='stale']) .alive-detail { font-weight: 700; }
+.alive-text .alive-mark { margin-right: 0.35em; }
+.alive-text .alive-detail:not(:empty)::before { content: ' · '; }
+
+/* A bar: filled as far as counted; with no count, a block paces along it. */
+.alive-bar { position: relative; height: 0.5rem; overflow: hidden; border-radius: 0.25rem; background: color-mix(in srgb, var(--alive-hue) 18%, transparent); }
+.alive-bar .alive-fill { display: block; height: 100%; background: var(--alive-hue); }
+.alive-bar[data-alive-pace='yes'] .alive-fill { width: 35%; animation: alive-pace 1.4s linear infinite; }
+
+/* Motion is a preference: nothing moves; the fill stands at a tint, and the word and the ticking clock still say it runs
+   (text that changes is not motion). */
+@media (prefers-reduced-motion: reduce) {
+  .alive[data-alive], .alive[data-alive] * { animation: none !important; }
+  .alive-tile:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying']),
+  .alive-row:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying']) { background: color-mix(in srgb, var(--alive-hue) 20%, #000); }
+}

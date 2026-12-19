@@ -13,13 +13,17 @@
  *
  * @module
  */
-import type { ClusterSummary } from '@fnndsc/menu';
+import { activity_derive, type ClusterSummary } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
 import { HOURS_PER_MONTH, LINES, money_text, teardownLooks_build } from './model.js';
+import { aliveRow_make } from '../../lcars/alive.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, section_make } from '../takeover/sections.js';
 import { lockWhere_text, READ_HELD, readHold_derive, type ReadHold } from '../takeover/tier.js';
+
+/** A removal not heard of for the threshold: said as last heard, never as removing now. */
+const TEARDOWN_STALE_WORD: string = 'LAST HEARD REMOVING';
 
 /**
  * The TD controller's TEARDOWN: what goes, in order, and the guard.
@@ -61,20 +65,16 @@ export class TdTeardown {
    * @returns The strip element.
    */
   private teardownStrip_make(cluster: ClusterSummary): HTMLElement {
-    // Each removal is a step the kernel keeps on the record: a block each, in the order they run, STANDS until it
-    // goes, GOING while it does, GONE with the time once it has; the build strip's blocks, the teardown's words.
+    // Every step the kernel runs, in its order, each an activity mark: EXISTS or NOT COUNTED until it goes; REMOVING while it does,
+    // breathing in the destroy red, its clock ticking and what its job is doing in place of how; GONE with when, and
+    // how long it took, once it has.
     const strip: HTMLElement = el('div', 'tdc-teardown-strip');
-    for (const look of teardownLooks_build(cluster)) {
-      const row: HTMLElement = el('div', `tdc-strip-step tdc-teardown-step tdc-step-${look.tone}`);
-      row.setAttribute('aria-label', `${look.what}, ${look.word}`);
-      const detail: string = look.note ?? look.how;
-      row.title = detail;
-      row.append(
-        el('span', 'tdc-strip-name', look.what),
-        el('span', 'tdc-teardown-how', detail),
-        el('span', 'tdc-strip-word', look.at === null ? look.word : `${look.word} · ${look.at}`),
-      );
-      strip.append(row);
+    for (const look of teardownLooks_build(cluster, this.face.heard_get(cluster))) {
+      const drawn = activity_derive(look.activity, Date.now(), { [look.activity.state]: look.word, stale: TEARDOWN_STALE_WORD });
+      strip.append(aliveRow_make(drawn, look.what, {
+        className: `tdc-strip-step tdc-teardown-step${look.tone === 'going' ? '' : ` tdc-step-${look.tone}`}`, hue: '--tdc-destroy', at: look.tone !== 'going', key: cluster.name,
+        how: look.note ?? look.how, staleWord: TEARDOWN_STALE_WORD, parts: { name: 'tdc-strip-name', detail: 'tdc-teardown-how', line: 'tdc-strip-word' },
+      }));
     }
     return strip;
   }

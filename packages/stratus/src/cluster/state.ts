@@ -127,6 +127,8 @@ export interface TeardownStepRecord {
   ended?: string;
   /** What went, or why it failed, in a line. */
   note?: string;
+  /** What it waits on while it runs, as it last said (a Resource Manager job's state and last log line); dropped when it ends. */
+  waiting?: string;
 }
 
 /** A teardown's history on the record. */

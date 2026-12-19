@@ -805,3 +805,73 @@ A readout for a smoke, beside the fit count: the scene writes `data-roots-top` (
 
 Do not give a pane its own copy of a feed mode, or read a feed's model into the scene anywhere but `feedGraph_build`.
 
+== Activity mark
+
+Source: `apps/argus/src/lcars/alive.ts` (the forms, the page clock, when each piece of work was last heard) and `apps/argus/src/lcars/alive.css` (the only home of a busy motion); the contract, the words, the clock text and the stale rule are `@fnndsc/menu`'s `activity.ts`.
+
+Status: on stage since 2026-12-18. Drawn by the TD controller's BUILD tiles and strip, its BUILD pill, THE CLUSTER AT A GLANCE, SINCE, and every TEARDOWN row. Law `a-busy-thing-shows-it-is-alive`.
+
+=== Purpose
+
+One way to draw work under way, so the operator can tell from across the room that it still moves. A mark breathes while the work runs; its clock ticks each second from when the work began; it says what the work waits on, as the producer last said it. Not heard for three minutes, it stands still and reads LAST HEARD with how long ago. Done or failed, it says so as soon as the word arrives. A screen names its own words for a state (REMOVING, GONE), and nothing else about it.
+
+=== Anatomy
+
+image::images/activity-mark-anatomy.svg[Activity mark anatomy,1180]
+
+[cols="1,2,3",options="header"]
+|===
+| Part | Selector | What it is
+
+| mark | `.alive` + `.alive-tile`, `.alive-row`, `.alive-pill`, `.alive-value`, `.alive-text`, `.alive-bar` | The one element, with `data-alive` (its state), `data-alive-since` (when it began, while live) and `data-alive-heard` (when it was last heard).
+| name | `.alive-name` | What the work is.
+| detail | `.alive-detail` | What it waits on while live; how it goes, or why it failed, otherwise.
+| word | `.alive-word` | RUNNING, WAITING, RETRYING, LAST HEARD RUNNING, DONE, FAILED, or the screen's own word for that state.
+| at | `.alive-at` | When it ended (or began), as a wall clock in UTC, where the screen asks for it.
+| clock | `.alive-clock` | The live clock (`2:14`), the age once stale (`4 MIN AGO`), or how long it took (`TOOK 3 m 05 s`).
+| fill | `.alive-bar .alive-fill` | How far, when counted; a block that paces along the bar when it cannot be.
+|===
+
+=== Declaration
+
+[source,ts]
+----
+// the look: what was heard, read now, in the screen's own words
+const look: ActivityLook = activity_derive(activity, Date.now(), { running: 'REMOVING', done: 'GONE' });
+strip.append(aliveRow_make(look, 'the stack\'s resources', { hue: '--tdc-destroy', how: 'a destroy job', at: true }));
+grid.append(aliveTile_make(look, 'hosts', { tag: 'button', className: 'tdc-step' }));
+commands.append(alivePill_make(look, 'BUILD', { what: 'HOSTS' }));
+// a surface's own logic on the page's one clock, instead of a timer of its own
+const stop: () => void = aliveClock_subscribe((now: number): void => { /* read again each minute */ });
+aliveHeard_mark(cluster.name); // heard now: a read, an event
+aliveState_set(row, doneLook);  // the end, in place, the moment it arrives
+----
+
+=== States
+
+[cols="1,2,3",options="header"]
+|===
+| State | Where | Meaning
+
+| idle | `data-alive='idle'` | Not started: drawn in the screen's own colours, still.
+| running · waiting · retrying | `data-alive` | Under way: the fill breathes (`alive-breathe-fill`), a pill glows (`alive-breathe-glow`), a value's word dims and returns (`alive-breathe-ink`); the clock ticks; RETRYING breathes in honey.
+| stale | `data-alive='stale'` | Not heard for `ACTIVITY_STALE_MS`, followed or not (a followed task that prints nothing is not heard): dashed, still, LAST HEARD with how long ago, the clock no longer counting from when it began. The page clock turns a mark stale in place, reading `aliveHeard_get(key)` so output between draws keeps it fresh; never drawn as running.
+| done · failed | `data-alive` | Ended: the clock stops; moved there in place (`aliveState_set`), it lands with one flash (`alive-land`).
+| reduced motion | `prefers-reduced-motion: reduce` | Nothing moves; a live fill stands at a still tint. The word and the ticking clock still say it runs.
+|===
+
+=== Laws
+
+* `a-busy-thing-shows-it-is-alive`: every busy thing is drawn by this mark; no screen draws its own busy look, keyframe, clock or timer, and a screen draws every step its kernel runs.
+* `single-animation-author`: script never adds an animation class; the stylesheet chooses the motion from `data-alive`.
+
+=== Stylesheet
+
+`alive.css`: the five keyframes (`alive-breathe-fill`, `alive-breathe-glow`, `alive-breathe-ink`, `alive-pace`, `alive-land`), each chosen from `data-alive`. The breath is 0.9 s each way. `--alive-hue` is the only thing a screen may set (the destroy red on a teardown row); the frame's orange otherwise. Colours are tokens.
+
+=== Do not
+
+* Do not draw a running state by hand: no class, keyframe, word or clock of a screen's own.
+* Do not start a timer to move a clock: subscribe to the page clock.
+* Do not keep a list of a kernel's steps: draw the steps it says, with words for those you know.
+* Do not draw stale work as running, and do not hold an end until the next read.

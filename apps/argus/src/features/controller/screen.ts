@@ -18,15 +18,16 @@
  *
  * @module
  */
-import { AnsiPlainStream, type ClusterSpecModel, type ClusterSummary, type PromptKind } from '@fnndsc/menu';
+import { ACTIVITY_REREAD_MS, AnsiPlainStream, type ClusterSpecModel, type ClusterSummary, type PromptKind } from '@fnndsc/menu';
 
 import { TdBuildRun } from './build.js';
 import type { TdFace } from './face.js';
 import { type ControllerHooks, NEW_KEY, type TdReceipt, type TdParts } from './hooks.js';
-import { classBadge_render, conditionWhy_derive, CONTROLLER_VIEWS, duration_text, elapsed_text, HOURS_PER_MONTH, LINES, money_text, planWords_render, readingSaid_derive, since_build, sizeCost_compute, sizeFit_compute, stepsDone_count, summary_merge, zoneShort_format, type ControllerView, type ReadingSaid, type SinceRow, type ZoneFitLook } from './model.js';
+import { classBadge_render, conditionWhy_derive, CONTROLLER_VIEWS, duration_text, HOURS_PER_MONTH, LINES, money_text, planWords_render, readingSaid_derive, since_build, sizeCost_compute, sizeFit_compute, stepsDone_count, summary_merge, zoneShort_format, type ClusterHeard, type ControllerView, type ReadingSaid, type SinceRow, type ZoneFitLook } from './model.js';
 import { TdSections } from './sections.js';
 import { TdSizing } from './size.js';
 import { TdTeardown } from './teardown.js';
+import { aliveClock_subscribe, aliveHeard_get, aliveHeard_mark } from '../../lcars/alive.js';
 import type { LineRefusal } from '../script/hooks.js';
 import { ASK_UNNAMED, askEffect_derive, askForm_derive, type AskAbout, type AskEffect } from '../script/model.js';
 import { el } from '../takeover/el.js';
@@ -47,12 +48,11 @@ interface OpenAsk {
 /** How many log lines are kept. */
 const LOG_LIMIT: number = 400;
 
-/** While a build runs and nothing follows it, the clusters are read again this often, so a step in flight is drawn from a read, not remembered. */
-const IN_FLIGHT_READ_MS: number = 60_000;
+/** The header's figures (time in the running step, the cost so far) are drawn again this often. */
+const HEADER_REDRAW_MS: number = 15_000;
 
-/** A step in flight breathes only while its cluster was heard this lately (a read or an event), or its task is followed: older, it stands still. */
-const IN_FLIGHT_STALE_MS: number = 180_000;
-
+/** A followed task the record says has ended, and whose line has not come back, is stopped following after this long: its end is drawn, never held. */
+const FOLLOW_END_GRACE_MS: number = 5_000;
 
 /** The view names as the gutter says them. */
 const VIEW_LABELS: Readonly<Record<ControllerView, string>> = { overview: 'OVERVIEW', size: 'SIZE', build: 'BUILD', cluster: 'CLUSTER', chris: 'CHRIS', teardown: 'TEARDOWN' };
@@ -86,7 +86,7 @@ export class TdController {
       get current(): TdFace['current'] { return screen.current; },
       set current(value: TdFace['current']) { screen.current = value; },
       following_is: (name: string): boolean => screen.following_is(name),
-      inFlightFresh_is: (cluster: ClusterSummary): boolean => screen.inFlightFresh_is(cluster),
+      heard_get: (cluster: ClusterSummary): ClusterHeard => screen.heard_get(cluster),
       header_draw: (): void => { screen.header_draw(); },
       hold_derive: (...lines: string[]): ReadHold => screen.hold_derive(...lines),
       raise_take: (line: string): Promise<boolean> => screen.raise_take(line),
@@ -98,7 +98,6 @@ export class TdController {
       get planned(): TdFace['planned'] { return screen.planned; },
       runRefusal_get: (cluster: ClusterSummary): string | null => screen.runRefusal_get(cluster),
       screen_draw: (): void => { screen.draw(); },
-      sinceClock_text: (since: string | null): string => screen.sinceClock_text(since),
       get spent(): TdFace['spent'] { return screen.spent; },
       get stepLog(): TdFace['stepLog'] { return screen.stepLog; },
       get stepLogLine(): TdFace['stepLogLine'] { return screen.stepLogLine; },
@@ -142,15 +141,16 @@ export class TdController {
   private stepLog: string[] = [];
   private stepLogLine: string | null = null;
   private readonly parts: TdParts;
-  private ticker: ReturnType<typeof setInterval> | null = null;
-  /** The second hand: a step in flight's clock, and whether its cluster is still heard lately. */
-  private clock: ReturnType<typeof setInterval> | null = null;
-  /** When each cluster was last heard (a read or an event), by name. */
-  private readonly heardAt: Map<string, number> = new Map();
-  /** Whether the step in flight was last drawn breathing: a change redraws it. */
-  private freshDrawn: boolean | null = null;
+  /** What stops the controller's logic on the page clock. */
+  private clockStop: (() => void) | null = null;
+  /** When the header was last drawn by the clock. */
+  private headerDrawnAt: number = 0;
   /** Whether a read the clock asked for is under way. */
   private inFlightReading: boolean = false;
+  /** Whether the task the line on the lane follows was seen running since the line was sent. */
+  private followSawRunning: boolean = false;
+  /** When the followed task was first read as ended while its line still holds the lane, or null. */
+  private followEndedAt: number | null = null;
 
   /**
    * Builds the controller.
@@ -225,47 +225,61 @@ export class TdController {
     foot.append(logColumn);
     this.frame.log.append(foot);
     this.parts = { pills, header, views, body, strip, log, input, promptLabel };
-    // The header's clock: time in the running step, and the cost so far, move between reads.
-    this.ticker = setInterval((): void => {
-      const running = this.cluster_get()?.running;
-      if (running === null || running === undefined) return;
-      this.header_draw();
-      const clock: HTMLElement | null = this.parts.body.querySelector('.tdc-running-clock');
-      if (clock !== null) clock.textContent = this.sinceClock_text(running.since);
-    }, 15_000);
-    this.clock = setInterval((): void => { this.inFlight_tick(); }, 1000);
+    // The page's one clock moves every mark (the step in flight's clock, its stale turn); the controller only
+    // redraws its header's figures on it, and reads its running cluster again.
+    this.clockStop = aliveClock_subscribe((now: number): void => { this.inFlight_tick(now); });
     this.draw();
   }
 
   /**
-   * The second hand: every clock of a step in flight moves; a cluster not heard lately stops breathing (it is
-   * drawn again); and while a build runs with nothing following it, the clusters are read again each minute.
+   * On the page clock's tick, while a task runs: the header's figures move every so often, and while nothing
+   * follows the task, the clusters are read again each minute, so what is drawn is a read, not remembered.
+   *
+   * @param now - The time now, epoch milliseconds.
    */
-  private inFlight_tick(): void {
-    this.parts.body.querySelectorAll<HTMLElement>('.tdc-elapsed').forEach((clock: HTMLElement): void => {
-      const since: string | undefined = clock.dataset['since'];
-      if (since !== undefined) clock.textContent = elapsed_text(Date.now() - Date.parse(since));
-    });
+  private inFlight_tick(now: number): void {
     const cluster: ClusterSummary | null = this.cluster_get();
-    if (cluster === null || cluster.running === null || cluster.running === undefined) { this.freshDrawn = null; return; }
-    const fresh: boolean = this.inFlightFresh_is(cluster);
-    if (this.freshDrawn !== null && fresh !== this.freshDrawn) this.draw();
-    this.freshDrawn = fresh;
-    const quiet: boolean = this.busy === null && this.reading === null && !this.inFlightReading;
-    if (quiet && Date.now() - (this.heardAt.get(cluster.name) ?? 0) >= IN_FLIGHT_READ_MS) {
+    if (cluster === null) return;
+    this.followEnd_check(cluster, now);
+    if (cluster.running === null || cluster.running === undefined) return;
+    if (now - this.headerDrawnAt >= HEADER_REDRAW_MS) { this.headerDrawnAt = now; this.header_draw(); }
+    // Followed or not: a task not heard for a minute is read again, so a follow that has gone quiet is checked, not trusted.
+    const quiet: boolean = this.reading === null && !this.inFlightReading;
+    if (quiet && now - aliveHeard_get(cluster.name) >= ACTIVITY_REREAD_MS) {
       this.inFlightReading = true;
       void this.hooks.refresh().finally((): void => { this.inFlightReading = false; });
     }
   }
 
   /**
-   * Whether a cluster's step in flight may breathe: its task is followed from here, or the cluster was heard lately.
+   * The followed task's end, drawn: when the record says the task the line follows has ended (done, killed or
+   * failed) and the line has not come back, the follow is stopped after a short grace, so the line returns, the
+   * clusters are read again and the end is drawn; the task itself has already ended.
+   *
+   * @param cluster - The cluster on the screen.
+   * @param now - The time now, epoch milliseconds.
+   */
+  private followEnd_check(cluster: ClusterSummary, now: number): void {
+    const running: boolean = cluster.running !== null && cluster.running !== undefined;
+    if (!this.following_is(cluster.name)) { this.followEndedAt = null; return; }
+    if (running) { this.followSawRunning = true; this.followEndedAt = null; return; }
+    if (!this.followSawRunning) return;
+    this.followEndedAt ??= now;
+    if (now - this.followEndedAt < FOLLOW_END_GRACE_MS) return;
+    this.followEndedAt = null;
+    this.followSawRunning = false;
+    this.log_add(`${cluster.name}: its task has ended; stopped following it`, 'note');
+    this.hooks.stop();
+  }
+
+  /**
+   * When a cluster was last heard, and whether its task is followed from here: what its activities go stale by.
    *
    * @param cluster - The cluster.
-   * @returns True when what is drawn of its task is fresh.
+   * @returns What was heard.
    */
-  private inFlightFresh_is(cluster: ClusterSummary): boolean {
-    return this.following_is(cluster.name) || Date.now() - (this.heardAt.get(cluster.name) ?? 0) < IN_FLIGHT_STALE_MS;
+  private heard_get(cluster: ClusterSummary): ClusterHeard {
+    return { heardAt: aliveHeard_get(cluster.name), followed: this.following_is(cluster.name) };
   }
 
   /**
@@ -278,10 +292,8 @@ export class TdController {
 
   /** Stops the controller's clock; the host calls it on leaving. */
   public dispose(): void {
-    if (this.ticker !== null) clearInterval(this.ticker);
-    this.ticker = null;
-    if (this.clock !== null) clearInterval(this.clock);
-    this.clock = null;
+    this.clockStop?.();
+    this.clockStop = null;
     this.ask?.answer(null);
     this.ask = null;
   }
@@ -301,7 +313,7 @@ export class TdController {
     const was: ClusterSummary | null = this.cluster_get();
     this.opening = false;
     this.clusters.clear();
-    for (const cluster of clusters) { this.clusters.set(cluster.name, cluster); this.heardAt.set(cluster.name, Date.now()); }
+    for (const cluster of clusters) { this.clusters.set(cluster.name, cluster); aliveHeard_mark(cluster.name); }
     // A cluster torn down from here drops out of the read once nothing of it is left: its seat keeps it, GONE, so the
     // word that ended the task stands until another cluster is chosen or the controller is left.
     if (was !== null && was.condition === 'GONE' && !this.clusters.has(was.name)) this.clusters.set(was.name, was);
@@ -318,7 +330,7 @@ export class TdController {
   public cluster_take(shown: ClusterSummary): void {
     const was: ClusterSummary | undefined = this.clusters.get(shown.name);
     this.clusters.set(shown.name, summary_merge(was, shown));
-    this.heardAt.set(shown.name, Date.now());
+    aliveHeard_mark(shown.name);
     if (shown.name === this.current) this.cues_play(was ?? null, this.cluster_get());
     this.draw();
   }
@@ -362,6 +374,9 @@ export class TdController {
     const lines: string[] = text.split('\n');
     this.partial = lines.pop() ?? '';
     for (const one of lines) this.log_add(one, 'out');
+    // Output from a followed task is word of it: its marks stay fresh between reads.
+    const cluster: ClusterSummary | null = this.cluster_get();
+    if (cluster !== null && this.following_is(cluster.name)) aliveHeard_mark(cluster.name);
   }
 
   /**
@@ -402,6 +417,8 @@ export class TdController {
     // A build or teardown sent again moves past a kill: its receipt goes.
     if (/^(cluster (build|teardown)|play) /.test(line)) this.buildRun.killed_forget();
     this.busy = line;
+    this.followSawRunning = false;
+    this.followEndedAt = null;
     this.busyOut = [];
     this.busyDeclined = false;
     const seat: string = this.view;
@@ -804,16 +821,6 @@ export class TdController {
   private following_is(name: string): boolean {
     if (this.busy === null) return false;
     return this.busy.startsWith(LINES.build(name)) || this.busy.startsWith(LINES.teardown(name)) || this.busy === LINES.wait(`${name}-teardown`) || this.busy === LINES.wait(`${name}-build`);
-  }
-
-  /**
-   * SINCE, as the clock reads it: the hour the task started and how long it has run.
-   *
-   * @param since - When it started, or null.
-   * @returns The text.
-   */
-  private sinceClock_text(since: string | null): string {
-    return since === null ? '?' : `${since.slice(11, 16)} · ${duration_text(Date.now() - Date.parse(since))}`;
   }
 
   // ------------------------------------------------------------------ SIZE

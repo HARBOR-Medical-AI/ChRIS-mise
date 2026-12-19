@@ -9,6 +9,7 @@
  *
  * @module
  */
+import { CLUSTER_TEARDOWN_STEPS, type ClusterTeardownStep } from '@fnndsc/menu';
 import { z } from 'zod';
 
 import type { ClusterSpec } from '../cluster/spec.js';
@@ -135,12 +136,32 @@ export function planCounts_words(counts: PlanCounts): string {
   return `${counts.create} to create${replace}, ${counts.change} to change${drift}, ${counts.destroy} to destroy`;
 }
 
+/**
+ * What a Resource Manager job is doing now, in a line: its kind, its state and its last log line.
+ *
+ * @param kind - The job's kind (`destroy`, `apply`, `plan`).
+ * @param state - Its state as Resource Manager says it (`IN_PROGRESS`).
+ * @param last - Its last log line passed on, or null.
+ * @returns `Resource Manager destroy job in progress · module.x: Destruction complete after 12s`.
+ *
+ * @example
+ * ```ts
+ * jobWait_text('destroy', 'ACCEPTED', null); // 'Resource Manager destroy job accepted, not started yet'
+ * ```
+ */
+export function jobWait_text(kind: string, state: string, last: string | null): string {
+  const said: string = state === 'ACCEPTED' ? 'accepted, not started yet' : state.toLowerCase().replaceAll('_', ' ');
+  return `Resource Manager ${kind} job ${said}${last === null ? '' : ` · ${last}`}`;
+}
+
 /** What every builder call is given to report with and to stop on. */
 export interface BuildCall {
   /** Writes a line to the step's log. */
   readonly log: (line: string) => void;
   /** Aborted when the operator asks the step to stop. */
   readonly signal: AbortSignal;
+  /** Says what the step waits on now (a Resource Manager job's state and its last log line): kept on the step's record while it runs, for a surface to show between log lines. */
+  readonly wait_say?: (text: string) => void;
 }
 
 /** The addresses an apply leaves for the DNS records. */
@@ -266,14 +287,15 @@ export interface WorkersApplyRequest {
 }
 
 /**
- * The teardown's steps, in the order they run; each lands on the record as it begins and ends. The kernel's
+ * The teardown's steps (the menu contract's one list, which every surface draws), in the order they run; each lands on the record as it begins and ends. The kernel's
  * are `mount` (the file store's mount stack, before the cluster's stack, whose subnet it stands in), the
  * installer's, after the cloud's, and `files` last: the file system kept, or with `--all` destroyed. The
  * cloud's `workers` (the day-2 workers' stacks) goes before `destroy`: their instances stand in the cluster's
  * subnet and their backends in its load balancers.
  */
-export const TEARDOWN_STEPS = ['mount', 'workers', 'destroy', 'dns', 'image', 'volumes', 'stack', 'compartment', 'installer', 'files'] as const;
-export type TeardownStep = typeof TEARDOWN_STEPS[number];
+export const TEARDOWN_STEPS: typeof CLUSTER_TEARDOWN_STEPS = CLUSTER_TEARDOWN_STEPS;
+/** One of the teardown's steps. */
+export type TeardownStep = ClusterTeardownStep;
 
 /** What a teardown step is reported as: `skipped` when there was nothing of it to remove. */
 export type TeardownStepState = 'running' | 'done' | 'skipped' | 'failed';
