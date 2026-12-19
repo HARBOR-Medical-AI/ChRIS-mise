@@ -341,6 +341,23 @@ describe('building a cluster over the fakes', () => {
     expect(runner.log_read(STEPS_SOURCE, buildJob_id('trial'))).toContain('trial-cp-2 registered');
   });
 
+  it('says how far the image copy has come in the log, bounded, and keeps the count on the step while it runs', async () => {
+    record_new('trial');
+    await runner.job_start(STEPS_SOURCE, 'a', 'a', buildRun_make('trial', 'iso', deps)).finished;
+    const lines: string[] = runner.log_read(STEPS_SOURCE, 'a').split('\n')
+      .map((line: string): string => line.replace(/^\d\d:\d\d:\d\d /, '')).filter((line: string): boolean => /^iso: [\d,]+ of 1,100 MB/.test(line));
+    expect(lines[0]).toBe('iso: 0 of 1,100 MB');
+    expect(lines.at(-1)).toBe('iso: 1,100 of 1,100 MB · 5.5 MB/s');
+    // A line on each twentieth at most, the start and the end: the fake's hundred chunks never flood the log.
+    expect(lines.length).toBeLessThanOrEqual(22);
+    const record: ClusterRecord = store.record_read('trial') as ClusterRecord;
+    expect(record.steps['iso']?.progress).toEqual({ current: 1100, total: 1100, unit: 'MB' });
+    const iso = (): ClusterSummary['steps'][number] | undefined => summarySteps_map(builtCluster_read(store, 'trial') as ShownCluster, store.record_read('trial')).find((step) => step.name === 'iso');
+    expect(iso()?.progress).toBeNull();
+    store.record_update('trial', (kept: ClusterRecord): void => { kept.steps['iso'] = { ...kept.steps['iso'], state: 'running' }; });
+    expect(iso()).toMatchObject({ waiting: '1,100 of 1,100 MB · 5.5 MB/s', progress: { current: 1100, total: 1100, unit: 'MB' } });
+  });
+
   it('fails the run at the first read after the installer refuses the install, in its own words, and a build again starts it again', async () => {
     record_new('trial');
     store.record_update('trial', (record: ClusterRecord): void => { record.billingAccepted = 'now'; });
@@ -814,7 +831,7 @@ describe('building a cluster over the fakes', () => {
     expect(before).toMatchObject({ condition: 'SIZING', billing: false, origin: 'built', protected: true, gone: null, region: 'us-ashburn-1', next: 'compartment', billingStep: 'infra-apply', running: null, plan: null, verify: null, asking: null });
     expect(before.refused).toEqual({ teardown: 'protected: cluster protect trial off allows teardown' });
     expect(before.spec).toEqual(SPEC_DEFAULT);
-    expect(before.steps[0]).toEqual({ folder: '01-compartment', state: 'not done', name: 'compartment', evidence: 'not run yet', started: null, ended: null, waiting: null });
+    expect(before.steps[0]).toEqual({ folder: '01-compartment', state: 'not done', name: 'compartment', evidence: 'not run yet', started: null, ended: null, waiting: null, progress: null });
     surface.answers = ['y', 'y'];
     await cluster_run(context, ['build', 'trial']);
     store.file_write('trial', 'verify.json', JSON.stringify({ at: '2026-10-23T00:00:00.000Z', checks: [{ name: 'API', ok: true, detail: '/readyz ok', how: 'reads' }] }));

@@ -14,6 +14,7 @@
  * - `activity_derive`: what to draw, from what was heard and the time now.
  * - `elapsed_text`, `span_text`, `age_text`, `wallClock_text`: the four clock texts.
  * - `activity_segment`: the plain-text form (`running 3:12 · waiting for discovery`).
+ * - `progress_text`: how far, in words (`210 of 1,100 MB`, `42%`).
  * - `activityFromProgress_derive`, `activityFromWarmup_derive`: adapters from the wire.
  *
  * Typical usage:
@@ -157,6 +158,8 @@ export interface ActivityLook {
   readonly detail: string | null;
   /** How far, from 0 to 1, when counted; null means a pace, not a fill. */
   readonly fraction: number | null;
+  /** How far, in words (`210 of 1,100 MB`), while live or stale and counted; null otherwise. */
+  readonly count: string | null;
   /** Whether it is drawn breathing: running, waiting or retrying, and not stale. */
   readonly breathes: boolean;
   /** When it began, ISO 8601, while live or stale: what a ticking clock counts from. */
@@ -309,6 +312,23 @@ function fraction_derive(progress: ActivityProgress | null): number | null {
 }
 
 /**
+ * How far work has come, in words: a count with its total and unit, or a percent.
+ *
+ * @param progress - The progress.
+ * @returns `210 of 1,100 MB`, `41 of 79 resources`, `210 MB` when the total is not known, `42%`.
+ *
+ * @example
+ * ```ts
+ * progress_text({ current: 210, total: 1100, unit: 'MB' }); // '210 of 1,100 MB'
+ * ```
+ */
+export function progress_text(progress: ActivityProgress): string {
+  if ('percent' in progress) return `${String(Math.round(progress.percent))}%`;
+  const counted: string = progress.total === null ? progress.current.toLocaleString('en-US') : `${progress.current.toLocaleString('en-US')} of ${progress.total.toLocaleString('en-US')}`;
+  return progress.unit === null ? counted : `${counted} ${progress.unit}`;
+}
+
+/**
  * The detail line: the wait, the retry's line, or why it failed.
  *
  * @param activity - The activity.
@@ -370,6 +390,7 @@ export function activity_derive(activity: Activity, now: number, words: Activity
     at: atIso === null ? null : wallClock_text(atIso),
     detail: detail_derive(activity),
     fraction: fraction_derive(activity.progress),
+    count: (live || stale) && activity.progress !== null ? progress_text(activity.progress) : null,
     breathes: live,
     since: live || stale ? activity.since : null,
     heardAt: activity.heardAt,
