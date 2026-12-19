@@ -17,6 +17,7 @@ import type { ClusterSummary } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
 import { LINES, stepLooks_build } from './model.js';
+import { stepWord_make } from './sections.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, section_make } from '../takeover/sections.js';
 
@@ -257,12 +258,12 @@ export class TdBuildRun {
 
   private strip_make(cluster: ClusterSummary): HTMLElement {
     const strip: HTMLElement = section_make('STEPS', 'tdc-col-strip');
-    for (const look of stepLooks_build(cluster)) {
+    for (const look of stepLooks_build(cluster, this.face.inFlightFresh_is(cluster))) {
       if (look.billFrom) strip.append(el('div', 'tdc-billing-from', 'BILLING FROM HERE'));
-      const row: HTMLElement = el('div', `tdc-strip-step tdc-step-${look.tone}`);
-      row.setAttribute('aria-label', `${look.name}, ${look.word}`);
-      row.title = look.note;
-      row.append(el('span', 'tdc-strip-name', look.name), el('span', 'tdc-strip-word', look.word));
+      const row: HTMLElement = el('div', `tdc-strip-step tdc-step-${look.tone}${look.pulse ? ' tdc-step-pulse' : ''}`);
+      row.setAttribute('aria-label', `${look.name}, ${look.word}${look.waiting !== null ? `, ${look.waiting}` : ''}`);
+      row.title = look.waiting ?? look.note;
+      row.append(el('span', 'tdc-strip-name', look.name), stepWord_make(look, 'tdc-strip-word'));
       strip.append(row);
     }
     return strip;

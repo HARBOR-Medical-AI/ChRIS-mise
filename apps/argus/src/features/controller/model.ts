@@ -131,6 +131,50 @@ export interface StepLook {
   held: string | null;
   /** Whether the record says done and the tenancy holds none of what it makes. */
   unheld: boolean;
+  /** When the step in flight started, for its ticking clock; null for a step not in flight. */
+  since: string | null;
+  /** What the step in flight waits on, as it last said; null when it said nothing or is not in flight. */
+  waiting: string | null;
+  /** Whether the step is drawn in flight (breathing): its task runs it, and that was heard lately. */
+  pulse: boolean;
+}
+
+/**
+ * How long a step has been in flight, as its clock reads: `0:42`, `3:12`, `1:02:05`.
+ *
+ * @param ms - The time in flight, in milliseconds; a negative time (a clock behind the daemon's) reads as none.
+ * @returns The text.
+ *
+ * @example
+ * ```ts
+ * elapsed_text(192_000); // '3:12'
+ * elapsed_text(3_725_000); // '1:02:05'
+ * ```
+ */
+export function elapsed_text(ms: number): string {
+  const seconds: number = Math.max(0, Math.floor(ms / 1000));
+  const digits_pad = (value: number): string => String(value).padStart(2, '0');
+  const hours: number = Math.floor(seconds / 3600);
+  const minutes: number = Math.floor((seconds % 3600) / 60);
+  return hours > 0 ? `${String(hours)}:${digits_pad(minutes)}:${digits_pad(seconds % 60)}` : `${String(minutes)}:${digits_pad(seconds % 60)}`;
+}
+
+/**
+ * Whether a step is in flight: the record says it runs, and the cluster's build task, alive when read, names it.
+ *
+ * @param cluster - The cluster.
+ * @param name - The step.
+ * @returns True when the build's task runs that step.
+ *
+ * @example
+ * ```ts
+ * stepInFlight_is(cluster, 'hosts'); // true while /proc/steps/<name>-build runs hosts
+ * ```
+ */
+export function stepInFlight_is(cluster: ClusterSummary, name: string): boolean {
+  const running = cluster.running;
+  if (running === null || running === undefined || running.job.endsWith('-teardown')) return false;
+  return running.step === name && cluster.steps.some((step): boolean => (step.name ?? step.folder.replace(/^\d+-/, '')) === name && step.state === 'running');
 }
 
 /** What each step that makes something in the cluster's compartment makes, by the kinds its count names (the DNS records live in the base domain's zone, elsewhere, so the count does not attest them). */
@@ -156,28 +200,52 @@ export function stepHeld_derive(name: string, resources: Readonly<Record<string,
 }
 
 /**
- * Each step, as the grid and the strip draw it.
+ * Each step, as the grid and the strip draw it. A step is drawn RUNNING only
+ * while the build's task runs it; one the record says runs and no task does
+ * (the task died, or was stopped, mid-step) says so instead.
  *
  * @param cluster - The cluster.
+ * @param fresh - Whether the cluster was heard lately (or its task is followed): a step in flight not heard lately reads LAST HEARD RUNNING.
  * @returns The steps in build order.
+ *
+ * @example
+ * ```ts
+ * stepLooks_build(cluster, true).find((look: StepLook): boolean => look.pulse)?.name; // 'hosts'
+ * ```
  */
-export function stepLooks_build(cluster: ClusterSummary): StepLook[] {
+export function stepLooks_build(cluster: ClusterSummary, fresh: boolean = true): StepLook[] {
   return cluster.steps.map((step, index: number): StepLook => {
     const name: string = step.name ?? step.folder.replace(/^\d+-/, '');
-    const n: string = String(index + 1).padStart(2, '0');
-    const note: string = noteShort_format(step.evidence ?? '');
-    const billFrom: boolean = name === cluster.billingStep;
     const held: string | null = stepHeld_derive(name, cluster.resources);
-    const look = (word: string, tone: StepLook['tone']): StepLook => ({ n, name, word, tone, note, billFrom, held, unheld: tone === 'done' && held === 'HOLDS NONE' });
-    // Torn down whole, what a step made is gone: it was done, it does not stand.
-    if (step.state === 'done') return cluster.condition === 'GONE' ? look('WAS DONE · GONE', 'later') : look('DONE', 'done');
-    if (step.state === 'running') return look('RUNNING', 'running');
-    if (step.state === 'failed') return look('FAILED', 'failed');
-    if (step.state === 'expired') return look('EXPIRED', 'expired');
-    if (step.state === 'unknown') return look('UNKNOWN', 'unknown');
-    if (name === cluster.next) return cluster.asking !== null && cluster.asking !== undefined ? look('ASKING', 'asking') : look('NEXT', 'next');
-    return look('NOT DONE', 'later');
+    const base: StepLook = {
+      n: String(index + 1).padStart(2, '0'), name, word: '', tone: 'later', note: noteShort_format(step.evidence ?? ''),
+      billFrom: name === cluster.billingStep, held, unheld: false, since: null, waiting: null, pulse: false,
+    };
+    const [word, tone] = stepWord_derive(cluster, step, name, fresh);
+    const look: StepLook = { ...base, word, tone, unheld: tone === 'done' && held === 'HOLDS NONE' };
+    // In flight: its clock from when it started, and what it waits on, as it last said.
+    return tone === 'running' ? { ...look, since: step.started ?? cluster.running?.since ?? null, waiting: step.waiting ?? null, pulse: true } : look;
   });
+}
+
+/**
+ * A step's word and tone, from its record and whether the build's task runs it now.
+ *
+ * @param cluster - The cluster.
+ * @param step - The step as the cluster carries it.
+ * @param name - Its name.
+ * @param fresh - Whether the cluster was heard lately (or its task is followed).
+ * @returns The word and the tone.
+ */
+function stepWord_derive(cluster: ClusterSummary, step: ClusterSummary['steps'][number], name: string, fresh: boolean): [string, StepLook['tone']] {
+  // Torn down whole, what a step made is gone: it was done, it does not stand.
+  if (step.state === 'done') return cluster.condition === 'GONE' ? ['WAS DONE · GONE', 'later'] : ['DONE', 'done'];
+  // Not heard lately and not followed: what was read is said as such, never drawn as running now; no task, never RUNNING.
+  if (step.state === 'running') return !stepInFlight_is(cluster, name) ? ['NO TASK RUNS IT', 'unknown'] : fresh ? ['RUNNING', 'running'] : ['LAST HEARD RUNNING', 'unknown'];
+  const kept: Readonly<Record<string, [string, StepLook['tone']]>> = { failed: ['FAILED', 'failed'], expired: ['EXPIRED', 'expired'], unknown: ['UNKNOWN', 'unknown'] };
+  if (Object.hasOwn(kept, step.state)) return kept[step.state] as [string, StepLook['tone']];
+  if (name === cluster.next) return cluster.asking !== null && cluster.asking !== undefined ? ['ASKING', 'asking'] : ['NEXT', 'next'];
+  return ['NOT DONE', 'later'];
 }
 
 /** One teardown step as the TEARDOWN seat draws it: a block that reads STANDS until it goes, GONE once it has. */

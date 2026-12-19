@@ -23,7 +23,7 @@ import { AnsiPlainStream, type ClusterSpecModel, type ClusterSummary, type Promp
 import { TdBuildRun } from './build.js';
 import type { TdFace } from './face.js';
 import { type ControllerHooks, NEW_KEY, type TdReceipt, type TdParts } from './hooks.js';
-import { classBadge_render, conditionWhy_derive, CONTROLLER_VIEWS, duration_text, HOURS_PER_MONTH, LINES, money_text, planWords_render, readingSaid_derive, since_build, sizeCost_compute, sizeFit_compute, stepsDone_count, summary_merge, zoneShort_format, type ControllerView, type ReadingSaid, type SinceRow, type ZoneFitLook } from './model.js';
+import { classBadge_render, conditionWhy_derive, CONTROLLER_VIEWS, duration_text, elapsed_text, HOURS_PER_MONTH, LINES, money_text, planWords_render, readingSaid_derive, since_build, sizeCost_compute, sizeFit_compute, stepsDone_count, summary_merge, zoneShort_format, type ControllerView, type ReadingSaid, type SinceRow, type ZoneFitLook } from './model.js';
 import { TdSections } from './sections.js';
 import { TdSizing } from './size.js';
 import { TdTeardown } from './teardown.js';
@@ -46,6 +46,12 @@ interface OpenAsk {
 
 /** How many log lines are kept. */
 const LOG_LIMIT: number = 400;
+
+/** While a build runs and nothing follows it, the clusters are read again this often, so a step in flight is drawn from a read, not remembered. */
+const IN_FLIGHT_READ_MS: number = 60_000;
+
+/** A step in flight breathes only while its cluster was heard this lately (a read or an event), or its task is followed: older, it stands still. */
+const IN_FLIGHT_STALE_MS: number = 180_000;
 
 
 /** The view names as the gutter says them. */
@@ -80,6 +86,7 @@ export class TdController {
       get current(): TdFace['current'] { return screen.current; },
       set current(value: TdFace['current']) { screen.current = value; },
       following_is: (name: string): boolean => screen.following_is(name),
+      inFlightFresh_is: (cluster: ClusterSummary): boolean => screen.inFlightFresh_is(cluster),
       header_draw: (): void => { screen.header_draw(); },
       hold_derive: (...lines: string[]): ReadHold => screen.hold_derive(...lines),
       raise_take: (line: string): Promise<boolean> => screen.raise_take(line),
@@ -136,6 +143,14 @@ export class TdController {
   private stepLogLine: string | null = null;
   private readonly parts: TdParts;
   private ticker: ReturnType<typeof setInterval> | null = null;
+  /** The second hand: a step in flight's clock, and whether its cluster is still heard lately. */
+  private clock: ReturnType<typeof setInterval> | null = null;
+  /** When each cluster was last heard (a read or an event), by name. */
+  private readonly heardAt: Map<string, number> = new Map();
+  /** Whether the step in flight was last drawn breathing: a change redraws it. */
+  private freshDrawn: boolean | null = null;
+  /** Whether a read the clock asked for is under way. */
+  private inFlightReading: boolean = false;
 
   /**
    * Builds the controller.
@@ -218,7 +233,39 @@ export class TdController {
       const clock: HTMLElement | null = this.parts.body.querySelector('.tdc-running-clock');
       if (clock !== null) clock.textContent = this.sinceClock_text(running.since);
     }, 15_000);
+    this.clock = setInterval((): void => { this.inFlight_tick(); }, 1000);
     this.draw();
+  }
+
+  /**
+   * The second hand: every clock of a step in flight moves; a cluster not heard lately stops breathing (it is
+   * drawn again); and while a build runs with nothing following it, the clusters are read again each minute.
+   */
+  private inFlight_tick(): void {
+    this.parts.body.querySelectorAll<HTMLElement>('.tdc-elapsed').forEach((clock: HTMLElement): void => {
+      const since: string | undefined = clock.dataset['since'];
+      if (since !== undefined) clock.textContent = elapsed_text(Date.now() - Date.parse(since));
+    });
+    const cluster: ClusterSummary | null = this.cluster_get();
+    if (cluster === null || cluster.running === null || cluster.running === undefined) { this.freshDrawn = null; return; }
+    const fresh: boolean = this.inFlightFresh_is(cluster);
+    if (this.freshDrawn !== null && fresh !== this.freshDrawn) this.draw();
+    this.freshDrawn = fresh;
+    const quiet: boolean = this.busy === null && this.reading === null && !this.inFlightReading;
+    if (quiet && Date.now() - (this.heardAt.get(cluster.name) ?? 0) >= IN_FLIGHT_READ_MS) {
+      this.inFlightReading = true;
+      void this.hooks.refresh().finally((): void => { this.inFlightReading = false; });
+    }
+  }
+
+  /**
+   * Whether a cluster's step in flight may breathe: its task is followed from here, or the cluster was heard lately.
+   *
+   * @param cluster - The cluster.
+   * @returns True when what is drawn of its task is fresh.
+   */
+  private inFlightFresh_is(cluster: ClusterSummary): boolean {
+    return this.following_is(cluster.name) || Date.now() - (this.heardAt.get(cluster.name) ?? 0) < IN_FLIGHT_STALE_MS;
   }
 
   /**
@@ -233,6 +280,8 @@ export class TdController {
   public dispose(): void {
     if (this.ticker !== null) clearInterval(this.ticker);
     this.ticker = null;
+    if (this.clock !== null) clearInterval(this.clock);
+    this.clock = null;
     this.ask?.answer(null);
     this.ask = null;
   }
@@ -252,7 +301,7 @@ export class TdController {
     const was: ClusterSummary | null = this.cluster_get();
     this.opening = false;
     this.clusters.clear();
-    for (const cluster of clusters) this.clusters.set(cluster.name, cluster);
+    for (const cluster of clusters) { this.clusters.set(cluster.name, cluster); this.heardAt.set(cluster.name, Date.now()); }
     // A cluster torn down from here drops out of the read once nothing of it is left: its seat keeps it, GONE, so the
     // word that ended the task stands until another cluster is chosen or the controller is left.
     if (was !== null && was.condition === 'GONE' && !this.clusters.has(was.name)) this.clusters.set(was.name, was);
@@ -269,6 +318,7 @@ export class TdController {
   public cluster_take(shown: ClusterSummary): void {
     const was: ClusterSummary | undefined = this.clusters.get(shown.name);
     this.clusters.set(shown.name, summary_merge(was, shown));
+    this.heardAt.set(shown.name, Date.now());
     if (shown.name === this.current) this.cues_play(was ?? null, this.cluster_get());
     this.draw();
   }

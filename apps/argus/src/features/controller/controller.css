@@ -116,6 +116,24 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 .tdc-step.tdc-step-unknown { border-color: color-mix(in srgb, var(--orange) 60%, transparent); color: var(--honey); }
 .tdc-step.tdc-step-next { border-color: var(--harvestgold); color: var(--honey); }
 .tdc-step.tdc-step-billfrom { box-shadow: -0.3rem 0 0 var(--tdc-bill); }
+/* A step in flight breathes: its fill swings from the outline of a step not done to the fill of one done and back,
+   about 1.8 s a breath, so an hour's wait reads as alive across a room. The ink swings with the fill, so the words
+   read at both ends. No keyframe of the theme swings a fill and its ink together (lcars-breath swings brightness,
+   grip-breathe opacity); BUILD's pill, a flat block, breathes with lcars-breath itself. */
+@keyframes tdc-step-breathe {
+  from { background: transparent; border-color: var(--october-sunset); color: var(--orange); }
+  to { background: color-mix(in srgb, var(--harvestgold) 85%, transparent); border-color: var(--harvestgold); color: #000; }
+}
+.tdc-step.tdc-step-running.tdc-step-pulse, .tdc-strip-step.tdc-step-running.tdc-step-pulse { animation: tdc-step-breathe 0.9s ease-in-out infinite alternate; }
+.tdc-pill-running.tdc-pill-pulse { animation: lcars-breath 0.9s ease-in-out infinite alternate; }
+.tdc-pill-running:hover { animation: none; }
+.tdc-elapsed { font-variant-numeric: tabular-nums; }
+.tdc-step-waiting { font-weight: 700; }
+.tdc-glance-waiting { display: block; font-size: 0.8em; opacity: 0.85; }
+/* Motion is a preference: the step in flight stands still in RUNNING's fill; its word and clock still say it runs. */
+@media (prefers-reduced-motion: reduce) {
+  .tdc-step.tdc-step-running.tdc-step-pulse, .tdc-strip-step.tdc-step-running.tdc-step-pulse, .tdc-pill-running.tdc-pill-pulse { animation: none; }
+}
 .tdc-billing-line { font-size: 0.72rem; letter-spacing: 0.08em; color: var(--tdc-bill); border-left: 0.3rem solid var(--tdc-bill); padding-left: 0.5rem; }
 .tdc-col-strip { gap: 0.3rem; }
 .tdc-strip-step { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; border-radius: 0.9rem; border: 2px solid var(--october-sunset); color: var(--orange); padding: 0.2rem 0.7rem; font-size: 0.85rem; }
