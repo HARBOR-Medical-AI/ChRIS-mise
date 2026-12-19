@@ -404,20 +404,14 @@ export class TdSizing {
     const rebuild: string | null = cluster !== null && cluster.condition === 'GONE' ? cluster.name : null;
     const existing: boolean = cluster !== null && rebuild === null;
     this.levers_sync(cluster, rebuild);
-    const title: string = rebuild !== null ? `${rebuild.toUpperCase()} AGAIN` : existing ? `THE SPEC OF ${cluster?.name.toUpperCase()}` : 'A NEW TRUSTED DOMAIN';
-    const levers: HTMLElement = section_make(title, 'tdc-col-levers');
+    const levers: HTMLElement = section_make(this.leversTitle_derive(cluster, rebuild), 'tdc-col-levers');
     if (this.size === null || this.levers === null) {
       levers.append(this.unreadNote_make() ?? this.sizeReading_make());
       return [levers];
     }
     const spec: ClusterSpecModel = this.levers;
     const size: ClusterSizeModel = this.size;
-    levers.append(
-      ...existing ? [el('p', 'tdc-prose tdc-quiet', 'A cluster\'s spec is written once, by cluster new. These are its sizes, against the region now; + NEW sizes another.')]
-        : rebuild !== null ? [el('p', 'tdc-prose tdc-quiet', `${rebuild} was torn down. Everything is as it was: its sizes, FIPS and CUBE address. Change anything here. BUILD makes it again under the same name and mounts the file system its teardown kept.`), this.cubeHostRow_make()]
-        : [this.nameRow_make(), this.cubeHostRow_make()],
-      this.families_make(spec, size, existing),
-    );
+    levers.append(...this.leversHead_make(existing, rebuild), this.families_make(spec, size, existing));
     if (!existing) levers.append(this.zones_make(size));
     levers.append(...this.tiers_make(spec, size, existing), ...this.leverGroups_make(spec, size, existing));
     const fit: HTMLElement = section_make(`FIT · ${spec.family} PER ZONE`, 'tdc-col-fit', `FROM ${size.region} · ${this.reading !== null ? 'READING' : `READ ${this.sizeReadAt?.slice(11, 16) ?? '…'} UTC`}`);
@@ -428,41 +422,76 @@ export class TdSizing {
   }
 
   /**
+   * SIZE's title over the levers: a torn-down cluster sized again, a standing cluster's spec, or a new one.
+   *
+   * @param cluster - The cluster, or null on + NEW.
+   * @param rebuild - The torn-down cluster's name when SIZE sizes it again, else null.
+   * @returns The title.
+   */
+  private leversTitle_derive(cluster: ClusterSummary | null, rebuild: string | null): string {
+    if (rebuild !== null) return `${rebuild.toUpperCase()} AGAIN`;
+    return cluster !== null ? `THE SPEC OF ${cluster.name.toUpperCase()}` : 'A NEW TRUSTED DOMAIN';
+  }
+
+  /**
+   * What stands over the levers: a standing cluster's note, a torn-down one's with CUBE ADDRESS, or a new one's NAME and CUBE ADDRESS.
+   *
+   * @param existing - Whether the cluster stands.
+   * @param rebuild - The torn-down cluster's name when SIZE sizes it again, else null.
+   * @returns The elements.
+   */
+  private leversHead_make(existing: boolean, rebuild: string | null): HTMLElement[] {
+    if (existing) return [el('p', 'tdc-prose tdc-quiet', 'A cluster\'s spec is written once, by cluster new. These are its sizes, against the region now; + NEW sizes another.')];
+    if (rebuild !== null) return [el('p', 'tdc-prose tdc-quiet', `${rebuild} was torn down. Everything is as it was: its sizes, FIPS and CUBE address. Change anything here. BUILD makes it again under the same name and mounts the file system its teardown kept.`), this.cubeHostRow_make()];
+    return [this.nameRow_make(), this.cubeHostRow_make()];
+  }
+
+  /**
    * Copies an existing cluster's spec onto the levers when showing a standing cluster.
    *
    * @param cluster - The cluster, or null on + NEW.
    * @param rebuild - The torn-down cluster's name when SIZE sizes it again, else null.
    */
   private levers_sync(cluster: ClusterSummary | null, rebuild: string | null): void {
-    if (rebuild === null && this.rebuildOf !== null) {
-      // Off a torn-down cluster's SIZE, its name is not left as the next new one's.
-      if (this.newName === this.rebuildOf) this.newName = '';
-      this.newCubeHost = '';
-      this.rebuildOf = null;
-    }
+    if (rebuild === null) this.rebuild_leave();
     if (cluster === null) {
       // + NEW keeps a standing cluster's sizes on the levers, never its FIPS: a new cluster opens as stratus starts one.
       if (this.leversStanding && this.levers !== null && this.size !== null) this.levers.fips = this.size.start.fips;
       this.leversStanding = false;
       return;
     }
-    if (rebuild !== null) {
-      // Everything as it was (its sizes, FIPS, CUBE's host), once; then the levers move as a new cluster's.
-      if (this.rebuildOf === rebuild && this.levers !== null) return;
-      this.rebuildOf = rebuild;
-      this.newName = rebuild;
-      this.leversStanding = false;
-      if (this.size === null) { this.levers = null; return; }
-      this.levers = cluster.spec == null ? this.leversStart_make(this.size) : spec_copy(cluster.spec);
-      this.newCubeHost = cluster.cubeHost ?? '';
-      this.tier = tierKey_derive(this.levers);
-      return;
-    }
+    if (rebuild !== null) { this.leversRebuild_sync(cluster); return; }
     if (cluster.spec == null) return;
     if (this.levers === null || this.face.current !== NEW_KEY) {
       this.levers = spec_copy(cluster.spec);
       this.leversStanding = true;
     }
+  }
+
+  /**
+   * Off a torn-down cluster's SIZE: its name and CUBE address are not left as the next new cluster's.
+   */
+  private rebuild_leave(): void {
+    if (this.rebuildOf === null) return;
+    if (this.newName === this.rebuildOf) this.newName = '';
+    this.newCubeHost = '';
+    this.rebuildOf = null;
+  }
+
+  /**
+   * A torn-down cluster's SIZE: everything as it was (its sizes, FIPS, CUBE's host), once; then the levers move as a new cluster's.
+   *
+   * @param cluster - The torn-down cluster.
+   */
+  private leversRebuild_sync(cluster: ClusterSummary): void {
+    if (this.rebuildOf === cluster.name && this.levers !== null) return;
+    this.rebuildOf = cluster.name;
+    this.newName = cluster.name;
+    this.leversStanding = false;
+    if (this.size === null) { this.levers = null; return; }
+    this.levers = cluster.spec == null ? this.leversStart_make(this.size) : spec_copy(cluster.spec);
+    this.newCubeHost = cluster.cubeHost ?? '';
+    this.tier = tierKey_derive(this.levers);
   }
 
   /**

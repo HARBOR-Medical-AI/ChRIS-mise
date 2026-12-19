@@ -167,26 +167,75 @@ export async function clusterNew_run(context: BuildCommandContext, name: string,
   if (kept !== null && kept.gone === undefined) return clusterNew_replay(context, kept, options);
   const region: string | null = context.region();
   if (region === null) return envelope_error('', undefined, 'cluster new: not connected\n');
-  // The zone is found where it lives (D14): named, it must be one the tenancy holds; unnamed, the tenancy's only one.
-  const zones: string[] = await dnsZones_read(context, region);
-  const named: string | undefined = options.get('--base-domain');
-  if (named !== undefined && zones.length > 0 && !zones.includes(named)) return envelope_error('', undefined, `cluster new: --base-domain ${named}: no such zone in the tenancy (${zones.join(', ')})\n`);
-  const baseDomain: string | null = named ?? baseDomain_default(context, zones);
-  if (baseDomain === null) {
-    const why: string = zones.length === 0 ? 'the tenancy has no DNS zone' : `the tenancy has ${zones.length}: ${zones.join(', ')}`;
-    return envelope_error('', undefined, `cluster new: --base-domain <zone> is needed: the DNS zone for the cluster's names (${why})\n`);
-  }
+  const zone: ZoneFound | ZoneRefused = await baseDomain_resolve(context, region, options.get('--base-domain'));
+  if ('error' in zone) return envelope_error('', undefined, `cluster new: ${zone.error}\n`);
   const sized = specOptions_apply(SPEC_DEFAULT, sizingOptions_pick(options));
-  const compartmentId: string | undefined = options.get('--compartment');
   if ('error' in sized) return envelope_error('', undefined, `cluster new: ${sized.error}\n`);
-  // A torn-down cluster starts over under its name: a new record and spec, its kept file system carried so the rebuild mounts it again.
+  return clusterNew_write(context, { name, region, baseDomain: zone.baseDomain, compartmentId: options.get('--compartment') }, sized.spec, kept);
+}
+
+/** A zone found for a new cluster's names. */
+interface ZoneFound {
+  /** The zone. */
+  readonly baseDomain: string;
+}
+
+/** Why no zone was found for a new cluster's names. */
+interface ZoneRefused {
+  /** Why, in the line's words. */
+  readonly error: string;
+}
+
+/**
+ * The DNS zone a new cluster's names go under, found where it lives (D14):
+ * named, it must be one the tenancy holds; unnamed, the tenancy's only one.
+ *
+ * @param context - The session.
+ * @param region - The region.
+ * @param named - The zone the line names, or undefined.
+ * @returns The zone, or why none is.
+ */
+async function baseDomain_resolve(context: BuildCommandContext, region: string, named: string | undefined): Promise<ZoneFound | ZoneRefused> {
+  const zones: string[] = await dnsZones_read(context, region);
+  if (named !== undefined && zones.length > 0 && !zones.includes(named)) return { error: `--base-domain ${named}: no such zone in the tenancy (${zones.join(', ')})` };
+  const baseDomain: string | null = named ?? baseDomain_default(context, zones);
+  if (baseDomain !== null) return { baseDomain };
+  const why: string = zones.length === 0 ? 'the tenancy has no DNS zone' : `the tenancy has ${zones.length}: ${zones.join(', ')}`;
+  return { error: `--base-domain <zone> is needed: the DNS zone for the cluster's names (${why})` };
+}
+
+/** Where a new cluster is made: its name, region, zone and the compartment a line names. */
+interface ClusterPlace {
+  /** The cluster's name. */
+  readonly name: string;
+  /** The region it is built in. */
+  readonly region: string;
+  /** The DNS zone its names go under. */
+  readonly baseDomain: string;
+  /** The compartment the line names, or undefined for its own. */
+  readonly compartmentId: string | undefined;
+}
+
+/**
+ * Writes a new cluster's record and spec; a torn-down cluster starts over
+ * under its name, a new record and spec, its kept file system carried so the
+ * rebuild mounts it again.
+ *
+ * @param context - The session.
+ * @param place - Where it is made.
+ * @param spec - Its spec.
+ * @param kept - The torn-down cluster's record, or null for a new name.
+ * @returns The envelope.
+ */
+function clusterNew_write(context: BuildCommandContext, place: ClusterPlace, spec: ClusterSpec, kept: ClusterRecord | null): CommandEnvelope {
+  const { name, region, baseDomain, compartmentId } = place;
   const ids: Record<string, string> = kept === null ? {} : filesIds_carry(kept);
   const record: ClusterRecord = { name, created: new Date().toISOString(), region, baseDomain, steps: {}, ids, protected: true, ...(compartmentId !== undefined ? { compartmentId } : {}) };
-  const last: string | null = kept === null ? null : context.store.record_renew(record, sized.spec);
-  if (kept === null) context.store.create(record, sized.spec);
+  const last: string | null = kept === null ? null : context.store.record_renew(record, spec);
+  if (kept === null) context.store.create(record, spec);
   const lines: string[] = [
     `${chalk.bold(name)}  ${name}.${baseDomain}  spec written: ${context.store.folder_derive(name)}/state.json`,
-    `  ${spec_line(sized.spec)}`,
+    `  ${spec_line(spec)}`,
     ...last === null ? [] : [chalk.gray(`Started over: ${name} was torn down; its last state is kept in ${last}${Object.hasOwn(ids, 'fileSystemId') ? `, and the build mounts its kept file system ${ids['fileSystemId'] ?? ''} again` : ''}.`)],
     chalk.gray(`Nothing is made in the tenancy until cluster build ${name}; cluster plan ${name} says what it takes and costs.`),
   ];
