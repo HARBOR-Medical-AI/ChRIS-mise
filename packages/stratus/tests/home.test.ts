@@ -128,10 +128,10 @@ describe('the session\'s home', () => {
 
   it('refuses a write outside scripts/ as read-only, in the words of what changes it', async () => {
     const files = made.backend.files!;
-    await expect(files.write!('/home/rudolph/vms/store', Buffer.from('x'))).rejects.toThrow('cannot write /home/rudolph/vms/store: ~/vms holds this host\'s records, read-only here: a record changes through vm');
-    await expect(files.write!('/home/rudolph/clusters/new', Buffer.from('x'))).rejects.toThrow('a record changes through cluster');
-    await expect(files.write!('/home/rudolph/chris', Buffer.from('x'))).rejects.toThrow('a record changes through chris deploy');
-    await expect(files.write!('/home/rudolph/notes.txt', Buffer.from('x'))).rejects.toThrow('a script is written under ~/scripts/');
+    await expect(files.write!('/home/rudolph/vms/store', Buffer.from('x'))).rejects.toThrow('cannot write /home/rudolph/vms/store: ~/vms is read-only (it holds this host\'s records): change them with vm');
+    await expect(files.write!('/home/rudolph/clusters/new', Buffer.from('x'))).rejects.toThrow('change them with cluster');
+    await expect(files.write!('/home/rudolph/chris', Buffer.from('x'))).rejects.toThrow('change them with chris deploy');
+    await expect(files.write!('/home/rudolph/notes.txt', Buffer.from('x'))).rejects.toThrow('write scripts under ~/scripts/');
     await expect(files.write!('/home/someone/notes.txt', Buffer.from('x'))).rejects.toThrow('read-only');
     const written = await made.backend.vfs!.dispatcher.write('/home/rudolph/vms/store', 'x');
     expect(written.ok === false && written.errno).toBe('EROFS');

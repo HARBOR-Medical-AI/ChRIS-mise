@@ -24,8 +24,8 @@ import { pairs_make, section_make } from '../takeover/sections.js';
 import { lockWhere_text } from '../takeover/tier.js';
 
 const TEARDOWN_PARTS = [
-  ['machine', 'the machine', 'its instance, boot disk and security group, and the data volume\'s attachment: TEARDOWN'],
-  ['data', 'its data', 'the volume, its backups and the reserved address: TEARDOWN · ALL only; a TEARDOWN keeps them so a build brings the machine back over them'],
+  ['machine', 'the machine', 'instance, boot disk, security group and the data volume\'s attachment: removed by TEARDOWN'],
+  ['data', 'its data', 'volume, backups and reserved address: removed only by TEARDOWN · ALL; TEARDOWN keeps them, so the next build reuses them'],
 ] as const;
 
 const TEARDOWN_STATE_LOOKS: ReadonlyMap<string, { /** The step's CSS tone. */ tone: string; /** The step's display word. */ word: string }> = new Map([
@@ -77,11 +77,11 @@ export class VmTeardown {
       }, (): void => undefined);
     }
     const rate = this.teardownCost.rate;
-    if (rate === null) return el('p', 'tdc-prose tdc-quiet', 'reading what it bills: vm cost');
+    if (rate === null) return el('p', 'tdc-prose tdc-quiet', 'reading the cost: vm cost');
     const month = (hourly: number): string => `${money_text(hourly * HOURS_PER_MONTH, rate.currency)} A MONTH`;
     // The machine gone, only its kept data bills: TEARDOWN · ALL stops that, and nothing else is left to stop.
-    if (!machineStands) return pairs_make([['BILLS NOW', `${month(rate.dataHour)} · its data, backups and address, kept`], ['TEARDOWN · ALL STOPS', month(rate.dataHour)]]);
-    return pairs_make([['TEARDOWN STOPS', `${month(rate.machineHour)} · the machine`], ['STILL BILLS', `${month(rate.dataHour)} · its data, backups and address, kept`], ['TEARDOWN · ALL STOPS', month(rate.machineHour + rate.dataHour)]]);
+    if (!machineStands) return pairs_make([['BILLS NOW', `${month(rate.dataHour)} · the kept data, backups and address`], ['TEARDOWN · ALL STOPS', month(rate.dataHour)]]);
+    return pairs_make([['TEARDOWN STOPS', `${month(rate.machineHour)} · the machine`], ['STILL BILLS', `${month(rate.dataHour)} · the kept data, backups and address`], ['TEARDOWN · ALL STOPS', month(rate.machineHour + rate.dataHour)]]);
   }
 
   /**
@@ -95,10 +95,10 @@ export class VmTeardown {
   public teardown_make(): HTMLElement[] {
     const row: VmStatusRow | null = this.face.vmRow_get();
     const name: string = this.face.vm;
-    const goes: HTMLElement = section_make('WHAT GOES · IN THIS ORDER', 'ss-col-form', 'ONLY WHAT THIS MACHINE MADE · AS THE TENANCY ANSWERS');
+    const goes: HTMLElement = section_make('WHAT GOES · IN THIS ORDER', 'ss-col-form', 'ONLY WHAT THIS MACHINE CREATED · AS READ FROM THE TENANCY');
     goes.append(this.teardownStrip_make(row));
     const { machineStands, dataStands } = this.standsFlags_derive(row);
-    const guard: HTMLElement = section_make('THE GUARD', 'ss-col-side');
+    const guard: HTMLElement = section_make('PROTECTION', 'ss-col-side');
     if (row !== null && !machineStands && !dataStands) {
       guard.append(this.nothingStands_make(name, row));
       return [goes, guard];
@@ -139,11 +139,11 @@ export class VmTeardown {
     const there: boolean | null = stands === null ? null : part === 'machine' ? stands.vcpu !== null : stands.data !== null;
     const acting: boolean = step?.state === 'running' || step?.state === 'failed';
     const state: string = this.partState_derive(step, there, acting);
-    const look = TEARDOWN_STATE_LOOKS.get(state) ?? { tone: 'stands', word: 'STANDS' };
+    const look = TEARDOWN_STATE_LOOKS.get(state) ?? { tone: 'stands', word: 'EXISTS' };
     const block: HTMLElement = el('div', `tdc-strip-step tdc-teardown-step tdc-step-${look.tone}`);
     block.setAttribute('aria-label', `${what}, ${look.word}`);
     const at: string = acting || stands === null
-      ? (step?.ended != null ? ` · ${step.ended.slice(11, 16)}` : ' · THIS HOST\'S RECORD')
+      ? (step?.ended != null ? ` · ${step.ended.slice(11, 16)}` : ' · FROM THIS HOST\'S RECORD')
       : ` · READ ${stands.at.slice(11, 16)}`;
     block.append(el('span', 'tdc-strip-name', what), el('span', 'tdc-teardown-how', step?.note ?? how), el('span', 'tdc-strip-word', `${look.word}${at}`));
     return block;
@@ -186,10 +186,10 @@ export class VmTeardown {
    */
   private nothingStands_make(name: string, row: VmStatusRow): HTMLElement {
     const none: HTMLElement = el('div', 'tdc-note tdc-note-found');
-    const readAt: string = row.stands != null ? `, as read ${row.stands.at.slice(11, 16)} UTC` : '';
+    const readAt: string = row.stands != null ? ` (read ${row.stands.at.slice(11, 16)} UTC)` : '';
     none.append(
-      el('span', 'tdc-note-title', 'NOTHING OF IT STANDS'),
-      el('span', 'tdc-prose', `The tenancy holds nothing of ${name}${readAt}: nothing to tear down, nothing bills. BUILD on SIZE builds it again, empty.`),
+      el('span', 'tdc-note-title', 'NOTHING LEFT'),
+      el('span', 'tdc-prose', `Nothing of ${name} is left in the tenancy${readAt}. There is nothing to tear down and nothing bills. BUILD on SIZE builds it again, empty.`),
     );
     return none;
   }
@@ -204,9 +204,9 @@ export class VmTeardown {
    */
   private teardownLock_make(name: string, row: VmStatusRow | null, machineStands: boolean): HTMLElement {
     const locked: boolean = row === null || row.protected;
-    const title: string = row === null ? 'NOT KEPT HERE' : row.protected ? 'PROTECTED' : 'UNLOCKED';
+    const title: string = row === null ? 'NO RECORD HERE' : row.protected ? 'PROTECTED' : 'UNPROTECTED';
     const lock: HTMLElement = el('div', `tdc-note ${locked ? 'tdc-note-locked' : 'tdc-note-refused'}`);
-    lock.append(el('span', 'tdc-note-title', title), el('span', 'tdc-prose', this.lockProse_text(row, machineStands)));
+    lock.append(el('span', 'tdc-note-title', title), el('span', 'tdc-prose', this.lockProse_text(name, row, machineStands)));
     const where: string | null = lockWhere_text(row?.lock);
     if (where !== null) lock.append(el('span', 'tdc-prose tdc-quiet ss-lock-where', where.toUpperCase()));
     lock.append(this.lockCommands_make(name, row, machineStands));
@@ -216,18 +216,19 @@ export class VmTeardown {
   /**
    * Explains the current protection state and what TEARDOWN or TEARDOWN · ALL will do.
    *
+   * @param name - The VM name.
    * @param row - The machine status row, or null.
    * @param machineStands - Whether the machine instance stands.
    * @returns The explanation prose.
    */
-  private lockProse_text(row: VmStatusRow | null, machineStands: boolean): string {
-    if (row === null) return 'The host keeps no record of this machine yet: declare and build it first.';
+  private lockProse_text(name: string, row: VmStatusRow | null, machineStands: boolean): string {
+    if (row === null) return 'This host has no record of this machine yet. Declare and build it first.';
     if (row.protected) {
-      return 'A machine is born protected. Lifting the lock is a line of its own, so no single slip removes it: PROTECT · OFF writes the lock off in the tenancy and removes nothing; TEARDOWN then asks first, with what goes and what still bills.';
+      return `Protected: every machine starts protected. Teardown is blocked until you unprotect it with UNPROTECT (\`vm protect ${name} off\`), which removes nothing. TEARDOWN then asks first and shows what goes and what still bills.`;
     }
     return machineStands
-      ? 'The lock is off. TEARDOWN asks first, with what goes and what still bills; TEARDOWN · ALL asks for the name typed back. PROTECT · ON writes the lock on in the tenancy: teardown refuses until it is lifted.'
-      : 'The lock is off. The machine is gone; its data stands. TEARDOWN · ALL takes the data too, asking for the name typed back.';
+      ? `Unprotected. TEARDOWN asks first and shows what goes and what still bills; TEARDOWN · ALL also asks you to type the machine's name to confirm. PROTECT (\`vm protect ${name} on\`) blocks teardown again.`
+      : 'Unprotected. The machine is gone but its data is still there. TEARDOWN · ALL removes the data too, and asks you to type the machine\'s name to confirm.';
   }
 
   /**
@@ -243,7 +244,7 @@ export class VmTeardown {
     if (row === null) return commands;
     // loop: vm-protect
     if (row.protected) {
-      commands.append(this.face.rows.linePill_make('PROTECT · OFF', `vm protect ${name} off`, TEARDOWN_KEY, 'quiet'));
+      commands.append(this.face.rows.linePill_make('UNPROTECT', `vm protect ${name} off`, TEARDOWN_KEY, 'quiet'));
       return commands;
     }
     // loop: vm-teardown
@@ -252,7 +253,7 @@ export class VmTeardown {
     const all: HTMLButtonElement = this.face.rows.linePill_make('TEARDOWN · ALL', `vm teardown ${name} --all`, TEARDOWN_KEY, 'destroy');
     all.classList.add('ss-pill-redder');
     // loop: vm-protect
-    commands.append(this.face.rows.linePill_make('PROTECT · ON', `vm protect ${name} on`, TEARDOWN_KEY, 'quiet'), el('span', 'tdc-flex'), ...(machineStands ? [machine] : []), all);
+    commands.append(this.face.rows.linePill_make('PROTECT', `vm protect ${name} on`, TEARDOWN_KEY, 'quiet'), el('span', 'tdc-flex'), ...(machineStands ? [machine] : []), all);
     return commands;
   }
 }

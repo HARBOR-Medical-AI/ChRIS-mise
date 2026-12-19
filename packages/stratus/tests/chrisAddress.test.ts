@@ -96,9 +96,9 @@ describe('CUBE\'s public address', () => {
 
   it('says the CNAME a name outside the zone needs, and the A record an apex needs instead', () => {
     expect(cubeRecord_words('blt.chrisproject.org', address_make())).toEqual([
-      'blt.chrisproject.org lies outside the cluster\'s zone oci.chrisproject.org: stratus writes no record there. Add this one where chrisproject.org is served:',
+      'blt.chrisproject.org is outside the cluster\'s zone oci.chrisproject.org, so stratus cannot write its record. Add this record at the DNS host for chrisproject.org:',
       `  blt.chrisproject.org.  CNAME  cube.${APPS}.`,
-      `(a CNAME, since blt.chrisproject.org lies below its zone's apex; at an apex it would be A ${APPS_IP} instead)`,
+      `(a CNAME, because blt.chrisproject.org is below its zone's apex; at an apex it would be A ${APPS_IP} instead)`,
     ]);
     expect(cubeRecord_words('chrisproject.org', address_make())[1]).toBe(`  chrisproject.org.  A  ${APPS_IP}`);
   });
@@ -119,7 +119,7 @@ describe('CUBE\'s public address', () => {
       acme: { email: 'ops@example.org', issuer: 'staging' },
       addresses_resolve: async (name: string): Promise<string[]> => (name === 'blt.chrisproject.org' && reads++ < 2 ? [] : [APPS_IP]),
     });
-    expect(await cubeDns_ensure(call_make('blt.chrisproject.org', address))).toBe('blt.chrisproject.org outside oci.chrisproject.org, its record the operator\'s');
+    expect(await cubeDns_ensure(call_make('blt.chrisproject.org', address))).toBe('blt.chrisproject.org outside oci.chrisproject.org: you manage its record');
     expect(written).toEqual([]);
     expect(log).toContain(`  blt.chrisproject.org.  CNAME  cube.${APPS}.`);
     expect(log.some((line: string): boolean => line.startsWith('blt.chrisproject.org does not resolve yet: waiting'))).toBe(true);
@@ -129,12 +129,12 @@ describe('CUBE\'s public address', () => {
   it('says plainly, and stops, when the name never resolves to the cluster before a certificate', async () => {
     answers.set('blt.chrisproject.org', ['198.51.100.7']);
     const address: CubeAddress = address_make({ acme: { email: 'ops@example.org', issuer: 'production' } });
-    await expect(cubeDns_ensure(call_make('blt.chrisproject.org', address))).rejects.toThrow(`blt.chrisproject.org resolves to 198.51.100.7, not the cluster's ${APPS_IP} after 0 minutes; Let's Encrypt needs it to: add the record, then deploy again`);
+    await expect(cubeDns_ensure(call_make('blt.chrisproject.org', address))).rejects.toThrow(`blt.chrisproject.org resolves to 198.51.100.7, not the cluster's ${APPS_IP} after 0 minutes, and Let's Encrypt needs it to: add the record, then deploy again`);
   });
 
   it('reads public DNS once without a certificate, and goes on', async () => {
-    expect(await cubeDns_ensure(call_make('blt.chrisproject.org', address_make()))).toBe('blt.chrisproject.org outside oci.chrisproject.org, its record the operator\'s; not resolving yet');
-    expect(log).toContain('blt.chrisproject.org does not resolve yet: CUBE answers there once it does');
+    expect(await cubeDns_ensure(call_make('blt.chrisproject.org', address_make()))).toBe('blt.chrisproject.org outside oci.chrisproject.org: you manage its record; not resolving yet');
+    expect(log).toContain('blt.chrisproject.org does not resolve yet: CUBE will answer there once it does');
   });
 
   it('subscribes to the cert-manager Operator for Red Hat OpenShift as Red Hat\'s CLI procedure does', () => {
@@ -168,7 +168,7 @@ describe('CUBE\'s public address', () => {
     answers.set('blt.chrisproject.org', [APPS_IP]);
     const acme = { email: 'ops@example.org', issuer: 'staging' } as const;
     const note: string = await cubeAddress_ensure(call_make('blt.chrisproject.org', address_make({ acme }), kube));
-    expect(note).toBe('blt.chrisproject.org outside oci.chrisproject.org, its record the operator\'s; a Let\'s Encrypt staging certificate for blt.chrisproject.org in secret cube-tls');
+    expect(note).toBe('blt.chrisproject.org outside oci.chrisproject.org: you manage its record; a Let\'s Encrypt staging certificate for blt.chrisproject.org in secret cube-tls');
     expect(kube.made).toEqual([
       '/apis/project.openshift.io/v1/projectrequests',
       '/apis/operators.coreos.com/v1/namespaces/cert-manager-operator/operatorgroups',
@@ -189,7 +189,7 @@ describe('CUBE\'s public address', () => {
   it('says why when cert-manager never answers, or the certificate is never issued', async () => {
     const quiet: MemoryKube = new MemoryKube();
     quiet.objects.set('/api/v1/namespaces/cert-manager-operator', {});
-    await expect(certManager_ensure(quiet, WAITS, (line: string): void => { log.push(line); }, new AbortController().signal)).rejects.toThrow('cert-manager did not answer after 0 minutes (oc get csv -n cert-manager-operator says why)');
+    await expect(certManager_ensure(quiet, WAITS, (line: string): void => { log.push(line); }, new AbortController().signal)).rejects.toThrow('cert-manager did not start within 0 minutes (oc get csv -n cert-manager-operator shows why)');
     const stuck: MemoryKube = new MemoryKube();
     certManager_answer(stuck);
     stuck.objects.set('/api/v1/namespaces/chris', {});

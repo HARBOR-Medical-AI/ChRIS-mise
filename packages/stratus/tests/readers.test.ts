@@ -132,7 +132,7 @@ describe('keeps in the tenancy', () => {
     const keep = { vm: 'store', ssh: { privateKey: 'PRIVATE-KEY', publicKey: 'ssh-ed25519 AAAA' }, chris: { record: { profile: 'minimal', compute: 'host', host: null, url: 'u', deployed: 'd' }, secrets: { djangoKey: 'd', postgresPassword: 'p', pfconSecretKey: 's', pfconPassword: 'f', adminPassword: 'a' } }, lock: { protected: false, at: '2026-12-01T00:00:00Z' } };
     expect((await vmKept_read(vault(JSON.stringify(keep)), 'store', 'r'))?.ssh?.publicKey).toBe('ssh-ed25519 AAAA');
     const bad = vmKept_read(vault(JSON.stringify({ ...keep, chris: { ...keep.chris, secrets: { djangoKey: 'd' } } })), 'store', 'r');
-    await expect(bad).rejects.toThrow("mise-vm-store: the tenancy's secret is not a VM's keep");
+    await expect(bad).rejects.toThrow("mise-vm-store: the tenancy's secret is not a VM record");
     await expect(vmKept_read(vault(JSON.stringify({ ...keep, ssh: { privateKey: 3, publicKey: 'p' } })), 'store', 'r')).rejects.not.toThrow('PRIVATE-KEY');
   });
 });

@@ -107,12 +107,12 @@ describe('the TD controller screen', () => {
     expect(button_named(controller.root, 'PLAN')?.disabled).toBe(false);
     expect(button_named(controller.root, 'VERIFY')?.disabled).toBe(false);
     controller.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="teardown"]')?.click();
-    expect(button_named(controller.root, 'TEAR DOWN · REFUSED')?.title).toContain('no door to check a password at');
+    expect(button_named(controller.root, 'TEAR DOWN · REFUSED')?.title).toContain('cannot check a password');
     // Setting the lock is kept in the tenancy, which READ would keep on this host alone: held too.
-    expect(button_named(controller.root, 'LOCK AGAIN · REFUSED')?.disabled).toBe(true);
+    expect(button_named(controller.root, 'PROTECT · REFUSED')?.disabled).toBe(true);
     // Where the lock is kept, and when it was set: this host's alone says how the tenancy comes to keep it.
     controller.cluster_take(cluster_make('quay', { protected: false, refused: {}, lock: { at: '2026-11-05T14:02:00.000Z', kept: false } }));
-    expect(controller.root.querySelector('.ss-lock-where')?.textContent).toBe('THIS HOST ONLY · SET 2026-11-05 14:02 UTC: A MANAGE SESSION KEEPS IT IN THE TENANCY');
+    expect(controller.root.querySelector('.ss-lock-where')?.textContent).toBe('THIS HOST ONLY · SET 2026-11-05 14:02 UTC (A MANAGE SESSION SAVES IT TO THE TENANCY)');
     // A found cluster's ADOPT is held the same way, by the kernel's reason when it carries one.
     controller.clusters_take([cluster_make('harbor', { origin: 'found', condition: 'UP', billing: true, protected: true, refused: { adopt: 'entered as READ; MANAGE asks your password once' } })]);
     controller.cluster_choose('harbor');
@@ -168,13 +168,13 @@ describe('the TD controller screen', () => {
     const body: HTMLElement = controller.root.querySelector('.tdc-body') as HTMLElement;
     const blocks = (): string[] => [...body.querySelectorAll('.tdc-teardown-step')].map((block: Element): string => `${block.querySelector('.tdc-strip-word')?.textContent}[${[...block.classList].find((name: string): boolean => name.startsWith('tdc-step-'))}]`);
     // Before: every removal stands; what the compartment's count reads says it was not read, the rest that the line counts it.
-    expect(blocks()).toEqual(['destroy', 'dns', 'image', 'volumes', 'stack', 'compartment', 'installer'].map((name: string): string => `NOT COUNTED · ${['destroy', 'stack', 'compartment'].includes(name) ? 'NOT READ' : 'THE LINE COUNTS IT AS IT RUNS'}[tdc-step-stands]`));
+    expect(blocks()).toEqual(['destroy', 'dns', 'image', 'volumes', 'stack', 'compartment', 'installer'].map((name: string): string => `NOT COUNTED · ${['destroy', 'stack', 'compartment'].includes(name) ? 'NOT READ' : 'CHECKED WHEN TEARDOWN RUNS'}[tdc-step-stands]`));
     const steps = (states: Record<string, string>): NonNullable<ClusterSummary['teardown']> => ({ started: '2026-11-03T14:54:55.990Z', steps: ['destroy', 'dns', 'image', 'volumes', 'stack', 'compartment', 'installer'].map((name: string) => ({ name, state: states[name] ?? 'not done', started: null, ended: states[name] === 'done' ? '2026-11-03T15:06:27.000Z' : null, note: states[name] === 'done' ? 'went' : null })) });
     controller.cluster_take({ ...cluster_make('quay', { condition: 'TEARING DOWN', protected: false, refused: {}, running: { job: 'quay-teardown', step: 'teardown', since: '2026-11-03T14:54:55.990Z' }, teardown: steps({ destroy: 'done', dns: 'running' }) }), cost: undefined });
     expect(controller.root.querySelector('.tdc-condition-name')?.textContent).toBe('TEARING DOWN');
     expect(controller.root.querySelector('.tdc-condition-why')?.textContent).toContain('BEING TORN DOWN');
     // Under way: the kernel's steps as blocks, in its order, each where it stands.
-    expect(blocks()).toEqual(['GONE · 15:06[tdc-step-gone]', 'GOING[tdc-step-going]', ...['image', 'volumes', 'stack', 'compartment', 'installer'].map((name: string): string => `NOT COUNTED · ${['stack', 'compartment'].includes(name) ? 'NOT READ' : 'THE LINE COUNTS IT AS IT RUNS'}[tdc-step-stands]`)]);
+    expect(blocks()).toEqual(['GONE · 15:06[tdc-step-gone]', 'GOING[tdc-step-going]', ...['image', 'volumes', 'stack', 'compartment', 'installer'].map((name: string): string => `NOT COUNTED · ${['stack', 'compartment'].includes(name) ? 'NOT READ' : 'CHECKED WHEN TEARDOWN RUNS'}[tdc-step-stands]`)]);
     expect(body.querySelector('.tdc-running .tdc-section-title, .tdc-running h3, .tdc-running')?.textContent).toContain('RUNNING · TEARDOWN');
     expect(body.querySelector('.tdc-running-clock')?.textContent).toMatch(/^14:54 · /);
     // KILL asks in place: the first press says what stopping part way leaves; KEEP IT RUNNING disarms it; the second press sends.
@@ -196,9 +196,9 @@ describe('the TD controller screen', () => {
     // Stopped part way (killed, or the daemon gone): PARTLY TORN, what went GONE on the left, TEAR DOWN resumes.
     controller.cluster_take({ ...cluster_make('quay', { condition: 'PARTLY TORN', protected: false, refused: { build: 'torn down part way: cluster teardown quay finishes it' }, teardown: steps({ destroy: 'done', dns: 'failed' }) }), cost: undefined });
     expect(controller.root.querySelector('.tdc-condition-name')?.textContent).toBe('PARTLY TORN');
-    expect(blocks()).toEqual(['GONE · 15:06[tdc-step-gone]', 'FAILED[tdc-step-failed]', ...['image', 'volumes', 'stack', 'compartment', 'installer'].map((name: string): string => `NOT COUNTED · ${['stack', 'compartment'].includes(name) ? 'NOT READ' : 'THE LINE COUNTS IT AS IT RUNS'}[tdc-step-stands]`)]);
+    expect(blocks()).toEqual(['GONE · 15:06[tdc-step-gone]', 'FAILED[tdc-step-failed]', ...['image', 'volumes', 'stack', 'compartment', 'installer'].map((name: string): string => `NOT COUNTED · ${['stack', 'compartment'].includes(name) ? 'NOT READ' : 'CHECKED WHEN TEARDOWN RUNS'}[tdc-step-stands]`)]);
     expect(body.querySelector('.tdc-note-title')?.textContent).toBe('STOPPED PART WAY');
-    expect(body.querySelector('.tdc-note .tdc-prose')?.textContent).toContain('resumes at the DNS records');
+    expect(body.querySelector('.tdc-note .tdc-prose')?.textContent).toContain('continues from the DNS records');
     expect(button_named(body, 'TEAR DOWN')).toBeDefined();
     // It ends: GONE, said in the log with a cue, and the seat says TORN DOWN with when; every block gone or nothing.
     controller.cluster_take({ ...cluster_make('quay', { condition: 'GONE', gone: '2026-11-03T15:20:00.000Z', refused: { build: 'torn down', teardown: 'already torn down' }, teardown: steps({ destroy: 'done', dns: 'done', image: 'skipped', volumes: 'done', stack: 'done', compartment: 'done', installer: 'skipped' }) }), cost: undefined });
@@ -213,7 +213,7 @@ describe('the TD controller screen', () => {
     expect(controller.root.querySelector('.tdc-condition-name')?.textContent).toBe('GONE');
     expect(controller.root.querySelector('.tdc-body .tdc-note-title')?.textContent).toBe('TORN DOWN');
     // Torn down, the build's count is history, never drawn as standing.
-    expect([...controller.root.querySelectorAll('.tdc-chip')].map((chip) => chip.textContent).find((text) => /OF \d+ DONE/.test(text ?? ''))).toMatch(/^WAS \d+ OF \d+ DONE · ALL GONE$/);
+    expect([...controller.root.querySelectorAll('.tdc-chip')].map((chip) => chip.textContent).find((text) => /OF \d+ DONE/.test(text ?? ''))).toMatch(/^WAS \d+ OF \d+ DONE · ALL REMOVED$/);
     controller.dispose();
     controller.root.remove();
   });
@@ -319,7 +319,7 @@ describe('the TD controller screen', () => {
     expect(controller.root.querySelector('.tdc-chip-class')?.textContent).toBe('FOUND · NOTHING LEFT');
     expect(controller.root.querySelector('.tdc-lock')).toBeNull();
     expect(controller.root.querySelector('.tdc-condition-why')?.textContent).toBe('TORN DOWN · NOTHING BILLED');
-    expect(controller.root.querySelector('.tdc-note-found')?.textContent).toContain('its compartment (holding 1 buckets)');
+    expect(controller.root.querySelector('.tdc-note-found')?.textContent).toContain('its compartment (with 1 buckets)');
     expect(button_named(controller.root, 'ADOPT')).toBeUndefined();
     controller.view_show('teardown');
     expect(controller.root.querySelector('.tdc-lock')).toBeNull();
@@ -337,7 +337,7 @@ describe('the TD controller screen', () => {
     controller.view_show('teardown');
     expect(controller.root.querySelector('.tdc-lock')?.textContent).toBe('PROTECTED');
     expect(button_named(controller.root, 'TEAR DOWN')).toBeUndefined();
-    button_named(controller.root, 'LIFT THE LOCK')?.click();
+    button_named(controller.root, 'UNPROTECT')?.click();
     await flush();
     expect(sent).toEqual(['cluster protect quay off']);
     controller.clusters_take([cluster_make('quay', { protected: false, refused: {} })]);
@@ -401,7 +401,7 @@ describe('the TD controller screen', () => {
     expect(controller.root.querySelector('.tdc-head-condition .tdc-mode')?.getAttribute('title')).toContain('asks your password first');
     const away: HTMLElement | null = controller.root.querySelector('.takeover-mode-away .tdc-mode');
     expect(away?.dataset['condition']).toBe('READ');
-    expect(away?.title).toBe('entered as READ, so nothing outside this host changes; a control that would act asks your password first, then this session is MANAGE');
+    expect(away?.title).toBe('entered as READ, so nothing outside this host changes; a control that makes a change asks your password first and switches this session to MANAGE');
     // Drawn dashed, the ask in its title, and pressable.
     expect(commit()?.textContent).toBe('BUILD');
     expect(commit()?.disabled).toBe(false);
@@ -437,8 +437,8 @@ describe('the TD controller screen', () => {
     const build: HTMLButtonElement | undefined = button_named(controller.root, 'BUILD · REFUSED');
     expect(build?.disabled).toBe(true);
     expect(build?.title).toContain('refused: entered as READ');
-    expect(build?.title).toContain('no door to check a password at');
-    expect(controller.root.querySelector<HTMLElement>('.takeover-mode-away .tdc-mode')?.title).toContain('no door to check a password at');
+    expect(build?.title).toContain('cannot check a password');
+    expect(controller.root.querySelector<HTMLElement>('.takeover-mode-away .tdc-mode')?.title).toContain('cannot check a password');
     build?.click();
     await flush();
     expect(sent).toEqual([]);
@@ -465,7 +465,7 @@ describe('the TD controller screen', () => {
     const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.tdc-commit button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
     cubeHost.value = 'blt';
     cubeHost.dispatchEvent(new Event('input'));
-    expect(commit()?.textContent).toBe('BUILD · CUBE ADDRESS: A HOST NAME, AS blt.chrisproject.org');
+    expect(commit()?.textContent).toBe('BUILD · CUBE ADDRESS MUST BE A HOST NAME, SUCH AS blt.chrisproject.org');
     cubeHost.value = 'blt.chrisproject.org';
     cubeHost.dispatchEvent(new Event('input'));
     expect([...controller.root.querySelectorAll('.tdc-commit-line')].map((line) => line.textContent)).toEqual(['cluster new blt --workers 3x8/40', 'play ~/tenant.mise --param NAME=blt --param CUBE_HOST=blt.chrisproject.org']);

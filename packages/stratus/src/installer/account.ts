@@ -33,7 +33,7 @@ export function fileAccount_make(path: string): InstallerAccountKeeper {
     path,
     present: (): boolean => existsSync(path),
     keep: (clientId: string, clientSecret: string): void => {
-      if (existsSync(path)) throw new Error(`${path} is there already; it is not replaced from a question`);
+      if (existsSync(path)) throw new Error(`${path} already exists; stratus does not overwrite it from a prompt`);
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
       writeFileSync(path, `RH_CLIENT_ID="${clientId}"\nRH_CLIENT_SECRET="${clientSecret}"\n`, { encoding: 'utf-8', mode: 0o600 });
       chmodSync(path, 0o600);

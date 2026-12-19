@@ -109,7 +109,7 @@ export async function clusterKept_read(builder: CloudBuilder, name: string, regi
   const content: string | null = await builder.keep_read({ region, name: clusterKeepName_derive(name) });
   if (content === null) return null;
   const kept: ClusterKept = json_read(content, clusterKeptSchema, clusterKeepName_derive(name));
-  if (kept.cluster !== name) throw new Error(`${clusterKeepName_derive(name)}: the tenancy's secret is not a cluster's keep`);
+  if (kept.cluster !== name) throw new Error(`${clusterKeepName_derive(name)}: the tenancy's secret is not a cluster record`);
   return kept;
 }
 

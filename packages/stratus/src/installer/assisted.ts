@@ -206,12 +206,12 @@ export class AssistedInstaller implements Installer {
     // Row by row: every object Red Hat lists is compared, whatever else it carries.
     const listed = jsonRows_read(await this.call('GET', `${ASSISTED_API}/clusters`, [200]), ASSISTED_ANSWERS.clusterListed, 'GET /clusters');
     // A row that does not read could be this very cluster: nothing is asked or made over it.
-    if (listed.skipped.length > 0) throw new Error(`GET /clusters: ${String(listed.skipped.length)} listed row(s) do not read, so it is not known that ${request.name}.${request.baseDomain} is free; nothing was made`);
+    if (listed.skipped.length > 0) throw new Error(`GET /clusters: ${String(listed.skipped.length)} listed row(s) could not be read, so stratus cannot tell whether ${request.name}.${request.baseDomain} is free; nothing was made`);
     const existing = listed.kept;
     // A row is passed over only when it provably names another cluster: a name or a domain that reads, and differs in any case (DNS labels).
     if (existing.some((cluster): boolean => !((typeof cluster.name === 'string' && cluster.name.toLowerCase() !== request.name.toLowerCase())
       || (typeof cluster.base_dns_domain === 'string' && cluster.base_dns_domain.toLowerCase() !== request.baseDomain.toLowerCase())))) {
-      throw new Error(`a cluster ${request.name}.${request.baseDomain} already exists at Red Hat that this cluster did not record`);
+      throw new Error(`a cluster ${request.name}.${request.baseDomain} already exists at Red Hat, and this host has no record of it`);
     }
     const pullSecret: string = await this.pullSecret_get();
     const sshPublicKey: string = this.options.sshPublicKey().trim();

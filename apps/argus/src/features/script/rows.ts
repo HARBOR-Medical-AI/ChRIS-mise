@@ -53,7 +53,7 @@ export class LineRows {
     const hold: ReadHold = this.face.hold_derive(line);
     const pill: HTMLButtonElement = el('button', `tdc-pill tdc-pill-${tone}${hold === 'asks' ? ' tdc-pill-asks' : ''}`, hold === 'held' ? `${label} · REFUSED` : label);
     pill.type = 'button';
-    pill.title = hold === 'held' ? `refused: ${READ_HELD}` : hold === 'asks' ? `${READ_ASKS}: ${line}` : `sends: ${line}`;
+    pill.title = hold === 'held' ? `refused: ${READ_HELD}` : hold === 'asks' ? `${READ_ASKS}: ${line}` : `runs: ${line}`;
     pill.disabled = hold === 'held' || this.face.acting_is();
     pill.addEventListener('click', (): void => { this.face.hooks.voice.pill(label); void this.line_sendRaised(line, step); });
     return pill;
@@ -86,7 +86,7 @@ export class LineRows {
    */
   public runTitle_derive(text: string): string {
     const hold: ReadHold = this.face.hold_derive(text);
-    return hold === 'held' ? `refused: ${READ_HELD}` : hold === 'asks' ? `${READ_ASKS}: ${text}` : `sends: ${text}`;
+    return hold === 'held' ? `refused: ${READ_HELD}` : hold === 'asks' ? `${READ_ASKS}: ${text}` : `runs: ${text}`;
   }
 
   /**
@@ -103,7 +103,7 @@ export class LineRows {
    */
   public buildTitle_derive(declared: string, built: string): string {
     const hold: ReadHold = this.face.hold_derive(built);
-    return hold === 'held' ? `refused: ${READ_HELD}` : `sends: ${declared}, then ${built}${hold === 'asks' ? ` (${READ_ASKS})` : ''}`;
+    return hold === 'held' ? `refused: ${READ_HELD}` : `runs: ${declared}, then ${built}${hold === 'asks' ? ` (${READ_ASKS})` : ''}`;
   }
 
   public runRow_make(step: ScriptStep, line: ScriptLine, tone: 'plain' | 'bill' = 'plain', extra: HTMLElement[] = [], word: string = 'RUN'): HTMLElement {
@@ -144,7 +144,7 @@ export class LineRows {
       const row: HTMLElement = this.runRow_make(step, declared, 'plain', [], 'DECLARE');
       row.classList.add('ss-record-only');
       row.prepend(el('span', 'tdc-commands-label', 'RECORD ONLY'));
-      row.append(el('span', 'tdc-prose tdc-quiet', `writes the declaration; builds and bills nothing${built !== undefined ? ': BUILD asks before it does' : ''}`));
+      row.append(el('span', 'tdc-prose tdc-quiet', `records the declaration; builds and bills nothing${built !== undefined ? '. BUILD asks before it bills' : ''}`));
       return row;
     };
     if (built === undefined) {

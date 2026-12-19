@@ -52,7 +52,7 @@ function teardownLeftover_keep(
   else context.store.record_write({ ...leftover, created: record.created, ...(record.adopted !== undefined ? { adopted: record.adopted } : {}), ...(record.cubeRecords !== undefined ? { cubeRecords: record.cubeRecords } : {}) });
   const nextCluster: ShownCluster | null = context.clusters.cluster_read(name);
   const nextRecord: ClusterRecord | null = context.store.record_read(name);
-  if (nextCluster === null || nextRecord === null) return { envelope: envelope_error('', undefined, `cluster teardown: ${name}: could not be kept here\n`) };
+  if (nextCluster === null || nextRecord === null) return { envelope: envelope_error('', undefined, `cluster teardown: ${name}: could not save its record on this host\n`) };
   return { cluster: nextCluster, record: nextRecord };
 }
 
@@ -73,7 +73,7 @@ async function teardownLeftover_resolve(
   record: ClusterRecord | null,
 ): Promise<{ /** The cluster. */ cluster: ShownCluster; /** Its record. */ record: ClusterRecord } | { /** The envelope to answer. */ envelope: CommandEnvelope }> {
   const torn: string | undefined = record?.gone;
-  const gone_reply = (): CommandEnvelope => envelope_ok(`${name}: already torn down (${(torn ?? '').slice(0, 16)}); nothing of it is left in the tenancy\n`);
+  const gone_reply = (): CommandEnvelope => envelope_ok(`${name}: already torn down (${(torn ?? '').slice(0, 16)}); nothing of it remains in the tenancy\n`);
   const missing_reply = (): CommandEnvelope => torn !== undefined ? gone_reply() : envelope_error('', undefined, `cluster teardown: ${name}: no such cluster\n`);
   const region: string | null = context.region();
   if (region === null) return { envelope: missing_reply() };
@@ -81,10 +81,10 @@ async function teardownLeftover_resolve(
   try {
     found = (await foundClusters_describe(context.driver, builder, region, context.store.names_list().filter((kept: string): boolean => kept !== name))).find((entry: ShownCluster): boolean => entry.name === name);
   } catch (error: unknown) {
-    return { envelope: envelope_error('', undefined, `cluster teardown: ${name}: the tenancy was not searched: ${error instanceof Error ? error.message : String(error)}\n`) };
+    return { envelope: envelope_error('', undefined, `cluster teardown: ${name}: could not search the tenancy: ${error instanceof Error ? error.message : String(error)}\n`) };
   }
   if (found === undefined) return { envelope: missing_reply() };
-  if (found.found?.condition !== 'GONE') return { envelope: envelope_error('', undefined, `cluster teardown: ${name}: found in the tenancy, not adopted: cluster adopt ${name} first\n`) };
+  if (found.found?.condition !== 'GONE') return { envelope: envelope_error('', undefined, `cluster teardown: ${name}: found in the tenancy but not adopted: run cluster adopt ${name} first\n`) };
   return teardownLeftover_keep(context, name, found, record);
 }
 
@@ -120,9 +120,9 @@ async function teardownVolumes_read(context: BuildCommandContext, name: string, 
     const volumeIds: string[] = await clusterVolumes_read(kube);
     const claims: string[] = await filesClaims_read(kube);
     if (claims.length === 0) return { volumeIds };
-    why = `${String(claims.length)} file system${claims.length === 1 ? '' : 's'} the CSI driver made for oci-fss claims (${claims.join(', ')}): refusing, they would be left billing; delete those claims first`;
+    why = `${String(claims.length)} file system${claims.length === 1 ? '' : 's'} the CSI driver made for oci-fss claims (${claims.join(', ')}): refused, because they would be left billing; delete those claims first`;
   } catch (error: unknown) {
-    why = `cannot read the cluster's volumes (${error instanceof Error ? error.message : String(error)}): refusing, they would be left billing`;
+    why = `cannot read the cluster's volumes (${error instanceof Error ? error.message : String(error)}): refused, because they could be left billing`;
   }
   // Kept on the record, so a screen coming back says the teardown was refused, and why, until one starts.
   context.store.record_update(name, (current: ClusterRecord): void => { current.teardownRefused = { at: new Date().toISOString(), why }; });
@@ -139,7 +139,7 @@ async function teardownVolumes_read(context: BuildCommandContext, name: string, 
  */
 function teardownHeader_line(name: string, record: ClusterRecord, done: ReadonlySet<TeardownStep>): string {
   const resumes: boolean = record.teardown !== undefined && done.size > 0;
-  const resumeNote: string = resumes ? chalk.gray(`  (stopped ${record.teardown?.started.slice(0, 16) ?? ''}; resumes at the first step not done)`) : '';
+  const resumeNote: string = resumes ? chalk.gray(`  (stopped ${record.teardown?.started.slice(0, 16) ?? ''}; resumes at the first step not yet done)`) : '';
   const adoptNote: string = record.adopted !== undefined ? chalk.gray(`  (adopted from ${record.adopted.from})`) : '';
   const zone: string = record.baseDomain === '' ? '(no zone known)' : `${name}.${record.baseDomain}`;
   return `${chalk.bold(name)}  ${zone}  teardown${resumeNote}${adoptNote}`;
@@ -168,7 +168,7 @@ function filesPlan_lines(name: string, record: ClusterRecord, all: boolean, mark
   const kept: string = `  ${chalk.green('=')} the file system ${fileSystem ?? ''} is kept (cluster teardown ${name} --all removes it)`;
   return {
     first: mounted ? [`  ${chalk.red('−')} the file store's mount target, its NFS rules, export and policy${mark('mount')}`] : [],
-    last: fileSystem === undefined ? [] : [all ? `  ${chalk.red('−')} the file system ${fileSystem}, ChRIS's files with it${mark('files')}` : kept],
+    last: fileSystem === undefined ? [] : [all ? `  ${chalk.red('−')} the file system ${fileSystem}, and ChRIS's files on it${mark('files')}` : kept],
   };
 }
 
@@ -198,7 +198,7 @@ function teardownPlan_lines(
   const stackRef: string | undefined = record.ids['stackRef'];
   const stackEmpty: boolean = done.has('destroy');
   const mark = (step: TeardownStep): string => done.has(step) ? chalk.gray(`  (done ${kept[step]?.ended?.slice(11, 16) ?? 'by an earlier pass'})`) : '';
-  const stackWords: string = stackRef === undefined ? 'no stack: nothing was applied' : stackEmpty ? 'nothing in the stack: an earlier pass destroyed it' : `the stack's ${inStack ?? '?'} resources, by a destroy job`;
+  const stackWords: string = stackRef === undefined ? 'no stack: nothing was applied' : stackEmpty ? 'the stack is empty: an earlier pass destroyed its resources' : `the stack's ${inStack ?? '?'} resources, by a destroy job`;
   const volumeNote: string = !hasKubeconfig ? ' (no cluster to ask)' : stackEmpty ? ' (the cluster is gone; an earlier pass removed the ones it named)' : '';
   const files: FilesPlanLines = filesPlan_lines(name, record, all, mark);
   return [
@@ -209,10 +209,10 @@ function teardownPlan_lines(
     ...(record.ids['isoObject'] !== undefined ? [`  ${chalk.red('−')} the image ${record.ids['isoObject']} and its link${mark('image')}`] : []),
     `  ${chalk.red('−')} ${volumeCount} volume${volumeCount === 1 ? '' : 's'} the cluster made for its claims${volumeNote}, and any block volume left in its compartment with the attribution tag${mark('volumes')}`,
     ...(stackRef !== undefined ? [`  ${chalk.red('−')} the stack itself${mark('stack')}`] : []),
-    `  ${chalk.red('−')} its compartment and the image bucket in it when stratus made them (clusters/${name}); another's keeps itself and loses the tag${mark('compartment')}`,
+    `  ${chalk.red('−')} its compartment and the image bucket in it, if stratus made them (clusters/${name}); a compartment stratus did not make stays and only loses the tag${mark('compartment')}`,
     ...(record.ids['clusterId'] !== undefined ? [`  ${chalk.red('−')} the installer's cluster and infra-env${mark('installer')}`] : []),
     ...files.last,
-    chalk.gray('  Nothing else is touched: the zone, the tag namespace and what other clusters made stay.'),
+    chalk.gray('  Nothing else is touched: the zone, the tag namespace and other clusters\' resources stay.'),
   ];
 }
 
@@ -227,7 +227,7 @@ async function teardownStops_words(context: BuildCommandContext, record: Cluster
   if (record.compartmentId === undefined) return 'billing stops';
   try {
     const spend = await spend_read(context.driver, record.compartmentId, record.region, new Date());
-    if (spend.hourly > 0) return `${money_words(spend.hourly * HOURS_PER_MONTH, spend.currency)} a month stops billing (${money_words(spend.hourly, spend.currency)} an hour, as the tenancy is priced now)`;
+    if (spend.hourly > 0) return `it stops billing ${money_words(spend.hourly * HOURS_PER_MONTH, spend.currency)} a month (${money_words(spend.hourly, spend.currency)} an hour, at today's prices)`;
   } catch {
     // Not priced now: the question says billing stops, without a figure.
   }
@@ -259,7 +259,7 @@ async function teardownTarget_prepare(
   if (record.gone !== undefined) return { envelope: envelope_ok(`${name}: already torn down (${record.gone.slice(0, 16)})\n`) };
   // The lock as the tenancy keeps it now: one set since on another host stops the teardown here.
   if ((await clusterLock_refresh(builder, context.store, name)).protected !== false) {
-    return { envelope: envelope_error('', undefined, `cluster teardown: ${name}: Operation not permitted: protected (cluster protect ${name} off lifts it, as its own line)\n`) };
+    return { envelope: envelope_error('', undefined, `cluster teardown: ${name}: Operation not permitted: protected (run cluster protect ${name} off first)\n`) };
   }
   const refused: CommandEnvelope | null = tierRefusal_get('cluster teardown', name);
   if (refused !== null) return { envelope: refused };
@@ -282,9 +282,9 @@ async function keptFiles_teardown(context: BuildCommandContext, name: string, re
   const refused: CommandEnvelope | null = tierRefusal_get('cluster teardown', name);
   if (refused !== null) return refused;
   const id: string = recordId_read(record, 'fileSystemId') ?? recordId_read(record, 'filesStackRef') ?? '?';
-  sink_dataLine(`${chalk.bold(name)}  torn down ${(record.gone ?? '').slice(0, 16)}; kept on purpose: the file system ${id}`);
+  sink_dataLine(`${chalk.bold(name)}  torn down ${(record.gone ?? '').slice(0, 16)}; deliberately kept: the file system ${id}`);
   sink_dataLine(`  ${chalk.red('−')} the file system ${id} and its stack`);
-  const answer: string = (await repl_question(`Delete ${name}'s kept file system ${id}? ChRIS's files on it go and cannot be had back; its billing stops. Type the cluster's name to go on:`, { purpose: STRATUS_PROMPT_PURPOSES.clusterTeardown, subject: { cluster: name } })).trim();
+  const answer: string = (await repl_question(`Delete ${name}'s kept file system ${id}? ChRIS's files on it are deleted and cannot be recovered; its billing stops. Type the cluster's name to continue:`, { purpose: STRATUS_PROMPT_PURPOSES.clusterTeardown, subject: { cluster: name } })).trim();
   if (answer !== name) return envelope_ok(`${chalk.gray(`not deleted: '${answer}' is not ${name}`)}\n`);
   const ran = await job_runFollowed(teardownJob_id(name), `teardown ${name} --all`, async (job: JobContext): Promise<void> => {
     const call: BuildCall = jobCall_make(job);
@@ -307,8 +307,8 @@ async function keptFiles_teardown(context: BuildCommandContext, name: string, re
  * @returns The answer, trimmed.
  */
 async function teardownName_ask(name: string, goes: string, stops: string, all: boolean): Promise<string> {
-  const data: string = all ? 'Its data goes with it, the file system\'s too, and cannot be had back' : 'Its data goes with it and cannot be had back (the file system stays)';
-  return (await repl_question(`Destroy what ${name} built: ${goes}? ${data}; ${stops}. Type the cluster's name to go on:`, { purpose: STRATUS_PROMPT_PURPOSES.clusterTeardown, subject: { cluster: name } })).trim();
+  const data: string = all ? 'Its data, including the file system\'s, is deleted and cannot be recovered' : 'Its data is deleted and cannot be recovered (the file system stays)';
+  return (await repl_question(`Destroy what ${name} built: ${goes}? ${data}; ${stops}. Type the cluster's name to continue:`, { purpose: STRATUS_PROMPT_PURPOSES.clusterTeardown, subject: { cluster: name } })).trim();
 }
 
 /**

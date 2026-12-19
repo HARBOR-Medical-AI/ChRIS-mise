@@ -77,7 +77,7 @@ export class ChrisDeploy {
    */
   private chrisAside_text(chris: ChrisStatusRow | null, holds: string | null): string {
     const live = chris?.live ?? null;
-    const read: string = live === null ? (chris === null ? 'NONE DEPLOYED' : 'NOT READ') : `READ FROM IT ${live.at.slice(11, 16)} UTC`;
+    const read: string = live === null ? (chris === null ? 'NONE DEPLOYED' : 'NOT READ') : `READ ${live.at.slice(11, 16)} UTC`;
     return `${read}${holds === null ? '' : ` · ${holds.toUpperCase()}`}`;
   }
 
@@ -108,14 +108,14 @@ export class ChrisDeploy {
         : [];
       pane.append(pairs_make([
         ['CUBE ANSWERS', `${chris.url} · ${cube}`],
-        ['THE DOOR', porter],
+        ['PORTER', porter],
         ...imageRow,
-        ['DEPLOYED', `${chris.deployed.slice(0, 16).replace('T', ' ')} UTC (the last deploy kept)`],
+        ['DEPLOYED', `${chris.deployed.slice(0, 16).replace('T', ' ')} UTC (last recorded deploy)`],
       ]));
       return;
     }
     if (this.face.chrisAbsent_read(this.face.vm) !== null) {
-      pane.append(pairs_make([['CUBE', `none deployed on ${this.face.vm}`], ['THE DOOR', 'no porter deployed']]));
+      pane.append(pairs_make([['CUBE', `none deployed on ${this.face.vm}`], ['PORTER', 'none deployed']]));
     }
   }
 
@@ -128,7 +128,7 @@ export class ChrisDeploy {
   private cubeAnswers_text(live: ChrisStatusRow['live']): string {
     if (live === null) return 'not read';
     if (live.cube.status === null) return 'does not answer';
-    const admin: string = live.cube.admin === true ? ' · chris signs in' : live.cube.admin === false ? ' · chris does not sign in' : '';
+    const admin: string = live.cube.admin === true ? ' · chris can sign in' : live.cube.admin === false ? ' · chris cannot sign in' : '';
     return `answers ${live.cube.status}${admin}`;
   }
 
@@ -202,10 +202,10 @@ export class ChrisDeploy {
     accounts.append(el('span', 'tdc-section-title', 'ITS USERS'));
     if (live?.accounts != null) {
       const held: HeldAccount[] = live.accounts.map((one): HeldAccount => ({ username: one.username, email: one.email, id: one.id ?? null, groups: one.groups ?? [] }));
-      const berthsWhy: string | null = live.berths == null ? (live.berthsWhy ?? 'the stratus daemon here does not read them') : null;
+      const berthsWhy: string | null = live.berths == null ? (live.berthsWhy ?? 'this stratus daemon does not report them') : null;
       accounts.append(...this.face.accounts.accounts_make(step, held, live.groups ?? null, users, live.berths ?? null, berthsWhy, live.berthsOff === true));
     } else if (chris !== null) {
-      accounts.append(el('p', 'tdc-prose tdc-quiet', `CUBE's accounts were not read${live?.accountsWhy ? `: ${live.accountsWhy}` : ''}.`));
+      accounts.append(el('p', 'tdc-prose tdc-quiet', `Could not read CUBE's accounts${live?.accountsWhy ? `: ${live.accountsWhy}` : ''}.`));
     }
     return accounts;
   }
@@ -234,7 +234,7 @@ export class ChrisDeploy {
     run.dataset['line'] = String(line.number);
     run.disabled = this.face.busy !== null;
     run.addEventListener('click', (): void => { this.face.hooks.voice.pill(act.label.split(' · ')[0] ?? 'RUN'); void this.chrisRun_send(step, line, act.label, plan.asks); });
-    box.append(run, el('span', 'tdc-prose tdc-quiet vm-commit-says', act.quiet ? 'checks again what is there; nothing restarts' : 'asks with all of it before anything restarts'));
+    box.append(run, el('span', 'tdc-prose tdc-quiet vm-commit-says', act.quiet ? 'checks what is there again; nothing restarts' : 'shows the full plan and asks before anything restarts'));
     return box;
   }
 
@@ -252,7 +252,7 @@ export class ChrisDeploy {
       box.append(el('p', 'tdc-prose tdc-quiet vm-commit-says', READ_HELD_SHORT));
       return box;
     }
-    box.append(el('p', 'tdc-prose tdc-quiet', 'what a deploy would do is not read yet: RUN asks with all of it before anything changes'));
+    box.append(el('p', 'tdc-prose tdc-quiet', 'the deploy plan is not read yet: RUN shows it and asks before anything changes'));
     // loop: ss-chris-deploy
     const asking: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-bill ss-run vm-build vm-chris-run', 'RUN · asks before it acts');
     asking.type = 'button';
@@ -270,7 +270,7 @@ export class ChrisDeploy {
    * @returns The act word, button label, and whether nothing restarts or changes.
    */
   private planAct_derive(plan: ChrisPlanModel): { /** The large act word. */ word: string; /** The button label. */ label: string; /** Whether nothing restarts or changes. */ quiet: boolean } {
-    if (plan.first === true) return { word: 'A FIRST DEPLOY', label: 'DEPLOY · puts CUBE up', quiet: false };
+    if (plan.first === true) return { word: 'A FIRST DEPLOY', label: 'DEPLOY · starts CUBE', quiet: false };
     if (plan.changes.length > 0) {
       const joined: string = plan.changes.join(', ');
       return { word: joined, label: `CHANGE · ${joined}`, quiet: false };
@@ -297,7 +297,7 @@ export class ChrisDeploy {
     for (const restart of plan.restarts) means.append(el('span', 'vm-change-line ss-would-reboot', `restarts ${restart}`));
     const sessionsLine: HTMLElement | null = this.porterSessions_line(plan);
     if (sessionsLine !== null) means.append(sessionsLine);
-    if (quiet) means.append(el('span', 'vm-change-line', 'nothing changes: what runs is what this line deploys'));
+    if (quiet) means.append(el('span', 'vm-change-line', 'nothing changes: what runs already matches this line'));
     return means;
   }
 
@@ -330,7 +330,7 @@ export class ChrisDeploy {
     const restarts: string = plan.restarts.map((one: string): string => one.split(/[:(]/)[0]?.trim() ?? one).join(' and ');
     const sessions: string = plan.sessions !== null && plan.sessions > 0 && plan.restarts.some((one: string): boolean => one.startsWith('porter (') || one.startsWith('CUBE and porter')) ? `; ${plan.sessions} porter session${plan.sessions === 1 ? '' : 's'} open now ${plan.sessions === 1 ? 'ends' : 'end'}` : '';
     const row: HTMLElement = el('div', 'vm-replay-quiet');
-    row.append(el('span', 'tdc-prose tdc-quiet', `nothing changes · a replay re-checks${restarts === '' ? ', restarting nothing' : ` and restarts ${restarts}`}${sessions}`));
+    row.append(el('span', 'tdc-prose tdc-quiet', `nothing changes · a replay checks again and restarts ${restarts === '' ? 'nothing' : restarts}${sessions}`));
     if (this.face.hold_derive(line.text) === 'held') return row;
     // loop: ss-chris-deploy
     const replay: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet ss-run vm-chris-run vm-replay-small', 'REPLAY');

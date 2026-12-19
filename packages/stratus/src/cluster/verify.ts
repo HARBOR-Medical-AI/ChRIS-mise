@@ -245,7 +245,7 @@ async function claimPhase_read(kube: KubeApi, path: string): Promise<string> {
  * @returns The check's answer.
  */
 async function filesProbe_run(context: VerifyContext): Promise<CheckAnswer> {
-  if (!context.probe) return { ok: null, detail: `not run: it makes a ReadWriteMany ${FILES_STORAGE_CLASS} claim, which needs MANAGE at the door` };
+  if (!context.probe) return { ok: null, detail: `not run: it makes a ReadWriteMany ${FILES_STORAGE_CLASS} claim, which needs the MANAGE tier` };
   const ns: string = `/api/v1/namespaces/${FILES_PROBE_NAMESPACE}`;
   await context.kube.delete(ns).catch((): void => undefined);
   await context.kube.json_post('/api/v1/namespaces', { apiVersion: 'v1', kind: 'Namespace', metadata: { name: FILES_PROBE_NAMESPACE } });
@@ -342,7 +342,7 @@ const CHECKS: ReadonlyArray<{ name: string; how: 'reads' | 'writes'; run: (conte
         const answer: string[] = await context.resolve(name).catch((): string[] => []);
         if (!answer.includes(address)) problems.push(`${label} -> ${answer.join(' ') || 'nothing'} (wanted ${address})`);
       }
-      return { ok: problems.length === 0, detail: problems.join('; ') || '3 records answer from a public resolver' };
+      return { ok: problems.length === 0, detail: problems.join('; ') || 'all 3 records resolve on a public resolver' };
     },
   },
   {
@@ -359,13 +359,13 @@ const CHECKS: ReadonlyArray<{ name: string; how: 'reads' | 'writes'; run: (conte
     name: 'CPU headroom', how: 'reads',
     run: async (context) => {
       const free: number[] = (await cpuFree_read(context.kube)).map((node: NodeCpu): number => node.cores);
-      return { ok: Math.max(0, ...free) >= PLUGIN_CPU_CORES, detail: `unrequested cores: ${free.map((cores: number): string => cores.toFixed(1)).join(' / ')} (a plugin job asks ${PLUGIN_CPU_CORES})` };
+      return { ok: Math.max(0, ...free) >= PLUGIN_CPU_CORES, detail: `free cores per node: ${free.map((cores: number): string => cores.toFixed(1)).join(' / ')} (a plugin job requests ${PLUGIN_CPU_CORES})` };
     },
   },
   {
     name: 'block volume', how: 'writes',
     run: async (context) => {
-      if (!context.probe) return { ok: null, detail: `not run: it makes a 50 GiB ${STORAGE_CLASS} claim and a pod, which needs MANAGE at the door` };
+      if (!context.probe) return { ok: null, detail: `not run: it makes a 50 GiB ${STORAGE_CLASS} claim and a pod, which needs the MANAGE tier` };
       const ns: string = `/api/v1/namespaces/${PROBE_NAMESPACE}`;
       await context.kube.delete(ns).catch((): void => undefined);
       await context.kube.json_post('/api/v1/namespaces', { apiVersion: 'v1', kind: 'Namespace', metadata: { name: PROBE_NAMESPACE } });
@@ -432,7 +432,7 @@ export function verifySummary_render(checks: ReadonlyArray<VerifyCheck>): string
   const passed: number = ran.filter((check: VerifyCheck): boolean => check.ok === true).length;
   const failed: number = ran.length - passed;
   const skipped: number = checks.length - ran.length;
-  return `${passed} of ${checks.length} pass${failed > 0 ? `, ${failed} fail` : ''}${skipped > 0 ? `, ${skipped} not run (needs MANAGE at the door)` : ''}`;
+  return `${passed} of ${checks.length} pass${failed > 0 ? `, ${failed} fail` : ''}${skipped > 0 ? `, ${skipped} not run (needs the MANAGE tier)` : ''}`;
 }
 
 /**

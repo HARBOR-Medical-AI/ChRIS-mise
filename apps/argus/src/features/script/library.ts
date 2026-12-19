@@ -184,7 +184,7 @@ export class ScriptLibrary {
     row.append(el('span', 'ss-script-name', script.name), el('span', 'ss-script-source', script.source.toUpperCase()), el('span', 'ss-script-standing', standing));
     const open: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-plain', isOpen ? 'OPEN · SHOWN' : 'OPEN');
     open.type = 'button';
-    open.title = `opens ${script.path} on the rail`;
+    open.title = `opens ${script.path}`;
     open.disabled = this.face.busy !== null;
     open.addEventListener('click', (): void => { this.face.hooks.voice.pill('OPEN'); void this.face.script_open(script.path); });
     row.append(open);
@@ -199,20 +199,20 @@ export class ScriptLibrary {
   private sourcesSection_make(): HTMLElement {
     const sources: HTMLElement = section_make('SOURCES', 'ss-col-side', 'GIT REPOSITORIES');
     if (this.sources.length === 0) {
-      sources.append(el('p', 'tdc-prose tdc-quiet', this.libraryRead ? 'no sources named (scripts add)' : '…'));
+      sources.append(el('p', 'tdc-prose tdc-quiet', this.libraryRead ? 'no sources yet (add one with scripts add)' : '…'));
     } else {
       sources.append(pairs_make(this.sources.map(sourcePair_format)));
     }
     const commands: HTMLElement = el('div', 'tdc-commands');
     // loop: ss-pull
-    commands.append(this.face.rows.linePill_make('PULL', 'scripts pull', null, 'quiet'), el('span', 'tdc-commands-label', 'FAST-FORWARD EVERY CLONE · THIS HOST\'S CLONES ONLY; NOTHING IN THE CLOUD CHANGES'));
+    commands.append(this.face.rows.linePill_make('PULL', 'scripts pull', null, 'quiet'), el('span', 'tdc-commands-label', 'FAST-FORWARDS THIS HOST\'S CLONES · NOTHING IN THE CLOUD CHANGES'));
     // What the last PULL did, with when: its receipt, here beside PULL (a-change-is-a-loop, clause 5).
     if (this.pulled !== null) {
-      const said: string = this.pulled.said.length === 0 ? 'nothing said' : this.pulled.said.join(' · ');
+      const said: string = this.pulled.said.length === 0 ? 'no output' : this.pulled.said.join(' · ');
       sources.append(pairs_make([[`PULLED · ${this.pulled.at.slice(11, 16)}`, said]]));
     }
     sources.append(commands);
-    sources.append(el('p', 'tdc-prose tdc-quiet', 'MINE holds this host\'s working copies, written by SAVE on a step.'));
+    sources.append(el('p', 'tdc-prose tdc-quiet', 'MINE holds this host\'s working copies; SAVE writes them.'));
     return sources;
   }
 
@@ -231,13 +231,13 @@ export class ScriptLibrary {
     if (!this.libraryRead) {
       scripts.append(el('p', 'tdc-prose tdc-quiet', 'reading the library: ls /scripts'));
     } else if (this.scripts.length === 0) {
-      scripts.append(el('p', 'tdc-prose', 'No scripts yet. A source is a git repository: scripts add <name> <repo> [--folder <folder>] names one and clones it; /scripts/mine/ is this host\'s own folder.'));
+      scripts.append(el('p', 'tdc-prose', 'No scripts yet. Add a git repository as a source with `scripts add <name> <repo> [--folder <folder>]`; it is cloned to this host. /scripts/mine/ holds this host\'s own scripts.'));
     } else {
       const rows: HTMLElement = el('div', 'ss-scripts');
       for (const script of this.scripts) rows.append(this.scriptRow_make(script));
       scripts.append(rows);
     }
-    scripts.append(el('p', 'tdc-prose tdc-quiet', 'A script states what should exist. Opening one makes its lines the rail; each wears what play --status read for it, from the host\'s records and never the cloud. A step\'s edits land in a working copy under /scripts/mine/; the way back into a repository is git.'));
+    scripts.append(el('p', 'tdc-prose tdc-quiet', 'A script declares what should exist. Open one to see its lines as steps, each with the state `play --status` reads from this host\'s records (not the cloud). Edits are saved to a working copy under /scripts/mine/; use git to send them back to a repository.'));
     return [scripts, this.sourcesSection_make()];
   }
 }

@@ -113,13 +113,13 @@ describe('chris plugin sync, by the chell porter runs beside CUBE', () => {
   it('refuses a chell too old, naming the deploy replay, before anything is asked', async () => {
     vm.chellVersion = '5.19.15';
     const refused = await chris_run(context, ['plugin', 'sync']);
-    expect(refused.renderedErr).toBe("chris plugin sync: the store's chell is 5.19.15; plugin sync needs 5.20.0 — replay chris deploy store\n");
+    expect(refused.renderedErr).toBe("chris plugin sync: the chell on store is 5.19.15; plugin sync needs 5.20.0 (replay chris deploy store)\n");
     expect(surface.asked).toEqual([]);
   });
 
   it('says why when porter does not answer or CUBE refuses chris\'s token', async () => {
     vm.tokenRefused = true;
-    expect((await chris_run(context, ['plugin', 'sync'])).renderedErr).toContain("store: CUBE gave chris no token with the password in cube.env (chris passwd --on store)");
+    expect((await chris_run(context, ['plugin', 'sync'])).renderedErr).toContain("store: CUBE gave chris no token for the password in cube.env (reset it with chris passwd --on store)");
     vm.tokenRefused = false;
     vm.porterRuns = false;
     expect((await chris_run(context, ['plugin', 'sync'])).renderedErr).toContain("store: porter's container does not answer (chris status store)");
@@ -128,21 +128,21 @@ describe('chris plugin sync, by the chell porter runs beside CUBE', () => {
 
   it('refuses a ChRIS with no porter, a bad source or ref, and a session that may not act, before reaching the VM', async () => {
     vms.record_update('store', (record): void => { if (record.chris !== undefined) delete record.chris.porter; });
-    expect((await chris_run(context, ['plugin', 'sync'])).renderedErr).toBe("chris plugin sync: store: no porter runs there, and plugin sync runs in porter's chell (chris deploy store --host <name> --porter <name>)\n");
+    expect((await chris_run(context, ['plugin', 'sync'])).renderedErr).toBe("chris plugin sync: store: no porter runs there, and plugin sync needs porter's chell (chris deploy store --host <name> --porter <name>)\n");
     expect((await chris_run(context, ['plugin', 'sync', "x';rm"])).renderedErr).toContain('an index is owner/repo[@ref], cube:<path> or host:<path>');
     expect((await chris_run(context, ['plugin', 'sync', '--ref', 'a b'])).renderedErr).toContain('--ref a b: a branch, a tag or a commit');
     expect((await chris_run(context, ['plugin', 'list'])).renderedErr).toContain("chris: plugin: invalid argument 'list' for <action> (valid: sync)");
     expect((await chris_run(context, ['plugin', 'sync', '--on', 'nowhere'])).renderedErr).toBe('chris plugin sync: --on nowhere: no such VM\n');
     vms.record_update('store', (record): void => { record.takenFrom = 'the tenancy'; if (record.chris !== undefined) record.chris.porter = 'porter.example.org'; });
     rmSync(join(vms.folder_derive('store'), 'ssh'), { recursive: true, force: true });
-    expect((await chris_run(context, ['plugin', 'sync', '--on', 'store'])).renderedErr).toContain('the tenancy keeps no SSH key for it');
+    expect((await chris_run(context, ['plugin', 'sync', '--on', 'store'])).renderedErr).toContain('the tenancy has no SSH key for it');
     vms.record_update('store', (record): void => { delete record.takenFrom; });
     vms.key_ensure('store');
     expect((await chris_run({ ...context, builder: null }, ['plugin', 'sync', '--on', 'store'])).renderedErr).toBe('chris plugin sync: this cloud builds nothing yet\n');
     // Stopped or failed plugin sync receipt:
     const stoppedRemote: VmRemote = { run: async (_l, _i, w) => { const s = 'stratus-sync chell 5.20.0\nstratus-sync indexed 1\nstratus-sync label l\nstratus-sync source s\nstratus-sync computes c\nstratus-sync entries.group add\nstratus-sync entries.name pl-a\nStopped: 1 added, 0 skipped, 0 reported, 0 failed.\n'; w?.(s); return { code: 0, stdout: s, stderr: '' }; } };
     surface.answers = ['y'];
-    expect((await chris_run({ ...context, remote_open: async () => stoppedRemote }, ['plugin', 'sync', '--on', 'store'])).renderedErr).toContain('stopped: 1 added, 0 skipped, 0 reported, 0 failed; what was added stays');
+    expect((await chris_run({ ...context, remote_open: async () => stoppedRemote }, ['plugin', 'sync', '--on', 'store'])).renderedErr).toContain('stopped: 1 added, 0 skipped, 0 reported, 0 failed; plugins already added stay');
     const failedRemote: VmRemote = { run: async (_l, _i, w) => { const s = 'stratus-sync chell 5.20.0\nstratus-sync indexed 1\nstratus-sync label l\nstratus-sync source s\nstratus-sync computes c\nstratus-sync entries.group add\nstratus-sync entries.name pl-a\n0 added, 0 skipped, 0 reported, 1 failed.\n'; w?.(s); return { code: 0, stdout: s, stderr: '' }; } };
     surface.answers = ['y'];
     expect((await chris_run({ ...context, remote_open: async () => failedRemote }, ['plugin', 'sync', '--on', 'store'])).renderedErr).toContain('0 added, 0 skipped, 0 reported, 1 failed from l');
@@ -152,10 +152,10 @@ describe('chris plugin sync, by the chell porter runs beside CUBE', () => {
   it('reads where a script\'s plugin sync line stands, from the records', async () => {
     const providers: Map<string, LineStatusProvider> = new Map(lineStatusProviders_make({ nets: context.nets, vms }).map((provider: LineStatusProvider): [string, LineStatusProvider] => [provider.verb, provider]));
     const read = async (line: string): Promise<string> => { const answer = await (providers.get('chris') as LineStatusProvider).read(line.split(' ')); return answer === null ? '—' : `${answer.state}${answer.detail === '' ? '' : ` (${answer.detail})`}`; };
-    expect(await read('chris plugin sync --on store')).toBe('ready (reads the plan on the VM when it runs; nothing to add asks nothing)');
+    expect(await read('chris plugin sync --on store')).toBe('ready (reads the plan on the VM when it runs; asks only if there is something to add)');
     expect(await read('chris plugin sync --on blt')).toBe('not yet (no ChRIS on blt (chris deploy blt))');
     vms.record_update('store', (record): void => { if (record.chris !== undefined) delete record.chris.porter; });
-    expect(await read('chris plugin sync --ref 8c9a1f6')).toBe("not yet (no porter on store; plugin sync runs in porter's chell (chris deploy --porter))");
+    expect(await read('chris plugin sync --ref 8c9a1f6')).toBe("not yet (no porter on store; plugin sync needs porter's chell (chris deploy --porter))");
   });
 });
 

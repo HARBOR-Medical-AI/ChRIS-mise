@@ -548,8 +548,8 @@ export interface BuildWould {
 function machineMade_derive(levers: VmNewLevers, runs: VmRuns): BuildWould {
   const size: string = `${levers.vcpu ?? '?'} vCPU · ${levers.memory ?? '?'} GiB · disk ${levers.disk ?? '?'} GB`;
   return runs.data !== null
-    ? { change: `the machine made: ${size}`, consequence: `over its data volume (${runs.data} GB), which stands: its data and address are the machine's`, tone: 'grow' }
-    : { change: `the machine and its data made: ${size} · data ${levers.data ?? '?'} GB`, consequence: 'nothing of it stands: a new, empty data volume', tone: 'grow' };
+    ? { change: `creates the machine: ${size}`, consequence: `on its existing data volume (${runs.data} GB), keeping its data and address`, tone: 'grow' }
+    : { change: `creates the machine and its data volume: ${size} · data ${levers.data ?? '?'} GB`, consequence: 'nothing of it exists yet: the data volume starts empty', tone: 'grow' };
 }
 
 /**
@@ -564,7 +564,7 @@ function shapeChange_derive(levers: VmNewLevers, runs: VmRuns): BuildWould | nul
   if (levers.vcpu !== null && runs.vcpu !== null && levers.vcpu !== runs.vcpu) shape.push(`vCPU ${runs.vcpu} → ${levers.vcpu}`);
   if (levers.memory !== null && runs.memory !== null && levers.memory !== runs.memory) shape.push(`memory ${runs.memory} → ${levers.memory} GiB`);
   if (shape.length === 0) return null;
-  return { change: shape.join(', '), consequence: 'the machine reboots to take its new shape: it, and the ChRIS on it, are down a few minutes', tone: 'reboot' };
+  return { change: shape.join(', '), consequence: 'the machine reboots to change shape; it and its ChRIS are down for a few minutes', tone: 'reboot' };
 }
 
 /**
@@ -580,9 +580,9 @@ function volumeChanges_append(levers: VmNewLevers, runs: VmRuns, would: BuildWou
     const want: number | null = levers[key];
     if (now === null || want === null || now === want) continue;
     if (want > now) {
-      would.push({ change: `${label} ${now} → ${want} GB`, consequence: 'grows online, no reboot; its filesystem is grown after', tone: 'grow' });
+      would.push({ change: `${label} ${now} → ${want} GB`, consequence: 'grows online, no reboot; the filesystem is then grown to fit', tone: 'grow' });
     } else {
-      const consequence: string = key === 'disk' ? 'refused: a disk only grows' : 'refused unless named (--allow-alter): a smaller data volume is a new, empty one';
+      const consequence: string = key === 'disk' ? 'refused: a boot disk can only grow' : 'refused without --allow-alter: a smaller data volume means a new, empty one';
       would.push({ change: `${label} ${now} → ${want} GB`, consequence, tone: 'refused' });
     }
   }
@@ -606,7 +606,7 @@ function optionChanges_append(levers: VmNewLevers, runs: VmRuns, would: BuildWou
     would.push({ change: `backups ${runs.backup} → ${levers.dataBackup}`, consequence, tone: 'grow' });
   }
   if (levers.os !== null && runs.os != null && levers.os !== runs.os) {
-    would.push({ change: `os ${runs.os} → ${levers.os}`, consequence: 'refused unless named (--allow-alter): a new OS is a new machine with a new host key; the data volume stays', tone: 'refused' });
+    would.push({ change: `os ${runs.os} → ${levers.os}`, consequence: 'refused without --allow-alter: a new OS means a new machine with a new host key; the data volume is kept', tone: 'refused' });
   }
 }
 
@@ -891,7 +891,7 @@ export function askForm_derive(about: AskAbout, kind: PromptKind): 'yes-no' | 'n
 }
 
 /** What a line answered yes here reads while its task is not yet named. */
-export const ANSWERED_GOING: string = 'its answer is given: the act goes on';
+export const ANSWERED_GOING: string = 'answered yes; waiting for its task to start';
 
 /** The word a seat wears for each state. */
 export const STATE_MARKS: Readonly<Record<LineState, string>> = { 'not yet': '·', ready: '▸', done: '✓', changed: '~' };
@@ -1096,9 +1096,9 @@ export function runningRows_derive(
   if (hasAsk) return [['LINE', 'waiting on the question above'], ['FOR', 'until it is answered']];
   if (runningStep !== undefined && runningStep.running === ANSWERED_GOING) {
     const line: string = answeredLine ?? runningStep.lines[0]?.text ?? '';
-    return [['LINE', `${line}: answered yes, the act goes on`], ['FOR', 'its task is read as it starts']];
+    return [['LINE', `${line}: answered yes, starting`], ['FOR', 'waiting for its task to start']];
   }
-  if (runningStep !== undefined) return [['TASK', runningStep.running ?? ''], ['FOR', 'not followed']];
+  if (runningStep !== undefined) return [['TASK', runningStep.running ?? ''], ['FOR', 'not following']];
   return [['LINE', 'nothing'], ['FOR', '—']];
 }
 
@@ -1138,7 +1138,7 @@ export function lineAppearance_derive(
   edited: boolean,
 ): LineAppearance {
   const suffix: string = asking ? 'asking' : running ? 'running' : (line.state ?? 'none').replace(' ', '-');
-  if (asking) return { suffix, stateText: '? ASKING · ITS QUESTION STANDS ABOVE' };
+  if (asking) return { suffix, stateText: '? ASKING · ANSWER ABOVE' };
   if (running) return { suffix, stateText: '▶ RUNNING' };
   if (edited) return { suffix, stateText: '~ EDITED · NOT DECLARED (BUILD declares and builds it)' };
   if (line.state === null) return { suffix, stateText: '—' };

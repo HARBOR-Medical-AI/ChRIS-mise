@@ -211,7 +211,7 @@ function endedWords_derive(run: BuildRun, phases: Readonly<Record<BuildPhaseKey,
     const applied: string[] = (['apply-data', 'apply-machine'] as const)
       .filter((key): boolean => phases[key] === 'done')
       .map((key): string => (key === 'apply-data' ? 'ITS DATA' : 'ITS MACHINE'));
-    return applied.length === 0 ? 'STOPPED BEFORE THE APPLY · NOTHING CHANGED' : `STOPPED AT A NO · ${applied.join(' AND ')} STANDS, AS APPLIED BEFORE IT`;
+    return applied.length === 0 ? 'STOPPED BEFORE THE APPLY · NOTHING CHANGED' : `STOPPED AT A NO · ALREADY APPLIED AND KEPT: ${applied.join(' AND ')}`;
   }
   return `FAILED${ended.why === '' ? '' : ` · ${ended.why}`}`;
 }

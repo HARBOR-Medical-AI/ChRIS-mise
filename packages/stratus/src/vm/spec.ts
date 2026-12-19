@@ -180,7 +180,7 @@ export function ports_read(text: string): { ports: number[] } | { error: string 
   for (const word of text.split(',')) {
     const read = count_read('--open', word.trim(), 1, 65535);
     if ('error' in read) return read;
-    if (read.value === 22) return { error: '--open 22: SSH is its own service: --ssh 22 --ssh-key-file <key.pub> opens it for an administrative user, key-only' };
+    if (read.value === 22) return { error: '--open 22: open SSH with --ssh 22 --ssh-key-file <key.pub> instead (an admin user, key login only)' };
     if (!ports.includes(read.value)) ports.push(read.value);
   }
   return { ports: ports.sort((a: number, b: number): number => a - b) };
@@ -284,7 +284,7 @@ export function vmSpec_read(options: ReadonlyMap<string, string>, kept: VmSpec |
  * @returns The closed door, undefined when nothing was kept or given, or `{ error }`.
  */
 function sshDoor_close(kept: VmSsh | undefined, user: string, key: string | undefined): VmSsh | undefined | { /** Validation error. */ error: string } {
-  if (kept === undefined) return key === undefined ? undefined : { error: '--ssh off: no SSH door was declared to close' };
+  if (kept === undefined) return key === undefined ? undefined : { error: '--ssh off: no SSH was declared, so there is nothing to close' };
   return { ...kept, user, key: key ?? kept.key, on: false };
 }
 
@@ -462,7 +462,7 @@ function vmSshDiff_shown(ssh: VmSsh | undefined): string {
 export function vmSpec_dataLoss(before: VmSpec, after: VmSpec): string[] {
   const lost: string[] = [];
   if (after.data < before.data) lost.push(`data ${before.data} → ${after.data} (a volume only grows)`);
-  if (after.net !== before.net) lost.push(`net ${before.net} → ${after.net} (a volume stays in its network's place)`);
+  if (after.net !== before.net) lost.push(`net ${before.net} → ${after.net} (a volume cannot move to another network)`);
   return lost;
 }
 

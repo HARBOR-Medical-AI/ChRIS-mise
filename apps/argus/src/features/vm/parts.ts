@@ -43,7 +43,7 @@ export function duration_text(ms: number): string {
 }
 
 /** What BUILD says in a READ session no password can raise. */
-export const READ_HELD_SHORT: string = 'this session can only read and cannot be raised here: enter through porter, or say stratus oci manage in the console';
+export const READ_HELD_SHORT: string = 'this session is read-only and cannot be raised here: sign in through porter, or run `stratus oci manage` in the console';
 
 /**
  * Folds a listing's index track to nothing. Every ARGUS listing leads with an

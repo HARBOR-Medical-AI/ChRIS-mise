@@ -314,11 +314,11 @@ export class FakeCloudBuilder implements CloudBuilder {
     if (!request.made) {
       delete entry[1].tags[request.tag];
       this.world.removed.push(`untag ${entry[0]}`);
-      return `the compartment ${request.placeId} stays (adopted, not made): its ${request.tag} tag is off`;
+      return `the compartment ${request.placeId} is kept (it was adopted, not made); its ${request.tag} tag is removed`;
     }
     this.world.places.delete(entry[0]);
     this.world.removed.push(`compartment ${entry[0]}`);
-    return `the compartment ${request.placeId}: removal asked (OCI takes it away in its own time)`;
+    return `the compartment ${request.placeId}: deletion requested (OCI removes it in its own time)`;
   }
 
   async modulePlan_run(request: ModulePlanRequest, call: BuildCall): Promise<InfraPlan> {
@@ -370,12 +370,12 @@ export class FakeCloudBuilder implements CloudBuilder {
   async keep_write(request: { region: string; name: string; content: string }, call: BuildCall): Promise<void> {
     await this.world.tick(1, call.signal);
     this.world.kept.set(request.name, request.content);
-    call.log(`kept in the tenancy: ${request.name}`);
+    call.log(`saved ${request.name} in the tenancy`);
   }
 
   async keep_drop(request: { region: string; name: string }, call: BuildCall): Promise<boolean> {
     const had: boolean = this.world.kept.delete(request.name);
-    if (had) call.log(`dropped from the tenancy: ${request.name}`);
+    if (had) call.log(`removed ${request.name} from the tenancy`);
     return had;
   }
 
@@ -407,10 +407,10 @@ export class FakeCloudBuilder implements CloudBuilder {
   async preflight(request: { cluster: string; spec: ClusterSpec; region: string; baseDomain: string; compartmentId: string }, call: BuildCall): Promise<PreflightCheck[]> {
     await this.world.tick(1, call.signal);
     const checks: PreflightCheck[] = [
-      { name: 'credential', ok: true, note: 'the fake key answers' },
+      { name: 'credential', ok: true, note: 'the fake API key works' },
       { name: 'tag namespace', ok: true, note: 'mise-cluster exists' },
       { name: 'load balancers', ok: true, note: '3 needed, 7 free' },
-      { name: 'zone', ok: true, note: `${request.baseDomain} answers` },
+      { name: 'zone', ok: true, note: `${request.baseDomain} resolves` },
     ];
     for (const check of checks) call.log(`${check.ok ? 'ok' : 'NO'}  ${check.name}: ${check.note}`);
     return checks;

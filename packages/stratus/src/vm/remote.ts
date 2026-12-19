@@ -133,7 +133,7 @@ export function remoteRetried_make(remote: VmRemote, call: BuildCall, retryMs: n
       for (let tries: number = 1; ; tries += 1) {
         const answer: RemoteAnswer = await remote.run(line, input, watch);
         if (answer.code !== 255 || answer.stdout !== '' || tries >= LINE_TRIES || call.signal.aborted) return answer;
-        call.log(`ssh through the bastion did not carry a line (${answer.stderr.trim().split('\n').at(-1) ?? 'exit 255'}); trying again`);
+        call.log(`ssh through the bastion failed to run a command (${answer.stderr.trim().split('\n').at(-1) ?? 'exit 255'}); trying again`);
         await pause(retryMs, call.signal);
       }
     },
@@ -158,7 +158,7 @@ export async function vmRemote_open(name: string, deps: RemoteDeps, call: BuildC
   const bastionId: string | undefined = vmNet_read(deps.nets, spec).outputs['bastion_id'];
   if (bastionId === undefined) throw new Error(`${name}: the network ${spec.net} has no bastion`);
   const open = deps.builder.shellSession_open?.bind(deps.builder);
-  if (open === undefined) throw new Error(`the ${deps.builder.id} cloud opens no shell sessions`);
+  if (open === undefined) throw new Error(`the ${deps.builder.id} cloud cannot open shell sessions`);
   const key = deps.store.key_ensure(name);
   const session: ShellSession = await open({ region: record.region, bastionId, privateIp, publicKey: key.publicKey, ttlSeconds: SESSION_TTL_SECONDS, label: name }, call);
   const remote: VmRemote = sshRemote_make(sshArgs_build(session, key.privatePath, privateIp), call.signal);
@@ -166,8 +166,8 @@ export async function vmRemote_open(name: string, deps: RemoteDeps, call: BuildC
   for (;;) {
     const answer: RemoteAnswer = await remote.run('true');
     if (answer.code === 0) break;
-    if (Date.now() > until || call.signal.aborted) throw new Error(`${name}: ssh through the bastion was not admitted in three minutes: ${answer.stderr.trim().split('\n').at(-1) ?? ''}`);
-    call.log(`ssh not admitted yet (${answer.stderr.trim().split('\n').at(-1) ?? `exit ${answer.code}`}); trying again`);
+    if (Date.now() > until || call.signal.aborted) throw new Error(`${name}: ssh through the bastion was not accepted within three minutes: ${answer.stderr.trim().split('\n').at(-1) ?? ''}`);
+    call.log(`ssh not accepted yet (${answer.stderr.trim().split('\n').at(-1) ?? `exit ${answer.code}`}); trying again`);
     await pause(RETRY_MS, call.signal);
   }
   call.log(`reached ${name} at ${privateIp} through the bastion`);

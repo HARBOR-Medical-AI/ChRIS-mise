@@ -107,14 +107,14 @@ export function netPlanRun_make(name: string, deps: NetDeps): JobRun {
       if (place.made) made.push(`the compartment ${name}`);
       if (!place.tagged) {
         const standing = standing_words(await deps.driver.resources_search(place.id, record.region));
-        if (standing.total > 0) throw new Error(`the compartment ${name} is there and holds ${standing.words}: a network is built in an empty compartment or its own`);
+        if (standing.total > 0) throw new Error(`the compartment ${name} already exists and holds ${standing.words}: a network needs an empty compartment or one of its own`);
         await builder.place_tag({ placeId: place.id, region: record.region, tag: NET_TAG, name }, call);
       }
       placeId = place.id;
       deps.store.record_update(name, (current: NetRecord): void => { current.placeId = place.id; current.placeMade = place.made; });
     }
     const clientCidr: string = await deps.clientCidr_read();
-    context.log_write(`the bastion admits ${clientCidr}, this host's public address`);
+    context.log_write(`the bastion allows only ${clientCidr}, this host's public address`);
     const plan: InfraPlan = await builder.modulePlan_run({
       module: 'net', owner: { tag: NET_TAG, name }, region: record.region, placeId,
       inputs: { cidr: spec.cidr, clientCidr },

@@ -193,14 +193,14 @@ describe('the VM controller', () => {
       await settle();
       // What runs, read from the tenancy, beside the lever; the levers come before the lines.
       expect([...screen.root.querySelectorAll('.ss-slider-runs')].map((mark) => mark.textContent)).toEqual(['RUNS 2', 'RUNS 8 GiB', 'RUNS 50 GB', 'RUNS 50 GB']);
-      expect(screen.root.querySelector('.vm-size .tdc-section-aside')?.textContent).toContain('RUNS AS READ FROM THE TENANCY 04:48 UTC');
+      expect(screen.root.querySelector('.vm-size .tdc-section-aside')?.textContent).toContain('RUNNING SIZE READ FROM THE TENANCY 04:48 UTC');
       expect(button_named(screen.root, 'DECLARE')).toBeUndefined();
       // Nothing differs from what runs: BUILD is not drawn.
       expect(button_named(screen.root, 'BUILD')?.hidden).toBe(true);
       // SIZE is one pane: no cost column, no log column (the operator, 2026-11-06).
       expect(screen.root.querySelector('.tdc-col-cost')).toBeNull();
       expect(screen.root.querySelector('.tdc-col-steplog')).toBeNull();
-      expect(screen.root.querySelector('.vm-change-lines')?.textContent).toBe('nothing changes · what runs is what is sized');
+      expect(screen.root.querySelector('.vm-change-lines')?.textContent).toBe('nothing changes · the machine already runs at this size');
       expect(screen.root.querySelector('.vm-change')?.classList.contains('vm-change-none')).toBe(true);
       // Each lever's value is typed too: a number box in step with its slider, its range in its title.
       expect((screen.root.querySelector('#vm-number-disk') as HTMLInputElement).value).toBe('50');
@@ -216,7 +216,7 @@ describe('the VM controller', () => {
       expect(screen.root.querySelector('.vm-size-lines .ss-line-changed .ss-line-detail')).toBeNull();
       // BUILD says what it does; the script's line says it is edited, never done.
       expect(screen.root.querySelector('.vm-build')?.textContent).toContain('BUILD · boot disk 50 → 180 GB');
-      expect([...screen.root.querySelectorAll('.ss-line-state')].map((state) => state.textContent)).toContain('~ EDITED · NOT BUILT: BUILD writes it, then builds it');
+      expect([...screen.root.querySelectorAll('.ss-line-state')].map((state) => state.textContent)).toContain('~ EDITED · NOT BUILT: BUILD saves it, then builds it');
       const memory: HTMLInputElement = screen.root.querySelector('#ss-slider-memory') as HTMLInputElement;
       memory.value = '16';
       memory.dispatchEvent(new Event('input'));
@@ -242,7 +242,7 @@ describe('the VM controller', () => {
       await settle(30);
       // The build is one run, its outcome said large; what runs is read back after.
       expect(screen.root.querySelector('.vm-run-outcome')?.textContent).toBe('BUILT · BOOT DISK 50 → 180 GB');
-      expect(screen.root.querySelector('.vm-size .tdc-section-aside')?.textContent).toContain('RUNS AS READ FROM THE TENANCY 05:10 UTC');
+      expect(screen.root.querySelector('.vm-size .tdc-section-aside')?.textContent).toContain('RUNNING SIZE READ FROM THE TENANCY 05:10 UTC');
       // Built, and nothing is left to build: the offer does not return.
       expect(screen.root.querySelector('.vm-change')).toBeNull();
       screen.dispose();
@@ -331,15 +331,15 @@ describe('the VM controller', () => {
     await settle(12);
     const pane: string = screen.root.querySelector('.vm-chris')?.textContent ?? '';
     expect(pane).toContain('THE CHRIS');
-    expect(pane).toContain('READ FROM IT 06:00 UTC');
-    expect(pane).toContain('answers 200 · chris signs in');
+    expect(pane).toContain('READ 06:00 UTC');
+    expect(pane).toContain('answers 200 · chris can sign in');
     expect(pane).toContain('answers 200 · 0.9.10 · 2 open');
     expect(screen.root.querySelectorAll('.ss-col-side')).toHaveLength(0);
     expect(asked.some((line: string): boolean => line.startsWith('chris deploy store') && line.endsWith('--plan'))).toBe(true);
     // Nothing differs from what runs: no change block; one quiet line on the deploy line, with a small REPLAY that still asks.
     expect(screen.root.querySelector('.ss-note-deploy')).toBeNull();
     expect(screen.root.querySelector('.vm-chris-change')).toBeNull();
-    expect(screen.root.querySelector('.vm-replay-quiet span')?.textContent).toBe('nothing changes · a replay re-checks and restarts porter; 2 porter sessions open now end');
+    expect(screen.root.querySelector('.vm-replay-quiet span')?.textContent).toBe('nothing changes · a replay checks again and restarts porter; 2 porter sessions open now end');
     expect(screen.root.querySelector('.vm-chris-run')?.textContent).toBe('REPLAY');
     // Nothing edited: no edited chip on any seat.
     expect(screen.root.querySelector('.vm-chip-edited')).toBeNull();
@@ -347,16 +347,16 @@ describe('the VM controller', () => {
     expect(accountRows(screen.root)).toEqual([
       ['chris · admin', '1', '1', 'all_users, pacs_users', 'dev@babyMRI.org', '•••• set', 'stopped · home kept'],
       ['jennings', '4', '4', 'all_users', 'j@example.org', '•••• set', 'running · 3% · 210 MiB / 2 GiB'],
-      ['rudolph · its line adds it', '—', '—', 'all_users', 'rudolph@example.org', 'asked when it runs', 'none'],
+      ['rudolph · added by its script line', '—', '—', 'all_users', 'rudolph@example.org', 'asked when it runs', 'none'],
     ]);
     // HOST ACCESS is shown and never a control: the listing says so, and the old promise of a next step is gone.
     expect(screen.root.querySelector('.vm-account-listing')?.textContent ?? '').toContain('HOST ACCESS');
-    expect(screen.root.querySelector('.vm-access-note')?.textContent).toBe('Starting a berth, stopping it and removing a person\'s home are not controls here yet.');
+    expect(screen.root.querySelector('.vm-access-note')?.textContent).toBe('You cannot start or stop a berth, or remove a user\'s home, from here yet.');
     expect(screen.root.querySelector('.vm-access-why')).toBeNull();
     expect(screen.root.querySelector('.vm-chris')?.textContent).not.toContain('is the next step');
     // The script's user line CUBE does not hold yet is a pending change of its own; APPLY names it.
-    expect(changeLines(screen.root)).toEqual(['add user rudolph · its line in the script']);
-    expect(screen.root.querySelector('.vm-account-apply')?.textContent).toBe('APPLY · add user rudolph · its line in the script');
+    expect(changeLines(screen.root)).toEqual(['add user rudolph · from the script']);
+    expect(screen.root.querySelector('.vm-account-apply')?.textContent).toBe('APPLY · add user rudolph · from the script');
     // The host's records cannot say a user was made: its line stands as they read it until CUBE holds the account.
     expect(screen.steps_get().find((step) => step.label === 'USERS')?.state).not.toBe('done');
     screen.dispose();
@@ -366,7 +366,7 @@ describe('the VM controller', () => {
   it('HOST ACCESS reads — and one quiet line says why when porter\'s berths were not read: a porter that cannot say, or a daemon from before they were read', async () => {
     const was = BERTHS;
     try {
-      for (const [world, why] of [[{ berths: null, berthsWhy: 'porter 0.9.11 answers no berth status' }, 'HOST ACCESS was not read: porter 0.9.11 answers no berth status.'], [{}, 'HOST ACCESS was not read: the stratus daemon here does not read them.']] as const) {
+      for (const [world, why] of [[{ berths: null, berthsWhy: 'porter 0.9.11 answers no berth status' }, 'Could not read HOST ACCESS: porter 0.9.11 answers no berth status.'], [{}, 'Could not read HOST ACCESS: this stratus daemon does not report them.']] as const) {
         BERTHS = world;
         const { screen } = screen_make();
         await screen.vm_open('store');
@@ -411,7 +411,7 @@ describe('the VM controller', () => {
       expect(users?.state).toBe('done');
       screen.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="line-5"]')?.click();
       await settle(12);
-      expect(screen.root.querySelector('.vm-chris')?.textContent).toContain('in CUBE, read from it 06:00 UTC');
+      expect(screen.root.querySelector('.vm-chris')?.textContent).toContain('in CUBE (checked 06:00 UTC)');
       screen.dispose();
       screen.root.remove();
     } finally {
@@ -458,7 +458,7 @@ describe('the VM controller', () => {
     expect(screen.root.querySelector('.tdc-condition-label')?.textContent).toBe('STORE');
     expect(screen.root.querySelector('.tdc-condition-name')?.textContent).toBe('BUILT');
     const band: string = screen.root.querySelector('.ss-header')?.textContent ?? '';
-    expect(band).toContain('UNLOCKED');
+    expect(band).toContain('UNPROTECTED');
     expect(band).toContain('NOW');
     expect(band).not.toContain('203.0.113.10');
     expect(band).not.toContain('2 DONE');
@@ -477,10 +477,10 @@ describe('the VM controller', () => {
     expect(button_named(body, 'TEARDOWN')).toBeUndefined();
     expect(button_named(body, 'DECLARE')).toBeUndefined();
     expect(button_named(body, 'BUILD')?.hidden).toBe(true);
-    expect(button_named(body, 'BUILD')?.title).toBe('sends: vm new store --net chrisproject-services --open 80,443 --vcpu 2 --memory 8 --disk 50 --data 50 --data-backup daily --os ubuntu-26.04, then vm build store');
+    expect(button_named(body, 'BUILD')?.title).toBe('runs: vm new store --net chrisproject-services --open 80,443 --vcpu 2 --memory 8 --disk 50 --data 50 --data-backup daily --os ubuntu-26.04, then vm build store');
     screen.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="teardown"]')?.click();
     await settle();
-    expect(screen.root.querySelector('.tdc-note-title')?.textContent).toBe('UNLOCKED');
+    expect(screen.root.querySelector('.tdc-note-title')?.textContent).toBe('UNPROTECTED');
     // Where the lock is kept and when it was set, read from the tenancy.
     expect(screen.root.querySelector('.ss-lock-where')?.textContent).toBe('KEPT IN THE TENANCY · SET 2026-11-05 14:02 UTC');
     // What each undoing stops billing, and what keeps billing, beside the pills.
@@ -564,7 +564,7 @@ describe('the VM controller', () => {
     const name: HTMLInputElement = screen.root.querySelector('#vm-new-name') as HTMLInputElement;
     name.value = 'Blt';
     name.dispatchEvent(new Event('input'));
-    expect(button_named(screen.root, 'BUILD · NAME IS A HOSTNAME')?.disabled).toBe(true);
+    expect(button_named(screen.root, 'BUILD · NAME MUST BE A HOSTNAME')?.disabled).toBe(true);
     name.value = 'store';
     name.dispatchEvent(new Event('input'));
     expect(button_named(screen.root, 'BUILD · ALREADY IN THE TENANCY')?.disabled).toBe(true);
@@ -625,14 +625,14 @@ describe('the VM controller', () => {
     await settle();
     const blocks = (): string[] => [...screen.root.querySelectorAll('.tdc-teardown-step')].map((block) => `${block.querySelector('.tdc-strip-word')?.textContent}[${[...block.classList].find((name) => name.startsWith('tdc-step-'))}]`);
     // Whether each part stands is read from the tenancy, with when.
-    expect(blocks()).toEqual([`STANDS · READ ${STORE_RUNS.at.slice(11, 16)}[tdc-step-stands]`, `STANDS · READ ${STORE_RUNS.at.slice(11, 16)}[tdc-step-stands]`]);
+    expect(blocks()).toEqual([`EXISTS · READ ${STORE_RUNS.at.slice(11, 16)}[tdc-step-stands]`, `EXISTS · READ ${STORE_RUNS.at.slice(11, 16)}[tdc-step-stands]`]);
     const row = (steps: Array<[string, string, string | null]>, stands: unknown = undefined) => ({
       name: 'store', state: 'built', region: 'us-ashburn-1', spec: SPEC, address: '203.0.113.10', inside: '10.20.0.5', protected: false, built: '2026-11-01T00:00:00Z', chris: null, stands,
       teardown: { started: '2026-11-04T04:00:00Z', steps: steps.map(([name, state, ended]) => ({ name, state, started: '2026-11-04T04:00:00Z', ended, note: null })) },
     }) as unknown as Parameters<VmScreen['row_take']>[0];
     // A step under way is the act's own word; a part the tenancy was not read for says the word is this host's record.
     screen.row_take(row([['machine', 'running', null], ['data', 'not done', null]]));
-    expect(blocks()).toEqual(['GOING · THIS HOST\'S RECORD[tdc-step-going]', 'STANDS · THIS HOST\'S RECORD[tdc-step-stands]']);
+    expect(blocks()).toEqual(['GOING · FROM THIS HOST\'S RECORD[tdc-step-going]', 'EXISTS · FROM THIS HOST\'S RECORD[tdc-step-stands]']);
     screen.row_take(row([['machine', 'done', '2026-11-04T04:03:00Z'], ['data', 'kept', '2026-11-04T04:03:00Z']]));
     expect(blocks()).toEqual(['GONE · 04:03[tdc-step-gone]', 'STAYS · 04:03[tdc-step-skipped]']);
     // Read back from the tenancy: the machine is not there and the data is, said with when it was read.
@@ -654,18 +654,18 @@ describe('the VM controller', () => {
     const guard: HTMLElement = screen.root.querySelector('.ss-col-side') as HTMLElement;
     expect(button_named(guard, 'TEARDOWN')).toBeUndefined();
     expect(button_named(guard, 'TEARDOWN · ALL')).toBeDefined();
-    expect(guard.textContent).toContain('The machine is gone; its data stands.');
+    expect(guard.textContent).toContain('The machine is gone but its data is still there.');
     expect(guard.textContent).not.toContain('TEARDOWN STOPS');
     // SIZE says the machine is gone and its data stands: a build makes the machine over it.
     screen.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="line-3"]')?.click();
     await settle();
-    expect(screen.root.querySelector('.vm-change-lines')?.textContent).toContain('the machine made');
-    expect(screen.root.querySelector('.vm-change-lines')?.textContent).toContain('over its data volume (50 GB), which stands');
+    expect(screen.root.querySelector('.vm-change-lines')?.textContent).toContain('creates the machine');
+    expect(screen.root.querySelector('.vm-change-lines')?.textContent).toContain('on its existing data volume (50 GB)');
     screen.row_take({ ...kept, state: 'gone', stands: { ...(kept as unknown as { stands: object }).stands, data: null } } as unknown as Parameters<VmScreen['row_take']>[0]);
     screen.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="teardown"]')?.click();
     await settle();
     const none: HTMLElement = screen.root.querySelector('.ss-col-side') as HTMLElement;
-    expect(none.querySelector('.tdc-note-title')?.textContent).toBe('NOTHING OF IT STANDS');
+    expect(none.querySelector('.tdc-note-title')?.textContent).toBe('NOTHING LEFT');
     expect(none.querySelectorAll('button')).toHaveLength(0);
     screen.dispose();
     screen.root.remove();
@@ -688,7 +688,7 @@ describe('the VM controller', () => {
     await settle();
     expect(second.steps_get().map((step) => step.label)).toEqual(['MACHINE', 'TEARDOWN']);
     expect(second.root.querySelector('.ss-header')?.textContent).toContain('NO SSH KEY IN THE TENANCY');
-    expect(second.root.querySelector('.tdc-body')?.textContent).toContain('vm build, on the host that holds the key, keeps it');
+    expect(second.root.querySelector('.tdc-body')?.textContent).toContain('Run `vm build old` on the host that has the key to store it');
     second.dispose();
     second.root.remove();
     ROWS_MORE = [];
@@ -702,14 +702,14 @@ describe('the VM controller', () => {
     expect(screen.path_get()).toBe('');
     expect(screen.root.querySelector('.tdc-condition-name')?.textContent).toBe('FOUND · RUNNING');
     const facts: string = screen.root.querySelector('.tdc-body')?.textContent ?? '';
-    expect(facts).toContain('found: built by stratus, and its stacks did not read into this host');
+    expect(facts).toContain('Found: built by stratus, but its stacks are not on this host');
     expect(facts).toContain('VM.Standard.E5.Flex · 2 vCPU · 8 GiB');
-    expect(facts).toContain('https://web.example.org/api/v1/ (as its instance\'s tag says)');
+    expect(facts).toContain('https://web.example.org/api/v1/ (from its instance tag)');
     expect(screen.root.querySelector('.ss-header')?.textContent).toContain('FOUND · NOT READ');
     screen.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="teardown"]')?.click();
     await settle();
     expect(screen.root.querySelector('.tdc-body .tdc-note-title')?.textContent).toBe('PROTECTED');
-    button_named(screen.root.querySelector('.tdc-body') as HTMLElement, 'PROTECT · OFF')?.click();
+    button_named(screen.root.querySelector('.tdc-body') as HTMLElement, 'UNPROTECT')?.click();
     await settle(20);
     expect(sent).toEqual(['vm protect web off']);
     screen.dispose();
@@ -729,7 +729,7 @@ describe('the VM controller', () => {
       expect(rows).toHaveLength(2);
       expect(rows[0]).toContain('WEB80Caddy: CUBE answers 200');
       expect(rows[0]).toContain('OPEN');
-      expect(screen.root.querySelector('.vm-services-change')?.textContent).toBe('nothing changes · what the line opens is what the tenancy opens');
+      expect(screen.root.querySelector('.vm-services-change')?.textContent).toBe('nothing changes · the tenancy already opens what the line declares');
       // ADD SERVICE: public SSH for ops, its key pasted; the line carries it, and the change names it with the warning.
       [...screen.root.querySelectorAll<HTMLButtonElement>('.vm-service-add .tdc-family')].find((pill) => pill.textContent === 'PUBLIC SSH')?.click();
       await settle(2);
@@ -740,7 +740,7 @@ describe('the VM controller', () => {
       await settle(4);
       const line: string = screen.root.querySelector('.vm-services .ss-line-text')?.textContent ?? '';
       expect(line).toContain("--ssh 2222 --ssh-user ops --ssh-key 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOnlyForTests op@pangea'");
-      expect(screen.root.querySelector('.vm-service-ssh')?.textContent).toContain('anyone can knock, only ops\'s key gets in, and ops has sudo');
+      expect(screen.root.querySelector('.vm-service-ssh')?.textContent).toContain('Anyone can try to connect, but only ops\'s key gets in, and ops has sudo');
       // The edit is SERVICES', and the chip names it there and on every seat.
       expect(screen.root.querySelector('.vm-chip-edited')?.textContent).toBe('SERVICES EDITED · NOT BUILT');
       const build = [...screen.root.querySelectorAll<HTMLButtonElement>('.vm-services-change button')][0];
@@ -809,7 +809,7 @@ describe('the VM controller', () => {
       const build = screen.root.querySelector('.vm-build') as HTMLButtonElement;
       expect(build.disabled).toBe(false);
       expect(build.textContent).toMatch(/^BUILD · data volume 50 → 150 GB/);
-      expect(screen.root.querySelector('.vm-commit-says')?.textContent).toMatch(/plans, then asks with the cost before anything bills$/);
+      expect(screen.root.querySelector('.vm-commit-says')?.textContent).toMatch(/plans, then shows the cost and asks before anything bills$/);
       // The OS is fixed while the machine stands.
       expect((screen.root.querySelector('.vm-size input[id^="ss-os-"]') as HTMLInputElement).disabled).toBe(true);
       expect(sent.some((line: string): boolean => line.includes('--disk 50'))).toBe(false);
@@ -855,7 +855,7 @@ describe('the VM controller', () => {
     const profiles = (): string[][] => [...screen.root.querySelectorAll('.vm-profile-listing .listing-row')].map((row) => ['name', 'puts', 'needs', 'state'].map((key) => row.querySelector(`.vm-cell-${key}`)?.textContent ?? ''));
     expect(profiles()).toEqual([
       ['MINIMAL', 'CUBE, workers, Postgres, Dragonfly, NATS, pfcon, Caddy', '2 vCPU · 4 GiB · data 50 GB', 'available · chosen'],
-      ['COMPLETE', 'minimal + Orthanc, pfdcm, oxidicom (the PACS side)', 'floor to be set', 'not built yet'],
+      ['COMPLETE', 'minimal + Orthanc, pfdcm, oxidicom (the PACS side)', 'minimum not set yet', 'not built yet'],
     ]);
     const complete: HTMLElement = [...screen.root.querySelectorAll<HTMLElement>('.vm-profile-listing .listing-row')][1] as HTMLElement;
     expect(complete.classList.contains('vm-row-unoffered')).toBe(true);
@@ -894,13 +894,13 @@ describe('the VM controller', () => {
     await settle();
     expect(accountRows(screen.root)[1]).toEqual(['jennings', '4', '4', 'all_users · + pacs_users', 'j@example.org', '•••• set', 'running · 3% · 210 MiB / 2 GiB']);
     expect(changeLines(screen.root)).toEqual([
-      'add user rudolph · its line in the script',
+      'add user rudolph · from the script',
       'add user ana.lima · groups all_users, pacs_users',
       'groups for jennings: + pacs_users',
     ]);
     const apply: HTMLButtonElement = screen.root.querySelector('.vm-account-apply') as HTMLButtonElement;
     expect(apply.textContent).toBe('APPLY · 3 changes');
-    expect(screen.root.querySelector('.vm-account-change .vm-commit-says')?.textContent).toContain('a new user\'s password is asked there hidden, typed twice, or empty for one generated and shown once');
+    expect(screen.root.querySelector('.vm-account-change .vm-commit-says')?.textContent).toContain('a new user\'s password is asked there, hidden and typed twice, or left empty to generate one shown once');
     apply.click();
     await settle(40);
     // The new user's line is saved into the script first, then every change runs in turn, each naming the machine.
@@ -912,7 +912,7 @@ describe('the VM controller', () => {
       'chris user mod jennings --groups pacs_users --on store',
     ]);
     expect([...screen.root.querySelectorAll('.vm-account-run .vm-change-line')].map((line) => line.textContent)).toEqual([
-      'add user rudolph · its line in the script · done',
+      'add user rudolph · from the script · done',
       'add user ana.lima · groups all_users, pacs_users · done',
       'groups for jennings: + pacs_users · done',
     ]);
@@ -942,7 +942,7 @@ describe('the VM controller', () => {
       await settle();
       expect(changeLines(screen.root)).toEqual(['email for rudolph: rudolph@example.org → rp@example.org · groups + pacs_users']);
       expect(button_named(screen.root, 'UNDO ITS CHANGES')?.hidden).toBe(false);
-      expect(screen.root.querySelector('.vm-account-change .vm-commit-says')?.textContent).toContain('an account the script declares has its line rewritten to match, saved first');
+      expect(screen.root.querySelector('.vm-account-change .vm-commit-says')?.textContent).toContain('if the script declares an account, its line is updated to match and saved first');
       (screen.root.querySelector('.vm-account-apply') as HTMLButtonElement).click();
       await settle(30);
       expect(sent[0]).toContain('chris user add rudolph --email rp@example.org --on store --groups pacs_users');
@@ -1046,23 +1046,23 @@ describe('the VM controller', () => {
     // The admin's: GENERATE fills both and shows it once; SET asks here, in the row; YES answers the engine's restart question from the row.
     row('chris · admin').click();
     await settle();
-    expect(screen.root.querySelector('.vm-account-password')?.textContent).toContain('a new password for chris restarts CUBE, asked here first');
+    expect(screen.root.querySelector('.vm-account-password')?.textContent).toContain('a new password for chris restarts CUBE; you are asked here first');
     button_named(screen.root, 'GENERATE')?.click();
     const made: string = (screen.root.querySelector<HTMLInputElement>('#vm-account-password') as HTMLInputElement).value;
     expect(made).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect((screen.root.querySelector<HTMLInputElement>('#vm-account-retype') as HTMLInputElement).value).toBe(made);
-    expect(screen.root.querySelector('.vm-password-generated')?.textContent).toBe(`generated: ${made} · shown this once: keep it now`);
+    expect(screen.root.querySelector('.vm-password-generated')?.textContent).toBe(`generated: ${made} · shown only once: save it now`);
     set()?.click();
     await settle();
     expect(sent).toHaveLength(1);
-    expect(screen.root.querySelector('.vm-password-ask')?.textContent).toContain('CUBE starts again to take it');
+    expect(screen.root.querySelector('.vm-password-ask')?.textContent).toContain('CUBE restarts to apply it');
     button_named(screen.root, 'YES · SET AND RESTART CUBE')?.click();
     await settle(20);
     expect(sent.at(-1)).toBe('chris passwd chris --on store');
     expect(fed.slice(2)).toEqual(['y', made, made]);
     expect(screen.root.outerHTML).not.toContain(made);
     expect([...screen.root.querySelectorAll('.tdc-log-line')].map((line) => line.textContent).join('\n')).not.toContain(made);
-    expect(screen.root.querySelector('.vm-password-receipt')?.textContent).toMatch(/^password set · \d\d:\d\d UTC · CUBE took it$/);
+    expect(screen.root.querySelector('.vm-password-receipt')?.textContent).toMatch(/^password set · \d\d:\d\d UTC · CUBE restarted with it$/);
     // Passwords are never in the change block.
     expect(changeLines(screen.root).some((line) => /password/.test(line))).toBe(false);
     screen.dispose();
@@ -1491,10 +1491,10 @@ describe('the VM controller', () => {
       return input;
     };
     // The line puts no berths up, the machine runs them at 2 CPUs and 4 GiB: nothing to compare yet.
-    expect(aside()).toBe('READ FROM IT 06:00 UTC · HOLDS 3 BERTHS');
+    expect(aside()).toBe('READ 06:00 UTC · HOLDS 3 BERTHS');
     await edit(2, 'porter', 'porter.chrisproject.org');
     // Berths on at the defaults (1 CPU, 2 GiB): the count at those limits is 6 by memory.
-    expect(aside()).toBe('READ FROM IT 06:00 UTC · HOLDS 3 BERTHS · 6 AFTER THE CHANGE');
+    expect(aside()).toBe('READ 06:00 UTC · HOLDS 3 BERTHS · 6 AFTER THE CHANGE');
     // Limits the machine cannot hold above the floor are refused, never kept.
     const refused = await edit(4, 'berth-cpus', '7');
     expect(refused.classList.contains('vm-lever-wrong')).toBe(true);
@@ -1517,11 +1517,11 @@ describe('the VM controller', () => {
     await screen.vm_open('store');
     await settle(12);
     // SPEC: the line declares 2 vCPU and 8 GiB, which holds one above the minimal profile's floor at 4 GiB a berth.
-    expect(screen.root.querySelector('.vm-size .tdc-section-aside')?.textContent).toBe('RUNS AS READ FROM THE TENANCY 04:48 UTC · HOLDS 1 BERTH');
+    expect(screen.root.querySelector('.vm-size .tdc-section-aside')?.textContent).toBe('RUNNING SIZE READ FROM THE TENANCY 04:48 UTC · HOLDS 1 BERTH');
     screen.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="line-5"]')?.click();
     await settle(12);
     // CHRIS: the machine stands at 6 vCPU and 16 GiB: (16-4)/4 is 3; the CPUs do not count.
-    expect(screen.root.querySelector('.vm-chris .tdc-section-aside')?.textContent).toBe('READ FROM IT 06:00 UTC · HOLDS 3 BERTHS');
+    expect(screen.root.querySelector('.vm-chris .tdc-section-aside')?.textContent).toBe('READ 06:00 UTC · HOLDS 3 BERTHS');
     screen.dispose();
     screen.root.remove();
     STORE_RUNS = { at: '2026-11-05T04:48:00.000Z', vcpu: 2, memory: 8, disk: 50, data: 50 };
@@ -1718,7 +1718,7 @@ describe('hosts, Trusted Domains on metal found and read-only', () => {
     await settle();
     const row: HTMLElement | undefined = hostRows(screen.root)[0];
     expect(row?.querySelectorAll('button, input')).toHaveLength(0);
-    expect(row?.title).toContain('read only');
+    expect(row?.title).toContain('Read only');
     const askedBefore: number = asked.length;
     row?.click();
     await settle();

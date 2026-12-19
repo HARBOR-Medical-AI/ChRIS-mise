@@ -81,7 +81,7 @@ describe('the clusters tree', () => {
     const state = tree.node_resolve(['harbor', 'state.json']);
     expect(state.kind === 'file' && JSON.parse(state.text).baseDomain).toBe('oci.chrisproject.org');
     expect(tree.node_resolve(['harbor', 'steps', '06-infra-apply', 'state'])).toEqual({ kind: 'file', text: 'done\n' });
-    expect(tree.node_resolve(['harbor', 'auth', 'kubeconfig'])).toEqual({ kind: 'refused', errno: 'EACCES', reason: `a secret stays on the daemon's host: ${store.folder_derive('harbor')}/auth/kubeconfig` });
+    expect(tree.node_resolve(['harbor', 'auth', 'kubeconfig'])).toEqual({ kind: 'refused', errno: 'EACCES', reason: `secrets cannot be read here; this one is on the daemon's host at ${store.folder_derive('harbor')}/auth/kubeconfig` });
     expect((await listed(tree, ['harbor', 'auth'])).map((item) => [item.name, item.type])).toEqual([['kubeadmin-password', 'secret'], ['kubeconfig', 'secret']]);
   });
 
@@ -101,7 +101,7 @@ describe('the clusters tree', () => {
     const listing = await tenancy.list('/net/oci/fnndsc/clusters');
     expect(listing.ok && listing.value.map((item) => item.name)).toEqual(['harbor']);
     expect(await tenancy.read('/net/oci/fnndsc/clusters/harbor/steps/11-run/state')).toEqual({ ok: true, value: 'done\n' });
-    expect(await tenancy.read('/net/oci/fnndsc/clusters/harbor/auth/kubeadmin-password')).toEqual({ ok: false, errno: 'EACCES', reason: `a secret stays on the daemon's host: ${store.folder_derive('harbor')}/auth/kubeadmin-password` });
+    expect(await tenancy.read('/net/oci/fnndsc/clusters/harbor/auth/kubeadmin-password')).toEqual({ ok: false, errno: 'EACCES', reason: `secrets cannot be read here; this one is on the daemon's host at ${store.folder_derive('harbor')}/auth/kubeadmin-password` });
   });
 });
 
@@ -155,7 +155,7 @@ describe('cluster status', () => {
     })(fakeCloud_sample());
     const context = context_make(['harbor'], quiet);
     const answer = await cluster_run(context, []);
-    expect(ansi_strip(answer.rendered)).toContain('gone         no machine, volume or network of it is live in the tenancy: this record missed its teardown');
+    expect(ansi_strip(answer.rendered)).toContain('gone         none of its machines, volumes or networks are live in the tenancy: it was torn down from another session or host, and this record was not updated');
     expect(answer.model).toMatchObject({ data: { clusters: [{ name: 'harbor', condition: 'GONE', billing: false, lastDone: '11-run' }] } });
     // The record still reads as it was: the read wrote nothing.
     expect(builtCluster_read(builtClusters_make(['harbor']), 'harbor')?.state?.['gone']).toBeUndefined();
@@ -183,8 +183,8 @@ describe('cluster status', () => {
     await cluster_run(context, ['keep', 'harbor', 'dns', 'buckets']);
     const after = await cluster_run(context, []);
     expect(after.model).toMatchObject({ data: { clusters: [{ name: 'harbor', kept: ['dns', 'buckets'], leftovers: {}, retired: true }] } });
-    expect(ansi_strip(after.rendered)).toContain('retired      nothing of it is left in the tenancy but what is kept on purpose (dns, buckets)');
-    expect((await cluster_run(context, ['keep', 'harbor', 'none', 'dns'])).renderedErr).toBe('cluster keep: none stands alone: it keeps nothing\n');
+    expect(ansi_strip(after.rendered)).toContain('retired      nothing remains in the tenancy except what is kept on purpose (dns, buckets)');
+    expect((await cluster_run(context, ['keep', 'harbor', 'none', 'dns'])).renderedErr).toBe('cluster keep: none cannot be combined with other kinds: it keeps nothing\n');
     await cluster_run(context, ['keep', 'harbor', 'none']);
     expect((await cluster_run(context, [])).model).toMatchObject({ data: { clusters: [{ name: 'harbor', retired: false }] } });
     // A cluster that stands is never retired, whatever is kept.
@@ -205,9 +205,9 @@ describe('cluster status', () => {
     const customTree = { clusters_read: () => [customCluster], cluster_read: () => customCluster } as unknown as ClusterTree;
     expect(ansi_strip((await clusterStatus_read({ ...emptyContext, clusters: customTree }, customCluster)).lines.join('\n'))).toContain('bare  (no cluster name in its settings)\ntorn down    /r/bare');
     const foundBare: ShownCluster = { name: 'fbare', root: '/r/fbare', spec: null, settings: {}, state: null, secrets: [], cluster: null, origin: 'found', steps: [], found: { condition: 'PARTLY BUILT', stack: null, compartmentId: null, baseDomain: null, spec: null, stackResources: null, resources: null } };
-    expect(ansi_strip((await clusterStatus_read({ ...emptyContext, clusters: customTree }, foundBare)).lines.join('\n'))).toContain('found        no stack; not adopted: cluster adopt fbare keeps it here');
+    expect(ansi_strip((await clusterStatus_read({ ...emptyContext, clusters: customTree }, foundBare)).lines.join('\n'))).toContain('found        no stack; not adopted: cluster adopt fbare adds it here');
     expect((await cluster_run(context, ['harbor', 'x'])).renderedErr).toContain("cluster: unexpected operand 'x'");
-    expect((await cluster_run(context, ['rename'])).renderedErr).toBe('cluster: rename: not a verb this session has yet (cluster status, new, size, plan, build, adopt, verify, protect, teardown, keep)\n');
+    expect((await cluster_run(context, ['rename'])).renderedErr).toBe('cluster: rename: not a cluster verb (cluster status, new, size, plan, build, adopt, verify, protect, teardown, keep)\n');
   });
 
   it('is one of the backend\'s two commands, with its help in the Resources category', async () => {

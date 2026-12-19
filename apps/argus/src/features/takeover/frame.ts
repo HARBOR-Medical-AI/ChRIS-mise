@@ -135,7 +135,7 @@ function frameHead_make(spec: TakeoverSpec, root: HTMLElement, headerAwaySet: (a
   const brand: HTMLButtonElement = el('button', 'panel-1 takeover-brand');
   brand.type = 'button';
   brand.setAttribute('aria-label', spec.brand.name);
-  brand.title = 'press to roll the head away; the strip at the top, or Esc, brings it back';
+  brand.title = 'hide the header; click the strip at the top, or press Esc, to bring it back';
   brand.addEventListener('click', (): void => headerAwaySet(!(root.dataset['header'] === 'away')));
   if (spec.brand.mark) {
     const mark: HTMLElement = el('span', 'brand-mark brand-mark-td');
@@ -175,7 +175,7 @@ function frameRestores_make(gutterAwaySet: (away: boolean) => void, headerAwaySe
   const headRestore: HTMLElement = el('div', 'takeover-header-restore');
   headRestore.setAttribute('role', 'button');
   headRestore.setAttribute('tabindex', '0');
-  headRestore.title = 'restore the head';
+  headRestore.title = 'restore the header';
   headRestore.addEventListener('click', (): void => headerAwaySet(false));
   return { restore, headRestore };
 }

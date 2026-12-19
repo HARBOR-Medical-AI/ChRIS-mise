@@ -117,7 +117,7 @@ describe('the stratus tiles', () => {
     const tiles = await stratusTiles_make(hooks_make(answers, seen))();
     const scripts = tiles.beforeFiles![1]!;
     expect(scripts.name).toBe('SCRIPTS');
-    expect(scripts.figures.map((f) => f.text)).toEqual(['2 SCRIPTS', 'CHANGED UNDER A BUILD']);
+    expect(scripts.figures.map((f) => f.text)).toEqual(['2 SCRIPTS', 'CHANGED SINCE BUILT']);
     expect(scripts.rows.map((r) => [r.text, r.errored])).toEqual([['store  CHRISPROJECT  1 DONE · 1 CHANGED', true], ['try  MINE  NOT READ', false]]);
     scripts.rows[0]!.open!();
     scripts.enter();
@@ -127,7 +127,7 @@ describe('the stratus tiles', () => {
       ...answers,
       'play /scripts/chrisproject/store.mise --status': { manifest: 'store', lines: [{ number: 1, text: 'net new n --cidr 10.0.0.0/16', state: 'done', detail: '' }, { number: 2, text: 'vm build s', state: 'ready', detail: '', running: '/proc/steps/vm-s-apply-machine' }] },
     }, []))();
-    expect(building.beforeFiles![1]!.figures.map((f) => f.text)).toEqual(['2 SCRIPTS', 'A STEP RUNS']);
+    expect(building.beforeFiles![1]!.figures.map((f) => f.text)).toEqual(['2 SCRIPTS', 'A STEP IS RUNNING']);
     expect(building.beforeFiles![1]!.rows[0]!.text).toBe('store  CHRISPROJECT  RUNNING · VM BUILD');
     // With no library answer the tile still stands, empty.
     const none = await stratusTiles_make(hooks_make({ 'cluster status': CLUSTERS, capacity: CAPACITY }, []))();
@@ -172,7 +172,7 @@ describe('the stratus tiles', () => {
     // The paint tells the language the clusters, so `cluster harbor` opens the controller before it has read them.
     expect(named.filter((names: string[]): boolean => names[0] !== 'vm')).toEqual([['harbor', 'lab']]);
     expect(money_text(1, 'EUR')).toBe('EUR 1.00');
-    expect(tiles.about?.['files']?.text).toContain('the clusters this session knows');
+    expect(tiles.about?.['files']?.text).toContain('one folder per cluster this session knows');
   });
 
   it('place CAPACITY after FILES: per zone, free of permitted, red where nothing is free', async () => {

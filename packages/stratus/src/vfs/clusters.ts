@@ -91,7 +91,7 @@ export class ClusterTree {
     }
     const secret: ClusterSecret | undefined = cluster.secrets.find((entry: ClusterSecret): boolean => entry.name === segments[0]);
     if (secret === undefined || segments.length > 1) return { kind: 'missing' };
-    return { kind: 'refused', errno: 'EACCES', reason: `a secret stays on the daemon's host: ${secret.hostPath}` };
+    return { kind: 'refused', errno: 'EACCES', reason: `secrets cannot be read here; this one is on the daemon's host at ${secret.hostPath}` };
   }
 
   // ---- rows ----

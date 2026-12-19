@@ -52,8 +52,8 @@ describe('the ten checks', () => {
   it('pass nine on a healthy cluster, and leave the probe to the tier', async () => {
     const checks = await verify_run(context_of(new FakeKube({ nodes: NODES }), false));
     expect(checks.map((check) => `${check.name}:${check.ok}`)).toEqual(['API:true', 'cluster version:true', 'nodes:true', 'OCI CCM:true', 'operators:true', 'storage class:true', 'DNS:true', 'console:true', 'CPU headroom:true', 'block volume:null']);
-    expect(checks[9]).toMatchObject({ how: 'writes', detail: expect.stringContaining('needs MANAGE at the door') });
-    expect(checks[8]?.detail).toBe('unrequested cores: 4.5 / 4.5 / 4.5 (a plugin job asks 2)');
+    expect(checks[9]).toMatchObject({ how: 'writes', detail: expect.stringContaining('needs the MANAGE tier') });
+    expect(checks[8]?.detail).toBe('free cores per node: 4.5 / 4.5 / 4.5 (a plugin job requests 2)');
     expect(cpuQuantity_parse('250m')).toBe(0.25);
     const sparseKube: KubeApi = {
       json_get: async (path: string) => path === '/api/v1/nodes'
@@ -118,8 +118,8 @@ describe('cluster verify', () => {
     expect(verified.status).toBe('ok');
     expect(plain(verified.rendered)).toContain('✓ API              /readyz ok');
     expect(plain(verified.rendered)).toContain('· block volume');
-    expect(plain(verified.rendered)).toContain('verify: 9 of 10 pass, 1 not run (needs MANAGE at the door)');
-    expect(store.record_read('harbor')?.steps['verify']).toMatchObject({ state: 'done', note: '9 of 10 pass, 1 not run (needs MANAGE at the door)' });
+    expect(plain(verified.rendered)).toContain('verify: 9 of 10 pass, 1 not run (needs the MANAGE tier)');
+    expect(store.record_read('harbor')?.steps['verify']).toMatchObject({ state: 'done', note: '9 of 10 pass, 1 not run (needs the MANAGE tier)' });
     const granted: HeadlessSurface = new HeadlessSurface();
     (granted.capabilities as { tasks?: boolean }).tasks = true;
     surface_set(granted);
@@ -129,7 +129,7 @@ describe('cluster verify', () => {
   it('fails when a check fails, and refuses what it cannot verify', async () => {
     const emptyStore = new ClusterStore(join(root, 'empty'));
     const emptyTree = new ClusterTree({ owner: (): string => 'r', now: (): Date => new Date(), store: emptyStore });
-    expect((await cluster_run({ ...context, clusters: emptyTree, build: { ...context.build!, clusters: emptyTree, store: emptyStore } }, ['verify'])).renderedErr).toBe('cluster verify: which cluster? (none kept here)\n');
+    expect((await cluster_run({ ...context, clusters: emptyTree, build: { ...context.build!, clusters: emptyTree, store: emptyStore } }, ['verify'])).renderedErr).toBe('cluster verify: which cluster? (none on this host)\n');
     const ghostTree = { cluster_read: () => ({ name: 'ghost', root: '/r', spec: null, settings: {}, state: null, secrets: [], cluster: null, origin: 'built', steps: [] }), clusters_read: () => [] } as unknown as ClusterTree;
     expect((await cluster_run({ ...context, clusters: ghostTree, build: { ...context.build!, clusters: ghostTree } }, ['verify', 'ghost'])).renderedErr).toBe('cluster verify: ghost: no such cluster\n');
     store.secret_write('harbor', 'kubeconfig', 'clusters:\n- name: h\n  cluster: {server: "https://api"}\n');

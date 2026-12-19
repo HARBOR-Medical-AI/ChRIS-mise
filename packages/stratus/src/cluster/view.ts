@@ -86,7 +86,7 @@ export function builtSteps_derive(record: ClusterRecord): StepState[] {
     const kept: StepRecord | undefined = record.steps[step] ?? (step === 'compartment' && record.adopted !== undefined ? ADOPTED_COMPARTMENT : undefined);
     // Adopted from the tenancy, a step the cloud did not attest stays unknown, as it was found: never 'not run yet' on a cluster that runs.
     const fromTenancy: boolean = record.adopted?.from === 'the tenancy';
-    const evidence: string = kept?.note ?? (fromTenancy ? 'the cloud does not say; verify to know' : STEPS_WRITTEN.includes(step) ? 'not run yet' : 'not a step this session has yet');
+    const evidence: string = kept?.note ?? (fromTenancy ? 'unknown: run cluster verify' : STEPS_WRITTEN.includes(step) ? 'not run yet' : 'this version of stratus cannot run it');
     return { folder: `${String(index + 1).padStart(2, '0')}-${step}`, name: step, state: kept?.state ?? (fromTenancy ? 'unknown' : 'not done'), evidence };
   });
 }

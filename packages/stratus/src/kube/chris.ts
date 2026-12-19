@@ -252,13 +252,13 @@ async function pinNode_choose(call: ChrisCall): Promise<string> {
   const pfcon = await object_find(call.kube, `/apis/apps/v1/namespaces/${call.release.namespace}/deployments/${call.release.release}-pfcon`) as { spec?: { template?: { spec?: { nodeSelector?: Record<string, string> } } } } | null;
   const kept: string | undefined = pfcon?.spec?.template?.spec?.nodeSelector?.[HOSTNAME_LABEL];
   if (kept !== undefined) {
-    call.log(`pin kept: ${kept} (its volume cannot move)`);
+    call.log(`kept ChRIS on ${kept} (its volume cannot move)`);
     return kept;
   }
   const free = await cpuFree_read(call.kube);
   const best = [...free].sort((a, b): number => b.cores - a.cores)[0];
   if (best === undefined) throw new Error('the cluster has no nodes to pin ChRIS to');
-  call.log(`pin chosen by unrequested CPU: ${free.map((node): string => `${node.hostname} ${node.cores.toFixed(1)}`).join(', ')}`);
+  call.log(`pinned ChRIS to the node with the most free CPU: ${free.map((node): string => `${node.hostname} ${node.cores.toFixed(1)}`).join(', ')}`);
   return best.hostname;
 }
 
@@ -500,7 +500,7 @@ function testPassword_ensure(call: ChrisCall): string {
   if (held !== null && held !== '') return held;
   const made: string = randomBytes(18).toString('base64url');
   call.secret_write(TEST_PASSWORD_FILE, `${made}\n`);
-  call.log(`the test user's password is made, on the host (auth/${TEST_PASSWORD_FILE})`);
+  call.log(`made the test user's password, saved on this host (auth/${TEST_PASSWORD_FILE})`);
   return made;
 }
 
@@ -533,8 +533,8 @@ async function testUser_ensure(call: ChrisCall, password: string): Promise<void>
   const username: string = call.release.testUser;
   const program: string = userAddProgram_render({ username, email: `${username}@${call.release.release}.${call.release.namespace}.svc`, password });
   const answer: UserAnswer | null = userAnswer_parse(await host_need(call, 'kubectl', cubePython_args(call), { stdin: program }));
-  if (answer?.kind !== 'added' && answer?.kind !== 'exists') throw new Error(`CUBE did not make the test user ${username}: ${answer === null ? 'it said nothing' : answer.kind}`);
-  call.log(answer.kind === 'added' ? `the test user ${username} is made in CUBE's server pod` : `the test user ${username} is there already`);
+  if (answer?.kind !== 'added' && answer?.kind !== 'exists') throw new Error(`CUBE did not create the test user ${username}: ${answer === null ? 'no answer' : answer.kind}`);
+  call.log(answer.kind === 'added' ? `created the test user ${username} in CUBE's server pod` : `the test user ${username} already exists`);
 }
 
 /**
@@ -666,7 +666,7 @@ async function trustedAddress_confirm(call: ChrisCall): Promise<string> {
   const found: CubeAddressCheck = await cubeAddress_check(call.cubeHost, call.address);
   if (!found.ok) throw new Error(`CUBE's address: ${found.detail}`);
   call.log(`address: ${found.detail}`);
-  return `, its certificate Let's Encrypt ${call.address.acme.issuer}'s`;
+  return `, with a Let's Encrypt ${call.address.acme.issuer} certificate`;
 }
 
 /**
@@ -683,7 +683,7 @@ async function smokeTrust_env(call: ChrisCall): Promise<Record<string, string>> 
   const issuer = call.address.acme?.issuer ?? null;
   if (issuer === 'production') return {};
   if (issuer === 'staging') {
-    call.log('the certificate is Let\'s Encrypt staging\'s, which no system trusts: the smoke journey checks no certificate');
+    call.log('the certificate is from Let\'s Encrypt staging, which no system trusts: the smoke journey skips certificate checks');
     return { SMOKE_INSECURE: 'true' };
   }
   const routerCa = await call.kube.json_get('/api/v1/namespaces/openshift-ingress-operator/secrets/router-ca') as { /** The secret's keys, base64. */ data?: Record<string, string> };
@@ -728,7 +728,7 @@ export const chrisWork_cluster: ChrisWork = {
   },
 
   async smoke(call: ChrisCall): Promise<string> {
-    if (call.secret_read(TEST_PASSWORD_FILE) === null) throw new Error('no test user yet: seed has not been done');
+    if (call.secret_read(TEST_PASSWORD_FILE) === null) throw new Error('no test user yet: the seed phase has not run');
     const venv: string = join(call.folder, 'smoke-venv');
     const python: string = join(venv, 'bin', 'python');
     const stamp: string = join(venv, '.stratus-source');

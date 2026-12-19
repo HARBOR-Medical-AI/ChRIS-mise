@@ -204,7 +204,7 @@ async function vm_needOrTake(context: VmCommandContext, name: string | undefined
   if ('error' in took) return { error: `vm ${verb}: ${took.error}` };
   const again = vm_need(context, name, verb);
   if ('error' in again) return again;
-  return { ...again, said: chalk.gray(`${name}: read from the tenancy (built by a session that left no record here): its stacks${took.keyed ? ' and the secrets its vault keeps' : ''}; protected here until lifted\n`) };
+  return { ...again, said: chalk.gray(`${name}: read from the tenancy (another session built it and left no record here): its stacks${took.keyed ? ' and its vault secrets' : ''}; protected here until you unprotect it (vm protect ${name} off)\n`) };
 }
 
 /**
@@ -228,9 +228,9 @@ function declaredKept_is(record: VmRecord): boolean {
  */
 function vmDeclared_line(record: VmRecord, spec: VmSpec | null): string {
   const where: string = record.declared === undefined ? ''
-    : record.built !== undefined && record.declared <= record.built ? chalk.gray('  (as built: the tenancy\'s stacks hold it)')
+    : record.built !== undefined && record.declared <= record.built ? chalk.gray('  (as built, per the tenancy\'s stacks)')
     : declaredKept_is(record) ? chalk.gray('  (kept in the tenancy)') : chalk.yellow('  (declared on this host only)');
-  return `  declared  ${spec === null ? chalk.red('spec.yaml does not read') : spec_line(spec)}${where}`;
+  return `  declared  ${spec === null ? chalk.red('spec.yaml cannot be read') : spec_line(spec)}${where}`;
 }
 
 /**
@@ -258,7 +258,7 @@ function vmNotes_lines(store: VmStore, record: VmRecord): string[] {
   if (record.image !== undefined) lines.push(chalk.gray(`  image    ${record.image} (pinned)`));
   if (record.built !== undefined) lines.push(chalk.gray(`  built ${record.built}`));
   if (record.takenFrom !== undefined) lines.push(chalk.gray(`  read from the tenancy ${record.takenFrom}`) + (vmKey_held(store, record.name) ? '' : chalk.yellow(`: ${VM_KEYLESS}`)));
-  if (record.machineGone !== undefined && record.built === undefined) lines.push(chalk.gray(`  machine torn down ${record.machineGone}: vm build ${record.name} makes it again over the kept data`));
+  if (record.machineGone !== undefined && record.built === undefined) lines.push(chalk.gray(`  machine torn down ${record.machineGone}: vm build ${record.name} rebuilds it on the kept data`));
   if (record.gone !== undefined) lines.push(chalk.gray(`  torn down ${record.gone}: vm build ${record.name} builds it again, empty`));
   return lines;
 }
@@ -400,8 +400,8 @@ function vmFoundInstance_lines(instance: NonNullable<FoundVm['instance']>): stri
 function vmFound_lines(found: FoundVm): string[] {
   const instance = found.instance;
   const state: string = instance === null ? 'data only' : instance.state;
-  const provenance: string = found.tagged ? 'built by stratus, not kept in this session' : 'made outside stratus';
-  const detail: string[] = instance === null ? [chalk.gray('  its machine is gone; its data stack stands')] : vmFoundInstance_lines(instance);
+  const provenance: string = found.tagged ? 'built by stratus, no record in this session' : 'made outside stratus';
+  const detail: string[] = instance === null ? [chalk.gray('  its machine is gone; its data stack remains')] : vmFoundInstance_lines(instance);
   return [`${chalk.bold(found.name)}  ${chalk.magenta('found')} ${state}  ${chalk.gray(provenance)}`, ...detail];
 }
 
@@ -504,11 +504,11 @@ async function vmNewTenancy_guard(context: VmCommandContext, name: string, regio
   try {
     running = (await vmsFound_read(context.driver, region)).find((vm: FoundVm): boolean => vm.name === name);
   } catch (error: unknown) {
-    return envelope_error('', undefined, `vm new: ${name}: the tenancy was not searched (${error instanceof Error ? error.message : String(error)}): refusing, a VM by that name may already run\n`);
+    return envelope_error('', undefined, `vm new: ${name}: could not search the tenancy (${error instanceof Error ? error.message : String(error)}); refused, since a VM by that name may already exist\n`);
   }
   if (running === undefined) return null;
   const origin: string = running.tagged ? 'built by another stratus session' : 'made outside stratus';
-  return envelope_error('', undefined, `vm new: ${name}: Operation not permitted: the tenancy already runs a VM by that name (${origin}); this session keeps no record of it, so it is read here (vm ${name}), never built over\n`);
+  return envelope_error('', undefined, `vm new: ${name}: Operation not permitted: the tenancy already runs a VM by that name (${origin}); this session has no record of it, so you can read it (vm ${name}) but not build over it\n`);
 }
 
 /**
@@ -526,7 +526,7 @@ async function vmNewTenancy_guard(context: VmCommandContext, name: string, regio
 function vmNew_reply(name: string, kept: VmRecord | null, keptSpec: VmSpec | null, nextSpec: VmSpec, targetRegion: string, changes: ReadonlyArray<string>, where: string): CommandEnvelope {
   if (kept === null || keptSpec === null) return envelope_ok(`${name}: declared, ${spec_line(nextSpec)}, in ${targetRegion}; protected; vm build ${name} builds it\n${where}`);
   const lost: string[] = kept.dataOutputs !== undefined ? vmSpec_dataLoss(keptSpec, nextSpec) : [];
-  const note: string = lost.length > 0 ? chalk.red(`; the build refuses this unless --allow-alter: it makes a new, empty data volume (${lost.join('; ')})`) : kept.built !== undefined ? chalk.gray(`; built: vm build ${name} plans the change and asks`) : '';
+  const note: string = lost.length > 0 ? chalk.red(`; the build refuses this unless --allow-alter: it makes a new, empty data volume (${lost.join('; ')})`) : kept.built !== undefined ? chalk.gray(`; already built: vm build ${name} plans the change and asks first`) : '';
   return envelope_ok(`${name}: ${changes.join(', ')}${note}\n${where}`);
 }
 
@@ -567,7 +567,7 @@ async function vmNew_run(context: VmCommandContext, name: string, options: Reado
   const kept: VmRecord | null = context.store.record_read(name);
   if (kept === null) {
     const guarded: CommandEnvelope | null = region === null
-      ? envelope_error('', undefined, 'vm new: not connected: the region a VM is built in is the session\'s\n')
+      ? envelope_error('', undefined, 'vm new: not connected: a VM is built in the session\'s region\n')
       : await vmNewTenancy_guard(context, name, region);
     if (guarded !== null) return guarded;
   }
@@ -592,13 +592,13 @@ async function vmNew_run(context: VmCommandContext, name: string, options: Reado
 async function declaration_keep(context: VmCommandContext, name: string): Promise<string> {
   const region: string = context.store.record_read(name)?.region ?? context.region() ?? '';
   if (!tasks_granted() || context.builder?.keep_write === undefined) {
-    return `${chalk.yellow(`kept on this host only: a session with the tasks tier keeps it in the tenancy (vm new again, or vm build ${name})`)}\n`;
+    return `${chalk.yellow(`kept on this host only; to keep it in the tenancy, run vm new again or vm build ${name} in a session with the tasks tier`)}\n`;
   }
   try {
     await vmKept_write(context.builder, context.store, name, region, { log: (): void => undefined, signal: new AbortController().signal });
-    return `${chalk.gray('kept in the tenancy: every session reads this declaration')}\n`;
+    return `${chalk.gray('saved in the tenancy, so every session sees this declaration')}\n`;
   } catch (error: unknown) {
-    return `${chalk.yellow(`kept on this host only: the tenancy did not take it (${error instanceof Error ? error.message : String(error)}); vm build ${name} keeps it there first`)}\n`;
+    return `${chalk.yellow(`kept on this host only; saving it to the tenancy failed (${error instanceof Error ? error.message : String(error)}); vm build ${name} saves it there first`)}\n`;
   }
 }
 
@@ -611,7 +611,7 @@ async function declaration_keep(context: VmCommandContext, name: string): Promis
  */
 async function vmLimits_run(context: VmCommandContext): Promise<CommandEnvelope> {
   const region: string | null = context.region();
-  if (region === null) return envelope_error('', undefined, 'vm limits: not connected: the limits are the session\'s region\'s\n');
+  if (region === null) return envelope_error('', undefined, 'vm limits: not connected: limits are read for the session\'s region\n');
   const shapeName: string | undefined = context.builder?.vmShape;
   if (shapeName === undefined) return envelope_error('', undefined, 'vm limits: this cloud builds no VMs yet\n');
   let shapes: CloudShape[];
@@ -733,14 +733,14 @@ async function part_plan(name: string, part: VmPart, deps: VmDeps, context: VmCo
 async function grow_run(context: VmCommandContext, deps: VmDeps, name: string, grow: DisksGrown | undefined, said: string, spec?: VmSpec): Promise<CommandEnvelope> {
   if (grow !== undefined) {
     const ran = await step_runFollowed(name, 'grow', VM_GROW_JOB(name), `grow ${name}`, vmGrowRun_make(name, grow, deps, context.remote_open));
-    if ('error' in ran) return envelope_error(said, undefined, `vm build: ${name}: the disks grew, their filesystems did not: ${ran.error} (vm build ${name} grows them again)\n`);
+    if ('error' in ran) return envelope_error(said, undefined, `vm build: ${name}: the disks grew but their filesystems did not: ${ran.error} (vm build ${name} tries again)\n`);
     context.store.record_update(name, (current: VmRecord): void => { delete current.growOwed; });
   }
   // The machine itself last: its firewall and public SSH, set over the bastion once the stacks stand.
   const record: VmRecord | null = context.store.record_read(name);
   if (spec !== undefined && record !== null && record.built !== undefined && vmHost_owed(record, spec).length > 0) {
     const ran = await step_runFollowed(name, 'host', VM_HOST_JOB(name), `set up ${name}`, vmHostRun_make(name, spec, deps, context.remote_open));
-    if ('error' in ran) return envelope_error(said, undefined, `vm build: ${name}: built, but the machine was not set up: ${ran.error} (vm build ${name} sets it up again)\n`);
+    if ('error' in ran) return envelope_error(said, undefined, `vm build: ${name}: built, but setting up the machine failed: ${ran.error} (vm build ${name} tries again)\n`);
   }
   // The receipt is what runs, read again from the tenancy after the act, never the read from before it.
   await vmStands_refresh(context);
@@ -801,7 +801,7 @@ async function buildDeclaration_keep(context: VmCommandContext, need: Pick<VmRea
     // Not kept now: the machine's apply keeps it again. The build goes on,
     // and says so. The reason is never the error's own message, which may
     // quote what was kept: only words composed for showing, or a status.
-    unkept.line = `${chalk.yellow(`vm build ${need.name}: what is declared was not kept in the tenancy first (${keepFailure_describe(error)}); the machine's apply keeps it again`)}\n`;
+    unkept.line = `${chalk.yellow(`vm build ${need.name}: the declaration could not be saved to the tenancy first (${keepFailure_describe(error)}); the machine's apply tries again`)}\n`;
   }
 }
 
@@ -845,8 +845,8 @@ async function buildNothing_answer(context: VmCommandContext, deps: VmDeps, name
     const yes: boolean = await repl_confirm(`vm build ${name}: ${hostOwed.join('; ')}.${sshOpens} Nothing bills. A NO changes nothing on the machine. Continue? [y/N]`, { purpose: STRATUS_PROMPT_PURPOSES.vmBuildHost, subject: { vm: name } });
     if (!yes) return envelope_ok(`${chalk.gray(`stopped before setting the machine up; nothing changed on it (vm build ${name} asks again)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: 'build' } });
   }
-  if (owed !== undefined || hostOwed.length > 0) return await grow_run(context, deps, name, owed, owed !== undefined ? `${name}: the plan reads nothing to do; growing the filesystems a build left ungrown\n` : '', spec);
-  return envelope_ok(`${name}: built, and the plan reads nothing to do\n`);
+  if (owed !== undefined || hostOwed.length > 0) return await grow_run(context, deps, name, owed, owed !== undefined ? `${name}: the plan has nothing to do; growing the filesystems an earlier build did not grow\n` : '', spec);
+  return envelope_ok(`${name}: built; the plan has nothing to do\n`);
 }
 
 /**
@@ -934,12 +934,12 @@ function buildQuestion_compose(context: VmCommandContext, name: string, spec: Vm
   const changed: string[] = buildChanged_words(nowOpen, spec, judged);
   const chrisUrl: string | undefined = context.store.record_read(name)?.chris?.url;
   const { warning, growing } = buildGrow_notes(name, reboot, grow, chrisUrl);
-  const machineWords: string = machine === null ? `planned once its data stands (${spec.vcpu} vCPU, ${spec.memory} GiB, disk ${spec.disk} GB)` : planCounts_words(machine.counts);
+  const machineWords: string = machine === null ? `planned once its data volume is built (${spec.vcpu} vCPU, ${spec.memory} GiB, disk ${spec.disk} GB)` : planCounts_words(machine.counts);
   const hostWords: string[] = hostOwed.filter((word: string): boolean => word.startsWith('public SSH') || word.endsWith('SSH key replaced'));
   const what: string = changed.length > 0 || hostWords.length > 0 ? `${[...changed, ...hostWords].join(', ')}.` : `data ${planCounts_words(data.counts)}; machine ${machineWords}.`;
   const made: string[] = context.store.record_read(name)?.planMade ?? [];
   // A plan's free things are named, as they stand whatever the answer (a-change-is-a-loop, 4d).
-  const already: string = made.length === 0 ? '' : ` Made to plan it, free, and kept on a NO: ${made.join(', ')}.`;
+  const already: string = made.length === 0 ? '' : ` Already made, free, for the plan, and kept if you answer no: ${made.join(', ')}.`;
   // The declaration this build applies is written already (a BUILD declares, then builds): a NO keeps it.
   const record: VmRecord | null = context.store.record_read(name);
   const declaredSince: boolean = record?.declared !== undefined && (record.built === undefined || record.declared > record.built);
@@ -980,9 +980,9 @@ async function machineLate_plan(context: VmCommandContext, deps: VmDeps, name: s
   // The machine was not planned when the build asked (its data had to stand first): its own plan is asked before it applies.
   if (counts_total(planned.counts) > 0) {
     const priced: VmCost | null = await cost_read(context, spec);
-    const dataStays: string = priced === null ? 'its data stays and bills its own' : `its data stays, billing ${cost_words(priced.dataHour, priced.currency)}, until vm teardown ${name} --all`;
+    const dataStays: string = priced === null ? 'its data stays and keeps billing' : `its data stays, billing ${cost_words(priced.dataHour, priced.currency)}, until vm teardown ${name} --all`;
     const again: boolean = await repl_confirm(`vm build ${name}: its data stands; now the machine: ${planCounts_words(planned.counts)} (${spec.vcpu} vCPU, ${spec.memory} GiB, disk ${spec.disk} GB). It bills ${cost_line(priced)} with its data. A NO makes no machine: ${dataStays}. Continue? [y/N]`, { purpose: STRATUS_PROMPT_PURPOSES.vmBuild, subject: { vm: name } });
-    if (!again) return { answer: envelope_ok(`${chalk.gray(`stopped before the machine; its data stands and bills its own (vm build ${name} plans the machine and asks again; vm teardown ${name} --all removes the data)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: 'build' } }) };
+    if (!again) return { answer: envelope_ok(`${chalk.gray(`stopped before the machine; its data volume stays and keeps billing (vm build ${name} plans the machine and asks again; vm teardown ${name} --all removes the data)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: 'build' } }) };
   }
   return { counts: planned.counts };
 }
@@ -1026,7 +1026,7 @@ async function buildTarget_prepare(context: VmCommandContext, named: string | un
  * @returns The declined envelope.
  */
 function buildDeclined_answer(name: string, declaredSince: boolean, made: ReadonlyArray<string>): CommandEnvelope {
-  const left: string[] = [...(declaredSince ? ['the declaration stands as written'] : []), ...(made.length > 0 ? [`made to plan it, free: ${made.join(', ')}`] : [])];
+  const left: string[] = [...(declaredSince ? ['the declaration is kept as written'] : []), ...(made.length > 0 ? [`made, free, for the plan: ${made.join(', ')}`] : [])];
   const message: string = left.length === 0
     ? `stopped before the apply; nothing changed (vm build ${name} plans and asks again)`
     : `stopped before the apply; nothing was built (${left.join('; ')}; vm build ${name} plans and asks again)`;
@@ -1196,7 +1196,7 @@ async function vmShell_run(context: VmCommandContext, named: string | undefined)
   const key = context.store.key_ensure(name);
   try {
     const session = await open({ region: record.region, bastionId: bastion.bastionId, privateIp, publicKey: key.publicKey, ttlSeconds: SESSION_TTL_SECONDS, label: name }, { log: (): void => undefined, signal: new AbortController().signal });
-    return envelope_ok(`${sshLine_build(session, key.privatePath, privateIp)}\n${chalk.gray(`(the session lasts three hours; the bastion may refuse the key for its first half minute; run the line with ! here or in a terminal on this host)`)}\n`);
+    return envelope_ok(`${sshLine_build(session, key.privatePath, privateIp)}\n${chalk.gray(`(the session lasts three hours; the bastion may refuse the key for the first 30 seconds; run the line with ! here or in a terminal on this host)`)}\n`);
   } catch (error: unknown) {
     return envelope_error('', undefined, `vm shell: ${name}: ${error instanceof Error ? error.message : String(error)}\n`);
   }
@@ -1214,7 +1214,7 @@ async function vmProtect_run(context: VmCommandContext, nameWord: string, settin
   const need = await vm_needOrTake(context, nameWord, 'protect');
   if ('error' in need) return envelope_error('', undefined, `${need.error}\n`);
   context.store.record_update(need.name, (current: VmRecord): void => { current.protected = setting === 'on'; current.protectedAt = new Date().toISOString(); });
-  const said: string = `${need.said}${need.name}: ${setting === 'on' ? 'protected: teardown refuses' : `unprotected: vm teardown ${need.name} may remove it`}\n`;
+  const said: string = `${need.said}${need.name}: ${setting === 'on' ? 'protected: teardown is refused' : `unprotected: vm teardown ${need.name} may remove it`}\n`;
   return envelope_ok(`${said}${await lock_keep(context, need.name)}`);
 }
 
@@ -1230,13 +1230,13 @@ async function vmProtect_run(context: VmCommandContext, nameWord: string, settin
 async function lock_keep(context: VmCommandContext, name: string): Promise<string> {
   const region: string = context.store.record_read(name)?.region ?? context.region() ?? '';
   if (!tasks_granted() || context.builder?.keep_write === undefined) {
-    return `${chalk.yellow('kept on this host only: a session with the tasks tier keeps the lock in the tenancy (vm protect again)')}\n`;
+    return `${chalk.yellow('kept on this host only; to keep the lock in the tenancy, run vm protect again in a session with the tasks tier')}\n`;
   }
   try {
     await vmKept_write(context.builder, context.store, name, region, { log: (): void => undefined, signal: new AbortController().signal });
-    return `${chalk.gray('kept in the tenancy: every session reads this lock')}\n`;
+    return `${chalk.gray('saved in the tenancy, so every session sees it')}\n`;
   } catch (error: unknown) {
-    return `${chalk.yellow(`kept on this host only: the tenancy did not take it (${error instanceof Error ? error.message : String(error)})`)}\n`;
+    return `${chalk.yellow(`kept on this host only; saving it to the tenancy failed (${error instanceof Error ? error.message : String(error)})`)}\n`;
   }
 }
 
@@ -1282,7 +1282,7 @@ async function vmTeardown_confirm(
   const cost: VmCost | null = await cost_read(context, spec);
   const address: string = record.dataOutputs?.['public_ip'] ?? '';
   if (all) {
-    const answer: string = (await repl_question(`Remove the VM ${name} whole: its machine, its data volume and backups, and its address ${address}? The data cannot be had back. Type the VM's name to go on:`, { purpose: STRATUS_PROMPT_PURPOSES.vmTeardown, subject: { vm: name } })).trim();
+    const answer: string = (await repl_question(`Remove all of the VM ${name}: its machine, its data volume and backups, and its address ${address}? The data cannot be recovered. Type the VM's name to continue:`, { purpose: STRATUS_PROMPT_PURPOSES.vmTeardown, subject: { vm: name } })).trim();
     if (answer !== name) return envelope_ok(`${chalk.gray(`${answer === '' ? 'nothing typed' : `${answer} is not ${name}`}: nothing removed`)}\n`);
     return null;
   }
@@ -1304,7 +1304,7 @@ async function vmTeardown_run(context: VmCommandContext, named: string, all: boo
   if ('error' in need) return envelope_error('', undefined, `${need.error}\n`);
   const { name, record, spec } = need;
   if (need.said !== '') sink_dataLine(need.said.trimEnd());
-  if (record.machineStackRef === undefined && (!all || record.dataStackRef === undefined)) return envelope_ok(`${name}: nothing of it ${all ? 'is built' : 'but its kept data is built (vm teardown --all takes that)'}\n`);
+  if (record.machineStackRef === undefined && (!all || record.dataStackRef === undefined)) return envelope_ok(`${name}: ${all ? 'nothing of it is built' : 'only its kept data is built (vm teardown --all removes that)'}\n`);
   const locked: VmRecord | string = await lock_refresh(context, name);
   if (typeof locked === 'string') return envelope_error('', undefined, `vm teardown: ${name}: ${locked}\n`);
   if (locked.protected === true) return envelope_error('', undefined, `vm teardown: ${name}: protected (vm protect ${name} off)\n`);
@@ -1320,7 +1320,7 @@ async function vmTeardown_run(context: VmCommandContext, named: string, all: boo
   if ('error' in ran) return envelope_error('', undefined, `vm teardown: ${ran.error}\n`);
   // What stands is read again from the tenancy, so the seat and its line read the teardown's receipt, not the read from before it.
   await vmStands_refresh(context);
-  return envelope_ok(all ? `${name}: torn down whole; its spec stays (vm build ${name} builds it again, empty)\n` : `${name}: its machine is gone; its data and address stay (vm build ${name} makes the machine again over them)\n`);
+  return envelope_ok(all ? `${name}: torn down completely; its spec stays (vm build ${name} builds it again, empty)\n` : `${name}: its machine is gone; its data and address stay (vm build ${name} rebuilds the machine on them)\n`);
 }
 
 /** `vm new`'s and `vm cost`'s options, by property, and the flag each is. */
@@ -1353,25 +1353,25 @@ const ONLY_VM_OPERAND = { name: 'name', kind: 'vm', optional: true, summary: 'Th
 
 /** What a `vm` line may hold. */
 const VM_GRAMMAR = {
-  operands: [{ name: 'name', kind: 'vm', optional: true, summary: 'A VM: vm <name> is its status' }],
-  bare: { summary: 'Every VM\'s status: those declared here and those the tenancy runs' },
+  operands: [{ name: 'name', kind: 'vm', optional: true, summary: 'A VM: vm <name> shows its status' }],
+  bare: { summary: 'The status of every VM declared here or running in the tenancy' },
   subcommands: {
     status: { summary: 'Where each VM stands', operands: [{ name: 'names', kind: 'vm', optional: true, repeat: true, summary: 'The VMs; none, every one' }] },
-    new: { summary: 'Declare a VM (or compare with the one declared), building nothing', operands: [{ name: 'name', kind: 'word', summary: 'Its name, a hostname' }], options: VM_SPEC_OPTIONS },
+    new: { summary: 'Declare a VM, or compare with its declaration; builds nothing', operands: [{ name: 'name', kind: 'word', summary: 'Its name, a hostname' }], options: VM_SPEC_OPTIONS },
     cost: { summary: 'What a VM bills at list price, declaring nothing', operands: [{ ...VM_OPERAND, optional: true, summary: 'The VM, declared or not; none, every one declared' }], options: VM_SPEC_OPTIONS },
-    limits: { summary: 'What the shape VMs are built from sells, in the spec\'s words' },
+    limits: { summary: 'The sizes the VM shape offers, in the spec\'s terms' },
     plan: { summary: 'The VM\'s size, its network and its cost', operands: [ONLY_VM_OPERAND] },
     build: {
-      summary: 'Plan its data and machine as tasks, say the counts and the cost, ask, apply',
+      summary: 'Plan its data and machine, show the changes and the cost, ask, then apply',
       operands: [ONLY_VM_OPERAND],
       options: { allowAlter: { long: 'allow-alter', summary: 'Let a plan replace or remove what exists' } },
     },
-    shell: { summary: 'A three-hour session on the network\'s bastion, and the ssh line (shell tier)', operands: [ONLY_VM_OPERAND], options: { print: { long: 'print', summary: 'Print the ssh line (as it always is)' } } },
-    protect: { summary: 'Refuse teardown, or let it run', operands: [VM_OPERAND, { name: 'setting', kind: 'enum', values: ['on', 'off'], summary: 'on refuses teardown; off lets it run' }] },
+    shell: { summary: 'A three-hour session on the network\'s bastion, and the ssh line (shell tier)', operands: [ONLY_VM_OPERAND], options: { print: { long: 'print', summary: 'Print the ssh line (it is always printed)' } } },
+    protect: { summary: 'Block teardown, or allow it', operands: [VM_OPERAND, { name: 'setting', kind: 'enum', values: ['on', 'off'], summary: 'on blocks teardown; off allows it' }] },
     teardown: {
       summary: 'Remove the machine, keeping its data, backups and address',
       operands: [VM_OPERAND],
-      options: { all: { long: 'all', summary: 'Its data, backups and address too, its name typed back first' } },
+      options: { all: { long: 'all', summary: 'Its data, backups and address too, after you type its name' } },
     },
   },
 } as const satisfies CommandGrammar;
@@ -1391,7 +1391,7 @@ async function vmNamed_run(context: VmCommandContext, named: string): Promise<Co
     const read: CommandEnvelope = await vmStatus_run(context, [named]);
     if (read.status === 'ok') return read;
   }
-  return envelope_error('', undefined, `vm: ${named}: not a verb (vm status, new, cost, limits, plan, build, shell, protect, teardown) nor a VM\n`);
+  return envelope_error('', undefined, `vm: ${named}: neither a verb (vm status, new, cost, limits, plan, build, shell, protect, teardown) nor a VM\n`);
 }
 
 /**
@@ -1442,4 +1442,4 @@ export function vmCommand_make(context: VmCommandContext): CommandDeclaration<ty
 }
 
 /** What `help vm` says of it. */
-const VM_DESCRIPTION: string = 'vm new declares a VM and builds nothing; on a VM already declared it compares, printing unchanged or the change (a script is the truth), and an option not given keeps its value. A VM stands on a built network (--net) and is named in portable words only: vCPUs, memory in GiB, a boot disk and a data volume in GB (50 at least), the operating system (ubuntu-26.04), the ports open to the internet (--open 80,443), public SSH for an administrative Linux user that is not a ChRIS account (--ssh <port>|off, --ssh-user, default ops, --ssh-key-file <key.pub> or --ssh-key: key-only, with sudo; off keeps the user and the key; the network\'s bastion reaches the machine either way) and daily backups of its data. The driver chooses the rest: on OCI an E5.Flex (two vCPUs to an OCPU), the newest image of the OS (pinned at the first build), the first availability domain. A VM is two stacks: its data (the volume, its backups, a reserved address) and its machine (the instance, its boot disk, a security group, the volume\'s attachment); cloud-init formats the volume once, mounts it at /srv/data and puts Docker\'s data there. vm cost says what a VM bills at list price, an hour and a month, and what its data alone keeps billing after a teardown; it declares and saves nothing. Its words are vm new\'s: on a declared VM the options given change its spec for the answer and the difference is said (vm cost store --memory 16); on a name not declared they are the whole spec, without --net (the price is the session\'s region\'s); bare, every declared VM. vm limits says what the shape VMs are built from sells, in the same words: vCPUs from the least to the most in the cloud\'s steps, memory in GiB and per vCPU, the disks\' floors and ceilings; a slider takes its ends from it. vm plan says the size, the network and the cost. vm build plans as tasks (/proc/steps/vm-<name>-plan-data, -machine), says the counts and the cost and asks, applies the data and the machine and points the address at it. On a VM that stands it resizes in place: new vCPUs or memory reshape the machine, which the cloud reboots (the question says so first); a grown boot disk or data volume has its filesystem grown after, over the bastion (/proc/steps/vm-<name>-grow); ports open and close (the machine\'s own firewall admits them over the bastion after the apply, /proc/steps/vm-<name>-host, which also makes public SSH\'s user, its key and sshd\'s port), backups turn on and off; a shrink, a new OS (a new machine) or a replaced volume is refused unless --allow-alter. vm shell (shell tier) opens a three-hour session on the network\'s bastion for the VM\'s own key and prints the ssh line. A VM is born protected: vm protect <name> off lets teardown run. vm teardown removes the machine and keeps the data, backups and address, so the next build brings it back with its data and name; --all takes those too, asking for the name typed back. The tenancy is the truth and this host\'s records its cache: a VM\'s SSH key and its ChRIS\'s record and passwords are kept in the tenancy\'s vault (mise), so every session on every host holding the tenancy\'s credentials reads a VM stratus built whole, on vm status.';
+const VM_DESCRIPTION: string = 'vm new declares a VM and builds nothing; on a VM already declared it compares, printing unchanged or the change (the script is the source of truth), and an option you leave out keeps its value. A VM sits on a built network (--net) and is described in cloud-neutral terms only: vCPUs, memory in GiB, a boot disk and a data volume in GB (50 at least), the operating system (ubuntu-26.04), the ports open to the internet (--open 80,443), public SSH for an administrative Linux user that is not a ChRIS account (--ssh <port>|off, --ssh-user, default ops, --ssh-key-file <key.pub> or --ssh-key: key-only, with sudo; off keeps the user and the key; the network\'s bastion reaches the machine either way) and daily backups of its data. The cloud driver picks the rest: on OCI an E5.Flex (two vCPUs to an OCPU), the newest image of the OS (pinned at the first build), the first availability domain. A VM is two stacks: its data (the volume, its backups, a reserved address) and its machine (the instance, its boot disk, a security group, the volume\'s attachment); cloud-init formats the volume once, mounts it at /srv/data and puts Docker\'s data there. vm cost says what a VM bills at list price, an hour and a month, and what its data alone keeps billing after a teardown; it declares and saves nothing. It takes vm new\'s options: on a declared VM they change its spec for the estimate and the difference is shown (vm cost store --memory 16); on an undeclared name they are the whole spec, without --net (priced in the session\'s region); with no name, every declared VM. vm limits shows the sizes the VM shape offers, in the same terms: vCPUs from the least to the most in the cloud\'s steps, memory in GiB and per vCPU, the disks\' minimum and maximum; sliders take their ends from it. vm plan says the size, the network and the cost. vm build plans as tasks (/proc/steps/vm-<name>-plan-data, -machine), shows the changes and the cost and asks, then applies the data and the machine and points the address at it. On a VM that already exists it resizes in place: new vCPUs or memory reshape the machine, which the cloud reboots (the question says so first); a grown boot disk or data volume has its filesystem grown after, over the bastion (/proc/steps/vm-<name>-grow); ports open and close (the machine\'s own firewall admits them over the bastion after the apply, /proc/steps/vm-<name>-host, which also makes public SSH\'s user, its key and sshd\'s port), backups turn on and off; a shrink, a new OS (a new machine) or a replaced volume is refused unless --allow-alter. vm shell (shell tier) opens a three-hour session on the network\'s bastion for the VM\'s own key and prints the ssh line. A new VM is protected: vm protect <name> off allows teardown. vm teardown removes the machine and keeps the data, backups and address, so the next build brings it back with its data and name; --all removes those too, after you type the VM\'s name. The tenancy is the source of truth and this host\'s records are a cache: a VM\'s SSH key and its ChRIS record and passwords are kept in the tenancy\'s vault (mise), so vm status on any host with the tenancy\'s credentials shows the full VM stratus built.';

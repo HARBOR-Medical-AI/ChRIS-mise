@@ -100,7 +100,7 @@ describe('chris user rm', () => {
     expect(declined.model?.kind).toBe(LINE_DECLINED_MODEL_KIND);
     expect(plain(declined.rendered)).toContain('stopped before jorge was deleted; nothing changed on store');
     const listed: string = shown();
-    expect(listed).toContain('chris user rm jorge: on the ChRIS at http://203.0.113.10/api/v1/, on store, deleting jorge deletes with it:');
+    expect(listed).toContain('chris user rm jorge: on the ChRIS at http://203.0.113.10/api/v1/, on store, deleting jorge also deletes:');
     expect(listed).toContain('  feeds             3: brain, knee, run-03');
     expect(listed).toContain('  files             42 (uploads 5, PACS 0)');
     expect(listed).toContain('  plugin instances  7');
@@ -109,7 +109,7 @@ describe('chris user rm', () => {
     expect(listed).toContain('  tokens            1');
     expect(listed).toContain('  other rows        feeds.FeedUserPermission 2');
     // The listing comes before the question, and the question carries its counts.
-    expect(surface.asked).toEqual(['chris user rm jorge: deletes jorge from the ChRIS at http://203.0.113.10/api/v1/, on store, and with it everything listed (3 feeds, 7 plugin instances, 42 files); none of it can be had back. A NO deletes nothing. Continue? [y/N]']);
+    expect(surface.asked).toEqual(['chris user rm jorge: deletes jorge from the ChRIS at http://203.0.113.10/api/v1/, on store, and with it everything listed (3 feeds, 7 plugin instances, 42 files); none of it can be recovered. A NO deletes nothing. Continue? [y/N]']);
     expect(surface.purposes).toEqual([STRATUS_PROMPT_PURPOSES.chrisUserRemove]);
     expect(vm.users.has('jorge')).toBe(true);
     expect(vm.removed).toEqual([]);
@@ -187,7 +187,7 @@ describe('chris user rm', () => {
     expect(cube.removed).toEqual(['jorge', 'jorge']);
     // Two ChRIS and no --on: say which.
     expect((await chris_run(context, ['user', 'rm', 'jorge'])).renderedErr).toBe('chris user rm: stratus runs 2 ChRIS (store, blt); say which with --on\n');
-    expect((await chris_run(context, ['user', 'rm', 'jorge', '--on', 'nowhere'])).renderedErr).toContain('--on nowhere: no VM, cluster or ChRIS of that name');
+    expect((await chris_run(context, ['user', 'rm', 'jorge', '--on', 'nowhere'])).renderedErr).toContain('--on nowhere: no VM, cluster or ChRIS by that name');
     // A session that reaches no cluster refuses it.
     expect((await chris_run({ ...context, clusters: { clusters, chris, deps: null } }, ['user', 'rm', 'jorge', '--on', 'blt'])).renderedErr).toBe('chris user rm: blt: on the cluster harbor, which this session does not reach\n');
   });

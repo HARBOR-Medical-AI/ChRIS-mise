@@ -107,7 +107,7 @@ describe('what an engine lists', () => {
     expect(probeAnswer_parse(`stratus-engine docker 27.3.1\n${DOCKER_PS}\n`).engine).toEqual({ name: 'docker', version: '27.3.1' });
     expect(probeAnswer_parse(`stratus-engine podman 5.2.0\n${PODMAN_PS}\n`).containers).toHaveLength(2);
     expect(probeAnswer_parse('stratus-refused docker permission denied while trying to connect\nstratus-engine none\n')).toEqual({ engine: null, why: 'docker: permission denied while trying to connect', containers: [] });
-    expect(probeAnswer_parse('stratus-engine none\n').why).toBe('no docker or podman answers there');
+    expect(probeAnswer_parse('stratus-engine none\n').why).toBe('no working docker or podman found there');
   });
 });
 
@@ -182,7 +182,7 @@ describe('host', () => {
     expect((await host_run(context, ['new', 'laptop', '--local'])).status).toBe('ok');
     expect(hosts.host_read('laptop')?.spec).toEqual({ reach: 'local' });
     const refusals: ReadonlyArray<readonly [string[], string]> = [
-      [['new', 'again', '--local'], 'this machine is declared already, as laptop'],
+      [['new', 'again', '--local'], 'this machine is already declared, as laptop'],
       [['new', 'both', '--local', '--ssh', 'a@b'], 'one way'],
       [['new', 'neither'], 'one way'],
       [['new', 'keyed', '--local', '--key', '/k'], '--key is for a host reached over ssh'],
@@ -322,7 +322,7 @@ describe('found CUBEs in the session', () => {
     expect(model).toEqual({ chris: [], found: [{ host: 'lab', container: 'minichris-chris-1', image: 'fnndsc/cube:6.11.0', version: '6.11.0', port: 8000, url: 'http://lab.example.org:8000/api/v1/', status: 200, up: true, origin: 'found' }] });
     const files = made.backend.files!;
     expect((await files.read('/home/rudolph/hosts/lab')).toString()).toMatch(/^lab {2}ssh rudolph@lab\.example\.org\n {2}declared .*, not built by stratus: host status lab reads it\n$/);
-    await expect(files.write!('/home/rudolph/hosts/lab', Buffer.from('x'))).rejects.toThrow('a record changes through host');
+    await expect(files.write!('/home/rudolph/hosts/lab', Buffer.from('x'))).rejects.toThrow('change them with host');
     const listing = await made.backend.vfs!.dispatcher.list('/home/rudolph/hosts');
     expect(listing.ok && listing.value.map((item) => item.name)).toEqual(['gone', 'lab']);
   });

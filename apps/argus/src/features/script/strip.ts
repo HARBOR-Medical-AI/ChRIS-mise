@@ -57,7 +57,7 @@ export class ScreenStrip {
     const billing: boolean = effect.effect === 'bills';
     strip.dataset['tone'] = destroying ? 'destroy' : billing ? 'bill' : 'plain';
     const words: HTMLElement = el('div', 'tdc-strip-words');
-    words.append(el('span', 'tdc-strip-title', 'THE ENGINE ASKS'), el('span', 'tdc-strip-text', ask.message));
+    words.append(el('span', 'tdc-strip-title', 'STRATUS ASKS'), el('span', 'tdc-strip-text', ask.message));
     strip.append(words);
     if (form === 'yes-no') {
       this.yesNoPills_append(strip, ask, destroying, billing);
@@ -155,14 +155,14 @@ export class ScreenStrip {
     if (ask.about.raise !== null) return raiseBar_make(ask.about.raise, ask.answer, (label: string): void => { this.face.hooks.voice.pill(label); }, (text: string): void => { this.face.log_add(text, 'answer'); });
     const bar: HTMLElement = el('div', 'errand-bar ss-errand');
     bar.setAttribute('role', 'group');
-    bar.setAttribute('aria-label', 'A hidden word is asked');
+    bar.setAttribute('aria-label', 'Enter a secret');
     const caption: HTMLElement = el('span', 'errand-caption', ask.message.trim());
     const field: HTMLInputElement = el('input', 'errand-path ss-errand-input');
     field.id = 'ss-errand-input';
     field.type = 'password';
     field.autocomplete = 'new-password';
     field.spellcheck = false;
-    field.setAttribute('aria-label', 'The hidden word');
+    field.setAttribute('aria-label', 'Secret');
     const commit: HTMLButtonElement = el('button', 'pacs-capsule errand-commit', 'SEND');
     commit.type = 'button';
     const stop: HTMLButtonElement = el('button', 'pacs-capsule ss-errand-stop', 'STOP');

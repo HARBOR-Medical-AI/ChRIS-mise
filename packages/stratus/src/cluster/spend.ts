@@ -145,7 +145,7 @@ export async function spend_read(driver: CloudDriver, compartmentId: string, reg
  * filesRate_words(0.3, 'USD'); // 'file store $0.30 a GB-month as it fills'
  */
 export function filesRate_words(fileGbMonth: number | undefined, currency: string): string {
-  return fileGbMonth === undefined ? 'file store not priced (billed by the GB it holds)' : `file store ${money_words(fileGbMonth, currency)} a GB-month as it fills`;
+  return fileGbMonth === undefined ? 'file store not priced (billed per GB stored)' : `file store ${money_words(fileGbMonth, currency)} a GB-month as it fills`;
 }
 
 /**

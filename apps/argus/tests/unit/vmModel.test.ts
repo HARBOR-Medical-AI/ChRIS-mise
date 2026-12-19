@@ -102,11 +102,11 @@ describe('the VM controller model', () => {
       const shape = { vcpu: 4, memory: 16 };
       expect(settingValue_why('--berth-cpus', '5', DEPLOY, shape)).toBe('--berth-cpus 5: this machine has 4 vCPU');
       expect(settingValue_why('--berth-cpus', '4', DEPLOY, shape)).toBeNull();
-      expect(settingValue_why('--berth-memory', '12.5', DEPLOY, shape)).toBe('berths of 12.5 GiB do not fit this machine above the minimal profile\'s floor (16 GiB; the floor takes 4 GiB)');
+      expect(settingValue_why('--berth-memory', '12.5', DEPLOY, shape)).toBe('berths of 12.5 GiB do not fit: this machine has 16 GiB and the minimal profile needs 4 GiB of it');
       expect(settingValue_why('--berth-memory', '12', DEPLOY, shape)).toBeNull();
       // The other limit is the line's own.
       expect(settingValue_why('--berth-memory', '4', `${DEPLOY} --berth-cpus 5`, shape)).toBe('--berth-cpus 5: this machine has 4 vCPU');
-      expect(settingValue_why('--berth-cpus', '2', `${DEPLOY} --berth-memory 13`, shape)).toBe('berths of 13 GiB do not fit this machine above the minimal profile\'s floor (16 GiB; the floor takes 4 GiB)');
+      expect(settingValue_why('--berth-cpus', '2', `${DEPLOY} --berth-memory 13`, shape)).toBe('berths of 13 GiB do not fit: this machine has 16 GiB and the minimal profile needs 4 GiB of it');
       expect(settingValue_why('--berth-cpus', '4', DEPLOY, null)).toBeNull();
       expect(settingValue_why('--berth-cpus', '4', DEPLOY, { vcpu: null, memory: 16 })).toBeNull();
     });

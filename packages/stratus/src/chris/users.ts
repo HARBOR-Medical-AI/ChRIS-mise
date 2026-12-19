@@ -247,12 +247,12 @@ export function chrisUserAddRun_make(vm: string, ask: UserAsk, deps: DeployDeps,
   return async (context: JobContext): Promise<void> => {
     const call: BuildCall = { log: (line: string): void => context.log_write(line), signal: context.signal };
     const remote: VmRemote = await (deps.remote_open ?? ((name: string, inner: BuildCall): Promise<VmRemote> => vmRemote_open(name, { store: deps.store, nets: deps.nets, builder: deps.builder }, inner)))(vm, call);
-    context.log_write(`asking CUBE on ${vm} for ${ask.username}`);
+    context.log_write(`asking CUBE on ${vm} to create ${ask.username}`);
     const answer: RemoteAnswer = await remote.run(CUBE_PYTHON_LINE, userAddProgram_render(ask));
     const parsed: UserAnswer | null = userAnswer_parse(answer.stdout);
-    if (answer.code !== 0 || parsed === null) throw new Error(`CUBE on ${vm} did not make ${ask.username}: exit ${answer.code}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' / ')}`);
+    if (answer.code !== 0 || parsed === null) throw new Error(`CUBE on ${vm} did not create ${ask.username}: exit ${answer.code}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' / ')}`);
     result.answer = parsed;
-    context.log_write(parsed.kind === 'added' ? `${ask.username} made` : `${ask.username} not made (${parsed.kind === 'exists' ? 'there already' : parsed.kind === 'emailTaken' ? `the email is ${parsed.username}'s` : parsed.kind === 'noGroup' ? `CUBE has no group ${parsed.groups.join(', ')}` : parsed.kind})`);
+    context.log_write(parsed.kind === 'added' ? `${ask.username} created` : `${ask.username} not created (${parsed.kind === 'exists' ? 'it already exists' : parsed.kind === 'emailTaken' ? `the email belongs to ${parsed.username}` : parsed.kind === 'noGroup' ? `CUBE has no group ${parsed.groups.join(', ')}` : parsed.kind})`);
   };
 }
 
@@ -274,6 +274,6 @@ export function chrisUserModRun_make(vm: string, ask: UserModAsk, deps: DeployDe
     const parsed: UserAnswer | null = userAnswer_parse(answer.stdout);
     if (answer.code !== 0 || parsed === null) throw new Error(`CUBE on ${vm} did not change ${ask.username}: exit ${answer.code}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' / ')}`);
     result.answer = parsed;
-    context.log_write(parsed.kind === 'changed' ? `${ask.username} changed` : `${ask.username} not changed (${parsed.kind === 'absent' ? 'no such account' : parsed.kind === 'emailTaken' ? `the email is ${parsed.username}'s` : parsed.kind === 'noGroup' ? `CUBE has no group ${parsed.groups.join(', ')}` : parsed.kind})`);
+    context.log_write(parsed.kind === 'changed' ? `${ask.username} changed` : `${ask.username} not changed (${parsed.kind === 'absent' ? 'no such account' : parsed.kind === 'emailTaken' ? `the email belongs to ${parsed.username}` : parsed.kind === 'noGroup' ? `CUBE has no group ${parsed.groups.join(', ')}` : parsed.kind})`);
   };
 }

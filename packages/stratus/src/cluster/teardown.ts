@@ -91,7 +91,7 @@ export async function clusterKeep_sync(call: BuildCall, store: ClusterStore, bui
   try {
     await clusterLock_write(builder, store, name, call);
   } catch (error: unknown) {
-    call.log(`the keep stays on this host only: the tenancy did not take it (${error instanceof Error ? error.message : String(error)})`);
+    call.log(`the cluster's record is saved on this host only: writing it to the tenancy failed (${error instanceof Error ? error.message : String(error)})`);
   }
 }
 
@@ -116,7 +116,7 @@ async function filesStep_run(call: TeardownCall, store: ClusterStore, builder: C
   if (call.done.has('files')) { call.step('files', 'done', EARLIER_PASS); return null; }
   const id: string | null = filesKept_record(store, name);
   if (id === null) { call.step('files', 'skipped', 'no file system'); return null; }
-  call.step('files', 'skipped', `kept on purpose: the file system ${id} (cluster teardown ${name} --all removes it)`);
+  call.step('files', 'skipped', `kept: the file system ${id} (cluster teardown ${name} --all deletes it)`);
   await clusterKeep_sync(call, store, builder, name);
   return null;
 }

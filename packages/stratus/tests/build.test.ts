@@ -97,9 +97,9 @@ describe('building a cluster over the fakes', () => {
     record_new('trial');
     otherStore.create({ name: 'trial', created: '2026-10-22T00:00:00.000Z', region: 'us-ashburn-1', baseDomain: 'fake.example', steps: {}, ids: { stackRef: 'stack-1' }, protected: false, protectedAt: '2026-10-23T00:00:00.000Z' }, SPEC_DEFAULT);
     // Locked here (as born, then set again): the vault keeps it; the other host, which holds it lifted and older, takes it.
-    expect(plain((await cluster_run(here, ['protect', 'trial', 'on'])).rendered)).toBe('trial: protected; teardown is refused\nkept in the tenancy: every session reads this lock\n');
+    expect(plain((await cluster_run(here, ['protect', 'trial', 'on'])).rendered)).toBe('trial: protected; teardown is refused\nsaved in the tenancy, so every session sees this lock\n');
     expect(JSON.parse(world.kept.get('mise-cluster-trial') as string)).toEqual({ cluster: 'trial', lock: { protected: true, at: expect.any(String) } });
-    expect((await cluster_run(there, ['teardown', 'trial'])).renderedErr).toBe('cluster teardown: trial: Operation not permitted: protected (cluster protect trial off lifts it, as its own line)\n');
+    expect((await cluster_run(there, ['teardown', 'trial'])).renderedErr).toBe('cluster teardown: trial: Operation not permitted: protected (run cluster protect trial off first)\n');
     expect(otherStore.record_read('trial')?.protected).toBe(true);
     const summary = ((await cluster_run(there, ['status', 'trial'])).model as ClustersModel).data.clusters[0];
     expect(summary?.lock).toEqual({ at: expect.any(String), kept: true });
@@ -115,7 +115,7 @@ describe('building a cluster over the fakes', () => {
     const there: ClusterCommandContext = { ...context, clusters: otherTree, build: { ...context.build!, clusters: otherTree, store: otherStore, builder } };
     record_new('trial');
     otherStore.create({ name: 'trial', created: '2026-10-22T00:00:00.000Z', region: 'us-ashburn-1', baseDomain: 'fake.example', steps: {}, ids: { stackRef: 'stack-1' } }, SPEC_DEFAULT);
-    expect(plain((await cluster_run(here, ['keep', 'trial', 'dns', 'buckets'])).rendered)).toBe('trial: kept on purpose: dns, buckets\nkept in the tenancy: every session reads what is kept\n');
+    expect(plain((await cluster_run(here, ['keep', 'trial', 'dns', 'buckets'])).rendered)).toBe('trial: kept on purpose: dns, buckets\nsaved in the tenancy, so every session sees this list\n');
     expect(JSON.parse(world.kept.get('mise-cluster-trial') as string)).toMatchObject({ cluster: 'trial', kept: { kinds: ['dns', 'buckets'], at: expect.any(String) } });
     // The other host held nothing of it: its status reads the vault's word into its record.
     await cluster_run(there, ['status', 'trial']);
@@ -123,7 +123,7 @@ describe('building a cluster over the fakes', () => {
     expect(plain((await cluster_run(there, ['keep', 'trial'])).rendered)).toBe('trial: kept on purpose: dns, buckets (kept in the tenancy)\n');
     // Below the tasks tier the word stays on this host, and says so.
     surface_set(new GrantedSurface(false));
-    expect(plain((await cluster_run(there, ['keep', 'trial', 'dns'])).rendered)).toBe('trial: kept on purpose: dns\nkept on this host only: a session with the tasks tier keeps what is kept in the tenancy (cluster keep trial dns again)\n');
+    expect(plain((await cluster_run(there, ['keep', 'trial', 'dns'])).rendered)).toBe('trial: kept on purpose: dns\nkept on this host only; to keep this list in the tenancy, run cluster keep trial dns again in a session with the tasks tier\n');
   });
 
   it('moves the folder clusters were kept in as domains, once, and never over one already there', () => {
@@ -186,7 +186,7 @@ describe('building a cluster over the fakes', () => {
     const partly = clusterReadout_build(context.clusters.cluster_read('trial') as ShownCluster, store, first);
     expect(partly.condition).toBe('PARTLY TORN');
     expect(partly.billing).toBe(false);
-    expect(partly.refused['build']).toBe('torn down part way: cluster teardown trial finishes it');
+    expect(partly.refused['build']).toBe('partly torn down: cluster teardown trial finishes it');
     expect(partly.teardown?.steps.map((step): string => `${step.name}:${step.state}`)).toEqual(['mount:skipped', 'workers:not done', 'destroy:done', 'dns:failed', 'image:not done', 'volumes:not done', 'stack:not done', 'compartment:not done', 'installer:not done', 'files:not done']);
     // The second pass passes over what is done and runs the rest to GONE.
     const done: Set<TeardownStep> = new Set(['destroy']);
@@ -230,7 +230,7 @@ describe('building a cluster over the fakes', () => {
     // The build ends at verify: ChRIS on it is chris deploy's, and the build touches none of it.
     expect(Object.keys(record.steps)).not.toContain('chris-deploy');
     expect(record.ids['cubeUrl']).toBeUndefined();
-    expect(record.steps['run']).toMatchObject({ state: 'done', note: "installed; the kubeconfig and the administrator's password are on the host" });
+    expect(record.steps['run']).toMatchObject({ state: 'done', note: 'installed; the kubeconfig and the kubeadmin password are saved on this host' });
     expect(record.ids).toMatchObject({ clusterId: 'cluster-trial', infraEnvId: 'infraenv-trial', isoObject: 'trial-discovery.iso' });
     expect(store.secrets_list('trial').map((secret) => secret.name)).toEqual(['iso-link', 'kubeadmin-password', 'kubeconfig']);
     expect(runner.log_read(STEPS_SOURCE, buildJob_id('trial'))).toContain('trial-cp-2 registered');
@@ -269,7 +269,7 @@ describe('building a cluster over the fakes', () => {
     const job: JobRecord = await runner.job_start(STEPS_SOURCE, buildJob_id('trial'), 'build trial', buildRun_make('trial', 'verify', settles)).finished;
     expect(job.state).toBe('done');
     expect(store.record_read('trial')?.steps['verify']).toMatchObject({ state: 'done', note: '11 of 11 pass' });
-    expect(runner.log_read(STEPS_SOURCE, buildJob_id('trial'))).toContain('verify: 10 of 11 pass, 1 fail; the cluster may still be settling, asking again: operators: 5 operators, not settled: kube-apiserver');
+    expect(runner.log_read(STEPS_SOURCE, buildJob_id('trial'))).toContain('verify: 10 of 11 pass, 1 fail; the cluster may still be settling, checking again: operators: 5 operators, not settled: kube-apiserver');
     // A cluster that never settles fails the step when its time is up.
     store.record_update('trial', (record: ClusterRecord): void => { record.steps['verify'] = { state: 'not done' }; });
     const never: BuildDeps = { ...deps, verifyWaitMs: 0, reach: { ...reach, kube_make: (): KubeApi => new FakeKube({ nodes, degraded: ['etcd'] }) } };
@@ -311,7 +311,7 @@ describe('building a cluster over the fakes', () => {
       infra_plan: async (_r: unknown, _c: BuildCall): Promise<InfraPlan> => ({ ref: 'p', rows: [{ action: 'change', kind: 'instances', name: 'x' }, { action: 'change', kind: 'instances', name: 'y', drift: true }] }),
     });
     const refused: JobRecord = await runner.job_start(STEPS_SOURCE, 'b', 'b', buildRun_make('trial', undefined, { ...deps, builder: altering })).finished;
-    expect(refused.outcome).toBe('infra-plan: the plan touches what exists (0 to create, 1 to change and 1 Oracle-Tags drift, 0 to destroy): refused');
+    expect(refused.outcome).toBe('infra-plan: the plan would change existing resources (0 to create, 1 to change and 1 Oracle-Tags drift, 0 to destroy); nothing was applied');
     expect(plan_count({ ref: 'p', rows: [{ action: 'change', kind: 'i', name: 'y', drift: true }, { action: 'destroy', kind: 'i', name: 'z' }] })).toEqual({ create: 0, replace: 0, change: 0, drift: 1, destroy: 1, replacedKinds: [] });
     const replacing = plan_count({ ref: 'p', rows: [{ action: 'destroy', kind: 'loadbalancers', name: 'b' }, { action: 'create', kind: 'loadbalancers', name: 'b' }, { action: 'create', kind: 'instances', name: 'n' }] });
     expect(planCounts_words(replacing)).toBe('1 to create, 1 to replace (loadbalancers), 0 to change, 0 to destroy');
@@ -319,7 +319,7 @@ describe('building a cluster over the fakes', () => {
   });
 
   it('a run with no spec, or no cluster, fails saying so', async () => {
-    expect((await runner.job_start(STEPS_SOURCE, 'a', 'a', buildRun_make('ghost', undefined, deps)).finished).outcome).toBe('ghost: its spec.yaml does not read');
+    expect((await runner.job_start(STEPS_SOURCE, 'a', 'a', buildRun_make('ghost', undefined, deps)).finished).outcome).toBe('ghost: its spec.yaml cannot be read');
   });
 
   it('stops when asked, leaving the step not done', async () => {
@@ -373,9 +373,9 @@ describe('building a cluster over the fakes', () => {
     expect(hostsDone.state).toBe('done');
     // buildRun_make guard clauses: adopted, gone, aborted at start, disappearing record, and string throw:
     store.record_update('worked', (rec: ClusterRecord): void => { rec.adopted = { from: 'tenancy', at: 'now' }; });
-    expect((await runner.job_start(STEPS_SOURCE, 'ad', 'ad', buildRun_make('worked', undefined, deps)).finished).outcome).toContain('adopted: building on it is refused');
+    expect((await runner.job_start(STEPS_SOURCE, 'ad', 'ad', buildRun_make('worked', undefined, deps)).finished).outcome).toContain('was adopted: stratus does not build on an adopted cluster');
     store.record_update('worked', (rec: ClusterRecord): void => { delete rec.adopted; rec.gone = 'now'; });
-    expect((await runner.job_start(STEPS_SOURCE, 'gn', 'gn', buildRun_make('worked', undefined, deps)).finished).outcome).toContain('was torn down: cluster new makes another');
+    expect((await runner.job_start(STEPS_SOURCE, 'gn', 'gn', buildRun_make('worked', undefined, deps)).finished).outcome).toContain('was torn down: run cluster new to make a new one');
     store.record_update('worked', (rec: ClusterRecord): void => { delete rec.gone; });
     const abortedCtrl: AbortController = new AbortController();
     abortedCtrl.abort();
@@ -424,15 +424,15 @@ describe('building a cluster over the fakes', () => {
     expect(store.spec_read('trial')?.spec?.chris.dataGib).toBe(200);
     expect(store.spec_read('trial')?.spec?.workers.count).toBe(2);
     expect(store.record_read('trial')?.declared).toMatch(/^2026|^20\d\d/);
-    expect((await cluster_run(context, ['new', 'trial', '--base-domain', 'other.example'])).renderedErr).toBe('cluster new: trial: its names live under fake.example; --base-domain other.example would be another cluster\n');
-    expect((await cluster_run(context, ['new', 'trial', '--compartment', 'ocid1.compartment.oc1..other'])).renderedErr).toBe('cluster new: trial: it lives in a compartment of its own; --compartment ocid1.compartment.oc1..other would be another cluster\n');
+    expect((await cluster_run(context, ['new', 'trial', '--base-domain', 'other.example'])).renderedErr).toBe('cluster new: trial: its names are under fake.example; --base-domain other.example would make it a different cluster\n');
+    expect((await cluster_run(context, ['new', 'trial', '--compartment', 'ocid1.compartment.oc1..other'])).renderedErr).toBe('cluster new: trial: it is in its own compartment; --compartment ocid1.compartment.oc1..other would make it a different cluster\n');
     expect((await cluster_run(context, ['new', 'Trial'])).renderedErr).toContain("a cluster's name is a DNS label");
     expect((await cluster_run(context, ['new'])).renderedErr).toContain('cluster: new: missing operand <name>; usage: cluster new [--family <family>]');
     expect((await cluster_run(context, ['new', 'x', '--colour', 'red'])).renderedErr).toContain("unrecognized option '--colour'");
     expect((await cluster_run(context, ['new', 'x', '--workers'])).renderedErr).toContain("option '--workers' wants a value (<nodes>)");
-    expect((await cluster_run(context, ['new', 'x', '--plane', '2x8/24'])).renderedErr).toContain('the control plane is 1 or 3 nodes, not 2: etcd keeps going only while most of its members are up');
+    expect((await cluster_run(context, ['new', 'x', '--plane', '2x8/24'])).renderedErr).toContain('the control plane is 1 or 3 nodes, not 2: etcd needs most of its members up');
     const unanchored: ClusterCommandContext = { ...context, build: { ...context.build!, baseDomain: null } };
-    expect((await cluster_run(unanchored, ['new', 'y'])).renderedErr).toContain('--base-domain <zone> is needed: the DNS zone the cluster\'s names live under (the tenancy holds no DNS zone to find)');
+    expect((await cluster_run(unanchored, ['new', 'y'])).renderedErr).toContain('--base-domain <zone> is needed: the DNS zone for the cluster\'s names (the tenancy has no DNS zone)');
     const offline: ClusterCommandContext = { ...context, build: { ...context.build!, region: (): null => null } };
     expect((await cluster_run(offline, ['new', 'y'])).renderedErr).toBe('cluster new: not connected\n');
     expect(options_read(['a', '--x=1'], ['--x'])).toEqual({ options: new Map([['--x', '1']]), rest: ['a'] });
@@ -453,10 +453,10 @@ describe('building a cluster over the fakes', () => {
     expect(await read('cluster new trial --fips on')).toBe('changed (fips off → on)');
     // Once the installer has made it, FIPS is fixed: another is refused, and nothing is written.
     store.record_update('trial', (record: ClusterRecord): void => { record.ids['clusterId'] = 'cluster-trial'; });
-    const refusal: string = "trial: FIPS is set at install, and trial is installed with FIPS off; FIPS on means a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)";
+    const refusal: string = "trial: FIPS is set at install, and trial was installed with FIPS off; FIPS on needs a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)";
     expect((await cluster_run(context, ['new', 'trial', '--fips', 'on'])).renderedErr).toBe(`cluster new: ${refusal}\n`);
     expect(store.spec_read('trial')?.spec?.fips).toBe(false);
-    expect(await read('cluster new trial --fips on')).toBe(`ready (${refusal}; the line is refused)`);
+    expect(await read('cluster new trial --fips on')).toBe(`ready (${refusal}; this line is refused)`);
     expect(plain((await cluster_run(context, ['new', 'trial', '--fips', 'off'])).rendered)).toBe('trial: unchanged\n');
     expect(plain((await cluster_run(context, ['new', 'trial', '--data', '40'])).rendered)).toBe('trial: data 20 → 40 GiB\n');
   });
@@ -473,7 +473,7 @@ describe('building a cluster over the fakes', () => {
     expect(await read('cluster new trial --data 100')).toBe('done (unchanged)');
     expect(await read('cluster new trial')).toBe('done (unchanged)');
     expect(await read('cluster new trial --data 200')).toBe('changed (data 100 → 200 GiB)');
-    expect(await read('cluster new trial --base-domain other.example')).toBe('ready (--base-domain other.example: its names live under fake.example; the line is refused)');
+    expect(await read('cluster new trial --base-domain other.example')).toBe('ready (--base-domain other.example: its names are under fake.example, so this line is refused)');
     expect(await read('cluster plan trial')).toBe('ready');
     expect(await read('cluster build trial')).toBe('ready (next: compartment)');
     expect(await read('cluster verify trial')).toBe('not yet (trial: not installed (cluster build trial))');
@@ -487,7 +487,7 @@ describe('building a cluster over the fakes', () => {
     surface.answers = ['n'];
     expect((await cluster_run(context, ['build', 'trial'])).model).toMatchObject({ kind: 'line.declined' });
     expect(surface.about.at(-1)).toEqual({ purpose: 'stratus.cluster.build.resume', subject: { cluster: 'trial' } });
-    expect(surface.asked.at(-1)).toMatch(/^cluster build trial: resumes at postinstall, 3 steps left \(postinstall, workers, verify\); what stands bills on at .+\. A NO changes nothing\. Continue\? \[y\/N\]$/);
+    expect(surface.asked.at(-1)).toMatch(/^cluster build trial: resumes at postinstall, 3 steps left \(postinstall, workers, verify\); what exists keeps billing at .+\. A NO changes nothing\. Continue\? \[y\/N\]$/);
     expect(await read('cluster build trial')).toBe('ready (next: postinstall)');
     surface.answers = ['y'];
     await cluster_run(context, ['build', 'trial']);
@@ -499,14 +499,14 @@ describe('building a cluster over the fakes', () => {
     expect(await read('cluster verify trial')).toBe('changed (declared again since it was verified)');
     // An adopted cluster reads done through what was done before it was adopted, and its build is refused by name.
     store.record_update('trial', (record: ClusterRecord): void => { record.adopted = { from: '/co', at: 'now' }; delete record.declared; delete record.steps['verify']; });
-    expect(await read('cluster build trial')).toBe('ready (adopted from /co: building on it is refused until it is allowed by name)');
+    expect(await read('cluster build trial')).toBe('ready (adopted from /co: stratus does not build on an adopted cluster)');
     expect(await read('cluster')).toBe('—');
     expect(await read('cluster constructor trial')).toBe('—');
     expect(await read('cluster new trial --unknown')).toBe('ready');
-    expect(await read('cluster new trial --compartment ocid1.compartment.oc1..other')).toBe('ready (--compartment ocid1.compartment.oc1..other: it lives in ocid1.compartment.oc1..fake-trial; the line is refused)');
+    expect(await read('cluster new trial --compartment ocid1.compartment.oc1..other')).toBe('ready (--compartment ocid1.compartment.oc1..other: it is in ocid1.compartment.oc1..fake-trial, so this line is refused)');
     store.record_update('trial', (record: ClusterRecord): void => { delete record.compartmentId; });
-    expect(await read('cluster new trial --compartment ocid1.compartment.oc1..other')).toBe('ready (--compartment ocid1.compartment.oc1..other: it lives in a compartment of its own; the line is refused)');
-    expect(await read('cluster new trial --plane 2x8/24')).toBe('ready (--plane: the control plane is 1 or 3 nodes, not 2: etcd keeps going only while most of its members are up, so 3 ride out losing one, and 2 stop when either fails)');
+    expect(await read('cluster new trial --compartment ocid1.compartment.oc1..other')).toBe('ready (--compartment ocid1.compartment.oc1..other: it is in its own compartment, so this line is refused)');
+    expect(await read('cluster new trial --plane 2x8/24')).toBe('ready (--plane: the control plane is 1 or 3 nodes, not 2: etcd needs most of its members up, so 3 survive losing one, and 2 stop when either fails)');
     store.record_update('trial', (record: ClusterRecord): void => {
       delete record.adopted;
       for (const s of ['compartment', 'preflight', 'cluster', 'iso', 'infra-plan']) record.steps[s] = { state: 'done' };
@@ -540,9 +540,9 @@ describe('building a cluster over the fakes', () => {
     expect(sized).toMatchObject({ baseDomain: 'oci.example.org', dnsZones: ['oci.example.org'] });
     expect((await cluster_run(zoned, ['new', 'pier', '--base-domain', 'elsewhere.org'])).renderedErr).toBe('cluster new: --base-domain elsewhere.org: no such zone in the tenancy (oci.example.org)\n');
     world.zones.push('lab.example.org');
-    expect((await cluster_run(zoned, ['new', 'pier'])).renderedErr).toContain('(the tenancy holds 2: oci.example.org, lab.example.org)');
+    expect((await cluster_run(zoned, ['new', 'pier'])).renderedErr).toContain('(the tenancy has 2: oci.example.org, lab.example.org)');
     expect((await cluster_run(zoned, ['size'])).model?.data).toMatchObject({ baseDomain: null, dnsZones: ['oci.example.org', 'lab.example.org'] });
-    expect(plain((await cluster_run(zoned, ['size'])).rendered)).toContain('names under: none chosen; cluster new --base-domain names one (oci.example.org, lab.example.org)');
+    expect(plain((await cluster_run(zoned, ['size'])).rendered)).toContain('names under: none chosen; set one with cluster new --base-domain (oci.example.org, lab.example.org)');
     expect(plain((await cluster_run(zoned, ['new', 'pier', '--base-domain', 'lab.example.org'])).rendered)).toContain('pier.lab.example.org');
   });
 
@@ -562,8 +562,8 @@ describe('building a cluster over the fakes', () => {
     store.file_write('trial', 'plan.json', JSON.stringify({ ref: 'p', rows: [{ action: 'destroy', kind: 'i', name: 'a' }] }));
     store.record_update('trial', (rec: ClusterRecord): void => { rec.adopted = { from: '/co', at: 'now' }; });
     const adoptedPlan = plain((await cluster_run(context, ['plan', 'trial'])).rendered);
-    expect(adoptedPlan).toContain('an apply would touch what exists: refused unless allowed by name');
-    expect(adoptedPlan).toContain('adopted from /co: planned against, never built on');
+    expect(adoptedPlan).toContain('an apply would change what exists, so it is refused');
+    expect(adoptedPlan).toContain('adopted from /co: it can be planned against but never built on');
     expect(adoptedPlan).toContain('trial has no stack in Resource Manager: nothing to plan against');
     store.record_update('trial', (rec: ClusterRecord): void => { delete rec.adopted; });
     const unpricedDriver = Object.assign(Object.create(context.driver) as FakeDriver, { prices_list: async () => [] });
@@ -584,7 +584,7 @@ describe('building a cluster over the fakes', () => {
     const untouched: CommandEnvelope = await cluster_run(context, ['build', 'trial']);
     expect(plain(untouched.rendered)).toBe('stopped before anything was made; its spec stays written on this host (cluster build trial asks again)\n');
     expect(surface.about[0]).toEqual({ purpose: 'stratus.cluster.build.prepare', subject: { cluster: 'trial' } });
-    expect(surface.asked[0]).toMatch(/^cluster build trial: before anything bills it makes the compartment clusters\/trial, the cluster and its infra-env at Red Hat, a discovery ISO with a public link valid seven days, and the infra plan; then it asks again before infra-apply, which starts billing at \$0\.6\d an hour \(compute and memory \(24 vCPU, 72 GiB\), the boot and ChRIS volumes, and 3 load balancers; ChRIS's files on the file store at \$0\.30 a GB-month as they fill\)\. Already written: its spec, on this host \(cluster new\); a NO keeps it and makes nothing else\. Continue\? \[y\/N\]$/);
+    expect(surface.asked[0]).toMatch(/^cluster build trial: before anything bills, it makes the compartment clusters\/trial, the cluster and its infra-env at Red Hat, a discovery ISO with a public link valid seven days, and the infra plan; then it asks again before infra-apply, which starts billing at \$0\.6\d an hour \(compute and memory \(24 vCPU, 72 GiB\), the boot and ChRIS volumes, and 3 load balancers; ChRIS's files on the file store at \$0\.30 a GB-month as they fill\)\. Its spec is already written on this host \(cluster new\); a NO keeps it and makes nothing else\. Continue\? \[y\/N\]$/);
     expect(sink.text_get()).not.toContain('compartment: started');
     expect(store.record_read('trial')?.buildAccepted).toBeUndefined();
     // Yes, then no at billing: what is free is made, nothing bills; the billing question prices what SIZE priced.
@@ -616,7 +616,7 @@ describe('building a cluster over the fakes', () => {
     expect(shown.every((event) => event.kind === STRATUS_CLUSTER_STATE_EVENT && event.data.name === 'trial' && event.data.resources === null && event.data.cost === undefined)).toBe(true);
     expect(shown.some((event) => event.data.condition === 'BUILDING' && event.data.running?.job === 'trial-build')).toBe(true);
     // Two questions, each standing on the cluster while it is asked: what a build makes, then billing.
-    expect(shown.find((event) => event.data.condition === 'ASKING')?.data.asking).toContain('before anything bills it makes the compartment');
+    expect(shown.find((event) => event.data.condition === 'ASKING')?.data.asking).toContain('before anything bills, it makes the compartment');
     const asking = shown.findLast((event) => event.data.condition === 'ASKING');
     expect(asking?.data.asking).toContain('infra-apply creates 17 resources');
     expect(asking?.data.path).toBe('/net/oci/fnndsc/clusters/trial');
@@ -631,7 +631,7 @@ describe('building a cluster over the fakes', () => {
     record_new('trial');
     const before: ClusterSummary = ((await cluster_run(context, ['status', 'trial'])).model?.data as ClustersModel).clusters[0] as ClusterSummary;
     expect(before).toMatchObject({ condition: 'SIZING', billing: false, origin: 'built', protected: true, gone: null, region: 'us-ashburn-1', next: 'compartment', billingStep: 'infra-apply', running: null, plan: null, verify: null, asking: null });
-    expect(before.refused).toEqual({ teardown: 'protected (cluster protect trial off lifts it)' });
+    expect(before.refused).toEqual({ teardown: 'protected: cluster protect trial off allows teardown' });
     expect(before.spec).toEqual(SPEC_DEFAULT);
     expect(before.steps[0]).toEqual({ folder: '01-compartment', state: 'not done', name: 'compartment', evidence: 'not run yet', started: null, ended: null, waiting: null });
     surface.answers = ['y', 'y'];
@@ -702,7 +702,7 @@ describe('building a cluster over the fakes', () => {
     const watched: Promise<{ rendered: string; renderedErr?: string }> = cluster_run(here, ['build', 'fresh']);
     release();
     const answer = await watched;
-    expect(plain(answer.rendered)).toContain('fresh: the build stopped before infra-apply; going on asks MANAGE');
+    expect(plain(answer.rendered)).toContain('fresh: the build stopped before infra-apply; continuing needs MANAGE');
     expect(read.asked).toEqual([]);
     expect(kept).toEqual([]);
     expect(updates).toEqual([]);
@@ -722,11 +722,11 @@ describe('building a cluster over the fakes', () => {
     surface_set(surface);
     expect((await cluster_run(context, ['build', 'nope'])).renderedErr).toBe('cluster build: nope: no such cluster\n');
     store.record_update('trial', (rec: ClusterRecord): void => { rec.adopted = { from: '/co', at: 'now' }; });
-    expect((await cluster_run(context, ['build', 'trial'])).renderedErr).toBe('cluster build: trial: adopted from /co: building on it is refused until it is allowed by name\n');
+    expect((await cluster_run(context, ['build', 'trial'])).renderedErr).toBe('cluster build: trial: adopted from /co: stratus does not build on an adopted cluster\n');
     store.record_update('trial', (rec: ClusterRecord): void => { delete rec.adopted; delete rec.steps['cluster']; });
     const missingAccount = { path: '/tmp/sa', present: (): boolean => false, keep: (): void => undefined };
     surface.answers = [''];
-    expect((await cluster_run({ ...context, build: { ...context.build!, account: missingAccount } }, ['build', 'trial'])).renderedErr).toBe('cluster build: no client id given; nothing kept, nothing started\n');
+    expect((await cluster_run({ ...context, build: { ...context.build!, account: missingAccount } }, ['build', 'trial'])).renderedErr).toBe('cluster build: no client id given; nothing saved or started\n');
     // Teardown volume read refusal, resume banner, spend stops, and decline:
     store.record_update('trial', (rec: ClusterRecord): void => {
       rec.protected = false;
@@ -742,14 +742,14 @@ describe('building a cluster over the fakes', () => {
     // Volume read failure when stack is not empty:
     store.record_update('trial', (rec: ClusterRecord): void => { delete rec.teardown; });
     const badKubeReach = { ...verifyReach_fake(() => []), kube_make: () => ({ json_get: async () => { throw new Error('kube down'); }, text_get: async () => '', json_post: async () => ({}), delete: async () => undefined }) };
-    expect((await cluster_run({ ...context, build: { ...context.build!, builder: deps.builder, verifyReach: badKubeReach } }, ['teardown', 'trial'])).renderedErr).toContain('cannot read the cluster\'s volumes (kube down): refusing, they would be left billing');
+    expect((await cluster_run({ ...context, build: { ...context.build!, builder: deps.builder, verifyReach: badKubeReach } }, ['teardown', 'trial'])).renderedErr).toContain('cannot read the cluster\'s volumes (kube down): refused, because they could be left billing');
     // Teardown with null gone and disconnected region, and order of cluster/record reads before unsupported builder check:
     const origRecordRead2 = store.record_read.bind(store);
     store.record_read = ((name: string) => {
       const rec = origRecordRead2(name);
       return rec === null ? null : { ...rec, gone: null as unknown as string };
     }) as typeof store.record_read;
-    expect(plain((await cluster_run({ ...context, build: { ...context.build!, builder: deps.builder, region: (): null => null } }, ['teardown', 'trial'])).rendered)).toBe('trial: already torn down (); nothing of it is left in the tenancy\n');
+    expect(plain((await cluster_run({ ...context, build: { ...context.build!, builder: deps.builder, region: (): null => null } }, ['teardown', 'trial'])).rendered)).toBe('trial: already torn down (); nothing of it remains in the tenancy\n');
     store.record_read = origRecordRead2;
     const readOrder: string[] = [];
     const tracedClusters = Object.assign(Object.create(context.clusters) as typeof context.clusters, {
@@ -762,7 +762,7 @@ describe('building a cluster over the fakes', () => {
     expect(readOrder).toEqual(['cluster:trial', 'record:trial']);
     // Unbuilt / noBuilder / noRunner / noBuild checks last:
     const unbuildable: ClusterCommandContext = { ...context, build: { ...context.build!, deps: null } };
-    expect((await cluster_run(unbuildable, ['build', 'trial'])).renderedErr).toContain('build steps are not written yet');
+    expect((await cluster_run(unbuildable, ['build', 'trial'])).renderedErr).toContain('stratus cannot build on this cloud yet');
     runner_install(null);
     expect((await cluster_run(context, ['build', 'trial'])).renderedErr).toBe('cluster build: this session runs no tasks\n');
     const noBuild: ClusterCommandContext = { ...context, build: undefined };
@@ -785,7 +785,7 @@ describe("the installer's account", () => {
     expect(account.present()).toBe(true);
     expect(statSync(account.path).mode & 0o777).toBe(0o600);
     expect(serviceAccount_read(readFileSync(account.path, 'utf-8'))).toEqual({ clientId: 'abc', clientSecret: 's3' });
-    expect(() => account.keep('x', 'y')).toThrow('is there already');
+    expect(() => account.keep('x', 'y')).toThrow('already exists');
   });
 
   it('makes every missing folder above it 700, as porter\'s per-person creds tree needs', async () => {
@@ -843,9 +843,9 @@ describe('the controller readout', () => {
   });
 
   it('names what is refused on each kind of cluster', () => {
-    expect(refusals_derive(cluster_with({}), null)).toEqual({ build: 'not kept here', teardown: 'not kept here' });
+    expect(refusals_derive(cluster_with({}), null)).toEqual({ build: 'not recorded on this host', teardown: 'not recorded on this host' });
     // An adopted cluster is torn down as a built one is: the lock is its only guard.
-    expect(refusals_derive(cluster_with({}), record_of({ adopted: { from: '~/h', at: '' } }))).toEqual({ build: 'adopted from ~/h', teardown: 'protected (cluster protect d off lifts it)' });
+    expect(refusals_derive(cluster_with({}), record_of({ adopted: { from: '~/h', at: '' } }))).toEqual({ build: 'adopted from ~/h', teardown: 'protected: cluster protect d off allows teardown' });
     expect(refusals_derive(cluster_with({}), record_of({ adopted: { from: '~/h', at: '' }, protected: false }))).toEqual({ build: 'adopted from ~/h' });
     expect(refusals_derive(cluster_with({}), record_of({ gone: 'x' }))).toEqual({ build: 'torn down', teardown: 'already torn down' });
     expect(refusals_derive(cluster_with({}), record_of({ protected: false }))).toEqual({});

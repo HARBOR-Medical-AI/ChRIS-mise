@@ -311,7 +311,7 @@ export class OciBuilder implements CloudBuilder {
    * @throws Error - When the builder was made without them.
    */
   private api_resolve(region: string): OciBuildApi {
-    if (this.options.api === undefined) throw new Error('this builder reads stacks and re-plans only');
+    if (this.options.api === undefined) throw new Error('this builder can only read stacks and plan them again');
     return this.options.api(region);
   }
 
@@ -410,9 +410,9 @@ export class OciBuilder implements CloudBuilder {
       checks.push({ name, ...result });
       call.log(`${result.ok ? 'ok' : 'NO'}  ${name}: ${result.note}`);
     };
-    await check('credential', async () => { const tenancy = await api.tenancy_get(); return { ok: true, note: `the key answers for ${tenancy.name}` }; });
+    await check('credential', async () => { const tenancy = await api.tenancy_get(); return { ok: true, note: `the API key works for ${tenancy.name}` }; });
     await check('compartment', async () => {
-      if (request.compartmentId === '') return { ok: false, note: 'none chosen: cluster new --compartment <ocid>' };
+      if (request.compartmentId === '') return { ok: false, note: 'none set: name one with cluster new --compartment <ocid>' };
       const state: string = await api.compartmentState_get(request.compartmentId);
       return { ok: state.toUpperCase() === 'ACTIVE', note: state.toLowerCase() };
     });
@@ -423,14 +423,14 @@ export class OciBuilder implements CloudBuilder {
     });
     await check('spec', async () => {
       familyShape_resolve(request.spec.family);
-      const later: string = request.spec.workers.count > 0 ? `, ${String(request.spec.workers.count)} day-2 workers after the install` : '';
-      return { ok: true, note: `${request.spec.family}, a control plane of ${String(request.spec.controlPlane.count)} installed alone${later}` };
+      const later: string = request.spec.workers.count > 0 ? `, then ${String(request.spec.workers.count)} day-2 workers` : '';
+      return { ok: true, note: `${request.spec.family}: the install makes the ${String(request.spec.controlPlane.count)}-node control plane${later}` };
     });
     await check('room', async () => {
-      if (this.options.driver === undefined) return { ok: false, note: 'no driver to read the limits with' };
+      if (this.options.driver === undefined) return { ok: false, note: 'no cloud driver here to read the limits' };
       const fits = await specFit_read(this.options.driver, request.region, request.cluster, request.spec);
       const short = fits.filter((fit): boolean => fit.fits !== true);
-      return { ok: short.length === 0, note: short.length === 0 ? `fits all ${fits.length} availability domains` : `does not fit, or not said, in ${short.map((fit) => fit.zone).join(', ')}` };
+      return { ok: short.length === 0, note: short.length === 0 ? `fits all ${fits.length} availability domains` : `does not fit, or the limits are unknown, in ${short.map((fit) => fit.zone).join(', ')}` };
     });
     await check('load balancers', async () => {
       const free: number | null = await api.limitFree_get('load-balancer', 'lb-flexible-count');
@@ -442,7 +442,7 @@ export class OciBuilder implements CloudBuilder {
       const served: string[] = await api.zoneNameservers_get(request.baseDomain, zoneHome);
       const resolved: string[] = this.options.nameservers_resolve === undefined ? [] : (await this.options.nameservers_resolve(request.baseDomain)).map((name: string): string => name.replace(/\.$/, '')).sort();
       const same: boolean = served.length > 0 && JSON.stringify(served) === JSON.stringify(resolved);
-      return { ok: same, note: same ? `${request.baseDomain} is delegated to OCI's name servers` : `${request.baseDomain}: OCI serves ${served.join(' ') || 'nothing'}, the world asks ${resolved.join(' ') || 'nobody'}` };
+      return { ok: same, note: same ? `${request.baseDomain} is delegated to OCI's name servers` : `${request.baseDomain} is not delegated to OCI: OCI's name servers are ${served.join(' ') || 'none'}, public DNS names ${resolved.join(' ') || 'none'}` };
     });
     await check('SSH key', async () => {
       const key: string | null = this.options.sshPublicKey?.() ?? null;
@@ -603,7 +603,7 @@ export class OciBuilder implements CloudBuilder {
     const cluster: string = `${request.cluster}.${request.baseDomain}`;
     went(await teardownStep_run(call, 'dns', async (): Promise<string | null> => {
       if (request.baseDomain === '') {
-        call.log('no zone known for it: no records looked for');
+        call.log('no DNS zone known: no records to remove');
         return null;
       }
       const zoneHome: string = (await api.zoneCompartment_find(request.baseDomain)) ?? request.compartmentId;
@@ -632,7 +632,7 @@ export class OciBuilder implements CloudBuilder {
         : [];
       for (const volume of left) {
         await api.volume_delete(volume.id);
-        call.log(`volume ${volume.name} (${volume.id}) removed: left in the compartment with the attribution tag`);
+        call.log(`removed volume ${volume.name} (${volume.id}), left in the compartment with the attribution tag`);
       }
       const counted: string[] = [];
       if (request.volumeIds.length > 0) counted.push(`${request.volumeIds.length} volumes the cluster made`);
@@ -697,7 +697,7 @@ export class OciBuilder implements CloudBuilder {
     const api: OciBuildApi = this.api_resolve(request.region);
     if (!request.made) {
       await api.compartment_tagRemove(request.placeId, request.tag);
-      return `the compartment ${request.placeId} stays (adopted, not made): its ${request.tag} tag is off`;
+      return `the compartment ${request.placeId} is kept (it was adopted, not made); its ${request.tag} tag is removed`;
     }
     try {
       await api.compartment_delete(request.placeId);
@@ -705,7 +705,7 @@ export class OciBuilder implements CloudBuilder {
       call.log(`the compartment ${request.placeId} stays: ${error instanceof Error ? error.message : String(error)}`);
       return `the compartment ${request.placeId} stays: ${error instanceof Error ? error.message : String(error)}`;
     }
-    return `the compartment ${request.placeId}: removal asked (OCI takes it away in its own time)`;
+    return `the compartment ${request.placeId}: deletion requested (OCI removes it in its own time)`;
   }
 
   /**
@@ -728,7 +728,7 @@ export class OciBuilder implements CloudBuilder {
       const found = (await rm.stacks_tagged(request.placeId, request.owner.tag)).filter((stack): boolean => stack.tagValue === request.owner.name && stack.state === 'ACTIVE' && stack.displayName.endsWith(`· ${module.called}`));
       if (found.length > 1) throw new Error(`${found.length} stacks in ${request.placeId} are tagged ${request.owner.tag}=${request.owner.name}: ${found.map((stack) => stack.id).join(', ')}`);
       stackRef = found[0]?.id;
-      if (stackRef !== undefined) call.log(`stack ${stackRef} is already tagged ${request.owner.tag}=${request.owner.name}: planned again`);
+      if (stackRef !== undefined) call.log(`stack ${stackRef} is already tagged ${request.owner.tag}=${request.owner.name}: planning it again`);
     }
     if (stackRef === undefined) {
       const stack = await rm.stack_create({
@@ -795,7 +795,7 @@ export class OciBuilder implements CloudBuilder {
   async keep_write(request: { region: string; name: string; content: string }, call: BuildCall): Promise<void> {
     if (this.options.keep === undefined) throw new Error('this builder keeps nothing in the tenancy');
     await this.options.keep(request.region).secret_write(request.name, request.content, call.log);
-    call.log(`kept in the tenancy: the secret ${request.name}, in the tenancy's vault mise`);
+    call.log(`saved the secret ${request.name} in the tenancy's vault mise`);
   }
 
   async keep_drop(request: { region: string; name: string }, call: BuildCall): Promise<boolean> {
@@ -824,7 +824,7 @@ export class OciBuilder implements CloudBuilder {
   async shellSession_open(request: ShellSessionRequest, call: BuildCall): Promise<ShellSession> {
     const api: OciBuildApi = this.api_resolve(request.region);
     const sessionId: string = await api.bastionSession_create({ bastionId: request.bastionId, privateIp: request.privateIp, port: 22, publicKey: request.publicKey, ttlSeconds: request.ttlSeconds, name: `${request.label}-${Date.now()}` });
-    call.log(`bastion session ${sessionId} asked`);
+    call.log(`requested bastion session ${sessionId}`);
     const until: number = Date.now() + 5 * 60_000;
     for (;;) {
       const state: string = await api.bastionSession_state(sessionId);

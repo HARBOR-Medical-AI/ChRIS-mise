@@ -309,11 +309,11 @@ async function vmFacts_read(driver: CloudDriver, region: string, instance: Cloud
  */
 export async function vmStands_refresh(context: VmTenancyContext): Promise<{ notes: string[]; at: string | null }> {
   const region: string | null = context.region();
-  if (region === null) return { notes: ['not connected: what runs was not read'], at: null };
+  if (region === null) return { notes: ['not connected: could not read what runs'], at: null };
   try {
     const at: string = new Date().toISOString();
     return { notes: (await vmCache_reconcile(context, region, await vmsFound_read(context.driver, region))).notes, at };
   } catch (error: unknown) {
-    return { notes: [`the tenancy was not searched (${error instanceof Error ? error.message : String(error)}): what runs is as last read`], at: null };
+    return { notes: [`could not search the tenancy (${error instanceof Error ? error.message : String(error)}): showing what ran at the last read`], at: null };
   }
 }

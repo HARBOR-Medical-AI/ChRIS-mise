@@ -29,15 +29,15 @@ import { tasks_granted } from '../tier.js';
  * @returns The envelope.
  */
 export async function clusterProtect_run(context: BuildCommandContext, name: string, setting: 'on' | 'off' | undefined): Promise<CommandEnvelope> {
-  if (context.store.record_read(name) === null) return envelope_error('', undefined, `cluster protect: ${name}: no such cluster kept here\n`);
+  if (context.store.record_read(name) === null) return envelope_error('', undefined, `cluster protect: ${name}: no such cluster on this host\n`);
   if (setting === undefined) {
     const record: ClusterRecord = await clusterLock_refresh(context.builder, context.store, name);
-    return envelope_ok(`${name}: ${record.protected !== false ? 'protected (teardown refused)' : 'not protected (teardown asks for its name)'} ${chalk.gray(lock_where(record, true))}\n`);
+    return envelope_ok(`${name}: ${record.protected !== false ? 'protected (teardown refused)' : 'not protected (teardown asks you to type its name)'} ${chalk.gray(lock_where(record, true))}\n`);
   }
   context.store.record_update(name, (current: ClusterRecord): void => { current.protected = setting === 'on'; current.protectedAt = new Date().toISOString(); });
   const said: string = setting === 'on'
     ? `${name}: protected; teardown is refused\n`
-    : `${chalk.yellow(name)}: no longer protected; cluster teardown ${name} will ask for its name\n`;
+    : `${chalk.yellow(name)}: no longer protected; cluster teardown ${name} will ask you to type its name\n`;
   return envelope_ok(`${said}${await clusterKeep_persist(context, name, 'this lock', 'cluster protect')}`);
 }
 
@@ -56,12 +56,12 @@ export async function clusterProtect_run(context: BuildCommandContext, name: str
  */
 export async function clusterKeep_persist(context: BuildCommandContext, name: string, what: string, again: string): Promise<string> {
   if (!tasks_granted() || context.builder?.keep_write === undefined) {
-    return `${chalk.yellow(`kept on this host only: a session with the tasks tier keeps ${what} in the tenancy (${again} again)`)}\n`;
+    return `${chalk.yellow(`kept on this host only; to keep ${what} in the tenancy, run ${again} again in a session with the tasks tier`)}\n`;
   }
   try {
     await clusterLock_write(context.builder, context.store, name, { log: (): void => undefined, signal: new AbortController().signal });
-    return `${chalk.gray(`kept in the tenancy: every session reads ${what}`)}\n`;
+    return `${chalk.gray(`saved in the tenancy, so every session sees ${what}`)}\n`;
   } catch (error: unknown) {
-    return `${chalk.yellow(`kept on this host only: the tenancy did not take it (${error instanceof Error ? error.message : String(error)})`)}\n`;
+    return `${chalk.yellow(`kept on this host only; saving it to the tenancy failed (${error instanceof Error ? error.message : String(error)})`)}\n`;
   }
 }

@@ -240,7 +240,7 @@ async function adminPassword_get(file: string | undefined): Promise<{ password: 
   }
   const typed: string = (await repl_questionHidden('admin password for chris (empty: generate one):')).trim();
   if (typed === '') return { password: secret_make(), generated: true };
-  return typed.length >= 8 ? { password: typed, generated: false } : { error: 'the admin password is eight characters at least' };
+  return typed.length >= 8 ? { password: typed, generated: false } : { error: 'the admin password must be at least eight characters' };
 }
 
 /**
@@ -287,7 +287,7 @@ async function newPassword_get(username: string, file: string | undefined, vm: s
   const wrong: string | null = fits(typed);
   if (wrong !== null) return { error: `the password is ${wrong}` };
   const again: string = (await repl_questionHidden(`${username}'s new password, again:`, about)).trim();
-  return again === typed ? { password: typed, generated: false } : { error: 'the two passwords typed differ; nothing changed' };
+  return again === typed ? { password: typed, generated: false } : { error: 'the two passwords do not match; nothing changed' };
 }
 
 /**
@@ -396,15 +396,15 @@ function userAddLive_check(
   const held = accounts.find((one): boolean => one.username === username) ?? null;
   if (held !== null) {
     return held.email === email
-      ? envelope_ok(`${vm}: ${username} is there already (${email}, read ${live.at.slice(11, 16)} UTC); left as it is\n`)
-      : envelope_error('', undefined, `chris user add: ${vm}: ${username} already exists, with ${held.email}; left as it is\n`);
+      ? envelope_ok(`${vm}: ${username} already exists (${email}, read ${live.at.slice(11, 16)} UTC); left unchanged\n`)
+      : envelope_error('', undefined, `chris user add: ${vm}: ${username} already exists, with ${held.email}; left unchanged\n`);
   }
   const owner = accounts.find((one): boolean => one.email === email) ?? null;
-  if (owner !== null) return envelope_error('', undefined, `chris user add: ${vm}: ${email} is ${owner.username}'s already\n`);
+  if (owner !== null) return envelope_error('', undefined, `chris user add: ${vm}: ${email} already belongs to ${owner.username}\n`);
   // Only groups CUBE holds are joined: one it does not is refused before the question.
   const heldGroups = live.groups;
   const unheld: string[] = heldGroups === null ? [] : groups.filter((name: string): boolean => !heldGroups.includes(name));
-  if (unheld.length > 0) return envelope_error('', undefined, `chris user add: ${vm}: CUBE has no group ${unheld.join(', ')} (it holds ${heldGroups?.join(', ') ?? '?'})\n`);
+  if (unheld.length > 0) return envelope_error('', undefined, `chris user add: ${vm}: CUBE has no group ${unheld.join(', ')} (it has ${heldGroups?.join(', ') ?? '?'})\n`);
   return null;
 }
 
@@ -428,10 +428,10 @@ function userAddQuestion_compose(
   file: string | undefined,
 ): { /** The confirmation question. */ question: string; /** The group-join clause. */ joins: string } {
   const counted: string = live?.accounts === null || live === null
-    ? `its accounts not read${live?.accountsWhy ? `: ${live.accountsWhy}` : ''}`
+    ? `its accounts could not be read${live?.accountsWhy ? `: ${live.accountsWhy}` : ''}`
     : `${live.accounts.length} account${live.accounts.length === 1 ? '' : 's'} there now, read ${live.at.slice(11, 16)} UTC`;
   const joins: string = groups.length === 0 ? '' : `, in ${['all_users', ...groups].join(', ')}`;
-  const passwordFrom: string = file !== undefined ? `read from ${file}` : 'asked next, hidden';
+  const passwordFrom: string = file !== undefined ? `read from ${file}` : 'asked next (hidden)';
   const question: string = `chris user add ${username}: makes the account ${username} (${email}${joins}) on the ChRIS at ${target.url}, on ${target.vm} (${counted}); its password ${passwordFrom}. A NO makes nothing. Continue? [y/N]`;
   return { question, joins };
 }
@@ -457,12 +457,12 @@ function userAddAnswer_envelope(
 ): CommandEnvelope {
   if (answer?.kind === 'exists') {
     return answer.email === email
-      ? envelope_ok(`${target.vm}: ${username} is there already (${email}); left as it is\n`)
-      : envelope_error('', undefined, `chris user add: ${target.vm}: ${username} already exists, with ${answer.email}; left as it is\n`);
+      ? envelope_ok(`${target.vm}: ${username} already exists (${email}); left unchanged\n`)
+      : envelope_error('', undefined, `chris user add: ${target.vm}: ${username} already exists, with ${answer.email}; left unchanged\n`);
   }
-  if (answer?.kind === 'emailTaken') return envelope_error('', undefined, `chris user add: ${target.vm}: ${email} is ${answer.username}'s already\n`);
+  if (answer?.kind === 'emailTaken') return envelope_error('', undefined, `chris user add: ${target.vm}: ${email} already belongs to ${answer.username}\n`);
   if (answer?.kind === 'noGroup') return envelope_error('', undefined, `chris user add: ${target.vm}: CUBE has no group ${answer.groups.join(', ')}; nothing made\n`);
-  const shown: string = password.generated ? `${chalk.yellow(`the password for ${username}, generated, shown this once: ${password.password}`)}\n` : '';
+  const shown: string = password.generated ? `${chalk.yellow(`generated password for ${username} (shown only this once): ${password.password}`)}\n` : '';
   return envelope_ok(`${shown}${target.vm}: ${username} added at ${target.url} (${email}${joins})\n`);
 }
 
@@ -568,10 +568,10 @@ function userModLive_check(
   const held = accounts.find((one): boolean => one.username === username) ?? null;
   if (live.accounts !== null && held === null) return { envelope: envelope_error('', undefined, `chris user mod: ${vm}: no account ${username} (chris user add ${username} --email <address>)\n`) };
   const owner = email === undefined ? null : accounts.find((one): boolean => one.email === email && one.username !== username) ?? null;
-  if (owner !== null) return { envelope: envelope_error('', undefined, `chris user mod: ${vm}: ${email ?? ''} is ${owner.username}'s already\n`) };
+  if (owner !== null) return { envelope: envelope_error('', undefined, `chris user mod: ${vm}: ${email ?? ''} already belongs to ${owner.username}\n`) };
   const heldGroups = live.groups;
   const unheld: string[] = heldGroups === null ? [] : groups.filter((name: string): boolean => !heldGroups.includes(name));
-  if (unheld.length > 0) return { envelope: envelope_error('', undefined, `chris user mod: ${vm}: CUBE has no group ${unheld.join(', ')} (it holds ${heldGroups?.join(', ') ?? '?'})\n`) };
+  if (unheld.length > 0) return { envelope: envelope_error('', undefined, `chris user mod: ${vm}: CUBE has no group ${unheld.join(', ')} (it has ${heldGroups?.join(', ') ?? '?'})\n`) };
   return { held };
 }
 
@@ -620,7 +620,7 @@ function userModAnswer_envelope(
   answer: UserAnswer | undefined,
 ): CommandEnvelope {
   if (answer?.kind === 'absent') return envelope_error('', undefined, `chris user mod: ${target.vm}: no account ${username}\n`);
-  if (answer?.kind === 'emailTaken') return envelope_error('', undefined, `chris user mod: ${target.vm}: ${email ?? ''} is ${answer.username}'s already\n`);
+  if (answer?.kind === 'emailTaken') return envelope_error('', undefined, `chris user mod: ${target.vm}: ${email ?? ''} already belongs to ${answer.username}\n`);
   if (answer?.kind === 'noGroup') return envelope_error('', undefined, `chris user mod: ${target.vm}: CUBE has no group ${answer.groups.join(', ')}; nothing changed\n`);
   return envelope_ok(`${target.vm}: ${username} changed at ${target.url}: ${said.join('; ')}\n`);
 }
@@ -647,7 +647,7 @@ async function chrisUserMod_run(context: ChrisCommandContext, username: string, 
   if ('envelope' in checked) return checked.envelope;
   // The change in words, against what CUBE holds when it was read.
   const said: string[] = userModDiff_words(checked.held, email, named, groups);
-  if (said.length === 0) return envelope_ok(`${target.vm}: ${username} is so already (read ${live?.at.slice(11, 16) ?? '?'} UTC); nothing changed\n`);
+  if (said.length === 0) return envelope_ok(`${target.vm}: ${username} already has those settings (read ${live?.at.slice(11, 16) ?? '?'} UTC); nothing changed\n`);
   const question: string = `chris user mod ${username}: on the ChRIS at ${target.url}, on ${target.vm}: ${said.join('; ')}. A NO changes nothing. Continue? [y/N]`;
   if (!await repl_confirm(question)) {
     return envelope_ok(`${chalk.gray(`stopped before ${username} was changed; nothing changed on ${target.vm}`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: `chris user mod ${username}`, kept: 'nothing changed' } });
@@ -680,7 +680,7 @@ function pluginSyncTarget_prepare(
   const target = chrisTarget_pick(context, options.get('--on'));
   if ('error' in target) return { envelope: envelope_error('', undefined, `chris plugin sync: ${target.error}\n`) };
   const record: VmRecord | null = context.vms.record_read(target.vm);
-  if (record?.chris?.porter === undefined) return { envelope: envelope_error('', undefined, `chris plugin sync: ${target.vm}: no porter runs there, and plugin sync runs in porter's chell (chris deploy ${target.vm} --host <name> --porter <name>)\n`) };
+  if (record?.chris?.porter === undefined) return { envelope: envelope_error('', undefined, `chris plugin sync: ${target.vm}: no porter runs there, and plugin sync needs porter's chell (chris deploy ${target.vm} --host <name> --porter <name>)\n`) };
   if (vmKeyless_is(context.vms, record)) return { envelope: envelope_error('', undefined, `chris plugin sync: ${target.vm}: ${VM_KEYLESS}\n`) };
   const refused: CommandEnvelope | null = tierRefusal_get('chris plugin sync');
   if (refused !== null) return { envelope: refused };
@@ -705,8 +705,8 @@ function pluginReceipt_envelope(
 ): CommandEnvelope {
   if (receipt === undefined) return envelope_error('', undefined, `chris plugin sync: ${target.vm}: no receipt was read\n`);
   const summary: string = `${receipt.added} added, ${receipt.skipped} skipped, ${receipt.reported} reported, ${receipt.failed} failed`;
-  if (receipt.stopped) return envelope_error('', undefined, `chris plugin sync: ${target.vm}: stopped: ${summary}; what was added stays, and ${line} continues from it\n`);
-  if (receipt.failed > 0) return envelope_error('', undefined, `chris plugin sync: ${target.vm}: ${summary} from ${plan.label} (the task's log names each)\n`);
+  if (receipt.stopped) return envelope_error('', undefined, `chris plugin sync: ${target.vm}: stopped: ${summary}; plugins already added stay, and ${line} picks up from there\n`);
+  if (receipt.failed > 0) return envelope_error('', undefined, `chris plugin sync: ${target.vm}: ${summary} from ${plan.label} (the task's log lists each)\n`);
   return envelope_ok(`${target.vm}: ${summary} from ${plan.label} at ${target.url}\n`);
 }
 
@@ -733,7 +733,7 @@ async function chrisPlugin_run(context: ChrisCommandContext, source: string | un
   const planned: PluginPlanResult = {};
   const readRun = await job_runFollowed(PLUGIN_JOBS.sync(target.vm), `read the plugin plan on ${target.vm}`, chrisPluginPlanRun_make(target.vm, target.url, ask, deps, planned));
   if ('error' in readRun) return envelope_error('', undefined, `chris plugin sync: ${readRun.error}\n`);
-  if (planned.old !== undefined) return envelope_error('', undefined, `chris plugin sync: the ${target.vm}'s chell is ${planned.old}; plugin sync needs ${PLUGIN_SYNC_CHELL_MIN} — replay chris deploy ${target.vm}\n`);
+  if (planned.old !== undefined) return envelope_error('', undefined, `chris plugin sync: the chell on ${target.vm} is ${planned.old}; plugin sync needs ${PLUGIN_SYNC_CHELL_MIN} (replay chris deploy ${target.vm})\n`);
   const plan: PluginPlanRead | undefined = planned.plan;
   if (plan === undefined) return envelope_error('', undefined, `chris plugin sync: ${target.vm}: no plan was read\n`);
   const adds: number = pluginPlanAdds_count(plan);
@@ -767,7 +767,7 @@ function passwdTarget_prepare(
   const record: VmRecord | null = context.vms.record_read(target.vm);
   if (record !== null && vmKeyless_is(context.vms, record)) return { envelope: envelope_error('', undefined, `chris passwd: ${target.vm}: ${VM_KEYLESS}\n`) };
   const admin: boolean = username === CHRIS_ADMIN;
-  if (admin && secrets_read(context.vms, target.vm) === null) return { envelope: envelope_error('', undefined, `chris passwd: ${target.vm}: this host keeps no ChRIS secrets for it (chris deploy ${target.vm})\n`) };
+  if (admin && secrets_read(context.vms, target.vm) === null) return { envelope: envelope_error('', undefined, `chris passwd: ${target.vm}: this host has no ChRIS secrets for it (run chris deploy ${target.vm})\n`) };
   const refused: CommandEnvelope | null = tierRefusal_get('chris passwd');
   if (refused !== null) return { envelope: refused };
   if (context.builder === null) return { envelope: envelope_error('', undefined, 'chris passwd: this cloud builds nothing yet\n') };
@@ -783,10 +783,10 @@ function passwdTarget_prepare(
  * @returns The keeping note.
  */
 function passwdWhere_words(vm: string, admin: boolean, kept: boolean | undefined): string {
-  if (!admin) return ' (never kept)';
+  if (!admin) return ' (not saved)';
   return kept === true
-    ? ' (kept on this host and in the tenancy, never shown again)'
-    : ` (kept on this host, never shown again; NOT in the tenancy: the next chris deploy ${vm} keeps it there)`;
+    ? ' (saved on this host and in the tenancy; not shown again)'
+    : ` (saved on this host, not shown again; NOT saved in the tenancy: the next chris deploy ${vm} saves it there)`;
 }
 
 /**
@@ -802,17 +802,17 @@ async function chrisPasswd_run(context: ChrisCommandContext, user: string | unde
   const prepared = passwdTarget_prepare(context, username, options);
   if ('envelope' in prepared) return prepared.envelope;
   const { target, admin } = prepared;
-  if (admin && !await repl_confirm(`chris passwd: ${CHRIS_ADMIN} on ${target.vm}: CUBE at ${target.url} starts again to take the new password, and is down for a minute or so. Continue? [y/N]`, { purpose: STRATUS_PROMPT_PURPOSES.chrisPasswordRestart, subject: { vm: target.vm, account: username } })) {
+  if (admin && !await repl_confirm(`chris passwd: ${CHRIS_ADMIN} on ${target.vm}: CUBE at ${target.url} restarts to use the new password and is down for about a minute. Continue? [y/N]`, { purpose: STRATUS_PROMPT_PURPOSES.chrisPasswordRestart, subject: { vm: target.vm, account: username } })) {
     return envelope_ok(`${target.vm}: ${CHRIS_ADMIN}'s password not changed\n`);
   }
   const password = await newPassword_get(username, options.get('--password-file'), target.vm);
   if ('error' in password) return envelope_error('', undefined, `chris passwd: ${password.error}\n`);
   const deps: DeployDeps = deployDeps_make(context, context.builder as CloudBuilder);
   const result: PasswdResult = {};
-  const shown: string = password.generated ? `${chalk.yellow(`the new password for ${username}, generated, shown this once: ${password.password}`)}\n` : '';
+  const shown: string = password.generated ? `${chalk.yellow(`generated new password for ${username} (shown only this once): ${password.password}`)}\n` : '';
   const ran = await job_runFollowed(PASSWD_JOBS.passwd(target.vm), `change ${username}'s password on the ChRIS on ${target.vm}`, chrisPasswdRun_make(target.vm, { username, password: password.password }, deps, result));
   if ('error' in ran) {
-    const again: string = admin ? ` (this host keeps the new password already: chris passwd${options.has('--on') ? ` --on ${target.vm}` : ''} again, with the same one, finishes it)` : '';
+    const again: string = admin ? ` (this host already saved the new password: run chris passwd${options.has('--on') ? ` --on ${target.vm}` : ''} again with the same password to finish)` : '';
     return envelope_error('', undefined, `${shown}chris passwd: ${ran.error}${again}\n`);
   }
   if (result.answer?.kind === 'absent') return envelope_error('', undefined, `chris passwd: ${target.vm}: no account ${username} (chris user add ${username} --email <address>)\n`);
@@ -835,12 +835,12 @@ async function dns_point(context: ChrisCommandContext, host: string, address: st
   const { zone, name } = host_split(host);
   const servers: string[] = await context.nameservers_get(zone);
   const registrar: Registrar | null = context.registrar !== null && context.registrar.serves(servers) ? context.registrar : null;
-  if (registrar === null) return { line: `${host} does not resolve to ${address}: point it there where ${zone} is kept (name servers ${servers.join(', ') || 'unknown'}); the deploy waits for public DNS` };
+  if (registrar === null) return { line: `${host} does not resolve to ${address}: point it there at the DNS host for ${zone} (name servers ${servers.join(', ') || 'unknown'}); the deploy waits for public DNS` };
   try {
     const plan = point_plan(await registrar.records_list(zone, name), address);
     if (plan.remove.length === 0 && !plan.create) return { line: `${host} points at ${address} at ${registrar.id}; public DNS has not caught up yet` };
     const yes: boolean = await repl_confirm(`chris deploy: at ${registrar.id}, in ${zone}: ${pointPlan_words(plan, name, address)}? [y/N]`);
-    if (!yes) return { line: `${zone} at ${registrar.id} not changed; the deploy waits for public DNS to give ${host} ${address}` };
+    if (!yes) return { line: `${zone} at ${registrar.id} not changed; the deploy waits until public DNS resolves ${host} to ${address}` };
     for (const record of plan.remove) await registrar.record_delete(zone, record.id);
     if (plan.create) await registrar.record_create(zone, { name, type: 'A', data: address, ttl: POINT_TTL });
     const longest: number = Math.max(0, ...plan.remove.map((record): number => record.ttl));
@@ -881,7 +881,7 @@ function berthOptions_parse(
   // A porter starts each person's session in a berth of its own unless the deploy says off.
   const berthsWord: string | undefined = options.get('--berths');
   if (berthsWord !== undefined && berthsWord !== 'on' && berthsWord !== 'off') return { envelope: envelope_error('', undefined, `chris deploy: --berths ${berthsWord}: on or off\n`) };
-  if (berthsWord === 'on' && porter === null) return { envelope: envelope_error('', undefined, 'chris deploy: --berths on needs --porter: berths are started behind porter\'s door\n') };
+  if (berthsWord === 'on' && porter === null) return { envelope: envelope_error('', undefined, 'chris deploy: --berths on needs --porter: berths run behind porter\n') };
   const berths: boolean = porter !== null && berthsWord !== 'off';
   const cpus = berthLimit_parse('--berth-cpus', options.get('--berth-cpus'), BERTH_CPUS, 'a positive number of CPUs, at most two decimals', BERTH_LIMITS_DEFAULT.cpus);
   if ('error' in cpus) return { envelope: envelope_error('', undefined, cpus.error) };
@@ -924,8 +924,8 @@ function deployOptions_parse(
   if (host !== null && !HOST_NAME.test(host)) return { envelope: envelope_error('', undefined, `chris deploy: --host ${host}: not a host name\n`) };
   const porter: string | null = options.get('--porter') ?? null;
   if (porter !== null && !HOST_NAME.test(porter)) return { envelope: envelope_error('', undefined, `chris deploy: --porter ${porter}: not a host name\n`) };
-  if (porter !== null && host === null) return { envelope: envelope_error('', undefined, `chris deploy: --porter ${porter} needs --host: porter's sessions reach CUBE by its name, both over HTTPS\n`) };
-  if (porter !== null && porter === host) return { envelope: envelope_error('', undefined, `chris deploy: --porter ${porter}: porter needs a name of its own, not CUBE's\n`) };
+  if (porter !== null && host === null) return { envelope: envelope_error('', undefined, `chris deploy: --porter ${porter} needs --host: porter's sessions reach CUBE by its host name, over HTTPS\n`) };
+  if (porter !== null && porter === host) return { envelope: envelope_error('', undefined, `chris deploy: --porter ${porter}: porter needs its own name, not CUBE's\n`) };
   const parsedBerths = berthOptions_parse(options, porter);
   if ('envelope' in parsedBerths) return parsedBerths;
   return { profile, host, porter, ...parsedBerths };
@@ -959,11 +959,11 @@ function deployVm_validate(
   if (vmKeyless_is(context.vms, record)) return { envelope: envelope_error('', undefined, `chris deploy: ${name}: ${VM_KEYLESS}\n`) };
   const vmSpec: VmSpec = spec.spec;
   const short: string[] = floor_short(profile, vmSpec);
-  if (short.length > 0) return { envelope: envelope_error('', undefined, `chris deploy: ${name} is below the ${profile.name} profile's floor: ${short.join('; ')}\n`) };
+  if (short.length > 0) return { envelope: envelope_error('', undefined, `chris deploy: ${name} is below the ${profile.name} profile's minimum: ${short.join('; ')}\n`) };
   // A berth's CPUs are a cap on CPUs it shares with CUBE: no more than the machine has; how many berths it holds is memory alone.
   if (berths && berthLimits.cpus > vmSpec.vcpu) return { envelope: envelope_error('', undefined, `chris deploy: --berth-cpus ${berthLimits.cpus}: ${name} has ${vmSpec.vcpu} vCPU\n`) };
   if (berths && berthCapacity_derive({ cpus: vmSpec.vcpu, memoryGib: vmSpec.memory }, profile.floor, { limits: berthLimits, holds: null }) === 0) {
-    return { envelope: envelope_error('', undefined, `chris deploy: berths of ${berthLimits.memoryGib} GiB do not fit ${name} above the ${profile.name} profile's floor (${vmSpec.memory} GiB; the floor takes ${profile.floor.memory} GiB)\n`) };
+    return { envelope: envelope_error('', undefined, `chris deploy: berths of ${berthLimits.memoryGib} GiB do not fit on ${name} beyond the ${profile.name} profile's minimum (${name} has ${vmSpec.memory} GiB; the profile needs ${profile.floor.memory} GiB)\n`) };
   }
   const portsOk: boolean = vmSpec.open.includes(80) && (host === null || vmSpec.open.includes(443));
   if (!portsOk) return { envelope: envelope_error('', undefined, `chris deploy: ${name} does not open ${host !== null ? '80 and 443' : '80'} (vm new ${name} --open 80,443, then vm build ${name})\n`) };
@@ -996,10 +996,10 @@ async function deploySecrets_prepare(
     secrets_ensure(context.vms, name, admin.password);
   }
   const kept = secrets_read(context.vms, name);
-  if (kept === null) return { envelope: envelope_error('', undefined, `chris deploy: ${name}: its secrets were not kept\n`) };
+  if (kept === null) return { envelope: envelope_error('', undefined, `chris deploy: ${name}: its secrets could not be saved\n`) };
   const withPorter = porter !== null ? porterSecret_ensure(context.vms, name, kept) : kept;
   const secrets = berths ? launcherSecret_ensure(context.vms, name, withPorter) : withPorter;
-  const shown: string = generated !== null ? `${chalk.yellow(`the admin password for chris, generated, shown this once: ${generated}`)}\n` : '';
+  const shown: string = generated !== null ? `${chalk.yellow(`generated admin password for chris (shown only this once): ${generated}`)}\n` : '';
   return { secrets, shown };
 }
 
@@ -1051,7 +1051,7 @@ async function deployConfirm_ask(
   // A first deploy, or a replay that restarts or changes what runs, asks first, with all of it (a-change-is-a-loop, clause 4);
   // a first deploy's admin password is asked after the yes, so the question says what it is for.
   const passwordNext: boolean = secrets_read(context.vms, name) === null && !options.has('--admin-password-file');
-  const question: string = `${chrisPlan_words(name, plan)}${passwordNext ? '; the admin password for chris is asked next, hidden (empty: one is generated)' : ''}. A NO changes nothing. Continue? [y/N]`;
+  const question: string = `${chrisPlan_words(name, plan)}${passwordNext ? '; you are asked next for the admin password for chris, hidden (leave it empty to generate one)' : ''}. A NO changes nothing. Continue? [y/N]`;
   if (plan.asks && !(await repl_confirm(question, { purpose: STRATUS_PROMPT_PURPOSES.chrisDeploy, subject: { vm: name } }))) {
     return envelope_ok(`${chalk.gray(`stopped before the deploy; nothing changed (chris deploy ${name} plans and asks again)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: `chris deploy ${name}`, kept: 'nothing made or changed' } });
   }
@@ -1070,7 +1070,7 @@ async function deployConfirm_ask(
  */
 async function chrisDeploy_run(context: ChrisCommandContext, name: string, options: ReadonlyMap<string, string>, planOnly: boolean): Promise<CommandEnvelope> {
   const clusterFlag: string | undefined = CLUSTER_ONLY_FLAGS.find((flag: string): boolean => options.has(flag));
-  if (clusterFlag !== undefined) return envelope_error('', undefined, `chris deploy: ${clusterFlag}: a cluster's setting; on a VM, --host names CUBE and Caddy obtains its certificate\n`);
+  if (clusterFlag !== undefined) return envelope_error('', undefined, `chris deploy: ${clusterFlag}: this option is for clusters; on a VM, --host names CUBE and Caddy gets its certificate\n`);
   const parsed = deployOptions_parse(options);
   if ('envelope' in parsed) return parsed.envelope;
   const { profile, host, porter, berths, berthLimits } = parsed;
@@ -1093,7 +1093,7 @@ async function chrisDeploy_run(context: ChrisCommandContext, name: string, optio
   if ('error' in ran) return envelope_error('', undefined, `${shown}${pointed}chris deploy: ${ran.error}\n`);
   const done: VmRecord | null = context.vms.record_read(name);
   const door: string = porter !== null ? `; porter at https://${porter}/${berths ? ', a berth for each person' : ''}` : '';
-  return envelope_ok(`${shown}${pointed}${name}: ChRIS ${profile.name} at ${done?.chris?.url ?? '?'}, compute ${compute}${door}; the admin is chris (its password is kept on this host, never shown again)\n`);
+  return envelope_ok(`${shown}${pointed}${name}: ChRIS ${profile.name} at ${done?.chris?.url ?? '?'}, compute ${compute}${door}; the admin is chris (its password is saved on this host and not shown again)\n`);
 }
 
 /**
@@ -1123,32 +1123,32 @@ const DEPLOY_FLAGS: Readonly<Record<string, string>> = {
 };
 
 /** The ChRIS a line acts on: the one this stratus deployed, or the VM named. */
-const ON_OPTION = { long: 'on', summary: 'The VM whose ChRIS; none, the only one deployed', value: { name: 'vm', kind: 'vm' } } as const;
+const ON_OPTION = { long: 'on', summary: 'The VM running the ChRIS; with none, the only one deployed', value: { name: 'vm', kind: 'vm' } } as const;
 
 /** A password read from a file on this host, given on stdin, never kept. */
-const PASSWORD_FILE_OPTION = { long: 'password-file', summary: 'Read the password from this file on this host; none, it is asked', value: { name: 'file', kind: 'hostPath' } } as const;
+const PASSWORD_FILE_OPTION = { long: 'password-file', summary: 'Read the password from this file on this host; without it, you are asked', value: { name: 'file', kind: 'hostPath' } } as const;
 
 /** What a `chris` line may hold. */
 const CHRIS_GRAMMAR = {
-  bare: { summary: 'Every ChRIS this stratus deployed: where each stands' },
+  bare: { summary: 'The state of every ChRIS this stratus deployed' },
   subcommands: {
-    status: { summary: 'Where each ChRIS stands', operands: [{ name: 'vms', kind: 'vm', optional: true, repeat: true, summary: 'The VMs; none, every one with a ChRIS' }] },
+    status: { summary: 'The state of each ChRIS', operands: [{ name: 'vms', kind: 'vm', optional: true, repeat: true, summary: 'The VMs; none, every one with a ChRIS' }] },
     deploy: {
       summary: 'Put the all-in-one CUBE on a built VM, or the chart on a built cluster, as a task',
       operands: [{ name: 'vm', kind: 'vm', summary: 'The VM; with --on, or naming a cluster, the ChRIS\'s own name' }],
       options: {
-        on: { long: 'on', summary: 'The built cluster to put it on, the operand then the ChRIS\'s name', value: { name: 'cluster', kind: 'cluster' } },
+        on: { long: 'on', summary: 'The built cluster to put it on (the operand is then the ChRIS\'s name)', value: { name: 'cluster', kind: 'cluster' } },
         profile: { long: 'profile', summary: 'What goes on it', value: { name: 'profile', kind: 'chrisProfile' } },
         compute: { long: 'compute', summary: 'The compute resource registered (default: the VM\'s name)', value: { name: 'name', kind: 'word' } },
-        host: { long: 'host', summary: 'CUBE\'s public name, its certificate obtained once DNS gives it the VM\'s address', value: { name: 'name', kind: 'word' } },
+        host: { long: 'host', summary: 'CUBE\'s public name; its certificate is obtained once DNS resolves it to the VM\'s address', value: { name: 'name', kind: 'word' } },
         porter: { long: 'porter', summary: 'Porter\'s public name (needs --host): the door to mise beside CUBE', value: { name: 'name', kind: 'word' } },
         berths: { long: 'berths', summary: 'With --porter, a berth for each person\'s session (default on)', value: { name: 'on|off', kind: 'word' } },
         berthCpus: { long: 'berth-cpus', summary: 'The most one berth may use, in CPUs (default 1)', value: { name: 'N', kind: 'word' } },
         berthMemory: { long: 'berth-memory', summary: 'The most one berth may use, in GiB (default 2)', value: { name: 'GiB', kind: 'word' } },
-        adminPasswordFile: { long: 'admin-password-file', summary: 'Read chris\'s password from this file on this host; none, it is asked', value: { name: 'file', kind: 'hostPath' } },
-        cubeHost: { long: 'cube-host', summary: 'On a cluster, CUBE\'s public name (one label: a name under its apps domain); kept for redeploys (default cube.apps.<cluster>.<zone>; kept: as the record holds it)', value: { name: 'name', kind: 'word' } },
-        acmeEmail: { long: 'acme-email', summary: 'On a cluster, a Let\'s Encrypt certificate for CUBE\'s name, for this ACME account; kept for redeploys (kept: as the record holds it)', value: { name: 'address', kind: 'word' } },
-        issuer: { long: 'issuer', summary: 'With --acme-email, Let\'s Encrypt staging (a trial) or production (default; kept: as the record holds it)', value: { name: 'staging|production', kind: 'word' } },
+        adminPasswordFile: { long: 'admin-password-file', summary: 'Read chris\'s password from this file on this host; without it, you are asked', value: { name: 'file', kind: 'hostPath' } },
+        cubeHost: { long: 'cube-host', summary: 'On a cluster, CUBE\'s public name (one label: a name under its apps domain); kept for redeploys (default cube.apps.<cluster>.<zone>, or the saved value on a redeploy)', value: { name: 'name', kind: 'word' } },
+        acmeEmail: { long: 'acme-email', summary: 'On a cluster, a Let\'s Encrypt certificate for CUBE\'s name, for this ACME account; kept for redeploys (default on a redeploy: the saved value)', value: { name: 'address', kind: 'word' } },
+        issuer: { long: 'issuer', summary: 'With --acme-email, Let\'s Encrypt staging (a trial) or production (the default, or the saved value on a redeploy)', value: { name: 'staging|production', kind: 'word' } },
         plan: { long: 'plan', summary: 'Say what the deploy would do, and do nothing' },
       },
     },
@@ -1161,8 +1161,8 @@ const CHRIS_GRAMMAR = {
       options: {
         email: { long: 'email', summary: 'Its email address (add needs one)', value: { name: 'address', kind: 'word' } },
         groups: { long: 'groups', summary: 'Its groups, comma-separated', value: { name: 'group,…', kind: 'word' } },
-        passwordFile: { ...PASSWORD_FILE_OPTION, summary: 'With add, read the password from this file on this host; none, it is asked' },
-        on: { ...ON_OPTION, summary: 'The VM whose ChRIS (with rm, or the ChRIS on a cluster, by its name or its cluster\'s); none, the only one deployed' },
+        passwordFile: { ...PASSWORD_FILE_OPTION, summary: 'With add, read the password from this file on this host; without it, you are asked' },
+        on: { ...ON_OPTION, summary: 'The VM running the ChRIS (with rm, or for a ChRIS on a cluster, its name or its cluster\'s); with none, the only one deployed' },
         force: { long: 'force', summary: 'With rm, delete without asking; every refusal still holds' },
       },
     },
@@ -1172,7 +1172,7 @@ const CHRIS_GRAMMAR = {
       options: { passwordFile: PASSWORD_FILE_OPTION, on: ON_OPTION },
     },
     plugin: {
-      summary: 'Fill that ChRIS from a plugin index, with the chell porter runs beside it',
+      summary: 'Register plugins on that ChRIS from a plugin index, using the chell porter runs beside it',
       operands: [
         { name: 'action', kind: 'enum', values: ['sync'], summary: 'sync' },
         { name: 'source', kind: 'word', optional: true, summary: 'The index: owner/repo[@ref], cube:<path> or host:<path> (default FNNDSC/chris-plugins)' },
@@ -1238,4 +1238,4 @@ export function chrisCommand_make(context: ChrisCommandContext): CommandDeclarat
 }
 
 /** What `help chris` says of it. */
-const CHRIS_DESCRIPTION: string = 'chris deploy puts the all-in-one CUBE on a built VM, over the network\'s bastion and never through cloud-init, as a task (/proc/steps/chris-<vm>-deploy). A profile is data: minimal is CUBE 6.12.0 (production, uvicorn), a Celery worker per class of its queues and its scheduler, Postgres, Dragonfly as its broker and again as its shared cache, NATS and pfcon 6.0.7 in-network beside it running plugins and their data copies through the VM\'s Docker, behind Caddy; a VM below its floor (2 vCPU, 4 GiB, 50 GB data) is refused and told by how much. Everything lands on the data volume (/srv/data/chris), so a rebuilt machine opens the old database. The internal secrets are generated by the first deploy and kept on this host; the admin password for chris is asked once (empty: generated and shown once) or read from --admin-password-file. The compute resource (--compute, default the VM\'s name) is registered, and the deploy checks chris sees the admin API, as plugin uploads need. Without --host, ChRIS answers over plain HTTP on the VM\'s address; with --host, Caddy obtains the certificate once public DNS gives the name the VM\'s address, which the deploy waits for (an hour at most; a replay resumes). No profile carries the ChRIS UI: --porter <name> (with --host) adds porter, the door to mise (chell, calypso and ARGUS), beside any profile, built on the VM at every deploy from the latest release on npm (so a deploy restarts it), its sessions logging in to this CUBE by its name; Caddy obtains porter\'s certificate too, the registrar is asked for its name as for the host\'s, and porter\'s session folders are kept on the data volume. chris deploy <name> --on <cluster> puts a ChRIS of that name on a cluster whose build passed verify (an operand that names no VM but a cluster deploys there under the cluster\'s name): one task (/proc/steps/chris-<name>-deploy) of three phases, deploy (the fnndsc/chris chart by helm, its admin password read from the chart\'s secret and kept with the ChRIS), seed (chrisomatic makes the test user, the compute resource and the smoke plugins) and smoke (the smoke journey); a failure resumes at its phase. Its record and secrets are kept by its name on this host and, when the cloud keeps secrets, in the tenancy (mise-chris-<name>). The chart sets CUBE\'s compute and admin there, so --host, --porter, --compute, the berth options and --admin-password-file are a VM\'s alone. CUBE\'s address there is cube.apps.<cluster>.<zone> unless --cube-host names another (one label names a host under the cluster\'s apps domain), kept with the ChRIS, so a redeploy keeps it and a redeploy with another changes it (the word kept, for --cube-host, --acme-email or --issuer, is the option left out, so a script\'s parameter not given keeps the record\'s); a name in the cluster\'s own zone gets its A record from stratus, while a name outside it (chrisproject.org, at GoDaddy) gets none: the deploy says the CNAME the operator adds and reads public DNS for it. --acme-email <address> asks for a Let\'s Encrypt certificate for that name, for that ACME account (never guessed): the deploy installs the cert-manager Operator for Red Hat OpenShift, its staging and production issuers, and the certificate, from --issuer staging for a trial or production (the default), waits until public DNS gives the name the cluster\'s address, and points CUBE\'s Route at the certificate; after the rollout it checks the name resolves to the cluster and serves a certificate the router\'s own CA did not sign. --cube-host, --acme-email and --issuer are a cluster\'s alone; a first deploy asks, a replay that changes nothing asks nothing, and one with every phase done runs nothing. With --porter, porter starts each person\'s session in a berth of its own through the berth launcher unless --berths off; --berth-cpus <N> (a positive number, at most two decimals) and --berth-memory <GiB> (at most one decimal) are the most one berth may use, default 1 CPU and 2 GiB, written to the launcher\'s policy; both are refused without berths. A replay that changes them restarts the berth launcher, asked first: running berths keep their limits and sessions until their next start, which needs a fresh login. chris user add makes an account on a ChRIS this stratus deployed: the one --on names, or the only one (more than one and no --on is refused). Every deploy turns CUBE\'s own sign-up off, so the account is made on the VM, in the CUBE container, with CUBE\'s user model (its groups and home folders as a sign-up gives them). --email is needed; the password is asked (empty: generated and shown once) or read from --password-file, given on stdin, and never kept. A name already there with the same email is left as it is, so a script replays; with another email it is refused. chris user rm deletes an account from a ChRIS this stratus deployed, on a VM or on a cluster (--on names the VM, the ChRIS on a cluster, or its cluster): CUBE\'s API deletes none, so it is deleted in the CUBE container (on a cluster, CUBE\'s server pod) with CUBE\'s user model, the program given on stdin. Django\'s delete takes with the account what it owns, so the same program first reads, read-only, what would go: its feeds (named, the first ten, and the rest counted), plugin instances, files (its uploads and PACS files among them), folders, group memberships and tokens, and any other row by its model; the list is shown and the operator asked, unless --force, which skips only the question. The admin chris, a superuser, a staff account and a member of CUBE\'s admin group are never deleted, with --force or without, and an account CUBE does not hold is refused. chris passwd changes an account\'s password on that ChRIS: the new one typed twice (empty: generated and shown once) or read from --password-file, given on stdin. Without a user it is the admin\'s, chris: CUBE sets chris\'s password from cube.env each time it starts, so the new one is kept on this host, written to cube.env on the VM and set in CUBE, the services cube.env feeds are started again (CUBE is down for a minute or so, and the operator is asked first), chris is checked to sign in with it, and the tenancy keeps it with the VM\'s other secrets. A run stopped anywhere finishes when asked again with the same password. Any other account\'s is set in CUBE alone and never kept. chris plugin sync fills that ChRIS from the plugin index (FNNDSC/chris-plugins by default, or the source given; --ref pins a branch, tag or commit) with the chell porter runs beside it, so it needs a deploy with --porter whose chell is 5.20.0 or later (an older one is refused, naming the deploy replay that updates it). On the VM, chris\'s password is read from cube.env and exchanged there for a token, which reaches that chell on stdin; it never leaves the VM. The chell reads the plan first: what it would add, what is there already, and what it reports and never touches (newer in CUBE, a different descriptor, an image taken, not in the index, invalid). The question names those counts; a yes applies the plan pinned to the commit it read, one line per plugin in the task\'s log, and nothing in CUBE is removed or changed. Nothing to add asks nothing, so a script replays; --plan reads the plan and stops. chris status lists each ChRIS this stratus deployed and, bare, every CUBE found running on a host declared with host new, marked found: read-only, not deployed by stratus, no secret held and no verb offered for it.';
+const CHRIS_DESCRIPTION: string = 'chris deploy puts the all-in-one CUBE on a built VM, over the network\'s bastion and never through cloud-init, as a task (/proc/steps/chris-<vm>-deploy). A profile is data: minimal is CUBE 6.12.0 (production, uvicorn), a Celery worker per class of its queues and its scheduler, Postgres, Dragonfly as its broker and again as its shared cache, NATS and pfcon 6.0.7 in-network beside it running plugins and their data copies through the VM\'s Docker, behind Caddy; a VM below its minimum (2 vCPU, 4 GiB, 50 GB data) is refused, with how far short it is. Everything lands on the data volume (/srv/data/chris), so a rebuilt machine opens the old database. The internal secrets are generated by the first deploy and kept on this host; the admin password for chris is asked once (empty: generated and shown once) or read from --admin-password-file. The compute resource (--compute, default the VM\'s name) is registered, and the deploy checks chris sees the admin API, as plugin uploads need. Without --host, ChRIS answers over plain HTTP on the VM\'s address; with --host, Caddy obtains the certificate once public DNS resolves the name to the VM\'s address, which the deploy waits for (an hour at most; a replay resumes). No profile carries the ChRIS UI: --porter <name> (with --host) adds porter, the door to mise (chell, calypso and ARGUS), beside any profile, built on the VM at every deploy from the latest release on npm (so a deploy restarts it), its sessions logging in to this CUBE by its name; Caddy obtains porter\'s certificate too, its DNS record is set at the registrar like the host\'s, and porter\'s session folders are kept on the data volume. chris deploy <name> --on <cluster> puts a ChRIS of that name on a cluster whose build passed verify (an operand that names no VM but a cluster deploys there under the cluster\'s name): one task (/proc/steps/chris-<name>-deploy) of three phases, deploy (the fnndsc/chris chart by helm, its admin password read from the chart\'s secret and kept with the ChRIS), seed (chrisomatic makes the test user, the compute resource and the smoke plugins) and smoke (the smoke journey); a failure resumes at its phase. Its record and secrets are kept by its name on this host and, when the cloud keeps secrets, in the tenancy (mise-chris-<name>). The chart sets CUBE\'s compute and admin there, so --host, --porter, --compute, the berth options and --admin-password-file are a VM\'s alone. CUBE\'s address there is cube.apps.<cluster>.<zone> unless --cube-host names another (one label names a host under the cluster\'s apps domain), kept with the ChRIS, so a redeploy keeps it and a redeploy with another changes it (leaving out --cube-host, --acme-email or --issuer keeps the saved value, so a script that omits one keeps the record\'s); a name in the cluster\'s own zone gets its A record from stratus, while a name outside it (chrisproject.org, at GoDaddy) gets none: the deploy prints the CNAME to add and checks public DNS for it. --acme-email <address> asks for a Let\'s Encrypt certificate for that name, for that ACME account (never guessed): the deploy installs the cert-manager Operator for Red Hat OpenShift, its staging and production issuers, and the certificate, from --issuer staging for a trial or production (the default), waits until public DNS resolves the name to the cluster\'s address, and points CUBE\'s Route at the certificate; after the rollout it checks the name resolves to the cluster and serves a certificate the router\'s own CA did not sign. --cube-host, --acme-email and --issuer are a cluster\'s alone; a first deploy asks, a replay that changes nothing asks nothing, and one with every phase done runs nothing. With --porter, porter starts each person\'s session in a berth of its own through the berth launcher unless --berths off; --berth-cpus <N> (a positive number, at most two decimals) and --berth-memory <GiB> (at most one decimal) are the most one berth may use, default 1 CPU and 2 GiB, written to the launcher\'s policy; both are refused without berths. A replay that changes them restarts the berth launcher, asked first: running berths keep their limits and sessions until their next start, which needs a fresh login. chris user add makes an account on a ChRIS this stratus deployed: the one --on names, or the only one (more than one and no --on is refused). Every deploy turns CUBE\'s own sign-up off, so the account is made on the VM, in the CUBE container, with CUBE\'s user model (its groups and home folders as a sign-up gives them). --email is needed; the password is asked (empty: generated and shown once) or read from --password-file, given on stdin, and never kept. An existing account with the same email is left unchanged, so a script can replay; with a different email it is refused. chris user rm deletes an account from a ChRIS this stratus deployed, on a VM or on a cluster (--on names the VM, the ChRIS on a cluster, or its cluster): CUBE\'s API deletes none, so it is deleted in the CUBE container (on a cluster, CUBE\'s server pod) with CUBE\'s user model, the program given on stdin. Django\'s delete also removes what the account owns, so the same program first lists, read-only, what would be deleted: its feeds (named, the first ten, and the rest counted), plugin instances, files (its uploads and PACS files among them), folders, group memberships and tokens, and any other row by its model; the list is shown and the operator asked, unless --force, which skips only the question. The admin chris, a superuser, a staff account and a member of CUBE\'s admin group are never deleted, with --force or without, and an account CUBE does not have is refused. chris passwd changes an account\'s password on that ChRIS: the new one typed twice (empty: generated and shown once) or read from --password-file, given on stdin. Without a user it is the admin\'s, chris: CUBE sets chris\'s password from cube.env each time it starts, so the new one is kept on this host, written to cube.env on the VM and set in CUBE, the services that read cube.env are restarted (CUBE is down for about a minute, and the operator is asked first), chris is checked to sign in with it, and it is saved in the tenancy with the VM\'s other secrets. A run stopped anywhere finishes when asked again with the same password. Any other account\'s password is set only in CUBE and never saved. chris plugin sync registers plugins on that ChRIS from the plugin index (FNNDSC/chris-plugins by default, or the source given; --ref pins a branch, tag or commit) with the chell porter runs beside it, so it needs a deploy with --porter whose chell is 5.20.0 or later (an older one is refused, naming the deploy replay that updates it). On the VM, chris\'s password is read from cube.env and exchanged there for a token, which reaches that chell on stdin; it never leaves the VM. The chell reads the plan first: what it would add, what is there already, and what it reports and never touches (newer in CUBE, a different descriptor, an image taken, not in the index, invalid). The question names those counts; a yes applies the plan pinned to the commit it read, one line per plugin in the task\'s log, and nothing in CUBE is removed or changed. With nothing to add it asks nothing, so a script can replay; --plan reads the plan and stops. chris status lists each ChRIS this stratus deployed and, bare, every CUBE found running on a host declared with host new, marked found: read-only, not deployed by stratus, no secret held and no verb offered for it.';

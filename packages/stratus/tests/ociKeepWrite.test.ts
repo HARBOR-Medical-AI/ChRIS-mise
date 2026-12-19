@@ -110,14 +110,14 @@ describe('writing a secret that is there', () => {
 
   it('makes no version, and fails, when the secret cannot be read', async () => {
     world.unreadable = Object.assign(new Error('Service Unavailable'), { statusCode: 503 });
-    await expect(keep().secret_write('store', 'something new', quiet)).rejects.toThrow('the secret store is kept and could not be read (HTTP 503), so it was left as it is');
+    await expect(keep().secret_write('store', 'something new', quiet)).rejects.toThrow('the secret store exists but could not be read (HTTP 503), so it was left unchanged');
     expect(count('updateSecret')).toBe(0);
     expect(world.secret?.content).toBe('what is kept');
   });
 
   it('makes no version, and fails, when the cloud answers the read with no content', async () => {
     world.contentless = true;
-    await expect(keep().secret_write('store', 'something new', quiet)).rejects.toThrow('answered no content');
+    await expect(keep().secret_write('store', 'something new', quiet)).rejects.toThrow('returned no content');
     expect(count('updateSecret')).toBe(0);
   });
 
@@ -162,7 +162,7 @@ describe('a write is bound to the version it compared', () => {
 
   it('writes nothing when the cloud gives no tag to bind the write to: an unbound write would be taken whatever the secret had become', async () => {
     world.tagless = true;
-    await expect(keep().secret_write('store', 'something new', quiet)).rejects.toThrow('the cloud gave no version tag for it, so it was left as it is');
+    await expect(keep().secret_write('store', 'something new', quiet)).rejects.toThrow('the cloud returned no version tag for it, so it was left unchanged');
     expect(count('updateSecret')).toBe(0);
     expect(world.secret?.content).toBe('what is kept');
   });

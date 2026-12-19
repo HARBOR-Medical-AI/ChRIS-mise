@@ -145,15 +145,15 @@ describe('features/script model branch pins', () => {
     const emptyLevers = { vcpu: null, memory: null, disk: null, data: null, dataBackup: null, open: null, os: null };
     expect(buildWould_derive(emptyLevers, { vcpu: null, memory: null, disk: null, data: 200 })).toEqual([
       {
-        change: 'the machine made: ? vCPU · ? GiB · disk ? GB',
-        consequence: "over its data volume (200 GB), which stands: its data and address are the machine's",
+        change: 'creates the machine: ? vCPU · ? GiB · disk ? GB',
+        consequence: 'on its existing data volume (200 GB), keeping its data and address',
         tone: 'grow',
       },
     ]);
     expect(buildWould_derive(emptyLevers, { vcpu: null, memory: null, disk: null, data: null })).toEqual([
       {
-        change: 'the machine and its data made: ? vCPU · ? GiB · disk ? GB · data ? GB',
-        consequence: 'nothing of it stands: a new, empty data volume',
+        change: 'creates the machine and its data volume: ? vCPU · ? GiB · disk ? GB · data ? GB',
+        consequence: 'nothing of it exists yet: the data volume starts empty',
         tone: 'grow',
       },
     ]);
@@ -211,7 +211,7 @@ describe('ChrisSeat branch pins', () => {
     const unreadHtml: string = html_normalize(seat.chrisSide_make(stepEmpty, rowUnread));
     expect(unreadHtml).toContain('NOT READ');
     expect(unreadHtml).toContain('none deployed');
-    expect(unreadHtml).toContain('not kept by the deploy that put it up');
+    expect(unreadHtml).toContain('not recorded by the deploy');
 
     const rowDead: ChrisStatusRow = {
       ...rowUnread,
@@ -227,7 +227,7 @@ describe('ChrisSeat branch pins', () => {
       },
     };
     const deadHtml: string = html_normalize(seat.chrisSide_make(stepRunning, rowDead));
-    expect(deadHtml).toContain('READ FROM IT &lt;HH:MM&gt; UTC');
+    expect(deadHtml).toContain('READ &lt;HH:MM&gt; UTC');
     expect(deadHtml).toContain('RUNNING NOW');
     expect(deadHtml).toContain('DOES NOT ANSWER');
     expect(deadHtml).toContain('not read: unauthorised');
@@ -283,7 +283,7 @@ describe('ChrisSeat branch pins', () => {
       restarts: [],
       sessions: null,
     });
-    expect(seat.chrisPlanNote_make(lineWithPw).textContent).toContain('WHAT RUNS IS WHAT THIS DEPLOYS');
+    expect(seat.chrisPlanNote_make(lineWithPw).textContent).toContain('ALREADY DEPLOYED AS WRITTEN');
 
     seat.chrisPlans.set(lineWithPw.text, {
       vm: 'store',
@@ -295,7 +295,7 @@ describe('ChrisSeat branch pins', () => {
     });
     const zeroSessText: string = seat.chrisPlanNote_make(lineWithPw).textContent ?? '';
     expect(zeroSessText).toContain('no porter session is open now');
-    expect(zeroSessText).toContain(', unless the line names its file');
+    expect(zeroSessText).toContain(', unless the line names a password file');
 
     seat.chrisPlans.set(linePlain.text, {
       vm: 'store',
@@ -307,7 +307,7 @@ describe('ChrisSeat branch pins', () => {
     });
     const oneSessText: string = seat.chrisPlanNote_make(linePlain).textContent ?? '';
     expect(oneSessText).toContain('1 porter session open now ends');
-    expect(oneSessText).toContain('RUN asks here with all of it before anything restarts.');
+    expect(oneSessText).toContain('RUN shows all of this and asks before anything restarts.');
 
     seat.chrisPlans.set(linePlain.text, {
       vm: 'store',
@@ -378,7 +378,7 @@ describe('ScriptLibrary and ScriptLog branch pins', () => {
     const madeNodes = lib.library_make();
     expect(madeNodes[1]?.textContent).toContain('NOT CLONED');
     expect(madeNodes[1]?.textContent).toContain('AT abc1234 2026-11-05');
-    expect(madeNodes[1]?.textContent).toContain('nothing said');
+    expect(madeNodes[1]?.textContent).toContain('no output');
   });
 
   it('covers log_write across LOG_LIMIT trimming, followStep without busy, and steplog trimming', () => {
@@ -475,39 +475,39 @@ describe('NetSeat, ScreenPricing, ScreenStrip, UsersSeat and VmSeat branch pins'
     });
     face.vmSeat.vmsSeen.set('store', vmRow('store', 'harbor', 'built'));
     face.vmSeat.vmsSeen.set('gonevm', vmRow('gonevm', 'harbor', 'gone'));
-    expect(html_normalize(seat.netNew_make(stepWithBuild)[2] as Element)).toContain('refused while store stands on it');
+    expect(html_normalize(seat.netNew_make(stepWithBuild)[2] as Element)).toContain('Refused while store still uses it');
     face.vmSeat.vmsSeen.set('pangea', vmRow('pangea', 'harbor', 'built'));
-    expect(html_normalize(seat.netNew_make(stepWithBuild)[2] as Element)).toContain('refused while store, pangea stand on it');
+    expect(html_normalize(seat.netNew_make(stepWithBuild)[2] as Element)).toContain('Refused while store, pangea still use it');
 
     // netSide_make branches
     seat.nets.set('unread-err', { row: null, read: null });
-    expect(seat.netSide_make(stepWithBuild, 'unread-err').textContent).toContain('The tenancy was not searched');
+    expect(seat.netSide_make(stepWithBuild, 'unread-err').textContent).toContain('The tenancy was not checked');
     seat.nets.set('absent-net', { row: null, read: '2026-11-05T14:22:00Z' });
-    expect(seat.netSide_make(stepWithBuild, 'absent-net').textContent).toContain('Nothing of it stands');
+    expect(seat.netSide_make(stepWithBuild, 'absent-net').textContent).toContain('No network by that name exists');
 
     // stands.cidr === null (with cidr !== null and cidr === null)
     seat.nets.set('no-vcn', {
       row: { ...builtNet, cidr: '10.20.0.0/16', stands: { cidr: null, vcn: null, bastion: null, admits: null } },
       read: '2026-11-05T14:22:00Z',
     });
-    expect(seat.netSide_make(stepWithBuild, 'no-vcn').textContent).toContain('the tenancy holds no VCN of it · 10.20.0.0/16 declared');
+    expect(seat.netSide_make(stepWithBuild, 'no-vcn').textContent).toContain('no VCN for it in the tenancy · 10.20.0.0/16 declared');
     seat.nets.set('no-vcn-nocidr', {
       row: { ...builtNet, cidr: null, stands: { cidr: null, vcn: null, bastion: null, admits: null } },
       read: '2026-11-05T14:22:00Z',
     });
-    expect(seat.netSide_make(stepWithBuild, 'no-vcn-nocidr').textContent).toContain('the tenancy holds no VCN of it');
+    expect(seat.netSide_make(stepWithBuild, 'no-vcn-nocidr').textContent).toContain('no VCN for it in the tenancy');
 
     // state === 'gone' (with builtCidr and cidr, and without)
     seat.nets.set('gone-full', {
       row: { ...declaredNet, state: 'gone', builtCidr: '10.10.0.0/16', cidr: '10.20.0.0/16' },
       read: '2026-11-05T14:22:00Z',
     });
-    expect(seat.netSide_make(stepWithBuild, 'gone-full').textContent).toContain('none stands: torn down (it was built with 10.10.0.0/16) · 10.20.0.0/16 declared');
+    expect(seat.netSide_make(stepWithBuild, 'gone-full').textContent).toContain('none: torn down (was built with 10.10.0.0/16) · 10.20.0.0/16 declared');
     seat.nets.set('gone-bare', {
       row: { ...declaredNet, state: 'gone', builtCidr: null, cidr: null },
       read: '2026-11-05T14:22:00Z',
     });
-    expect(seat.netSide_make({ ...stepWithBuild, lines: [] }, 'gone-bare').textContent).toContain('none stands: torn down');
+    expect(seat.netSide_make({ ...stepWithBuild, lines: [] }, 'gone-bare').textContent).toContain('none: torn down');
 
     // runs === null with cidr === null
     seat.nets.set('decl-nocidr', {
@@ -523,7 +523,7 @@ describe('NetSeat, ScreenPricing, ScreenStrip, UsersSeat and VmSeat branch pins'
     });
     const runningStep: ScriptStep = { ...stepWithBuild, running: '/proc/tasks/net-1' };
     const builtRecText: string = seat.netSide_make(runningStep, 'built-record').textContent ?? '';
-    expect(builtRecText).toContain("10.20.0.0/16 (as built, this host's record) · 10.10.0.0/16 declared");
+    expect(builtRecText).toContain("10.20.0.0/16 (as built, from this host's record) · 10.10.0.0/16 declared");
     expect(builtRecText).toContain('replaces the VCN and subnet');
     expect(builtRecText).toContain('RUNNING NOW');
 
@@ -701,7 +701,7 @@ describe('NetSeat, ScreenPricing, ScreenStrip, UsersSeat and VmSeat branch pins'
     nameInput.dispatchEvent(new Event('input'));
     emailInput.value = 'not-an-email';
     emailInput.dispatchEvent(new Event('input'));
-    expect(face.parts.body.querySelector('.ss-user-add button')?.textContent).toBe('ADD · EMAIL IS AN ADDRESS');
+    expect(face.parts.body.querySelector('.ss-user-add button')?.textContent).toBe('ADD · EMAIL MUST BE AN ADDRESS');
     emailInput.value = 'existing@b.co';
     emailInput.dispatchEvent(new Event('input'));
     expect(face.parts.body.querySelector('.ss-user-add button')?.textContent).toBe('ADD · ALREADY A LINE');
@@ -761,13 +761,13 @@ describe('NetSeat, ScreenPricing, ScreenStrip, UsersSeat and VmSeat branch pins'
     expect(seat.vmNew_make(stepNamelessVm).length).toBeGreaterThan(0);
     const stepNoBuild: ScriptStep = steps_build(lines_build('vm new store --vcpu 4 --memory 16 --disk 50 --data 100', []))[0] as ScriptStep;
     const nodesNoBuild = seat.vmNew_make(stepNoBuild);
-    expect(nodesNoBuild.map((n) => n.textContent).join(' ')).toContain('DECLARE declares the VM; nothing is built.');
+    expect(nodesNoBuild.map((n) => n.textContent).join(' ')).toContain('DECLARE records the VM; nothing is built.');
 
     // offerDeclare_is() === false when built !== undefined
     const stepWithBuild: ScriptStep = steps_build(lines_build('vm new store --vcpu 4\nvm build store', []))[0] as ScriptStep;
     const origOfferDeclare = face.offerDeclare_is;
     (face as unknown as { offerDeclare_is: () => boolean }).offerDeclare_is = (): boolean => false;
-    expect(seat.vmNew_make(stepWithBuild).map((n) => n.textContent).join(' ')).toContain('BUILD declares the size and builds it');
+    expect(seat.vmNew_make(stepWithBuild).map((n) => n.textContent).join(' ')).toContain('BUILD records the size and builds it');
     (face as unknown as { offerDeclare_is: () => boolean }).offerDeclare_is = origOfferDeclare;
 
     // Slider unknown word & memory without perVcpu
@@ -803,7 +803,7 @@ describe('NetSeat, ScreenPricing, ScreenStrip, UsersSeat and VmSeat branch pins'
       spec: { net: 'n', open: [], vcpu: 4, memory: 16, disk: 50, data: 100, dataBackup: 'daily', os: 'ubuntu-26.04' },
     };
     seat.vmsSeen.set('store', goneVm);
-    expect(seat.vmNew_make(stepWithBuild).map((n) => n.outerHTML).join('')).toContain('THE LOCK · NOTHING STANDS TO LOCK');
+    expect(seat.vmNew_make(stepWithBuild).map((n) => n.outerHTML).join('')).toContain('THE LOCK · NOTHING TO LOCK');
 
     const unlockedStandingVm: VmStatusRow = {
       ...goneVm,
@@ -824,8 +824,8 @@ describe('NetSeat, ScreenPricing, ScreenStrip, UsersSeat and VmSeat branch pins'
     };
     seat.vmsSeen.set('store', unlockedStandingVm);
     const unlockedHtml = seat.vmNew_make(stepWithBuild).map((n) => n.outerHTML).join('');
-    expect(unlockedHtml).toContain('THE LOCK · UNLOCKED');
-    expect(unlockedHtml).toContain('MACHINE STANDS · DATA STANDS');
+    expect(unlockedHtml).toContain('THE LOCK · UNPROTECTED');
+    expect(unlockedHtml).toContain('MACHINE EXISTS · DATA EXISTS');
 
     const lockedVm: VmStatusRow = {
       ...goneVm,
@@ -865,7 +865,7 @@ describe('NetSeat, ScreenPricing, ScreenStrip, UsersSeat and VmSeat branch pins'
       since: Date.now(),
     };
     expect(await screen.line_send('vm status', null)).toBe(false);
-    expect(face.parts.log.textContent).toContain('the lane is held by: vm build store');
+    expect(face.parts.log.textContent).toContain('busy: vm build store is still running');
     (screen as unknown as { busy: null }).busy = null;
 
     // line_send throwing Error vs non-Error and flushing partial stream
@@ -907,17 +907,17 @@ describe('NetSeat, ScreenPricing, ScreenStrip, UsersSeat and VmSeat branch pins'
       label: 'VM BUILD',
       kind: 'vm build',
       state: 'ready',
-      running: 'its answer is given: the act goes on',
-      lines: [{ number: 1, text: 'vm build store', state: 'ready', detail: '', running: 'its answer is given: the act goes on' }],
+      running: 'answered yes; waiting for its task to start',
+      lines: [{ number: 1, text: 'vm build store', state: 'ready', detail: '', running: 'answered yes; waiting for its task to start' }],
     }];
     face.header_draw();
-    expect(face.parts.header.textContent).toContain('vm build store: answered yes, the act goes on');
+    expect(face.parts.header.textContent).toContain('vm build store: answered yes, starting');
     face.steps = [{
       key: 'line-1',
       label: 'VM BUILD',
       kind: 'vm build',
       state: 'ready',
-      running: 'its answer is given: the act goes on',
+      running: 'answered yes; waiting for its task to start',
       lines: [],
     }];
     face.header_draw();

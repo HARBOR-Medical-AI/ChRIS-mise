@@ -304,7 +304,7 @@ export async function teardownStep_run(call: TeardownCall, name: TeardownStep, w
   call.step(name, 'running');
   try {
     const went: string | null = await work();
-    call.step(name, went === null ? 'skipped' : 'done', went ?? 'nothing of it to remove');
+    call.step(name, went === null ? 'skipped' : 'done', went ?? 'nothing to remove');
     return went;
   } catch (error: unknown) {
     call.step(name, 'failed', error instanceof Error ? error.message : String(error));

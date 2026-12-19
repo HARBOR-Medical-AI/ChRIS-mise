@@ -33,7 +33,7 @@ export const CONTAINER_RESERVED: ReadonlyArray<string> = ['info.json', ...KIND_F
 const REGION_FOLDERS: ReadonlyArray<string> = ['zones', 'limits', 'shapes', 'prices'];
 
 /** The words a refusal of a write uses. */
-export const READ_ONLY_REASON: string = 'the substrate is read-only here: a cluster changes through cluster';
+export const READ_ONLY_REASON: string = 'the cloud tree is read-only: change a cluster with the cluster command';
 
 /** A file in a folder of fields. */
 interface Field {

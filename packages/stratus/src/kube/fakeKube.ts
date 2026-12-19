@@ -233,7 +233,7 @@ export function fakeChrisWork_make(cube: VmRemote): ChrisWork {
       return Promise.resolve(`test user ${call.release.testUser} (fake)`);
     },
     smoke(call: ChrisCall): Promise<string> {
-      if (call.secret_read(TEST_PASSWORD_FILE) === null) return Promise.reject(new Error('no test user yet: seed has not been done'));
+      if (call.secret_read(TEST_PASSWORD_FILE) === null) return Promise.reject(new Error('no test user yet: the seed phase has not run'));
       return Promise.resolve(`the smoke journey passes as ${call.release.testUser} (fake)`);
     },
     adminPassword_read(): Promise<string> {

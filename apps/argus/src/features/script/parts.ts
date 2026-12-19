@@ -60,7 +60,7 @@ export function screenParts_build(frame: TakeoverFrame, typedSend: (typed: strin
   const body: HTMLElement = el('div', 'tdc-body ss-body');
   frame.body.append(body);
   const strip: HTMLElement = el('section', 'tdc-strip');
-  strip.setAttribute('aria-label', 'The engine asks');
+  strip.setAttribute('aria-label', 'Stratus asks');
   strip.hidden = true;
   frame.aside.append(strip);
 
@@ -72,7 +72,7 @@ export function screenParts_build(frame: TakeoverFrame, typedSend: (typed: strin
   const input: HTMLInputElement = el('input', 'tdc-prompt-input');
   input.id = 'ss-prompt-input';
   promptLabel.setAttribute('for', input.id);
-  input.placeholder = 'any session line · play <script> --status · vm cost · scripts pull';
+  input.placeholder = 'any command · play <script> --status · vm cost · scripts pull';
   input.spellcheck = false;
   input.autocomplete = 'off';
   input.addEventListener('keydown', (event: KeyboardEvent): void => {

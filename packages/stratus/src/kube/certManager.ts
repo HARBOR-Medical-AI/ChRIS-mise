@@ -294,21 +294,21 @@ async function certManager_answers(kube: KubeApi): Promise<boolean> {
  */
 export async function certManager_ensure(kube: KubeApi, waits: CertificateWaits, log: (line: string) => void, signal: AbortSignal): Promise<void> {
   if (await certManager_answers(kube)) {
-    log('cert-manager answers already');
+    log('cert-manager is already running');
     return;
   }
   await project_ensure(kube, CERT_MANAGER.namespace, log);
   for (const placed of certManagerOperator_manifests()) {
     log(`${placed.object.kind} ${placed.object.metadata.name}: ${await object_apply(kube, placed.collection, placed.object)}`);
   }
-  log(`the cert-manager Operator for Red Hat OpenShift is subscribed (${CERT_MANAGER.channel}, ${CERT_MANAGER.source}); waiting for cert-manager to answer`);
+  log(`the cert-manager Operator for Red Hat OpenShift is subscribed (${CERT_MANAGER.channel}, ${CERT_MANAGER.source}); waiting for cert-manager to start`);
   const deadline: number = Date.now() + waits.operatorWaitMs;
   while (!signal.aborted) {
     if (await certManager_answers(kube)) {
-      log('cert-manager answers');
+      log('cert-manager is running');
       return;
     }
-    if (Date.now() >= deadline) throw new Error(`cert-manager did not answer after ${String(Math.round(waits.operatorWaitMs / 60_000))} minutes (oc get csv -n ${CERT_MANAGER.namespace} says why)`);
+    if (Date.now() >= deadline) throw new Error(`cert-manager did not start within ${String(Math.round(waits.operatorWaitMs / 60_000))} minutes (oc get csv -n ${CERT_MANAGER.namespace} shows why)`);
     await pause_wait(waits.pollMs, signal);
   }
 }

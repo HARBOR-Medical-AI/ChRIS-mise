@@ -158,7 +158,7 @@ export async function object_apply(kube: KubeApi, collection: string, object: Ku
     return 'made';
   }
   if (object_covers(found, object)) return 'kept';
-  if (kube.json_put === undefined) throw new Error(`${object.kind} ${object.metadata.name} differs and this cluster's API takes no replacement`);
+  if (kube.json_put === undefined) throw new Error(`${object.kind} ${object.metadata.name} differs, and this cluster's API cannot replace it`);
   const version: string | undefined = found.metadata?.resourceVersion;
   await kube.json_put(path, { ...object, metadata: { ...object.metadata, ...(version !== undefined ? { resourceVersion: version } : {}) } });
   return 'replaced';

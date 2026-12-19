@@ -70,10 +70,10 @@ export function foundSteps_derive(read: FoundRead): StepState[] {
   const instances: number = read.resources?.instances ?? 0;
   return BUILD_STEPS.map((step: string, index: number): StepState => {
     const folder: string = `${String(index + 1).padStart(2, '0')}-${step}`;
-    if (step === 'compartment') return { folder, name: step, state: read.compartmentId !== null ? 'done' : 'not done', evidence: read.compartmentId !== null ? `found ${read.compartmentId}` : 'no compartment carries the tag' };
+    if (step === 'compartment') return { folder, name: step, state: read.compartmentId !== null ? 'done' : 'not done', evidence: read.compartmentId !== null ? `found ${read.compartmentId}` : 'no compartment has the tag' };
     if (step === FIRST_BILLING_STEP && read.condition === 'UP') return { folder, name: step, state: 'done', evidence: `${instances} instance${instances === 1 ? '' : 's'} live in its compartment` };
-    if (read.condition === 'GONE') return { folder, name: step, state: 'not done', evidence: 'nothing of it is left in the tenancy' };
-    return { folder, name: step, state: 'unknown', evidence: 'the cloud does not say; adopt it and verify to know' };
+    if (read.condition === 'GONE') return { folder, name: step, state: 'not done', evidence: 'nothing of it remains in the tenancy' };
+    return { folder, name: step, state: 'unknown', evidence: 'unknown: adopt it, then run cluster verify' };
   });
 }
 

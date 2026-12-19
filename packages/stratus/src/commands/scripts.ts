@@ -24,7 +24,7 @@ export interface ScriptsCommandContext {
 
 function scriptsList_run(context: ScriptsCommandContext): CommandEnvelope {
   const sources: ScriptSource[] = context.library.sources_list();
-  if (sources.length === 0) return envelope_ok(`no sources: scripts add <name> <repo> [--folder <folder>] names a repository of scripts; ${SCRIPTS_PREFIX}/${MINE}/ is this host's own\n`);
+  if (sources.length === 0) return envelope_ok(`no sources: scripts add <name> <repo> [--folder <folder>] adds a repository of scripts; ${SCRIPTS_PREFIX}/${MINE}/ holds this host's own\n`);
   const lines: string[] = sources.map((source: ScriptSource): string => `${chalk.bold(source.name)}  ${source.repo}${source.folder !== undefined && source.folder !== '' ? `  ${source.folder}` : ''}  ${chalk.gray(context.library.head_read(source.name))}`);
   return envelope_ok(`${lines.join('\n')}\n${chalk.gray(`${MINE}  this host's own scripts`)}\n`);
 }
@@ -69,10 +69,10 @@ function scriptsRemove_run(context: ScriptsCommandContext, name: string): Comman
 
 /** What a `scripts` line may hold. */
 const SCRIPTS_GRAMMAR = {
-  bare: { summary: 'List the sources and where each clone stands' },
+  bare: { summary: 'List the sources and the state of each clone' },
   subcommands: {
     add: {
-      summary: 'Name a repository of scripts and clone it',
+      summary: 'Add a repository of scripts and clone it',
       operands: [
         { name: 'name', kind: 'word', summary: 'The source\'s name: its scripts are at /scripts/<name>/' },
         { name: 'repo', kind: 'word', summary: 'The git repository' },
@@ -118,7 +118,7 @@ export function scriptsCommand_make(context: ScriptsCommandContext): CommandDecl
     help: {
       summary: 'The library of scripts: git repositories mounted at /scripts',
       category: 'Workflows',
-      description: 'A script (a .mise file) states what should exist; the library is where they are kept. Its sources are git repositories named by scripts add, each cloned under stratus\'s state on this host and shown at /scripts/<name>/ (the whole repository, or the folder --folder names), read-only: play /scripts/<name>/<file>.mise plays one, ls lists them, play --status says where each line stands. scripts pull brings a clone up to date (fast-forward only; a clone that is gone is cloned again); scripts remove forgets a source and removes its clone. /scripts/mine/ is this host\'s own folder, written to: a working copy a step edits lands there, and the way back into a repository is git, outside the session.',
+      description: 'A script (a .mise file) states what should exist; the library is where they are kept. Its sources are git repositories added with scripts add, each cloned under stratus\'s state on this host and shown at /scripts/<name>/ (the whole repository, or the folder --folder names), read-only: play /scripts/<name>/<file>.mise plays one, ls lists them, play --status shows the state of each line. scripts pull brings a clone up to date (fast-forward only; a clone that is gone is cloned again); scripts remove forgets a source and removes its clone. /scripts/mine/ is this host\'s own writable folder: a working copy a step edits goes there; to get it back into a repository, use git outside the session.',
       examples: ['scripts add chrisproject git@github.com:HARBOR-Medical-AI/infra.git --folder chrisproject', 'scripts', 'scripts pull', 'ls /scripts/chrisproject', 'play /scripts/chrisproject/store.mise --status'],
     },
     handler: (args): Promise<CommandEnvelope> => scriptsLine_run(context, args),

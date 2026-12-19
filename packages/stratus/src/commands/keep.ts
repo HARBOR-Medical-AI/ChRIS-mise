@@ -46,16 +46,16 @@ export const KEEPABLE_KINDS: ReadonlyArray<ResourceKind | typeof FILES_KIND> = [
  * await clusterKeep_run(context, 'harbor', ['dns', 'buckets']);
  */
 export async function clusterKeep_run(context: BuildCommandContext, name: string, kinds: ReadonlyArray<string> | undefined): Promise<CommandEnvelope> {
-  if (context.store.record_read(name) === null) return envelope_error('', undefined, `cluster keep: ${name}: no such cluster kept here\n`);
+  if (context.store.record_read(name) === null) return envelope_error('', undefined, `cluster keep: ${name}: no such cluster on this host\n`);
   if (kinds === undefined || kinds.length === 0) {
     const record: ClusterRecord = await clusterLock_refresh(context.builder, context.store, name);
     const kept: string[] = record.kept ?? [];
     const where: string = record.keptAt === undefined ? '' : record.keptHeld === record.keptAt ? ' (kept in the tenancy)' : ' (this host only)';
     return envelope_ok(`${name}: ${kept.length === 0 ? 'nothing kept on purpose' : `kept on purpose: ${kept.join(', ')}`}${where}\n`);
   }
-  if (kinds.includes('none') && kinds.length > 1) return envelope_error('', undefined, `cluster keep: none stands alone: it keeps nothing\n`);
+  if (kinds.includes('none') && kinds.length > 1) return envelope_error('', undefined, `cluster keep: none cannot be combined with other kinds: it keeps nothing\n`);
   const next: string[] = kinds.includes('none') ? [] : [...new Set(kinds)];
   context.store.record_update(name, (current: ClusterRecord): void => { current.kept = next; current.keptAt = new Date().toISOString(); });
   const said: string = `${name}: ${next.length === 0 ? 'nothing kept on purpose' : `kept on purpose: ${next.join(', ')}`}\n`;
-  return envelope_ok(`${said}${await clusterKeep_persist(context, name, 'what is kept', `cluster keep ${name} ${kinds.join(' ')}`)}`);
+  return envelope_ok(`${said}${await clusterKeep_persist(context, name, 'this list', `cluster keep ${name} ${kinds.join(' ')}`)}`);
 }

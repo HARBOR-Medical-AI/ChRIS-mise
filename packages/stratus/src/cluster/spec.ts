@@ -100,7 +100,7 @@ function fipsWord_read(word: string): boolean | null {
  */
 export function fipsChange_check(name: string, before: boolean, after: boolean, made: boolean): string | null {
   if (before === after || !made) return null;
-  return `${name}: FIPS is set at install, and ${name} is installed with FIPS ${fips_word(before)}; FIPS ${fips_word(after)} means a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)`;
+  return `${name}: FIPS is set at install, and ${name} was installed with FIPS ${fips_word(before)}; FIPS ${fips_word(after)} needs a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)`;
 }
 
 /**
@@ -224,10 +224,10 @@ const PLANE_NOTES: ReadonlyMap<number, string> = new Map<number, string>([
 export function specPlane_check(spec: ClusterSpec): string | null {
   const count: number = spec.controlPlane.count;
   if (!PLANE_COUNTS.includes(count)) {
-    return `the control plane is 1 or 3 nodes, not ${String(count)}: etcd keeps going only while most of its members are up, so 3 ride out losing one, and 2 stop when either fails`;
+    return `the control plane is 1 or 3 nodes, not ${String(count)}: etcd needs most of its members up, so 3 survive losing one, and 2 stop when either fails`;
   }
   if (count === 1 && spec.workers.count > SINGLE_PLANE_WORKERS_MAX) {
-    return `a single control-plane node takes at most ${String(SINGLE_PLANE_WORKERS_MAX)} workers (Red Hat's tested maximum), not ${String(spec.workers.count)}: for more, build a STANDARD cluster (3 control-plane nodes); its file store carries ChRIS's files over`;
+    return `a single control-plane node takes at most ${String(SINGLE_PLANE_WORKERS_MAX)} workers (Red Hat's tested maximum), not ${String(spec.workers.count)}: for more, build a STANDARD cluster (3 control-plane nodes); the file store keeps ChRIS's files across the rebuild`;
   }
   return null;
 }

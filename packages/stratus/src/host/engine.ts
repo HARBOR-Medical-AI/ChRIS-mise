@@ -310,14 +310,14 @@ export function probeAnswer_parse(stdout: string): ProbeAnswer {
   const refused: string[] = [];
   for (let index: number = 0; index < lines.length; index += 1) {
     const words: string[] = (lines[index] ?? '').trim().split(/\s+/);
-    if (words[0] === PROBE_REFUSED) refused.push(`${words[1] ?? 'engine'}: ${words.slice(2).join(' ') || 'would not list'}`);
+    if (words[0] === PROBE_REFUSED) refused.push(`${words[1] ?? 'engine'}: ${words.slice(2).join(' ') || 'could not list containers'}`);
     if (words[0] !== PROBE_ENGINE) continue;
     const name: string | undefined = words[1];
     if (name !== 'docker' && name !== 'podman') break;
     const listing: string = lines.slice(index + 1).join('\n');
     return { engine: { name, version: words[2] ?? null }, why: null, containers: name === 'docker' ? dockerPs_parse(listing) : podmanPs_parse(listing) };
   }
-  return { engine: null, why: refused.length > 0 ? refused.join('; ') : 'no docker or podman answers there', containers: [] };
+  return { engine: null, why: refused.length > 0 ? refused.join('; ') : 'no working docker or podman found there', containers: [] };
 }
 
 /**

@@ -83,11 +83,11 @@ export function chrisPasswdRun_make(vm: string, ask: PasswdAsk, deps: DeployDeps
     const { record } = vm_read(deps.store, vm);
     const kept: ChrisSecrets | null = secrets_read(deps.store, vm);
     const address: string | undefined = record.dataOutputs?.['public_ip'];
-    if (record.chris === undefined || kept === null) throw new Error(`${vm}: this host keeps no ChRIS secrets for it (chris deploy ${vm})`);
+    if (record.chris === undefined || kept === null) throw new Error(`${vm}: this host has no ChRIS secrets for it (run chris deploy ${vm})`);
     if (address === undefined) throw new Error(`${vm}: it has no public address`);
     const secrets: ChrisSecrets = { ...kept, adminPassword: ask.password };
     secrets_write(deps.store, vm, secrets);
-    context.log_write('kept the new password on this host');
+    context.log_write('saved the new password on this host');
 
     const target: ChrisTarget = { host: record.chris.host, address, porter: record.chris.porter ?? null };
     await run_must(remote, `umask 077 && cat > ${CHRIS_DIR}/cube.env.new && chmod 0600 ${CHRIS_DIR}/cube.env.new && mv ${CHRIS_DIR}/cube.env.new ${CHRIS_DIR}/cube.env`, 'writing cube.env', cubeEnv_render(target, secrets));
@@ -96,7 +96,7 @@ export function chrisPasswdRun_make(vm: string, ask: PasswdAsk, deps: DeployDeps
     if (result.answer.kind === 'absent') throw new Error(`CUBE on ${vm} has no ${CHRIS_ADMIN} account`);
     context.log_write(`${CHRIS_ADMIN}'s password set in CUBE`);
 
-    context.log_write('starting again the services cube.env feeds, so they hold the new password');
+    context.log_write('restarting the services that read cube.env, so they pick up the new password');
     await run_must(remote, `cd ${CHRIS_DIR} && docker compose up -d`, 'docker compose up');
     const up: boolean = await until(async (): Promise<boolean> => {
       const answer: RemoteAnswer = await remote.run('curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/api/v1/');
@@ -104,7 +104,7 @@ export function chrisPasswdRun_make(vm: string, ask: PasswdAsk, deps: DeployDeps
     }, 60, deps.tickMs ?? 10_000, context.signal);
     if (!up) throw new Error('CUBE did not answer on 127.0.0.1:8000 in ten minutes');
     const signed = await cube_ask(remote, secrets, 'api/v1/');
-    if (signed.status !== 200) throw new Error(`${CHRIS_ADMIN} does not sign in with the new password (HTTP ${signed.status})`);
+    if (signed.status !== 200) throw new Error(`${CHRIS_ADMIN} cannot sign in with the new password (HTTP ${signed.status})`);
     context.log_write(`${CHRIS_ADMIN} signs in with the new password`);
     result.kept = await kept_write(deps, vm, context);
   };

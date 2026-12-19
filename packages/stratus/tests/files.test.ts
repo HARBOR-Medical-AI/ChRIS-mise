@@ -173,7 +173,7 @@ describe('a cluster file store over the fakes', () => {
     expect(kube.made).toEqual(expect.arrayContaining(['/api/v1/namespaces', '/api/v1/namespaces/stratus-verify-files/persistentvolumeclaims']));
     expect(kube.deleted).toContain('/api/v1/namespaces/stratus-verify-files');
     expect(await verify(new FakeKube({ nodes: [], probeSucceeds: false }), true, true)).toMatchObject({ ok: false, detail: expect.stringMatching(/^ReadWriteMany oci-fss claim Pending/) });
-    expect(await verify(new FakeKube({ nodes: [] }), true, false)).toMatchObject({ ok: null, detail: 'not run: it makes a ReadWriteMany oci-fss claim, which needs MANAGE at the door' });
+    expect(await verify(new FakeKube({ nodes: [] }), true, false)).toMatchObject({ ok: null, detail: 'not run: it makes a ReadWriteMany oci-fss claim, which needs the MANAGE tier' });
     expect(await verify(new FakeKube({ nodes: [] }), false, true)).toBeUndefined();
   });
 
@@ -197,7 +197,7 @@ describe('a cluster file store over the fakes', () => {
     }]);
     kube.objects.set('/api/v1/namespaces/chris/persistentvolumeclaims/chris-storebase', { spec: { storageClassName: 'oci-bv' } });
     expect(await storebaseStorage_ensure({ ...base, ...(files !== undefined ? { files } : {}) })).toEqual({ shared: false, args: [] });
-    expect(lines.at(-1)).toBe('the file-store claim chris-storebase stays on oci-bv: it holds this ChRIS\'s files');
+    expect(lines.at(-1)).toBe('the claim chris-storebase stays on oci-bv, not the file store: it already holds this ChRIS\'s files');
     expect(filesHandle_read({ ids: {} } as unknown as ClusterRecord)).toBeUndefined();
   });
 
@@ -219,7 +219,7 @@ describe('a cluster file store over the fakes', () => {
     const record: ClusterRecord = store.record_read('trial') as ClusterRecord;
     expect(record.gone).toBeDefined();
     expect(record.teardown?.steps['mount']).toMatchObject({ state: 'done', note: `the file store's mount target, NFS rules, export and policy (${built.ids['mountStackRef'] ?? ''})` });
-    expect(record.teardown?.steps['files']).toMatchObject({ state: 'skipped', note: 'kept on purpose: the file system ocid1.filesystem.oc1..fake-trial (cluster teardown trial --all removes it)' });
+    expect(record.teardown?.steps['files']).toMatchObject({ state: 'skipped', note: 'kept: the file system ocid1.filesystem.oc1..fake-trial (cluster teardown trial --all deletes it)' });
     expect(record.kept).toContain('filesystems');
     expect(record.ids['fileSystemId']).toBe('ocid1.filesystem.oc1..fake-trial');
     expect(record.ids['mountTargetId']).toBeUndefined();
@@ -227,7 +227,7 @@ describe('a cluster file store over the fakes', () => {
     expect(JSON.parse(world.kept.get('mise-cluster-trial') as string)).toMatchObject({
       cluster: 'trial', kept: { kinds: ['filesystems'] }, files: { fileSystemId: 'ocid1.filesystem.oc1..fake-trial', stackRef: built.ids['filesStackRef'] },
     });
-    expect(filesKept_line('trial', 'ocid1.filesystem.oc1..fake-trial')).toBe('the file system ocid1.filesystem.oc1..fake-trial is kept (OCI File Storage, billed by the GB it holds); a rebuild of trial mounts it again, cluster teardown trial --all deletes it');
+    expect(filesKept_line('trial', 'ocid1.filesystem.oc1..fake-trial')).toBe('the file system ocid1.filesystem.oc1..fake-trial is kept (OCI File Storage, billed per GB stored); rebuilding trial mounts it again; cluster teardown trial --all deletes it');
   });
 
   it('with --all the teardown deletes the file system too', async () => {
@@ -268,6 +268,6 @@ describe('a cluster file store over the fakes', () => {
     parts.delete(SERVICE_PARTS.fileGbMonth);
     expect(servicePrices_map(parts)?.fileGbMonth).toBeUndefined();
     expect(filesRate_words(0.3, 'USD')).toBe('file store $0.30 a GB-month as it fills');
-    expect(filesRate_words(undefined, 'USD')).toBe('file store not priced (billed by the GB it holds)');
+    expect(filesRate_words(undefined, 'USD')).toBe('file store not priced (billed per GB stored)');
   });
 });

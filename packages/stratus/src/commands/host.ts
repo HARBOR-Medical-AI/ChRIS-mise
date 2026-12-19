@@ -109,9 +109,9 @@ export function foundCube_line(cube: FoundCube): string {
 function hostRead_lines(summary: HostSummary): string[] {
   if (summary.read === null) return [`  ${chalk.yellow('not read')}: ${summary.why ?? 'not asked'}`];
   if (summary.reachable === false) return [`  ${chalk.red('does not answer')}: ${summary.why ?? ''}`];
-  if (summary.engine === null) return [`  answers; no container engine read: ${summary.why ?? ''}`];
+  if (summary.engine === null) return [`  answers; its container engine could not be read: ${summary.why ?? ''}`];
   const cubes: string[] = summary.cubes.map((cube: FoundCube): string => `  ${foundCube_line(cube)}`);
-  return [`  answers  ${summary.engine.name} ${summary.engine.version ?? chalk.gray('(version not said)')}`, ...(cubes.length > 0 ? cubes : [chalk.gray('  no CUBE running')])];
+  return [`  answers  ${summary.engine.name} ${summary.engine.version ?? chalk.gray('(version unknown)')}`, ...(cubes.length > 0 ? cubes : [chalk.gray('  no CUBE running')])];
 }
 
 /**
@@ -188,7 +188,7 @@ interface NewOptions {
  * @returns The spec, or why the line declares none.
  */
 function hostSpec_read(options: NewOptions): HostSpec | string {
-  if (options.local === (options.ssh !== undefined)) return 'a host is reached one way: --ssh <user>@<address>, or --local';
+  if (options.local === (options.ssh !== undefined)) return 'give one way to reach the host: --ssh <user>@<address>, or --local';
   if (options.local) return options.key === undefined ? { reach: 'local' } : '--key is for a host reached over ssh';
   const target: SshTarget | null = sshTarget_parse(options.ssh ?? '');
   if (target === null) return `${options.ssh ?? ''}: not <user>@<address> (a login name, then a host name or an IP address)`;
@@ -219,7 +219,7 @@ function hostNew_run(context: HostCommandContext, name: string, options: NewOpti
   const spec: HostSpec | string = hostSpec_read(options);
   if (typeof spec === 'string') return envelope_error('', undefined, `host new: ${name}: ${spec}\n`);
   const other: DeclaredHost | undefined = context.hosts.hosts_list().find((host: DeclaredHost): boolean => host.name !== name && host.spec.reach === 'local');
-  if (spec.reach === 'local' && other !== undefined) return envelope_error('', undefined, `host new: ${name}: this machine is declared already, as ${other.name}\n`);
+  if (spec.reach === 'local' && other !== undefined) return envelope_error('', undefined, `host new: ${name}: this machine is already declared, as ${other.name}\n`);
   const kept: DeclaredHost | null = context.hosts.host_read(name);
   if (kept !== null && specs_equal(kept.spec, spec)) return envelope_ok(`${name}: unchanged\n`, { kind: STRATUS_HOSTS_MODEL_KIND, data: { hosts: [hostRecordSummary_make(kept)] } });
   let declared: DeclaredHost;
@@ -243,7 +243,7 @@ function hostNew_run(context: HostCommandContext, name: string, options: NewOpti
 function hostForget_run(context: HostCommandContext, name: string): CommandEnvelope {
   if (!context.hosts.names_list().includes(name)) return envelope_error('', undefined, `host forget: ${name}: no such host\n`);
   context.hosts.record_forget(name);
-  return envelope_ok(`${name}: forgotten; nothing on the host was touched, and what runs there runs on\n`);
+  return envelope_ok(`${name}: forgotten; nothing on the host was touched, and what runs there keeps running\n`);
 }
 
 /** A host, as a line names it. */
@@ -251,7 +251,7 @@ const HOST_OPERAND = { name: 'name', kind: 'host', summary: 'The host' } as cons
 
 /** What a `host` line may hold. */
 const HOST_GRAMMAR = {
-  operands: [{ name: 'name', kind: 'host', optional: true, summary: 'A host: host <name> is its status' }],
+  operands: [{ name: 'name', kind: 'host', optional: true, summary: 'A host: host <name> shows its status' }],
   bare: { summary: 'Every declared host\'s status: whether it answers, its engine, the CUBEs running there' },
   subcommands: {
     status: { summary: 'Read each host: whether it answers, its container engine, every CUBE running there', operands: [{ name: 'names', kind: 'host', optional: true, repeat: true, summary: 'The hosts; none, every one' }] },

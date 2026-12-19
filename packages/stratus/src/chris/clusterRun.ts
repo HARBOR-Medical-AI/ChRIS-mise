@@ -157,7 +157,7 @@ export function clusterChrisCall_make(deps: ClusterChrisDeps, name: string, clus
   const record: ClusterRecord | null = deps.clusters.record_read(cluster);
   const spec: ClusterSpec | null = deps.clusters.spec_read(cluster)?.spec ?? null;
   const kubeconfig: string | null = deps.clusters.secret_read(cluster, 'kubeconfig');
-  if (record === null || spec === null) throw new Error(`${cluster}: no such cluster, or its spec does not read`);
+  if (record === null || spec === null) throw new Error(`${cluster}: no such cluster, or its spec cannot be read`);
   if (kubeconfig === null) throw new Error(`${cluster}: no kubeconfig kept: its build has not run`);
   const files: FilesHandle | undefined = filesHandle_read(record);
   const chris: ChrisRecord | null = deps.chris.record_read(name);
@@ -225,7 +225,7 @@ export interface ClusterChrisAsk {
  * @returns `https://<host>/` and where its certificate comes from.
  */
 function cubeAddress_words(cubeHost: string, acme: AcmeAsk | null): string {
-  return `https://${cubeHost}/ ${acme === null ? 'behind the router\'s own certificate' : `with a Let's Encrypt ${acme.issuer} certificate (account ${acme.email}) by cert-manager`}`;
+  return `https://${cubeHost}/ ${acme === null ? 'with the router\'s own certificate' : `with a Let's Encrypt ${acme.issuer} certificate (account ${acme.email}) from cert-manager`}`;
 }
 
 /**
@@ -315,7 +315,7 @@ async function deployPhase_run(work: ChrisWork, call: ChrisCall, deps: ClusterCh
     record.deployed = new Date().toISOString();
     record.chart = call.release.chartVersion;
   });
-  call.log(`the admin's password is kept with the ChRIS (auth/${CHRIS_ADMIN_FILE})`);
+  call.log(`saved the admin password with this ChRIS (auth/${CHRIS_ADMIN_FILE})`);
   return note;
 }
 
@@ -353,7 +353,7 @@ async function chrisKeep_try(deps: ClusterChrisDeps, name: string, cluster: stri
   try {
     await chrisKept_write(deps.builder, deps.chris, name, region, { log, signal: context.signal });
   } catch (error: unknown) {
-    context.log_write(`not kept in the tenancy: ${error instanceof Error ? error.message : String(error)}`);
+    context.log_write(`not saved in the tenancy: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 

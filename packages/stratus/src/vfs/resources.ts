@@ -232,7 +232,7 @@ export class ResourceTree {
     const exact: CloudObject | undefined = objects.find((object: CloudObject): boolean => object.name === whole);
     if (exact !== undefined) {
       if (exact.size > OBJECT_READ_LIMIT) {
-        return { kind: 'refused', reason: `${exact.size} bytes is past what cat reads through the tree (${OBJECT_READ_LIMIT}); it stays in the bucket` };
+        return { kind: 'refused', reason: `${exact.size} bytes is more than can be read through the tree (${OBJECT_READ_LIMIT}); the object stays in the bucket` };
       }
       return { kind: 'bytes', size: exact.size, read: (): Promise<Buffer> => this.driver.object_read(bucket, exact.name, region) };
     }

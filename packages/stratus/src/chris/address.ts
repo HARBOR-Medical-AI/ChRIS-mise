@@ -187,9 +187,9 @@ export function cubeHostPlace_derive(host: string, address: Pick<CubeAddress, 'a
  */
 export function cubeRecord_words(host: string, address: Pick<CubeAddress, 'appsDomain' | 'zone' | 'appsIp'>): string[] {
   const hand: CubeRecordKept = cubeRecordHand_derive(host, address);
-  const said: string = `${host} lies outside the cluster's zone ${address.zone}: stratus writes no record there. Add this one where ${cubeHostZone_derive(host)} is served:`;
-  if (hand.type === 'A') return [said, `  ${host}.  A  ${hand.target}`, `(${host} is a zone's apex, which cannot hold a CNAME; this A record must change should the apps load balancer's address change)`];
-  return [said, `  ${host}.  CNAME  ${hand.target}.`, `(a CNAME, since ${host} lies below its zone's apex; at an apex it would be A ${address.appsIp ?? APPS_IP_UNKNOWN} instead)`];
+  const said: string = `${host} is outside the cluster's zone ${address.zone}, so stratus cannot write its record. Add this record at the DNS host for ${cubeHostZone_derive(host)}:`;
+  if (hand.type === 'A') return [said, `  ${host}.  A  ${hand.target}`, `(${host} is a zone apex, which cannot hold a CNAME; update this A record if the apps load balancer's address changes)`];
+  return [said, `  ${host}.  CNAME  ${hand.target}.`, `(a CNAME, because ${host} is below its zone's apex; at an apex it would be A ${address.appsIp ?? APPS_IP_UNKNOWN} instead)`];
 }
 
 /**
@@ -237,7 +237,7 @@ export function cubeRecordHand_derive(host: string, address: Pick<CubeAddress, '
  */
 export function cubeRecordHand_line(kept: CubeRecordKept): string {
   const target: string = kept.type === 'CNAME' ? `${kept.target}.` : kept.target;
-  return `${kept.name}.  ${kept.type}  ${target} was added by hand where ${cubeHostZone_derive(kept.name)} is served: stratus never wrote it and leaves it, pointing at nothing now; drop it there`;
+  return `${kept.name}.  ${kept.type}  ${target} was added by hand at the DNS host for ${cubeHostZone_derive(kept.name)}; stratus did not write it and does not remove it. It now points at nothing: delete it there`;
 }
 
 /**
@@ -274,18 +274,18 @@ async function hostResolution_read(host: string, address: CubeAddress): Promise<
 async function cubeRecord_place(call: Pick<ChrisCall, 'cubeHost' | 'address' | 'log'>, place: CubeHostPlace): Promise<string> {
   const { cubeHost: host, address } = call;
   if (place === 'apps') {
-    call.log(`${host} lies under *.${address.appsDomain}: the cluster's own record answers it`);
+    call.log(`${host} is under *.${address.appsDomain}: the cluster's wildcard record covers it`);
     return `${host} under *.${address.appsDomain}`;
   }
   if (place === 'outside') {
     for (const line of cubeRecord_words(host, address)) call.log(line);
     address.record_keep?.(cubeRecordHand_derive(host, address));
-    return `${host} outside ${address.zone}, its record the operator's`;
+    return `${host} outside ${address.zone}: you manage its record`;
   }
   if (address.record_write === undefined || address.appsIp === null) {
-    call.log(`${host} lies in ${address.zone}, but this cloud writes no record there: add ${host}. A ${address.appsIp ?? APPS_IP_UNKNOWN}`);
+    call.log(`${host} is in ${address.zone}, but this cloud cannot write records there: add ${host}. A ${address.appsIp ?? APPS_IP_UNKNOWN} yourself`);
     address.record_keep?.({ name: host, type: 'A', target: address.appsIp ?? APPS_IP_UNKNOWN, written: false });
-    return `${host} in ${address.zone}, unwritten`;
+    return `${host} in ${address.zone}, record not written`;
   }
   await address.record_write(host, address.appsIp);
   address.record_keep?.({ name: host, type: 'A', target: address.appsIp, written: true });
@@ -321,11 +321,11 @@ export async function cubeDns_ensure(call: Pick<ChrisCall, 'cubeHost' | 'address
     }
     const now: string = resolution.found.length === 0 ? `${host} does not resolve yet` : `${host} resolves to ${resolution.found.join(', ')}, not the cluster's ${(await appsAddresses_read(address)).join(', ') || 'address'}`;
     if (address.acme === null) {
-      call.log(`${now}: CUBE answers there once it does`);
+      call.log(`${now}: CUBE will answer there once it does`);
       return `${note}; not resolving yet`;
     }
-    if (Date.now() >= deadline) throw new Error(`${now} after ${String(Math.round(call.waits.dnsWaitMs / 60_000))} minutes; Let's Encrypt needs it to: add the record, then deploy again`);
-    if (!said) { call.log(`${now}: waiting, up to ${String(Math.round(call.waits.dnsWaitMs / 60_000))} minutes, before asking Let's Encrypt`); said = true; }
+    if (Date.now() >= deadline) throw new Error(`${now} after ${String(Math.round(call.waits.dnsWaitMs / 60_000))} minutes, and Let's Encrypt needs it to: add the record, then deploy again`);
+    if (!said) { call.log(`${now}: waiting up to ${String(Math.round(call.waits.dnsWaitMs / 60_000))} minutes before requesting the certificate from Let's Encrypt`); said = true; }
     await pause_wait(call.waits.pollMs * DNS_POLLS, call.signal);
   }
   return note;

@@ -215,7 +215,7 @@ export class ScreenPricing {
         const model = answerModel_extract(answer, STRATUS_VM_COST_MODEL_KIND, (data: unknown) => vmCostModelSchema.safeParse(data));
         this.stepCost = model?.vms[0] ?? null;
         this.pricesRead = model?.pricesRead ?? this.pricesRead;
-        this.stepCostRefused = model === null ? (plain_extract(answer.envelopes.map((envelope): string => envelope.renderedErr ?? '').join('')).trim() || 'the session answered no price') : null;
+        this.stepCostRefused = model === null ? (plain_extract(answer.envelopes.map((envelope): string => envelope.renderedErr ?? '').join('')).trim() || 'no price returned') : null;
         this.face.cost_redraw();
         this.face.header_draw();
       }, (error: unknown): void => {
@@ -239,7 +239,7 @@ export class ScreenPricing {
       return;
     }
     const waitingText: string = this.pricesRead === null
-      ? 'reading Oracle\'s price list, once for this session; every price after it is worked out from it…'
+      ? 'reading Oracle\'s price list (once per session)…'
       : 'pricing the line as it stands…';
     box.append(el('p', 'tdc-prose tdc-quiet', waitingText));
     if (!this.face.timers.timer_runs('cost')) this.stepCost_ask(step.lines[0]?.text ?? '');
@@ -278,7 +278,7 @@ export class ScreenPricing {
     box.append(costSummary_pairs(row, this.pricesRead), rows);
     const subjectRuns: boolean = this.face.runs_get(line_parse(step.lines[0]?.text ?? '').subject ?? '') !== null;
     const billClause: string = subjectRuns ? '; AS IT RUNS is what bills now' : '; nothing here bills until BUILD applies';
-    box.append(el('p', 'tdc-prose tdc-quiet', `The data volume is kept by a default teardown, so its share is said apart. List price${billClause}.`));
+    box.append(el('p', 'tdc-prose tdc-quiet', `A plain teardown keeps the data volume, so its cost is shown separately. List price${billClause}.`));
   }
 
   /**

@@ -106,7 +106,7 @@ export class VmServices {
     for (const port of declared.open) list.append(this.serviceRow_make(line, port, declared.open, runs?.open ?? null));
     if (declared.ssh !== null) list.append(this.sshRow_make(line, declared.ssh, row));
     if (declared.open.length === 0 && declared.ssh === null) {
-      list.append(el('p', 'tdc-prose tdc-quiet', 'Nothing is open to the internet: the network\'s bastion is the only way to the machine.'));
+      list.append(el('p', 'tdc-prose tdc-quiet', 'Nothing is open to the internet. The only way in is through the network\'s bastion.'));
     }
     return list;
   }
@@ -163,7 +163,7 @@ export class VmServices {
    */
   private serviceAnswers_text(kind: 'WEB' | 'CUSTOM'): string {
     const chris: ChrisStatusRow | null = this.face.chrisRow_get(this.face.vm);
-    if (kind === 'CUSTOM' || chris === null) return 'nothing stratus put up answers here';
+    if (kind === 'CUSTOM' || chris === null) return 'no stratus service on this port';
     const live = chris.live;
     const cube: string = live === null ? '(not read)' : live.cube.status === null ? 'does not answer' : `answers ${live.cube.status}`;
     const porter: string = chris.porter === null ? '' : ` · porter ${live?.porter == null ? '(not read)' : live.porter.status === null ? 'does not answer' : `answers ${live.porter.status}`}`;
@@ -195,8 +195,8 @@ export class VmServices {
     });
     item.append(toggle);
     box.append(item, el('p', 'tdc-prose ss-would-reboot vm-service-warning', ssh.on
-      ? `SSH answers the internet on port ${ssh.port ?? '?'}: anyone can knock, only ${ssh.user}'s key gets in, and ${ssh.user} has sudo. The network's bastion stays the operator's way in without it.`
-      : `Closed: ${ssh.user} and its key stay on the machine; OPEN brings the port back.`));
+      ? `SSH port ${ssh.port ?? '?'} is open to the internet. Anyone can try to connect, but only ${ssh.user}'s key gets in, and ${ssh.user} has sudo. You can still reach the machine through the network's bastion without it.`
+      : `Closed. ${ssh.user} and its key stay on the machine; OPEN opens the port again.`));
     return box;
   }
 
@@ -279,7 +279,7 @@ export class VmServices {
       box.append(
         field('USER', draft.user, 'ops · a Linux user, not a ChRIS account', (value: string): void => { Object.assign(draft, { user: value.trim() }); }),
         field('PUBLIC KEY', draft.key, 'ssh-ed25519 AAAA… you@host, or a .pub file on this host (~/.ssh/id_ed25519.pub)', (value: string): void => { Object.assign(draft, { key: value.trim() }); }, { wide: true }),
-        el('p', 'tdc-prose ss-would-reboot', 'Public SSH opens a port to the internet for one administrative user, key-only, with sudo. Off by default; the network\'s bastion reaches the machine without it.'),
+        el('p', 'tdc-prose ss-would-reboot', 'Public SSH opens a port to the internet for one admin user, key only, with sudo. Off by default; you can reach the machine through the network\'s bastion without it.'),
       );
     }
     add.type = 'button';
@@ -312,13 +312,13 @@ export class VmServices {
     if (words.length === 0) {
       // Nothing differs: one quiet line, never a block.
       box.classList.add('vm-change-none');
-      box.append(el('span', 'tdc-prose tdc-quiet', 'nothing changes · what the line opens is what the tenancy opens'));
+      box.append(el('span', 'tdc-prose tdc-quiet', 'nothing changes · the tenancy already opens what the line declares'));
       return box;
     }
     // One line a change, then the cost and BUILD naming them: no big words when there are several.
     const list: HTMLElement = el('div', 'vm-change-lines');
     for (const word of words) list.append(el('span', `vm-change-line${/SSH/.test(word) && !/closed/.test(word) ? ' ss-would-reboot' : ''}`, word));
-    box.append(list, el('span', 'vm-change-money', 'no change in cost: a port is a rule, in the tenancy and in the machine\'s own firewall'));
+    box.append(list, el('span', 'vm-change-money', 'no change in cost: a port is only a firewall rule, in the tenancy and on the machine'));
     // A READ session that cannot raise is told why there is no BUILD: a button that cannot be pressed is not drawn.
     if (built !== undefined && this.face.hold_derive(built.text) === 'held') box.append(el('p', 'tdc-prose tdc-quiet vm-commit-says', READ_HELD_SHORT));
     else if (built !== undefined) {
@@ -327,7 +327,7 @@ export class VmServices {
       build.type = 'button';
       build.disabled = this.face.busy !== null;
       build.addEventListener('click', (): void => { this.face.hooks.voice.pill('BUILD'); void this.face.declaredBuild_send(line.text, built.text, step.key); });
-      box.append(build, el('span', 'tdc-prose tdc-quiet vm-commit-says', 'plans, then asks before anything opens or closes; the machine is set up over the bastion after'));
+      box.append(build, el('span', 'tdc-prose tdc-quiet vm-commit-says', 'plans, then asks before anything opens or closes; then sets up the machine over the bastion'));
     }
     return box;
   }

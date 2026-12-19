@@ -94,7 +94,7 @@ export function growAsk_check(name: string, spec: ClusterSpec, asked: NodePool):
   if (asked.count < have.count) return `${name} has ${String(have.count)} workers; ${String(asked.count)} is fewer: workers are only added, never removed here`;
   if (asked.count === have.count) return `${name} has ${String(have.count)} workers already: nothing to add`;
   if (have.count > 0 && (asked.vcpu !== have.vcpu || asked.ramGib !== have.ramGib)) {
-    return `${name}'s workers are ${String(have.vcpu)} vCPU ${String(have.ramGib)} GiB: workers are one size (--workers ${String(asked.count)} adds them at it)`;
+    return `${name}'s workers are ${String(have.vcpu)} vCPU ${String(have.ramGib)} GiB: all workers are one size (--workers ${String(asked.count)} adds them at that size)`;
   }
   const plane: string | null = specPlane_check({ ...spec, workers: asked });
   return plane === null ? null : `${name}: ${plane}`;
@@ -125,13 +125,13 @@ function growAsk_read(context: BuildCommandContext, named: string | undefined, v
   if (value === undefined) return growRefusal_make(`${name}: --workers <count> is needed: how many workers it has once grown`);
   const asked: NodePool | VerbRefusal = growWorkers_read(value, need.spec.workers);
   if ('error' in asked) return growRefusal_make(asked.error);
-  if (need.record.adopted !== undefined) return growRefusal_make(`${name}: adopted from ${need.record.adopted.from}: building on it is refused until it is allowed by name`);
+  if (need.record.adopted !== undefined) return growRefusal_make(`${name}: adopted from ${need.record.adopted.from}: stratus does not build on an adopted cluster`);
   if (need.record.gone !== undefined) return growRefusal_make(`${name} was torn down: cluster new makes another`);
   const installed: StepRecord | undefined = stepRecord_read(need.record, 'run');
   if (installed?.state !== 'done') return growRefusal_make(`${name} is not installed yet: cluster build ${name} installs it, and adds the spec's workers after (cluster new ${name} --workers ${value} sets them)`);
   const refused: string | null = growAsk_check(name, need.spec, asked);
   if (refused !== null) return growRefusal_make(refused);
-  if (context.deps === null) return growRefusal_make('this cloud\'s build steps are not written yet; stratus --fake builds over the fake cloud');
+  if (context.deps === null) return growRefusal_make('stratus cannot build on this cloud yet; stratus --fake builds on the fake cloud');
   const runner: JobRunner | null = runner_get();
   if (runner === null) return growRefusal_make('this session runs no tasks');
   const grown: ClusterSpec = spec_copy(need.spec);
@@ -187,5 +187,5 @@ export async function clusterGrow_run(context: BuildCommandContext, named: strin
   if ('envelope' in pass) return pass.envelope;
   const next: string | null = stepNext_find(context.store.record_read(ask.name) as ClusterRecord);
   const count: string = String(ask.grown.workers.count);
-  return envelope_ok(`${ask.name}: ${next === null ? `grown to ${count} workers; every step done` : `${count} workers asked; stopped before ${next}`}\n`);
+  return envelope_ok(`${ask.name}: ${next === null ? `grown to ${count} workers; every step done` : `${count} workers requested; stopped before ${next}`}\n`);
 }

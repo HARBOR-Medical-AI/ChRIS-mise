@@ -52,7 +52,7 @@ interface Unseen {
 function unseen_fail(pathStr: string, placed: Unseen): VfsOutcome<never> {
   if (placed.code === 'EACCES' || placed.code === 'EPERM') return vfs_fail('EACCES', `${pathStr}: permission denied on the session's host`);
   if (placed.code === 'ENOTDIR') return vfs_fail('ENOTDIR', `${pathStr}: a part of the path is a file, not a folder`);
-  return vfs_fail('EIO', `${pathStr}: could not be looked at on the session's host (${placed.code})`);
+  return vfs_fail('EIO', `${pathStr}: could not be checked on the session's host (${placed.code})`);
 }
 
 /** Whether a placing came back as a way that could not be looked at. */

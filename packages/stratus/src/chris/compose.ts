@@ -226,7 +226,7 @@ export function pfconEnv_render(secrets: ChrisSecrets): string {
  * @throws Error - When the target has no host or the secrets no porter secret.
  */
 export function porterEnv_render(target: ChrisTarget, secrets: ChrisSecrets): string {
-  if (target.host === null || secrets.porterSecret === undefined) throw new Error('porter needs the host CUBE answers to and its own secret');
+  if (target.host === null || secrets.porterSecret === undefined) throw new Error('porter needs the host name CUBE answers on and its own secret');
   if (berths_has(target) && secrets.launcherSecret === undefined) throw new Error('berths need the launcher\'s secret');
   const pairs: Array<[PorterEnvName, string]> = [
     ['PORTER_CUBE_URL', apiUrl_derive(target)],
@@ -454,7 +454,7 @@ export function compose_render(profile: ChrisProfile, target: ChrisTarget | null
   const names: string[] = [...profile.services, ...(porter ? ['porter'] : []), ...(berths ? ['berth-launcher'] : [])];
   const services: Record<string, unknown> = Object.fromEntries(names.map((name: string): [string, unknown] => {
     const service: unknown = all[name];
-    if (service === undefined) throw new Error(`the profile ${profile.name} names ${name}, which no service is`);
+    if (service === undefined) throw new Error(`the profile ${profile.name} names ${name}, which is not a service`);
     return [name, service];
   }));
   const volumes: Record<string, null> = { files: null, db: null, broker: null, 'caddy-data': null, 'caddy-config': null, ...(porter ? { porter: null } : {}) };

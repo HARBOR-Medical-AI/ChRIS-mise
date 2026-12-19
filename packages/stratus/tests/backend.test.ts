@@ -88,7 +88,7 @@ describe('stratusBackend_make', () => {
     await files.write!('/scripts/mine/written.mise', Buffer.from('vm new v\n'));
     expect((await files.read('/scripts/mine/written.mise')).toString()).toBe('vm new v\n');
     await made.backend.session.init();
-    await expect(files.write!('/net/oci/fnndsc/clusters/x.mise', Buffer.from('x'))).rejects.toThrow('cannot write /net/oci/fnndsc/clusters/x.mise: the substrate is read-only here: a cluster changes through cluster');
+    await expect(files.write!('/net/oci/fnndsc/clusters/x.mise', Buffer.from('x'))).rejects.toThrow('cannot write /net/oci/fnndsc/clusters/x.mise: the cloud tree is read-only: change a cluster with the cluster command');
   });
 
   it('resumes a cluster\'s build only over a cloud with its build half and an installer, and only for a record naming its cluster', async () => {

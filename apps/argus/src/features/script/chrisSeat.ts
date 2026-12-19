@@ -59,7 +59,7 @@ function porterStanding_text(chris: ChrisStatusRow): string {
 function chrisPairs_build(chris: ChrisStatusRow): Array<[string, string]> {
   const live = chris.live;
   const image: string = chris.image === null
-    ? 'not kept by the deploy that put it up'
+    ? 'not recorded by the deploy'
     : `${chris.image}${chris.porterVersion !== null ? ` · porter ${chris.porterVersion}` : ''} (as deployed)`;
   const accounts: string = live?.accounts == null
     ? `not read${live?.accountsWhy ? `: ${live.accountsWhy}` : ''}`
@@ -102,10 +102,10 @@ function planChanges_append(note: HTMLElement, plan: ChrisPlanModel, lineText: s
   for (const restart of plan.restarts) note.append(el('span', 'tdc-prose ss-would-reboot', `restarts ${restart}`));
   const sessionsNote: HTMLElement | null = porterSessions_note(plan);
   if (sessionsNote !== null) note.append(sessionsNote);
-  const pwClause: string = lineOption_get(lineText, '--admin-password-file') !== null ? ', unless the line names its file' : '';
+  const pwClause: string = lineOption_get(lineText, '--admin-password-file') !== null ? ', unless the line names a password file' : '';
   const footer: string = plan.first === true
-    ? `RUN asks here with all of it before anything is put up; the admin password is asked after the yes${pwClause}.`
-    : 'RUN asks here with all of it before anything restarts.';
+    ? `RUN shows all of this and asks before anything is deployed; the admin password is asked after you say yes${pwClause}.`
+    : 'RUN shows all of this and asks before anything restarts.';
   note.append(el('span', 'tdc-prose tdc-quiet', footer));
 }
 
@@ -159,13 +159,13 @@ export class ChrisSeat {
       this.face.rows.lineBoxNumbered_make(line),
       // loop: ss-chris-deploy
       this.face.rows.runRow_make(step, line, 'bill'),
-      pairs_make([['ON', name], ['PUTS UP', 'CUBE with its workers, Postgres, dragonfly, nats and pfcon, over the bastion path; the admin password asked once, hidden']]),
+      pairs_make([['ON', name], ['DEPLOYS', 'CUBE with its workers, Postgres, dragonfly, nats and pfcon, through the bastion; asks the admin password once, hidden']]),
       profiles,
       this.face.edits.optionField_make(line, '--compute', 'COMPUTE', `the pfcon resource's name (default ${name})`),
-      this.face.edits.optionField_make(line, '--host', 'HOST', 'cube.example.org · writes the A record or waits on the registrar'),
-      this.face.edits.optionField_make(line, '--porter', 'PORTER', 'porter.example.org · the door to mise beside it'),
-      this.face.edits.optionField_make(line, '--admin-password-file', 'PASSWORD FILE', 'a file on the host; empty: asked hidden'),
-      el('p', 'tdc-prose tdc-quiet', 'Replays resume where they stopped: a deploy waiting on DNS reads ready and goes on from there.'),
+      this.face.edits.optionField_make(line, '--host', 'HOST', 'cube.example.org · writes the A record, or waits until it is set at the registrar'),
+      this.face.edits.optionField_make(line, '--porter', 'PORTER', 'porter.example.org · the mise web door for this ChRIS'),
+      this.face.edits.optionField_make(line, '--admin-password-file', 'PASSWORD FILE', 'a file on the host; leave empty to be asked'),
+      el('p', 'tdc-prose tdc-quiet', 'Running it again resumes where it stopped: a deploy waiting on DNS reads ready and continues from there.'),
     ];
   }
 
@@ -187,7 +187,7 @@ export class ChrisSeat {
    * ```
    */
   public chrisSide_make(step: ScriptStep, chris: ChrisStatusRow): HTMLElement {
-    const aside: string = chris.live === null ? 'NOT READ' : `READ FROM IT ${chris.live.at.slice(11, 16)} UTC`;
+    const aside: string = chris.live === null ? 'NOT READ' : `READ ${chris.live.at.slice(11, 16)} UTC`;
     const side: HTMLElement = section_make('THE CHRIS · AS IT RUNS', 'ss-col-side', aside);
     const running: HTMLElement | null = this.face.runningNote_make(step);
     if (running !== null) side.append(running);
@@ -218,7 +218,7 @@ export class ChrisSeat {
     const side: HTMLElement = section_make('THE CHRIS · AS IT RUNS', 'ss-col-side', absent.at === null ? 'READ' : `READ ${absent.at.slice(11, 16)} UTC`);
     const running: HTMLElement | null = this.face.runningNote_make(step);
     if (running !== null) side.append(running);
-    side.append(pairs_make([['CUBE', `none deployed on ${vm}`], ['PORTER', 'none deployed'], ['ACCOUNTS', 'none: CUBE is not there']]));
+    side.append(pairs_make([['CUBE', `none deployed on ${vm}`], ['PORTER', 'none deployed'], ['ACCOUNTS', 'none: no CUBE yet']]));
     const line: ScriptLine | undefined = step.lines[0];
     if (line !== undefined) side.append(this.chrisPlanNote_make(line));
     side.append(this.face.edits.editedSlot_make());
@@ -245,7 +245,7 @@ export class ChrisSeat {
       return note;
     }
     if (!plan.asks) {
-      note.append(el('span', 'tdc-note-title', 'WHAT RUNS IS WHAT THIS DEPLOYS'), el('span', 'tdc-prose tdc-quiet', 'a replay changes nothing and restarts nothing: it checks again what is there'));
+      note.append(el('span', 'tdc-note-title', 'ALREADY DEPLOYED AS WRITTEN'), el('span', 'tdc-prose tdc-quiet', 'running it again changes and restarts nothing; it only checks what is there'));
       return note;
     }
     planChanges_append(note, plan, line.text);

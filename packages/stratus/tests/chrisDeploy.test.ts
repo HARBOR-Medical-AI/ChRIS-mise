@@ -156,7 +156,7 @@ describe('a ChRIS profile and what it renders', () => {
     const logged: string[] = [];
     const remote: VmRemote = remoteRetried_make({ run: async (line: string): Promise<RemoteAnswer> => { ran.push(line); return answers.shift() ?? { code: 255, stdout: '', stderr: 'gone' }; } }, { log: (line: string): void => { logged.push(line); }, signal: new AbortController().signal }, 0);
     expect(await remote.run('mkdir x')).toEqual({ code: 0, stdout: 'ok', stderr: '' });
-    expect(logged).toEqual(['ssh through the bastion did not carry a line (Connection closed by UNKNOWN port 65535); trying again']);
+    expect(logged).toEqual(['ssh through the bastion failed to run a command (Connection closed by UNKNOWN port 65535); trying again']);
     expect((await remote.run('make y')).stdout).toBe('partial');
     expect((await remote.run('never')).stderr).toBe('gone');
     expect(ran.filter((line: string): boolean => line === 'never')).toHaveLength(6);
@@ -224,19 +224,19 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect((await chris_run(context, ['deploy', 'store', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: store: not built (vm build store)\n');
     vms.record_update('store', (rec): void => { rec.built = '2026-11-01T00:00:00Z'; rec.takenFrom = 'the tenancy'; });
     rmSync(join(vms.folder_derive('store'), 'ssh'), { recursive: true, force: true });
-    expect((await chris_run(context, ['deploy', 'store', '--profile', 'minimal'])).renderedErr).toContain('the tenancy keeps no SSH key for it');
+    expect((await chris_run(context, ['deploy', 'store', '--profile', 'minimal'])).renderedErr).toContain('the tenancy has no SSH key for it');
     vms.record_update('store', (rec): void => { delete rec.takenFrom; });
     vms.key_ensure('store');
     surface.answers = ['y'];
     expect((await chris_run({ ...context, builder: null }, ['deploy', 'store', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: this cloud builds nothing yet\n');
     await vm_run(vmContext, ['new', 'store', '--memory', '2']);
-    expect((await chris_run(context, ['deploy', 'store', '--profile', 'minimal'])).renderedErr).toContain('below the minimal profile\'s floor: 2 GiB, 2 short of 4');
+    expect((await chris_run(context, ['deploy', 'store', '--profile', 'minimal'])).renderedErr).toContain('below the minimal profile\'s minimum: 2 GiB, 2 short of 4');
   });
 
   it('deploys: the password generated and shown once, the files written, CUBE waited for, the compute registered once, the admin API seen', async () => {
     surface.answers = ['n'];
     const declined = await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--compute', 'NERC']);
-    expect(surface.asked).toEqual(['chris deploy store: a first deploy: CUBE (minimal) with its workers, Postgres, dragonfly, nats and pfcon are put up, compute NERC; the admin password for chris is asked next, hidden (empty: one is generated). A NO changes nothing. Continue? [y/N]']);
+    expect(surface.asked).toEqual(['chris deploy store: a first deploy: puts up CUBE (minimal) with its workers, Postgres, dragonfly, nats and pfcon, compute NERC; you are asked next for the admin password for chris, hidden (leave it empty to generate one). A NO changes nothing. Continue? [y/N]']);
     expect(declined.model?.kind).toBe(LINE_DECLINED_MODEL_KIND);
     expect(vms.record_read('store')?.chris).toBeUndefined();
     expect(secrets_read(vms, 'store')).toBeNull();
@@ -244,7 +244,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     const deployed = await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--compute', 'NERC']);
     expect(deployed.renderedErr ?? '').toBe('');
     const secrets: ChrisSecrets | null = secrets_read(vms, 'store');
-    expect(plain(deployed.rendered)).toContain(`the admin password for chris, generated, shown this once: ${secrets?.adminPassword}`);
+    expect(plain(deployed.rendered)).toContain(`generated admin password for chris (shown only this once): ${secrets?.adminPassword}`);
     expect(plain(deployed.rendered)).toContain('store: ChRIS minimal at http://203.0.113.10/api/v1/, compute NERC');
     expect(statSync(join(vms.folder_derive('store'), 'auth', 'chris.json')).mode & 0o777).toBe(0o600);
     expect([...vm.files.keys()]).toEqual(['/srv/data/chris/compose.yml', '/srv/data/chris/cube.env', '/srv/data/chris/pfcon.env', '/srv/data/chris/Caddyfile']);
@@ -271,7 +271,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
   it('with a host, waits on DNS and says so; once the name gives the address, it is done', async () => {
     surface.answers = ['y', 'a-typed-password'];
     const waiting = await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--host', 'cube.example.org']);
-    expect(waiting.renderedErr).toContain('waiting on DNS: cube.example.org does not resolve to 203.0.113.10 yet (chris deploy again resumes here)');
+    expect(waiting.renderedErr).toContain('cube.example.org does not resolve to 203.0.113.10 yet: run chris deploy again to resume from here');
     expect(secrets_read(vms, 'store')?.adminPassword).toBe('a-typed-password');
     expect(vms.record_read('store')?.chris?.dns).toBe('waiting');
     resolved = ['203.0.113.10'];
@@ -313,7 +313,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     const declined = await chris_run(context, ['user', 'add', 'jorge', '--email', 'jorge@example.org']);
     expect(declined.model?.kind).toBe(LINE_DECLINED_MODEL_KIND);
     expect(plain(declined.rendered)).toContain('stopped before jorge was made; nothing changed on store');
-    expect(surface.asked).toEqual(['chris user add jorge: makes the account jorge (jorge@example.org) on the ChRIS at http://203.0.113.10/api/v1/, on store (its accounts not read); its password asked next, hidden. A NO makes nothing. Continue? [y/N]']);
+    expect(surface.asked).toEqual(['chris user add jorge: makes the account jorge (jorge@example.org) on the ChRIS at http://203.0.113.10/api/v1/, on store (its accounts could not be read); its password asked next (hidden). A NO makes nothing. Continue? [y/N]']);
     expect(vm.made).toEqual([]);
     surface.asked = [];
     surface.answers = ['y', 'jorge-password'];
@@ -325,11 +325,11 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(vm.lines.some((line: string): boolean => line.includes('jorge-password'))).toBe(false);
     expect(JSON.stringify(vms.record_read('store'))).not.toContain('jorge-password');
     surface.answers = ['y', 'jorge-password'];
-    expect(plain((await chris_run(context, ['user', 'add', 'jorge', '--email', 'jorge@example.org'])).rendered)).toBe('store: jorge is there already (jorge@example.org); left as it is\n');
+    expect(plain((await chris_run(context, ['user', 'add', 'jorge', '--email', 'jorge@example.org'])).rendered)).toBe('store: jorge already exists (jorge@example.org); left unchanged\n');
     surface.answers = ['y', 'jorge-password'];
-    expect((await chris_run(context, ['user', 'add', 'jorge', '--email', 'other@example.org'])).renderedErr).toContain('store: jorge already exists, with jorge@example.org; left as it is');
+    expect((await chris_run(context, ['user', 'add', 'jorge', '--email', 'other@example.org'])).renderedErr).toContain('store: jorge already exists, with jorge@example.org; left unchanged');
     surface.answers = ['y', 'sandip-password'];
-    expect((await chris_run(context, ['user', 'add', 'sandip', '--email', 'jorge@example.org'])).renderedErr).toContain('jorge@example.org is jorge\'s already');
+    expect((await chris_run(context, ['user', 'add', 'sandip', '--email', 'jorge@example.org'])).renderedErr).toContain('jorge@example.org already belongs to jorge');
     expect(vm.made).toHaveLength(1);
   });
 
@@ -341,11 +341,11 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     surface.asked = [];
     surface.answers = ['y', 'jorge-password'];
     await chris_run(reach, ['user', 'add', 'jorge', '--email', 'jorge@example.org']);
-    expect(surface.asked[0]).toMatch(/^chris user add jorge: makes the account jorge \(jorge@example\.org\) on the ChRIS at http:\/\/203\.0\.113\.10\/api\/v1\/, on store \(1 account there now, read \d\d:\d\d UTC\); its password asked next, hidden\. A NO makes nothing\. Continue\? \[y\/N\]$/);
+    expect(surface.asked[0]).toMatch(/^chris user add jorge: makes the account jorge \(jorge@example\.org\) on the ChRIS at http:\/\/203\.0\.113\.10\/api\/v1\/, on store \(1 account there now, read \d\d:\d\d UTC\); its password asked next \(hidden\)\. A NO makes nothing\. Continue\? \[y\/N\]$/);
     surface.asked = [];
     const again = await chris_run(reach, ['user', 'add', 'jorge', '--email', 'jorge@example.org']);
     expect(surface.asked).toEqual([]);
-    expect(plain(again.rendered)).toMatch(/^store: jorge is there already \(jorge@example\.org, read \d\d:\d\d UTC\); left as it is\n$/);
+    expect(plain(again.rendered)).toMatch(/^store: jorge already exists \(jorge@example\.org, read \d\d:\d\d UTC\); left unchanged\n$/);
   });
 
   it('adds a user into the groups CUBE holds, and changes an account\'s groups and email: read first, a group CUBE lacks refused unasked, asked with the change', async () => {
@@ -355,7 +355,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     await chris_run(reach, ['deploy', 'store', '--profile', 'minimal']);
     const cube = fleet.vm_get('store');
     surface.asked = [];
-    expect((await chris_run(reach, ['user', 'add', 'anabela', '--email', 'ana@example.org', '--groups', 'pacs_users,radiology'])).renderedErr).toContain('store: CUBE has no group radiology (it holds all_users, pacs_users)');
+    expect((await chris_run(reach, ['user', 'add', 'anabela', '--email', 'ana@example.org', '--groups', 'pacs_users,radiology'])).renderedErr).toContain('store: CUBE has no group radiology (it has all_users, pacs_users)');
     expect(surface.asked).toEqual([]);
     surface.answers = ['y', 'ana-password-1'];
     const added = await chris_run(reach, ['user', 'add', 'anabela', '--email', 'ana@example.org', '--groups', 'all_users,pacs_users']);
@@ -378,9 +378,9 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect([...cube.groups.get('all_users') ?? []]).toContain('anabela');
     expect(cube.users.get('anabela')).toBe('anabela@example.org');
     surface.asked = [];
-    expect(plain((await chris_run(reach, ['user', 'mod', 'anabela', '--email', 'anabela@example.org'])).rendered)).toMatch(/^store: anabela is so already/);
+    expect(plain((await chris_run(reach, ['user', 'mod', 'anabela', '--email', 'anabela@example.org'])).rendered)).toMatch(/^store: anabela already has those settings/);
     expect((await chris_run(reach, ['user', 'mod', 'nobody', '--groups', 'pacs_users'])).renderedErr).toContain('store: no account nobody');
-    expect((await chris_run(reach, ['user', 'mod', 'anabela', '--email', 'dev@babymri.org'])).renderedErr).toContain('dev@babymri.org is chris\'s already');
+    expect((await chris_run(reach, ['user', 'mod', 'anabela', '--email', 'dev@babymri.org'])).renderedErr).toContain('dev@babymri.org already belongs to chris');
     expect((await chris_run(reach, ['user', 'mod', 'anabela'])).renderedErr).toContain('nothing to change: --email or --groups');
     expect(surface.asked).toEqual([]);
   });
@@ -390,7 +390,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     await chris_run(context, ['deploy', 'store', '--profile', 'minimal']);
     surface.answers = ['y', ''];
     const generated = await chris_run(context, ['user', 'add', 'sandip', '--email', 'sandip@example.org']);
-    expect(plain(generated.rendered)).toContain(`the password for sandip, generated, shown this once: ${vm.made[0]?.password}`);
+    expect(plain(generated.rendered)).toContain(`generated password for sandip (shown only this once): ${vm.made[0]?.password}`);
     expect(vm.made[0]?.password.length).toBeGreaterThanOrEqual(32);
     const file: string = join(root, 'josh-password');
     writeFileSync(file, 'from-a-file-1\n', { mode: 0o600 });
@@ -444,7 +444,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect((await chris_run({ ...context, builder: null }, ['user', 'mod', 'jorge', '--email', 'j@example.org', '--on', 'store'])).renderedErr).toBe('chris user mod: this cloud builds nothing yet\n');
     expect((await chris_run(context, ['passwd', 'jorge'])).renderedErr).toContain('stratus runs 2 ChRIS');
     expect((await chris_run({ ...context, builder: null }, ['passwd', 'jorge', '--on', 'store'])).renderedErr).toBe('chris passwd: this cloud builds nothing yet\n');
-    expect((await chris_run(context, ['passwd', 'chris', '--on', 'blt'])).renderedErr).toBe('chris passwd: blt: this host keeps no ChRIS secrets for it (chris deploy blt)\n');
+    expect((await chris_run(context, ['passwd', 'chris', '--on', 'blt'])).renderedErr).toBe('chris passwd: blt: this host has no ChRIS secrets for it (run chris deploy blt)\n');
     expect(plain((await chris_run(context, ['status', 'nowhere'])).rendered)).toBe('no ChRIS deployed: chris deploy <vm> --profile minimal puts one on a built VM\n');
     await vm_run(vmContext, ['new', 'barevm', '--net', 'scratch', '--open', '80,443', '--vcpu', '2', '--memory', '8', '--disk', '50', '--data', '50', '--os', 'ubuntu-26.04']);
     expect(plain((await chris_run(context, ['status', 'barevm'])).rendered)).toBe('barevm  no ChRIS\n');
@@ -464,7 +464,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
 
   it('with --porter, runs porter beside CUBE under its own name, its secret kept, both names pointed and waited for', async () => {
     expect((await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--porter', 'porter.example.org'])).renderedErr).toContain('--porter porter.example.org needs --host');
-    expect((await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--host', 'cube.example.org', '--porter', 'cube.example.org'])).renderedErr).toContain('porter needs a name of its own');
+    expect((await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--host', 'cube.example.org', '--porter', 'cube.example.org'])).renderedErr).toContain('porter needs its own name');
     surface.answers = ['y', 'admin-password'];
     resolved = ['203.0.113.10'];
     const asked: string[] = [];
@@ -500,21 +500,21 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     surface.asked = [];
     surface.answers = ['y'];
     await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--host', 'cube.example.org', '--porter', 'porter.example.org', '--berths', 'off']);
-    expect(surface.asked.at(-1)).toContain('restarts porter (rebuilt from the latest release; 0.12.0 runs now): its open sessions end');
+    expect(surface.asked.at(-1)).toContain('restarts porter (rebuilt from the latest release, replacing 0.12.0): its open sessions end');
     expect(secrets_read(vms, 'store')).toEqual(secrets);
     expect(vms.record_read('store')?.chris).toMatchObject({ porterVersion: '0.12.1' });
     const line: string[] = ['deploy', 'store', '--profile', 'minimal', '--host', 'cube.example.org', '--porter', 'porter.example.org', '--berths', 'off'];
     const planned = await chris_run(context, [...line, '--plan']);
-    expect(plain(planned.rendered)).toBe('chris deploy store: as deployed; restarts porter (rebuilt from the latest release; 0.12.1 runs now): its open sessions end\n');
-    expect(planned.model).toMatchObject({ kind: 'stratus.chris.plan', data: { vm: 'store', changes: [], restarts: ['porter (rebuilt from the latest release; 0.12.1 runs now): its open sessions end'], asks: true } });
+    expect(plain(planned.rendered)).toBe('chris deploy store: as deployed; restarts porter (rebuilt from the latest release, replacing 0.12.1): its open sessions end\n');
+    expect(planned.model).toMatchObject({ kind: 'stratus.chris.plan', data: { vm: 'store', changes: [], restarts: ['porter (rebuilt from the latest release, replacing 0.12.1): its open sessions end'], asks: true } });
     // The replay reads the sessions porter's restart ends from porter, and asks first; no, and nothing changes.
     const live: ChrisCommandContext = { ...context, http_get: async (url: string) => (url === 'https://porter.example.org/healthz' ? { status: 200, body: { ok: true, sessions: 2, version: '0.12.1' } } : null) };
-    expect(plain((await chris_run(live, [...line, '--plan'])).rendered)).toBe('chris deploy store: as deployed; restarts porter (rebuilt from the latest release; 0.12.1 runs now): its open sessions end; 2 porter sessions open now end\n');
+    expect(plain((await chris_run(live, [...line, '--plan'])).rendered)).toBe('chris deploy store: as deployed; restarts porter (rebuilt from the latest release, replacing 0.12.1): its open sessions end; 2 porter sessions open now end\n');
     surface.asked = [];
     surface.answers = ['n'];
     const before: number = vm.lines.length;
     expect(plain((await chris_run(live, line)).rendered)).toContain('stopped before the deploy; nothing changed');
-    expect(surface.asked.at(-1)).toBe('chris deploy store: as deployed; restarts porter (rebuilt from the latest release; 0.12.1 runs now): its open sessions end; 2 porter sessions open now end. A NO changes nothing. Continue? [y/N]');
+    expect(surface.asked.at(-1)).toBe('chris deploy store: as deployed; restarts porter (rebuilt from the latest release, replacing 0.12.1): its open sessions end; 2 porter sessions open now end. A NO changes nothing. Continue? [y/N]');
     expect(vm.lines.length).toBe(before);
     // status reads what runs from it, over HTTPS, under the deploy's record.
     const reading: ChrisCommandContext = { ...context, http_get: async (url: string, auth) => (url === 'https://porter.example.org/healthz' ? { status: 200, body: { sessions: 2, version: '0.9.11' } }
@@ -578,7 +578,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
       expect(order.every((index: number): boolean => index >= 0)).toBe(true);
       expect(order).toEqual([...order].sort((a: number, b: number): number => a - b));
       expect(vm.lines).toContain('docker inspect -f \'{{.State.Health.Status}}\' chris-berth-launcher-1');
-      expect(logged).toContain('the berth launcher answers on its socket: porter starts a berth for each person');
+      expect(logged).toContain('the berth launcher is up: porter can start a berth for each person');
       expect(vms.record_read('store')?.chris).toMatchObject({ porter: 'porter.example.org', berths: 'launcher', porterVersion: '0.12.0', berthImage: vm.berthImage, berthLimits: { cpus: 1, memoryGib: 2 } });
       expect(vm.lines.some((line: string): boolean => line.includes('docker compose restart'))).toBe(false);
     });
@@ -602,7 +602,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
       expect(at('docker compose restart')).toBeGreaterThan(at('docker compose up'));
       expect(at('Health.Status')).toBeGreaterThan(at('docker compose restart'));
       expect(vms.record_read('store')?.chris?.berthLimits).toEqual({ cpus: 2, memoryGib: 4 });
-      expect(logged).toContain('the berth limits changed: the berth launcher is restarted to read them; running berths keep their limits until their next start');
+      expect(logged).toContain('the berth limits changed: restarted the berth launcher to load them; running berths keep their old limits until they next start');
       // A launcher from before limits read an empty policy, the defaults: asking for the defaults restarts nothing, asking for others does.
       vm.files.set('/srv/data/chris/berth/policy.json', '{}\n');
       vm.lines.length = 0;
@@ -677,7 +677,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
       expect(vm.lines).toContain(removal);
       expect(vm.lines.indexOf(removal)).toBeGreaterThan(vm.lines.lastIndexOf('cd /srv/data/chris && docker compose up -d --build --remove-orphans'));
       expect(vm.lines.some((line: string): boolean => line.includes('docker volume rm'))).toBe(false);
-      expect(logged).toContain('berths off: the running berths and their wires are removed; every person\'s home is kept');
+      expect(logged).toContain('berths off: removed the running berths and their networks; every person\'s home is kept');
     });
 
     it('refuses a porter that names no berth image, or installed no version, before anything is pulled or started', async () => {
@@ -736,7 +736,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     it('--berth-cpus and --berth-memory take a positive number (two decimals, one decimal), default 1 and 2, and need berths', async () => {
       const line: string[] = ['deploy', 'store', '--profile', 'minimal', '--host', 'cube.example.org', '--porter', 'porter.example.org'];
       const defaults = await chris_run(context, [...line, '--plan']);
-      expect(plain(defaults.rendered)).toContain('a berth for each person behind porter, 1 vCPU · 2 GiB each (the berth launcher, the berth image pulled)');
+      expect(plain(defaults.rendered)).toContain('a berth for each person behind porter, 1 vCPU · 2 GiB each (starts the berth launcher and pulls the berth image)');
       const named = await chris_run(context, [...line, '--berth-cpus', '0.25', '--berth-memory=4', '--plan']);
       expect(named.renderedErr ?? '').toBe('');
       expect(plain(named.rendered)).toContain('behind porter, 0.25 vCPU · 4 GiB each (');
@@ -754,7 +754,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
       const line: string[] = ['deploy', 'store', '--profile', 'minimal', '--host', 'cube.example.org', '--porter', 'porter.example.org', '--plan'];
       // store is 2 vCPU, 8 GiB: the floor takes 4 GiB, leaving 4; CPUs are a cap on shared ones, so they decide nothing but a limit above the machine's.
       expect((await chris_run(context, [...line, '--berth-cpus', '3'])).renderedErr).toBe('chris deploy: --berth-cpus 3: store has 2 vCPU\n');
-      expect((await chris_run(context, [...line, '--berth-memory', '4.5'])).renderedErr).toBe('chris deploy: berths of 4.5 GiB do not fit store above the minimal profile\'s floor (8 GiB; the floor takes 4 GiB)\n');
+      expect((await chris_run(context, [...line, '--berth-memory', '4.5'])).renderedErr).toBe('chris deploy: berths of 4.5 GiB do not fit on store beyond the minimal profile\'s minimum (store has 8 GiB; the profile needs 4 GiB)\n');
       expect((await chris_run(context, line)).renderedErr ?? '').toBe('');
       expect(plain((await chris_run(context, line)).rendered)).toContain('1 vCPU · 2 GiB each');
       expect((await chris_run(context, [...line, '--berth-cpus', '2', '--berth-memory', '4'])).renderedErr ?? '').toBe('');
@@ -766,9 +766,9 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     it('a replay with other limits plans the change and the launcher\'s restart beside porter\'s rebuild, and asks', async () => {
       const line: string[] = ['deploy', 'store', '--profile', 'minimal', '--host', 'cube.example.org', '--porter', 'porter.example.org'];
       vms.record_update('store', (record): void => { record.chris = { profile: 'minimal', compute: 'store', host: 'cube.example.org', url: 'https://cube.example.org/api/v1/', deployed: '2026-11-09T00:00:00.000Z', porter: 'porter.example.org', image: CHRIS_IMAGES.cube, porterVersion: '0.12.0', berths: 'launcher', berthImage: vm.berthImage }; });
-      expect(plain((await chris_run(context, [...line, '--plan'])).rendered)).toBe('chris deploy store: as deployed; restarts porter (rebuilt from the latest release; 0.12.0 runs now): its open sessions end\n');
+      expect(plain((await chris_run(context, [...line, '--plan'])).rendered)).toBe('chris deploy store: as deployed; restarts porter (rebuilt from the latest release, replacing 0.12.0): its open sessions end\n');
       const changed = await chris_run(context, [...line, '--berth-cpus', '2', '--berth-memory', '4', '--plan']);
-      expect(plain(changed.rendered)).toBe('chris deploy store: berth limits 1 vCPU · 2 GiB → 2 vCPU · 4 GiB; restarts porter (rebuilt from the latest release; 0.12.0 runs now): its open sessions end; the berth launcher: running berths keep their limits and sessions until their next start, which needs a fresh login\n');
+      expect(plain(changed.rendered)).toBe('chris deploy store: berth limits 1 vCPU · 2 GiB → 2 vCPU · 4 GiB; restarts porter (rebuilt from the latest release, replacing 0.12.0): its open sessions end; the berth launcher: running berths keep their old limits and sessions until they next start, which needs a new login\n');
       expect(changed.model).toMatchObject({ data: { asks: true } });
       // `chris status` carries the berths and their limits, for a screen to set the line beside them.
       expect((await chris_run(context, ['status'])).model).toMatchObject({ data: { chris: [{ vm: 'store', berths: true, berthLimits: null }] } });
@@ -871,7 +871,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
         ['porterDoor', request({ berths: false }), deps(undefined, { status: (url: string): number => (url.endsWith('/login') ? 502 : 200) })],
       ];
       for (const [name, asked, made] of cases) expect({ [name]: await deploy(asked, made) }).toStrictEqual({ [name]: GOLDEN[name] });
-      expect(GOLDEN['tagThrows']?.events).toContain('log: the instance was not tagged with what runs on it (the cloud refused the tag): a session reading the tenancy will not know it is ChRIS');
+      expect(GOLDEN['tagThrows']?.events).toContain('log: could not tag the instance as running ChRIS (the cloud refused the tag): other sessions reading the tenancy will not know it runs ChRIS');
       expect(GOLDEN['cubeDown']?.thrown).toBe('CUBE did not answer on 127.0.0.1:8000 in ten minutes; services: chris exited Exited (1); db running Up');
       // Direct edge cases in chrisDeployRun_make: no public_ip, omitted tickMs/remote_open, untagged instance, null outside status:
       const noIpStore = Object.assign(Object.create(vms) as VmStore, { record_read: () => ({ ...vms.record_read('store'), dataOutputs: {} }) });
@@ -888,7 +888,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     surface.answers = ['y', 'admin-password'];
     context = { ...context, resolve: async (host: string): Promise<string[]> => host === 'cube.example.org' ? ['203.0.113.10'] : [] };
     const waiting = await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--host', 'cube.example.org', '--porter', 'porter.example.org']);
-    expect(waiting.renderedErr).toContain('waiting on DNS: porter.example.org does not resolve to 203.0.113.10 yet (chris deploy again resumes here)');
+    expect(waiting.renderedErr).toContain('porter.example.org does not resolve to 203.0.113.10 yet: run chris deploy again to resume from here');
     expect(vms.record_read('store')?.chris?.dns).toBe('waiting');
   });
 
@@ -914,7 +914,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(await read('chris deploy store --profile minimal --compute NERC')).toMatch(/^done \(deployed /);
     expect(await read('chris deploy store --profile minimal --compute NERC --host cube.example.org')).toBe('changed (host none → cube.example.org)');
     expect(await read('chris deploy store --profile minimal')).toBe('changed (compute NERC → store)');
-    expect(await read('chris user add jorge --email j@example.org')).toBe('ready (asks CUBE when it runs; a name already there is left as it is)');
+    expect(await read('chris user add jorge --email j@example.org')).toBe('ready (checks CUBE when it runs; an existing user is left unchanged)');
     expect(await read('chris user add jorge --email j@example.org --on blt')).toBe('not yet (no ChRIS on blt (chris deploy blt))');
     // The spec moves under what was built: the build and the deploy have a change to plan.
     await vm_run(vmContext, ['new', 'store', '--memory', '16']);
@@ -929,7 +929,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(await read('chris deploy store --profile minimal --compute NERC')).toMatch(/^done \(deployed /);
     // With a host whose DNS has not caught up, the deploy is ready to resume.
     vms.record_update('store', (record): void => { if (record.chris !== undefined) { record.chris.host = 'cube.example.org'; record.chris.dns = 'waiting'; } delete record.declared; });
-    expect(await read('chris deploy store --profile minimal --compute NERC --host cube.example.org')).toBe('ready (waiting on DNS for cube.example.org; a replay resumes there)');
+    expect(await read('chris deploy store --profile minimal --compute NERC --host cube.example.org')).toBe('ready (waiting on DNS for cube.example.org; a replay resumes from there)');
     // Additional lineStatus branches for net, vm, and chris (including unknown and constructor verbs):
     expect(await read('net')).toBe('—');
     expect(await read('net constructor scratch')).toBe('—');
@@ -952,13 +952,13 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(await read('vm protect store invalid')).toBe('—');
     expect(await read('vm protect store on')).toMatch(/^done \(protected /);
     expect(await read('vm teardown nowhere')).toBe('not yet (nowhere: not declared (vm new nowhere))');
-    expect(await read('vm teardown store --all')).toMatch(/^not yet \(its machine and data stand/);
+    expect(await read('vm teardown store --all')).toMatch(/^not yet \(its machine and data remain/);
     vms.record_update('store', (rec): void => { delete rec.stands; delete rec.lockKept; delete rec.protectedAt; rec.protected = false; });
-    expect(await read('vm protect store on')).toMatch(/^ready \(unprotected now \(this host only, set .* UTC\); this line locks it\)$/);
+    expect(await read('vm protect store on')).toMatch(/^ready \(unprotected now \(this host only, set .* UTC\); this line protects it\)$/);
     vms.record_update('store', (rec): void => { delete rec.built; delete rec.dataOutputs; });
-    expect(await read('vm teardown store --all')).toBe('done (nothing of it stands)');
+    expect(await read('vm teardown store --all')).toBe('done (nothing to remove)');
     vms.record_update('store', (rec): void => { rec.built = '2026-11-01T00:00:00Z'; rec.declared = '2026-11-02T00:00:00Z'; rec.builtSpec = vms.spec_read('store') && 'spec' in vms.spec_read('store')! ? (vms.spec_read('store') as { spec: never }).spec : undefined; });
-    expect(await read('vm build store')).toBe('done (built 2026-11-01; declared again unchanged)');
+    expect(await read('vm build store')).toBe('done (built 2026-11-01; declared again with no change)');
     const origVmRecordRead = vms.record_read.bind(vms);
     vms.record_read = ((name: string) => {
       const rec = origVmRecordRead(name);
@@ -969,9 +969,9 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     vms.record_update('store', (rec): void => { delete rec.built; });
     expect(await read('vm build store')).toBe('ready');
     vms.record_update('store', (rec): void => { rec.machineGone = '2026-11-01T00:00:00Z'; });
-    expect(await read('vm build store')).toBe('ready (its machine is torn down; a build brings it back over its data)');
+    expect(await read('vm build store')).toBe('ready (its machine is torn down; a build rebuilds it on its data)');
     vms.record_update('store', (rec): void => { rec.gone = '2026-11-01T00:00:00Z'; });
-    expect(await read('vm build store')).toBe('ready (torn down; a build makes it anew)');
+    expect(await read('vm build store')).toBe('ready (torn down; a build makes it again, empty)');
     context.nets.record_update('scratch', (rec): void => { delete rec.built; });
     expect(await read('vm build store')).toBe('not yet (the network scratch is not built (net build scratch))');
     context.nets.record_update('scratch', (rec): void => { rec.built = '2026-11-01T00:00:00Z'; });
@@ -981,11 +981,11 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(await read('chris deploy store --profile minimal')).toBe('not yet (store: not built (vm build store))');
     vms.record_update('store', (rec): void => { delete rec.gone; delete rec.machineGone; rec.built = '2026-11-01T00:00:00Z'; });
     expect(await read('chris deploy store --unknown')).toBe('ready');
-    expect(await read('chris user add')).toBe('ready (asks CUBE when it runs; a name already there is left as it is)');
+    expect(await read('chris user add')).toBe('ready (checks CUBE when it runs; an existing user is left unchanged)');
     await vm_run(vmContext, ['new', 'blt', '--net', 'scratch', '--open', '80,443', '--vcpu', '2', '--memory', '8', '--disk', '50', '--data', '50', '--os', 'ubuntu-26.04']);
     vms.record_update('blt', (rec): void => { rec.chris = { profile: 'minimal', compute: 'blt', host: null, url: 'http://x', deployed: '2026-11-01T00:00:00Z' }; });
-    expect(await read('chris user add jorge --email j@example.org')).toBe('ready (stratus runs 2 ChRIS; the line needs --on)');
-    expect(await read('chris plugin sync')).toBe('ready (stratus runs 2 ChRIS; the line needs --on)');
+    expect(await read('chris user add jorge --email j@example.org')).toBe('ready (stratus runs 2 ChRIS; add --on to say which)');
+    expect(await read('chris plugin sync')).toBe('ready (stratus runs 2 ChRIS; add --on to say which)');
     vms.record_update('store', (rec): void => { delete rec.chris; });
     vms.record_update('blt', (rec): void => { delete rec.chris; });
     expect(await read('chris plugin sync')).toBe('not yet (no ChRIS deployed (chris deploy))');
@@ -1024,10 +1024,10 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     vm.lines = [];
     surface.answers = ['n'];
     expect(plain((await chris_run(context, ['passwd'])).rendered)).toBe('store: chris\'s password not changed\n');
-    expect(surface.asked).toEqual(['chris passwd: chris on store: CUBE at http://203.0.113.10/api/v1/ starts again to take the new password, and is down for a minute or so. Continue? [y/N]']);
+    expect(surface.asked).toEqual(['chris passwd: chris on store: CUBE at http://203.0.113.10/api/v1/ restarts to use the new password and is down for about a minute. Continue? [y/N]']);
     expect(vm.lines).toEqual([]);
     surface.answers = ['y', 'a-new-password', 'not-the-same'];
-    expect((await chris_run(context, ['passwd'])).renderedErr).toContain('the two passwords typed differ; nothing changed');
+    expect((await chris_run(context, ['passwd'])).renderedErr).toContain('the two passwords do not match; nothing changed');
     surface.answers = ['y', 'short'];
     expect((await chris_run(context, ['passwd'])).renderedErr).toContain('the password is shorter than eight characters');
     expect(secrets_read(vms, 'store')?.adminPassword).toBe('admin-password');
@@ -1037,7 +1037,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     const changed = await chris_run(context, ['passwd', 'chris', '--on', 'store']);
     expect(changed.renderedErr ?? '').toBe('');
     expect(surface.asked.slice(1)).toEqual(['chris\'s new password (empty: generate one):', 'chris\'s new password, again:']);
-    expect(plain(changed.rendered)).toBe('store: chris\'s password changed at http://203.0.113.10/api/v1/ (kept on this host and in the tenancy, never shown again)\n');
+    expect(plain(changed.rendered)).toBe('store: chris\'s password changed at http://203.0.113.10/api/v1/ (saved on this host and in the tenancy; not shown again)\n');
     expect(secrets_read(vms, 'store')?.adminPassword).toBe('a-new-password');
     expect(vm.files.get('/srv/data/chris/cube.env')).toContain('CHRIS_SUPERUSER_PASSWORD=a-new-password\n');
     expect(vm.passwords.get('chris')).toBe('a-new-password');
@@ -1047,13 +1047,13 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     const keep = context.builder?.keep_write;
     if (context.builder !== null) context.builder.keep_write = async (): Promise<void> => { throw new Error('Bad Gateway'); };
     surface.answers = ['y', 'a-second-password', 'a-second-password'];
-    expect(plain((await chris_run(context, ['passwd'])).rendered)).toBe('store: chris\'s password changed at http://203.0.113.10/api/v1/ (kept on this host, never shown again; NOT in the tenancy: the next chris deploy store keeps it there)\n');
+    expect(plain((await chris_run(context, ['passwd'])).rendered)).toBe('store: chris\'s password changed at http://203.0.113.10/api/v1/ (saved on this host, not shown again; NOT saved in the tenancy: the next chris deploy store saves it there)\n');
     if (context.builder !== null && keep !== undefined) context.builder.keep_write = keep;
     surface.answers = ['y', ''];
     const generated = await chris_run(context, ['passwd']);
     const made: string = secrets_read(vms, 'store')?.adminPassword ?? '?';
     expect(made.length).toBeGreaterThanOrEqual(32);
-    expect(plain(generated.rendered)).toContain(`the new password for chris, generated, shown this once: ${made}`);
+    expect(plain(generated.rendered)).toContain(`generated new password for chris (shown only this once): ${made}`);
     expect(vm.passwords.get('chris')).toBe(made);
   });
 
@@ -1063,7 +1063,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     vm.failing.add('cd /srv/data/chris && docker compose up -d');
     surface.answers = ['y', 'a-new-password', 'a-new-password'];
     const stopped = await chris_run(context, ['passwd']);
-    expect(stopped.renderedErr).toContain('chris passwd: chris-store-passwd: failed: docker compose up: exit 1: it failed (this host keeps the new password already: chris passwd again, with the same one, finishes it)');
+    expect(stopped.renderedErr).toContain('chris passwd: chris-store-passwd: failed: docker compose up: exit 1: it failed (this host already saved the new password: run chris passwd again with the same password to finish)');
     expect(secrets_read(vms, 'store')?.adminPassword).toBe('a-new-password');
     surface.answers = ['y', 'a-new-password', 'a-new-password'];
     expect((await chris_run(context, ['passwd'])).renderedErr ?? '').toBe('');
@@ -1081,7 +1081,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     const changed = await chris_run(context, ['passwd', 'jorge']);
     expect(changed.renderedErr ?? '').toBe('');
     expect(surface.asked).toEqual(['jorge\'s new password (empty: generate one):', 'jorge\'s new password, again:']);
-    expect(plain(changed.rendered)).toBe('store: jorge\'s password changed at http://203.0.113.10/api/v1/ (never kept)\n');
+    expect(plain(changed.rendered)).toBe('store: jorge\'s password changed at http://203.0.113.10/api/v1/ (not saved)\n');
     expect(vm.passwords.get('jorge')).toBe('jorge-new-password');
     expect(vm.lines.some((line: string): boolean => line.includes('docker compose up'))).toBe(false);
     expect(JSON.stringify(secrets_read(vms, 'store'))).not.toContain('jorge-new-password');

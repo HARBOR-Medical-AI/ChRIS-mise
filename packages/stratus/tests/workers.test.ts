@@ -90,7 +90,7 @@ describe('day-2 workers over the fakes', () => {
     expect(installer.created.get('solo')).toBe(1);
     // Asked for in FIPS mode, the default; fixed from then on, so cluster new refuses another and cluster grow never asks.
     expect(installer.fips.get('solo')).toBe(true);
-    expect((await cluster_run(context, ['new', 'solo', '--fips', 'off'])).renderedErr).toBe("cluster new: solo: FIPS is set at install, and solo is installed with FIPS on; FIPS off means a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)\n");
+    expect((await cluster_run(context, ['new', 'solo', '--fips', 'off'])).renderedErr).toBe("cluster new: solo: FIPS is set at install, and solo was installed with FIPS on; FIPS off needs a rebuild (the cluster's file store keeps ChRIS's files across a rebuild)\n");
     expect(store.spec_read('solo')?.spec?.fips).toBe(true);
     const record: ClusterRecord = store.record_read('solo') as ClusterRecord;
     expect(record.ids).toMatchObject({ installWorkers: '0', workersAccepted: '1' });
@@ -201,7 +201,7 @@ describe('day-2 workers over the fakes', () => {
   });
 
   it('refuses a third worker on a single control-plane node, at cluster new and at cluster grow, even asked again', async () => {
-    const ceiling: string = 'a single control-plane node takes at most 2 workers (Red Hat\'s tested maximum), not 3: for more, build a STANDARD cluster (3 control-plane nodes); its file store carries ChRIS\'s files over';
+    const ceiling: string = 'a single control-plane node takes at most 2 workers (Red Hat\'s tested maximum), not 3: for more, build a STANDARD cluster (3 control-plane nodes); the file store keeps ChRIS\'s files across the rebuild';
     expect((await cluster_run(context, ['new', 'solo', '--plane', '1x8/24', '--workers', '3x4/40'])).renderedErr).toContain(ceiling);
     expect(await solo_build('2x4/40')).toBe('solo: every step done\n');
     expect((await cluster_run(context, ['grow', 'solo', '--workers', '3'])).renderedErr).toBe(`cluster grow: solo: ${ceiling}\n`);
@@ -215,7 +215,7 @@ describe('day-2 workers over the fakes', () => {
     await cluster_run(context, ['build', 'std']);
     expect((await cluster_run(context, ['grow', 'std', '--workers', '2'])).renderedErr).toBe('cluster grow: std has 3 workers; 2 is fewer: workers are only added, never removed here\n');
     expect((await cluster_run(context, ['grow', 'std', '--workers', '3'])).renderedErr).toBe('cluster grow: std has 3 workers already: nothing to add\n');
-    expect((await cluster_run(context, ['grow', 'std', '--workers', '5x8/32'])).renderedErr).toBe('cluster grow: std\'s workers are 4 vCPU 40 GiB: workers are one size (--workers 5 adds them at it)\n');
+    expect((await cluster_run(context, ['grow', 'std', '--workers', '5x8/32'])).renderedErr).toBe('cluster grow: std\'s workers are 4 vCPU 40 GiB: all workers are one size (--workers 5 adds them at that size)\n');
     expect((await cluster_run(context, ['grow', 'std', '--workers', 'many'])).renderedErr).toBe('cluster grow: --workers takes <count> or <count>x<vCPU>/<GiB>, as 3 or 3x4/40, not \'many\'\n');
     expect((await cluster_run(context, ['grow', 'std'])).renderedErr).toBe('cluster grow: std: --workers <count> is needed: how many workers it has once grown\n');
     // A no to the cost changes nothing.
@@ -229,7 +229,7 @@ describe('day-2 workers over the fakes', () => {
     store.spec_declare('std', { ...(store.spec_read('std')?.spec as ClusterSpec), workers: { ...SPEC_DEFAULT.workers, count: 1, vcpu: 4, ramGib: 40 } });
     store.record_update('std', (record: ClusterRecord): void => { record.steps['workers'] = { state: 'not done' }; });
     const refused: JobRecord = await runner.job_start(STEPS_SOURCE, 'fewer', 'fewer', buildRun_make('std', 'workers', deps)).finished;
-    expect(refused.outcome).toContain('workers: the spec asks 1 workers and the cluster has 3: workers are only added, never removed here');
+    expect(refused.outcome).toContain('workers: the spec asks for 1 workers and the cluster has 3: stratus only adds workers, it never removes them');
   });
 
   it('reads a --workers value as a count at the size kept, or a size of its own', () => {

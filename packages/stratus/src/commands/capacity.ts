@@ -133,7 +133,7 @@ async function capacity_answer(context: CapacityCommandContext, args: ReadonlyAr
 
 /** What a `capacity` line may hold. */
 const CAPACITY_GRAMMAR = {
-  operands: [{ name: 'families', kind: 'word', optional: true, repeat: true, summary: 'Shape families (E5, A1); none, those the clusters\' specs name, else every one the region offers' }],
+  operands: [{ name: 'families', kind: 'word', optional: true, repeat: true, summary: 'Shape families (E5, A1); with none, those the clusters\' specs name, else all the region offers' }],
 } as const satisfies CommandGrammar;
 
 /**
@@ -155,7 +155,7 @@ export function capacityCommand_make(context: CapacityCommandContext): CommandDe
     help: {
       summary: 'What the region has free for a shape family, per zone',
       category: 'Resources',
-      description: 'For each shape family named (or, with none, each family a cluster\'s spec names), the limits its shapes draw on in the session\'s region, at every zone they are kept in: what is permitted and, when the cloud says, how much is free. The same facts are under regions/<region>/limits.',
+      description: 'For each shape family named (or, with none, each family a cluster\'s spec names), the limits its shapes count against in the session\'s region, in every zone: what is permitted and, when the cloud reports it, how much is free. The same facts are under regions/<region>/limits.',
       examples: ['capacity', 'capacity E5 A1'],
     },
     holds: [],

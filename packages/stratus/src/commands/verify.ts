@@ -75,7 +75,7 @@ function check_line(check: VerifyCheck): string {
 function verifyTarget_need(context: BuildCommandContext, named: string | undefined): { /** The cluster name. */ name: string; /** Its record. */ record: ClusterRecord; /** Its kubeconfig path. */ kubeconfigPath: string } | { /** The refusal reason. */ error: string } {
   const kept: string[] = context.store.names_list();
   const name: string | undefined = named ?? (kept.length === 1 ? kept[0] : undefined);
-  if (name === undefined) return { error: `cluster verify: which cluster? (${kept.join(', ') || 'none kept here'})\n` };
+  if (name === undefined) return { error: `cluster verify: which cluster? (${kept.join(', ') || 'none on this host'})\n` };
   const cluster: ShownCluster | null = context.clusters.cluster_read(name);
   if (cluster === null) return { error: `cluster verify: ${name}: no such cluster\n` };
   const record: ClusterRecord | null = context.store.record_read(name);

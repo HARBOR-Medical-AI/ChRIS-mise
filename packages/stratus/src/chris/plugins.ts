@@ -381,7 +381,7 @@ async function remote_open(vm: string, deps: DeployDeps, call: BuildCall): Promi
 function failure_words(vm: string, answer: RemoteAnswer): string {
   const marks: Map<string, string> = marks_read(answer.stdout);
   if (marks.has('no-porter')) return `${vm}: porter's container does not answer (chris status ${vm})`;
-  if (marks.has('no-token')) return `${vm}: CUBE gave chris no token with the password in cube.env (chris passwd --on ${vm})`;
+  if (marks.has('no-token')) return `${vm}: CUBE gave chris no token for the password in cube.env (reset it with chris passwd --on ${vm})`;
   const said: string = ansi_strip(answer.stderr || answer.stdout).trim().split('\n').filter((line: string): boolean => !line.startsWith(`${PLUGIN_MARK} `)).slice(-3).join(' / ');
   return `${vm}: plugin sync exit ${answer.code}${said !== '' ? `: ${said}` : ''}`;
 }
@@ -407,7 +407,7 @@ export function chrisPluginPlanRun_make(vm: string, url: string, ask: PluginSync
     const plan: PluginPlanRead | null = pluginSyncPlan_parse(answer.stdout);
     if (plan === null) throw new Error(failure_words(vm, answer));
     result.plan = plan;
-    context.log_write(`${plan.label}: ${pluginPlanAdds_count(plan)} to add, read by chell ${plan.chell}`);
+    context.log_write(`${plan.label}: ${pluginPlanAdds_count(plan)} to add (planned by chell ${plan.chell})`);
   };
 }
 
@@ -438,7 +438,7 @@ export function chrisPluginApplyRun_make(vm: string, url: string, plan: PluginPl
     };
     const answer: RemoteAnswer = await remote.run(PLUGIN_SYNC_LINE, pluginApplyScript_render(plan, url), watch);
     const receipt: PluginSyncReceipt | null = pluginSyncReceipt_parse(answer.stdout);
-    if (receipt === null && context.signal.aborted) throw new Error(`stopped; what was added on ${vm} stays, and chris plugin sync --on ${vm} plans only what is still missing`);
+    if (receipt === null && context.signal.aborted) throw new Error(`stopped; plugins already added on ${vm} stay, and chris plugin sync --on ${vm} adds only what is still missing`);
     if (receipt === null) throw new Error(failure_words(vm, answer));
     result.receipt = receipt;
     context.log_write(`${receipt.added} added, ${receipt.skipped} skipped, ${receipt.reported} reported, ${receipt.failed} failed${receipt.stopped ? ' (stopped)' : ''}`);
