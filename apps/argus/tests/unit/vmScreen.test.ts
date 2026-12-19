@@ -634,10 +634,10 @@ describe('the VM controller', () => {
     screen.row_take(row([['machine', 'running', null], ['data', 'not done', null]]));
     expect(blocks()).toEqual(['GOING · FROM THIS HOST\'S RECORD[tdc-step-going]', 'EXISTS · FROM THIS HOST\'S RECORD[tdc-step-stands]']);
     screen.row_take(row([['machine', 'done', '2026-11-04T04:03:00Z'], ['data', 'kept', '2026-11-04T04:03:00Z']]));
-    expect(blocks()).toEqual(['GONE · 04:03[tdc-step-gone]', 'STAYS · 04:03[tdc-step-skipped]']);
+    expect(blocks()).toEqual(['REMOVED · 04:03[tdc-step-gone]', 'STAYS · 04:03[tdc-step-skipped]']);
     // Read back from the tenancy: the machine is not there and the data is, said with when it was read.
     screen.row_take(row([['machine', 'done', '2026-11-04T04:03:00Z'], ['data', 'kept', '2026-11-04T04:03:00Z']], { at: '2026-11-04T04:05:00Z', vcpu: null, memory: null, disk: null, data: 50 }));
-    expect(blocks()).toEqual(['GONE · READ 04:05[tdc-step-gone]', 'STAYS · READ 04:05[tdc-step-skipped]']);
+    expect(blocks()).toEqual(['REMOVED · READ 04:05[tdc-step-gone]', 'STAYS · READ 04:05[tdc-step-skipped]']);
     screen.dispose();
     screen.root.remove();
   });

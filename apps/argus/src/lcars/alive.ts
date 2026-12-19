@@ -295,7 +295,7 @@ export function aliveBar_make(look: ActivityLook, options: AliveOptions = {}): H
  *
  * @example
  * ```ts
- * aliveState_set(row, activity_derive({ ...activity, state: 'done', endedAt }, Date.now(), { done: 'GONE' }));
+ * aliveState_set(row, activity_derive({ ...activity, state: 'done', endedAt }, Date.now(), { done: 'REMOVED' }));
  * ```
  */
 export function aliveState_set(node: HTMLElement, look: ActivityLook): void {

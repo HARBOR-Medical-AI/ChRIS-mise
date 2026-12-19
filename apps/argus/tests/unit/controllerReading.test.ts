@@ -239,12 +239,12 @@ describe('a followed teardown that ends', () => {
     void controller.line_send('wait blt-teardown');
     controller.cluster_take(tearing);
     const body: HTMLElement = controller.root.querySelector('.tdc-body') as HTMLElement;
-    expect(rows(body).slice(0, 3)).toEqual(['done:GONE', 'done:GONE', 'running:REMOVING']);
+    expect(rows(body).slice(0, 3)).toEqual(['done:REMOVED', 'done:REMOVED', 'running:REMOVING']);
     await jest.advanceTimersByTimeAsync(1000);
     // The task ends: the record says GONE, every step done, and the line that follows it never comes back.
     const steps: Record<string, string> = Object.fromEntries(CLUSTER_TEARDOWN_STEPS.map((name: string): [string, string] => [name, 'done']));
     controller.cluster_take({ ...cluster_make('blt'), condition: 'GONE', gone: new Date().toISOString(), protected: false, running: null, teardown: teardown(steps, since) });
-    expect(rows(body).every((row: string): boolean => row === 'done:GONE')).toBe(true);
+    expect(rows(body).every((row: string): boolean => row === 'done:REMOVED')).toBe(true);
     expect(body.querySelector('.tdc-running')).toBeNull();
     // Within a few seconds the follow is stopped, the line returns, and the clusters are read again.
     await jest.advanceTimersByTimeAsync(6000);
