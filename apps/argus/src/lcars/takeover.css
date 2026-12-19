@@ -91,17 +91,17 @@
 
 /* The gutter's seats beyond the page's six take the next hue in the cycle;
  * one that destroys wears red by meaning (a program's LEAVE, TEARDOWN). The
- * chosen view's seat is lit, as LANG is when it is live. */
+ * chosen view's seat is the hollow one, by the page's own rule (argus.css,
+ * the seat you are on). */
 .takeover-gutter .panel-view { height: auto; flex: 2 1 0; min-height: 3rem; }
-.panel-view { background-color: var(--orange); }
-.takeover-view-destroy { background-color: var(--mars); }
+.panel-view { --seat: var(--orange); background-color: var(--seat); }
+.takeover-view-destroy { --seat: var(--mars); background-color: var(--seat); }
 .takeover-gutter button[class^='panel-'] { align-items: flex-end; }
-.takeover-gutter .takeover-view-on:not(.takeover-view-destroy) { background-color: var(--butter); }
 
 /* The body's elbow is one piece with the first seat: the band's first block
- * and the inner fillet wear that seat's colour, lit or not. */
+ * and the inner fillet wear that seat's colour, and stay solid when the seat
+ * is the one you are on. */
 .takeover { --takeover-elbow: var(--october-sunset); }
-.takeover[data-first-lit='true'] { --takeover-elbow: var(--butter); }
 .takeover-main > .bar-panel > .bar-6 { background-color: var(--takeover-elbow); }
 /* The elbow's corner belongs to the column's first block, whatever it is: a
  * view's seat, or the spacer when a screen shows no view (the VM controller

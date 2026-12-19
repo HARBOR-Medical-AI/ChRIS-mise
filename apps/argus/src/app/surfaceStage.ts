@@ -23,6 +23,7 @@ import { dashboardTiles_build } from './dashboardTiles.js';
 import { desktop_wire, type CatalogueBinding, type ReplayPlace } from './desktop.js';
 import { DormantRegistry, DORMANT_CAP, localKeyStore, type GroupSnapshot } from './dormant.js';
 import { feedVerbs_wire, type FeedVerbs } from './feedRows.js';
+import { gutterSeats_mark } from './gutterSeat.js';
 import { headerHeight_track } from './headerChrome.js';
 import type { HostContext } from './hostContext.js';
 import { DASHBOARD_TICK_MS, landing_isLauncher, landing_set } from './landingStore.js';
@@ -338,6 +339,8 @@ export function surfaceLayout_wire(s: Pick<SurfaceState, 'dagShown' | 'filesPrim
     // stage: whatever takes the stage (a gutter, a numeral, a typed verb)
     // gets the full surface back.
     if (document.body.dataset['zoom'] === 'launcher' && !s.layout.panes_shown().includes('launcher')) consoleZoom_set(null);
+    // The seat you are on is read from the stage after every change to it, never set by the press that asked.
+    gutterSeats_mark(s.layout, document);
     window.requestAnimationFrame((): void => {
       for (const panel of s.panels.values('dag')) {
         panel.size_fit();

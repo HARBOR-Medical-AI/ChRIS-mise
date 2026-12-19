@@ -40,6 +40,19 @@ describe('the takeover frame', () => {
     frame.root.remove();
   });
 
+  it('marks the seat you are on with aria-current="page" alone: no class, no flag on the frame', () => {
+    const { frame } = frame_make();
+    frame.view_mark('size');
+    expect(frame.views.get('size')?.getAttribute('aria-current')).toBe('page');
+    expect(frame.views.get('overview')?.getAttribute('aria-current')).toBe('false');
+    expect(frame.views.get('size')?.classList.contains('takeover-view-on')).toBe(false);
+    frame.view_mark('overview');
+    expect(frame.views.get('overview')?.getAttribute('aria-current')).toBe('page');
+    expect(frame.views.get('size')?.getAttribute('aria-current')).toBe('false');
+    expect(frame.root.dataset['firstLit']).toBeUndefined();
+    frame.root.remove();
+  });
+
   it('is brought back by the restore strip, and by gutter_restore, which says whether it was away', () => {
     const { frame } = frame_make();
     frame.view_mark('overview');

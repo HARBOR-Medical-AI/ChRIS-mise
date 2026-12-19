@@ -13,13 +13,13 @@ body[data-takeover='vm'] > *:not(#vm-controller) { visibility: hidden; }
 .vm-controller .takeover-seat .tdc-cluster[data-condition='BUILT'] { background: var(--harvestgold); }
 .vm-controller .takeover-seat .tdc-cluster[data-condition='GONE'] { opacity: 0.55; }
 
-/* the rail: a seat per line, each wearing its state */
+/* the rail: a seat per line, each wearing its state as its colour (--seat), which its fill and its hollow both read */
 .script-screen .takeover-gutter button[data-state] { position: relative; }
 .script-screen .takeover-gutter button[data-state='not yet'] { opacity: 0.55; }
-.script-screen .takeover-gutter button[data-state='changed']:not(.takeover-view-on) { background-color: var(--tdc-bill); }
-.script-screen .takeover-gutter button.ss-seat-running:not(.takeover-view-on) { background-color: var(--butter); }
-.ss-seat-mark { position: absolute; top: 0.35rem; left: 0.6rem; font-size: 0.9rem; font-weight: 700; letter-spacing: 0; color: #000; opacity: 0.8; }
-.ss-seat-source { font-size: 0.6rem; letter-spacing: 0.12em; color: #000; opacity: 0.8; text-align: right; }
+.script-screen .takeover-gutter button[data-state='changed'] { --seat: var(--tdc-bill); }
+.script-screen .takeover-gutter button.ss-seat-running { --seat: var(--butter); }
+.ss-seat-mark { position: absolute; top: 0.35rem; left: 0.6rem; font-size: 0.9rem; font-weight: 700; letter-spacing: 0; color: inherit; opacity: 0.8; }
+.ss-seat-source { font-size: 0.6rem; letter-spacing: 0.12em; color: inherit; opacity: 0.8; text-align: right; }
 
 /* the header's condition in the script's words */
 .script-screen .tdc-condition[data-condition='READY'] { background: var(--harvestgold); }

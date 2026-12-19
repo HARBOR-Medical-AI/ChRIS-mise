@@ -298,16 +298,14 @@ export function takeoverFrame_build(spec: TakeoverSpec, onView: (key: string) =>
   wrap.append(gutter, main);
   root.append(top, wrap, restore, headRestore);
 
-  // The chosen view's seat is lit, as LANG is when it is live. The first seat
-  // carries the body's elbow, so the band's first block and the fillet take
-  // its colour, lit or not: an elbow is one piece with the seat it joins.
+  // The chosen view's seat is the hollow one (aria-current="page" is the one
+  // mark the stylesheet reads, argus.css). The elbow keeps the first seat's
+  // colour whichever seat is chosen: an elbow is one piece with the seat it
+  // joins, and stays solid when that seat goes hollow.
   const view_mark = (key: string): void => {
     for (const [name, button] of views) {
-      const on: boolean = name === key;
-      button.classList.toggle('takeover-view-on', on);
-      button.setAttribute('aria-current', on ? 'page' : 'false');
+      button.setAttribute('aria-current', name === key ? 'page' : 'false');
     }
-    root.dataset['firstLit'] = key === shown[0]?.key ? 'true' : 'false';
   };
 
   const views_set = (next: ReadonlyArray<TakeoverView>): void => {
