@@ -23,7 +23,7 @@
 import { createHash } from 'node:crypto';
 import { jobLogLine_keep } from './jobLog.js';
 import { sshKeyFips_check, type ClusterSpec } from '../../cluster/spec.js';
-import { jobWait_text, teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
+import { jobWait_text, teardownStep_run, transfer_watch, transferSay_make,  type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { filesModule_digest, filesModule_zip, filesVariables_build, mountVariables_build } from './modules/files.js';
 import { netModule_digest, netModule_zip, netVariables_build } from './modules/net.js';
 import { moduleInputs_raise, VM_SHAPE, vmDataVariables_build, vmMachineVariables_build, vmModule_digest, vmModule_zip } from './modules/vm.js';
@@ -475,7 +475,8 @@ export class OciBuilder implements CloudBuilder {
     await this.notFound_outwait(async (): Promise<void> => {
       const image = await (this.options.iso_fetch ?? iso_fetch)(request.url);
       call.log(`copying the discovery image into ${bucket}/${object}${image.length !== undefined ? ` (${Math.round(image.length / 1_048_576)} MiB)` : ''}`);
-      await api.object_put(bucket, object, image.body, image.length);
+      // A gigabyte at a few hundred KB/s takes an hour: the transfer says how far it has come, so the step is never silent.
+      await api.object_put(bucket, object, transfer_watch(image.body, image.length ?? null, transferSay_make(call)), image.length);
     }, `${bucket} is not yet usable`, call);
     const expires: Date = new Date(Date.now() + ISO_LINK_DAYS * 24 * 3600 * 1000);
     const link = await api.link_create(bucket, object, `${object}-link`, expires);

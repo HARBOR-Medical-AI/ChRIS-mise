@@ -38,6 +38,8 @@ export const clusterStepSchema = z.object({
   ended: z.string().nullable().optional(),
   /** What it waits on while it runs, in a line, as it last said (`waiting for discovery: 1 of 3 hosts registered, 0 ready`); null when it is not running or has said nothing; absent from an older daemon. */
   waiting: z.string().nullable().optional(),
+  /** How far it has come while it runs, counted (a transfer's megabytes: `{ current: 210, total: 1100, unit: 'MB' }`); null when it is not running or has not counted; absent from an older daemon. */
+  progress: z.object({ current: z.number(), total: z.number().nullable(), unit: z.string().nullable() }).nullable().optional(),
 });
 
 /**

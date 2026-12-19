@@ -199,7 +199,8 @@ export function aliveRow_make(look: ActivityLook, name: string, options: AliveOp
 }
 
 /**
- * A pill that opens running work: its label, the word, what runs, and the clock (`BUILD · RUNNING · HOSTS · 3:12`).
+ * A pill that opens running work: its label, the word, what runs, how far when counted, and the clock
+ * (`BUILD · RUNNING · ISO · 210 OF 1,100 MB · 3:12`).
  *
  * @param look - What is drawn.
  * @param label - The pill's own word.
@@ -217,6 +218,7 @@ export function alivePill_make(look: ActivityLook, label: string, options: Alive
   const word: HTMLElement = part_make('alive-word', look.word);
   pill.append(part_make('alive-label', label), word);
   if (options.what !== undefined) pill.append(part_make('alive-what', options.what));
+  pill.append(part_make('alive-count', look.count === null ? null : look.count.toUpperCase()));
   pill.append(part_make('alive-clock', look.clock));
   return pill;
 }
@@ -308,6 +310,7 @@ export function aliveState_set(node: HTMLElement, look: ActivityLook): void {
   part_write('.alive-word', look.word);
   part_write('.alive-clock', look.clock);
   part_write('.alive-at', look.at);
+  part_write('.alive-count', look.count === null ? null : look.count.toUpperCase());
   if (look.detail !== null) part_write('.alive-detail', look.detail);
   const fill: HTMLElement | null = node.querySelector('.alive-fill');
   if (fill !== null) fill.style.width = look.fraction === null ? '' : `${String(Math.round(look.fraction * 100))}%`;

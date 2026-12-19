@@ -38,7 +38,7 @@ import type { ClusterRecord, ClusterStore, StepRecord } from './state.js';
 import { jobCall_make } from './teardown.js';
 import { verify_run, verifyChecks_keep, type VerifyCheck } from './verify.js';
 import { workersInstalled_read, workersStep_run, workersUnaccepted_count } from './workers.js';
-import { infraPlan_read, planCounts_alter, plan_count, planCounts_words, type BuildCall, type CloudBuilder, type InfraOutputs, type InfraPlan, type PreflightCheck } from '../cloud/builder.js';
+import { infraPlan_read, planCounts_alter, plan_count, planCounts_words, type BuildCall, type CloudBuilder, type InfraOutputs, type InfraPlan, type PreflightCheck, type WaitSaid } from '../cloud/builder.js';
 import type { VerifyReach } from '../commands/verify.js';
 import { installRefusal_read, platformManifests_read, type Installer, type InstallerEvent, type InstallerHost, type InstallerIds, type InstallStatus, type PlatformManifest } from '../installer/installer.js';
 import type { ChrisWaits, ChrisWork, HostRun } from '../kube/chris.js';
@@ -160,9 +160,10 @@ interface StepCall extends BuildCall {
   readonly deps: BuildDeps;
   readonly record: () => ClusterRecord;
   readonly remember: (ids: Record<string, string>) => void;
+  /** Sets the job's progress. */
   readonly progress: JobContext['progress_set'];
-  /** Says what the step waits on now: kept on its record while it runs, and logged when it changes. */
-  readonly wait_say: (text: string) => void;
+  /** Says what the step waits on now, and how far it has come when counted: kept on its record while it runs, and logged when it changes unless said otherwise. */
+  readonly wait_say: (text: string, said?: WaitSaid) => void;
 }
 
 /**
@@ -499,6 +500,27 @@ function buildStart_validate(name: string, store: ClusterStore): ClusterSpec {
 }
 
 /**
+ * Keeps what a running step waits on (and how far it has come, when counted) on its record, and logs the line unless
+ * the step keeps it off the log; a line said again unchanged does nothing.
+ *
+ * @param store - The cluster store.
+ * @param name - The cluster's name.
+ * @param step - The step's name.
+ * @param text - What it waits on, in a line.
+ * @param said - How far, and whether the line is logged.
+ * @param context - The job context.
+ */
+function stepWait_say(store: ClusterStore, name: string, step: string, text: string, said: WaitSaid, context: JobContext): void {
+  if (store.record_read(name)?.steps[step]?.waiting === text) return;
+  store.record_update(name, (record: ClusterRecord): void => {
+    const kept: StepRecord = { ...(record.steps[step] ?? { state: 'running' }), waiting: text };
+    if (said.progress !== undefined) kept.progress = said.progress;
+    record.steps[step] = kept;
+  });
+  if (said.logged !== false) context.log_write(`${step}: ${text}`);
+}
+
+/**
  * Marks a build step as running in the job context and cluster store, and constructs its `StepCall`.
  *
  * @param name - The cluster's name.
@@ -514,6 +536,7 @@ function stepCall_start(name: string, step: string, spec: ClusterSpec, deps: Bui
   deps.store.record_update(name, (record: ClusterRecord): void => {
     const kept: StepRecord = { ...(record.steps[step] ?? { state: 'not done' }), state: 'running', started: new Date().toISOString() };
     delete kept.waiting;
+    delete kept.progress;
     record.steps[step] = kept;
   });
   context.log_write(`${step}: started`);
@@ -524,11 +547,7 @@ function stepCall_start(name: string, step: string, spec: ClusterSpec, deps: Bui
     record: (): ClusterRecord => deps.store.record_read(name) as ClusterRecord,
     remember: (ids: Record<string, string>): void => { deps.store.record_update(name, (current: ClusterRecord): void => { Object.assign(current.ids, ids); }); },
     progress: (progress): void => context.progress_set(progress),
-    wait_say: (text: string): void => {
-      if (deps.store.record_read(name)?.steps[step]?.waiting === text) return;
-      deps.store.record_update(name, (record: ClusterRecord): void => { record.steps[step] = { ...(record.steps[step] ?? { state: 'running' }), waiting: text }; });
-      context.log_write(`${step}: ${text}`);
-    },
+    wait_say: (text: string, said: WaitSaid = {}): void => { stepWait_say(deps.store, name, step, text, said, context); },
   };
 }
 

@@ -13,6 +13,7 @@ import {
   ACTIVITY_WORDS,
   activity_derive,
   activityFromProgress_derive,
+  progress_text,
   activityFromWarmup_derive,
   activity_isLive,
   activity_isStale,
@@ -82,6 +83,15 @@ describe('the state model', (): void => {
     expect(activity_derive({ ...running, progress: { current: 41, total: 82, unit: 'resources' } }, NOW).fraction).toBe(0.5);
     expect(activity_derive({ ...running, progress: { percent: 25 } }, NOW).fraction).toBe(0.25);
     expect(activity_derive({ ...running, progress: { current: 3, total: null, unit: null } }, NOW).fraction).toBeNull();
+  });
+
+  it('says how far in words while live or stale, and nothing once ended', (): void => {
+    const transfer = { ...running, progress: { current: 210, total: 1100, unit: 'MB' } };
+    expect(activity_derive(transfer, NOW).count).toBe('210 of 1,100 MB');
+    expect(activity_derive({ ...transfer, heardAt: NOW - ACTIVITY_STALE_MS }, NOW).count).toBe('210 of 1,100 MB');
+    expect(activity_derive({ ...transfer, state: 'done', endedAt: '2026-12-19T15:09:53Z' }, NOW).count).toBeNull();
+    expect(activity_derive(running, NOW).count).toBeNull();
+    expect([progress_text({ current: 1234, total: null, unit: 'MB' }), progress_text({ percent: 41.6 }), progress_text({ current: 3, total: 9, unit: null })]).toEqual(['1,234 MB', '42%', '3 of 9']);
   });
 });
 
