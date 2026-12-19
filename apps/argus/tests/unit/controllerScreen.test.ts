@@ -81,7 +81,7 @@ describe('the TD controller screen', () => {
     expect([...controller.root.querySelectorAll('.tdc-cluster')].map((pill) => pill.textContent)).toEqual(['HARBOR', 'QUAY', '+ NEW']);
     expect(controller.root.querySelector('.tdc-chip-class')?.textContent).toBe('ADOPTED · PLANS ONLY');
     expect(controller.root.querySelector('.tdc-condition-why')?.textContent).toBe('BILLING · ADOPTED');
-    expect(document.title).toBe('UP · harbor');
+    expect(document.title).toBe('RUNNING · harbor');
     // An adopted cluster's BUILD is drawn and refused, never pressed.
     const build: HTMLButtonElement | undefined = button_named(controller.root, 'BUILD · REFUSED');
     expect(build?.disabled).toBe(true);
@@ -219,7 +219,7 @@ describe('the TD controller screen', () => {
     // The read after the line no longer lists it (history, not a cluster): the seat keeps it GONE until another is chosen.
     controller.clusters_take([]);
     expect(controller.cluster_get()?.name).toBe('quay');
-    expect(controller.root.querySelector('.tdc-condition-name')?.textContent).toBe('GONE');
+    expect(controller.root.querySelector('.tdc-condition-name')?.textContent).toBe('TORN DOWN');
     expect(controller.root.querySelector('.tdc-body .tdc-note-title')?.textContent).toBe('TORN DOWN');
     // Torn down, the build's count is history, never drawn as standing.
     expect([...controller.root.querySelectorAll('.tdc-chip')].map((chip) => chip.textContent).find((text) => /OF \d+ DONE/.test(text ?? ''))).toMatch(/^WAS \d+ OF \d+ DONE · ALL REMOVED$/);
@@ -327,7 +327,7 @@ describe('the TD controller screen', () => {
     controller.cluster_choose('quay');
     expect(controller.root.querySelector('.tdc-chip-class')?.textContent).toBe('FOUND · NOTHING LEFT');
     expect(controller.root.querySelector('.tdc-lock')).toBeNull();
-    expect(controller.root.querySelector('.tdc-condition-why')?.textContent).toBe('TORN DOWN · NOTHING BILLED');
+    expect(controller.root.querySelector('.tdc-condition-why')?.textContent).toBe('ONLY A BUILD BRINGS IT BACK · NOTHING BILLED');
     expect(controller.root.querySelector('.tdc-note-found')?.textContent).toContain('its compartment (with 1 buckets)');
     expect(button_named(controller.root, 'ADOPT')).toBeUndefined();
     controller.view_show('teardown');

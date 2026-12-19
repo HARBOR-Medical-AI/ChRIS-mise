@@ -103,7 +103,7 @@ describe('the TD controller model', () => {
     expect(stepLooks_build(done).map((look) => [look.held, look.unheld])).toEqual([['EXISTS', false], ['NONE LIVE', true]]);
     expect(stepLooks_build(cluster_make({ resources: null }))[0]?.held).toBeNull();
     // Torn down whole, a step that was done does not stand: said so, never DONE.
-    expect(stepLooks_build(cluster_make({ condition: 'GONE' }))[0]?.word).toBe('WAS DONE · GONE');
+    expect(stepLooks_build(cluster_make({ condition: 'GONE' }))[0]?.word).toBe('WAS DONE · TORN DOWN');
     // Adopted: where it is kept moved, though nothing in the cloud did; said since the last command.
     expect(since_build(cluster_make({ origin: 'found' }), cluster_make({ origin: 'adopted' }))).toContainEqual({ label: 'KEPT', text: 'FOUND → ADOPTED' });
     const odd: ClusterSummary = cluster_make({ steps: [{ folder: '01-a', state: 'running' }, { folder: '02-b', state: 'failed' }, { folder: '03-c', state: 'expired' }, { folder: '04-d', state: 'unknown' }], running: { job: 'quay-build', step: 'a', since: null } });
@@ -115,8 +115,9 @@ describe('the TD controller model', () => {
   it('says what a cluster is and whether money runs', () => {
     expect(classBadge_render(cluster_make({ origin: 'found' }))).toBe('FOUND · NOT ADOPTED');
     expect(classBadge_render(cluster_make({ origin: 'adopted' }))).toBe('ADOPTED · PLANS ONLY');
-    expect(classBadge_render(cluster_make({ gone: '2026-10-23' }))).toBe('TORN DOWN');
-    expect(classBadge_render(cluster_make())).toBe('BUILT HERE');
+    // Built here is the usual case: no badge, torn down or standing.
+    expect(classBadge_render(cluster_make({ gone: '2026-10-23' }))).toBeNull();
+    expect(classBadge_render(cluster_make())).toBeNull();
     expect(conditionWhy_derive(cluster_make())).toEqual({ text: 'NOTHING BUILT · NOTHING BILLED', billing: false });
     expect(conditionWhy_derive(cluster_make({ origin: 'adopted', billing: true, condition: 'UP' }))).toEqual({ text: 'BILLING · ADOPTED', billing: true });
     expect(conditionWhy_derive(cluster_make({ billing: true, condition: 'BUILDING' }))).toEqual({ text: 'BILLING · BUILDING', billing: true });

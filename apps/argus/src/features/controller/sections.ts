@@ -14,7 +14,7 @@
  *
  * @module
  */
-import { activity_derive, ACTIVITY_IDLE, type ActivityLook, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
+import { activity_derive, ACTIVITY_IDLE, TORN_DOWN_WORD, type ActivityLook, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
 import { CHRIS_STEPS, classBadge_render, LINES, stepLooks_build, verifyWords_render, type StepLook } from './model.js';
@@ -56,6 +56,19 @@ export function stepTone_classes(base: string, look: StepLook): string {
  * private readonly sections: TdSections = new TdSections(this.face);
  * ```
  */
+
+/**
+ * The title over a cluster's class note: where it came from when that is not the usual case, else TORN DOWN, or its lock.
+ *
+ * @param cluster - The cluster.
+ * @returns The title.
+ */
+function classNoteTitle_derive(cluster: ClusterSummary): string {
+  const badge: string | null = classBadge_render(cluster);
+  if (badge !== null) return badge;
+  if (cluster.gone !== null && cluster.gone !== undefined) return TORN_DOWN_WORD;
+  return cluster.protected !== false ? 'PROTECTED' : 'UNPROTECTED';
+}
 export class TdSections {
   /**
    * Makes the owner over its screen.
@@ -248,8 +261,7 @@ export class TdSections {
 
   private classNote_make(cluster: ClusterSummary): HTMLElement {
     const note: HTMLElement = el('div', `tdc-note tdc-note-${cluster.origin ?? 'built'}`);
-    const badge: string = classBadge_render(cluster);
-    note.append(el('span', 'tdc-note-title', badge));
+    note.append(el('span', 'tdc-note-title', classNoteTitle_derive(cluster)));
     if (cluster.origin === 'adopted') {
       note.append(el('span', 'tdc-prose', 'Adopted: you can plan against it but not build on it. Its steps show what the cloud reported; the rest stay UNKNOWN until you run VERIFY.'));
       // The next step, on the panel: the credentials the cloud does not keep are copied here by hand.

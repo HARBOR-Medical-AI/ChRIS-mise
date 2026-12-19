@@ -90,7 +90,7 @@ describe('TD controller model branch pins', () => {
     });
     expect(conditionWhy_derive(adoptedWithTrap)).toEqual({ text: 'ADOPTED · NOTHING BILLED', billing: false });
     expect(conditionWhy_derive({ ...cluster_make('quay'), condition: undefined })).toEqual({ text: ' · NOTHING BILLED', billing: false });
-    expect(conditionWhy_derive(cluster_make('quay', { condition: 'GONE' }))).toEqual({ text: 'TORN DOWN · NOTHING BILLED', billing: false });
+    expect(conditionWhy_derive(cluster_make('quay', { condition: 'GONE' }))).toEqual({ text: 'ONLY A BUILD BRINGS IT BACK · NOTHING BILLED', billing: false });
     expect(conditionWhy_derive(cluster_make('quay', { condition: 'TEARING DOWN', billing: true }))).toEqual({ text: 'BILLING · BEING TORN DOWN', billing: true });
     expect(conditionWhy_derive(cluster_make('quay', { condition: 'PARTLY TORN' }))).toEqual({ text: 'TEARDOWN STOPPED PART WAY · TEAR DOWN TO FINISH · NOTHING BILLED', billing: false });
 

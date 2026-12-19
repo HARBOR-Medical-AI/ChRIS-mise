@@ -28,7 +28,7 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 /* two words must still fit the pill */
 .tdc-condition[data-condition='TEARING DOWN'] .tdc-condition-name, .tdc-condition[data-condition='PARTLY BUILT'] .tdc-condition-name, .tdc-condition[data-condition='PARTLY TORN'] .tdc-condition-name { font-size: 1.35rem; letter-spacing: 0.16em; }
 .tdc-condition[data-condition='FAILED'] { background: var(--tdc-destroy); }
-.tdc-condition[data-condition='GONE'] { background: var(--october-sunset); }
+.tdc-condition[data-condition='GONE'], .tdc-condition[data-condition='TORN DOWN'] { background: var(--october-sunset); }
 .tdc-condition[data-condition='SIZING'] { background: var(--honey); }
 .tdc-condition[data-condition='PLANNED'], .tdc-condition[data-condition='PARTLY BUILT'] { background: var(--honey); }
 .tdc-condition-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.2em; }

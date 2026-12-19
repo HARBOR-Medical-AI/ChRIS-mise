@@ -456,13 +456,13 @@ describe('the VM controller', () => {
     expect([...screen.root.querySelectorAll('.takeover-seat .tdc-cluster')].map((pill) => pill.textContent)).toEqual(['STORE', 'LONE', 'WEB', '+ NEW']);
     // The header is one band: which machine and its condition, the mode, its cost now, what runs, its lock.
     expect(screen.root.querySelector('.tdc-condition-label')?.textContent).toBe('STORE');
-    expect(screen.root.querySelector('.tdc-condition-name')?.textContent).toBe('BUILT');
+    expect(screen.root.querySelector('.tdc-condition-name')?.textContent).toBe('RUNNING');
     const band: string = screen.root.querySelector('.ss-header')?.textContent ?? '';
     expect(band).toContain('UNPROTECTED');
     expect(band).toContain('NOW');
     expect(band).not.toContain('203.0.113.10');
     expect(band).not.toContain('2 DONE');
-    expect(document.title).toBe('BUILT · store');
+    expect(document.title).toBe('RUNNING · store');
     // A machine opens on its SIZE: what runs, where it stands.
     expect(screen.view_get()).toBe('line-3');
     const size: string = screen.root.querySelector('.tdc-body')?.textContent ?? '';
@@ -533,7 +533,7 @@ describe('the VM controller', () => {
     // The machines are an ARGUS listing: a row a machine, its columns read from the tenancy; no legend beside it.
     const listed: string[] = [...screen.root.querySelectorAll('.vm-row')].map((row) => row.textContent ?? '');
     expect(listed).toHaveLength(3);
-    expect(listed[0]).toContain('BUILT');
+    expect(listed[0]).toContain('RUNNING');
     expect(listed[0]).toContain('cube.chrisproject.org');
     expect(listed[2]).toContain('FOUND · RUNNING');
     expect(listed[2]).toContain('129.158.63.113');

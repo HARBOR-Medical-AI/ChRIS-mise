@@ -399,6 +399,15 @@ export class TdSizing {
     return families;
   }
 
+  /**
+   * SIZE: the levers, FIT per zone and COST, for a new cluster, a torn-down one sized again, or a standing one's spec.
+   *
+   * @param cluster - The cluster, or null on + NEW.
+   * @returns The three columns, or the levers' note while what they are sized against is read.
+   *
+   * @example
+   * body.append(...this.sizing.size_make(cluster));
+   */
   public size_make(cluster: ClusterSummary | null): HTMLElement[] {
     // A cluster torn down is sized as a new one under its name: BUILD starts it over.
     const rebuild: string | null = cluster !== null && cluster.condition === 'GONE' ? cluster.name : null;

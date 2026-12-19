@@ -91,17 +91,26 @@ export function duration_text(ms: number): string {
   return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
-/** What a cluster is, in the badge beside its name. */
-export function classBadge_render(cluster: ClusterSummary): string {
+/**
+ * Where a cluster came from, in the badge beside its name, when it is not the usual case: built here has no badge.
+ *
+ * @param cluster - The cluster.
+ * @returns FOUND · … or ADOPTED · PLANS ONLY, or null for one built here.
+ *
+ * @example
+ * classBadge_render(adopted); // 'ADOPTED · PLANS ONLY'
+ */
+export function classBadge_render(cluster: ClusterSummary): string | null {
   if (cluster.origin === 'found') return cluster.condition === 'GONE' ? 'FOUND · NOTHING LEFT' : 'FOUND · NOT ADOPTED';
   if (cluster.origin === 'adopted') return 'ADOPTED · PLANS ONLY';
-  if (cluster.gone !== null && cluster.gone !== undefined) return 'TORN DOWN';
-  return 'BUILT HERE';
+  return null;
 }
 
 /** The screen's explanation for each known cluster condition. */
 const CONDITION_WHY_WORDS: Readonly<Record<string, string>> = Object.freeze({
-  GONE: 'TORN DOWN',
+  GONE: 'ONLY A BUILD BRINGS IT BACK',
+  UP: 'NO CHRIS SERVING YET',
+  SERVING: 'CHRIS SERVING',
   'TEARING DOWN': 'BEING TORN DOWN',
   'PARTLY TORN': 'TEARDOWN STOPPED PART WAY · TEAR DOWN TO FINISH',
   SIZING: 'NOTHING BUILT',
@@ -259,7 +268,7 @@ export function stepLooks_build(cluster: ClusterSummary, heard: ClusterHeard = H
  */
 function stepWord_derive(cluster: ClusterSummary, step: ClusterSummary['steps'][number], name: string): [string, StepLook['tone']] {
   // Torn down whole, what a step made is gone: it was done, it does not stand.
-  if (step.state === 'done') return cluster.condition === 'GONE' ? ['WAS DONE · GONE', 'later'] : ['DONE', 'done'];
+  if (step.state === 'done') return cluster.condition === 'GONE' ? ['WAS DONE · TORN DOWN', 'later'] : ['DONE', 'done'];
   // No task, never RUNNING: the record is said as what it is.
   if (step.state === 'running') return stepInFlight_is(cluster, name) ? [ACTIVITY_WORDS.running, 'running'] : [ACTIVITY_ORPHAN_WORD, 'unknown'];
   const kept: Readonly<Record<string, [string, StepLook['tone']]>> = { failed: ['FAILED', 'failed'], expired: ['EXPIRED', 'expired'], unknown: ['UNKNOWN', 'unknown'] };

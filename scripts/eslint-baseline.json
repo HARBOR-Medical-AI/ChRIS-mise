@@ -30,10 +30,10 @@
     "jsdoc/check-tag-names": 154,
     "jsdoc/escape-inline-tags": 3,
     "jsdoc/multiline-blocks": 1,
-    "jsdoc/require-example": 1106,
+    "jsdoc/require-example": 1104,
     "jsdoc/require-jsdoc": 1646,
-    "jsdoc/require-param": 465,
-    "jsdoc/require-returns": 327,
+    "jsdoc/require-param": 464,
+    "jsdoc/require-returns": 326,
     "jsdoc/require-throws": 8,
     "local/file-overview-sections": 451
   },

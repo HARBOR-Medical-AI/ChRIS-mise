@@ -31,6 +31,7 @@ export {
   type ProgressUnit,
   type ProgressStatus,
 } from './progress.js';
+export { BUSY_WORD, RUNNING_WORD, TORN_DOWN_WORD, clusterConditionWord_render, vmStateWord_render } from './script.js';
 export { TASK_STATES, taskState_isOver, type TaskState, type TaskProgress, type Task } from './task.js';
 export {
   ACTIVITY_STATES,
