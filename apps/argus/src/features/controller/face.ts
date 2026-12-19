@@ -47,6 +47,8 @@ export interface TdFace {
   current: string;
   /** Whether the line on the lane follows this cluster's task (its build, its teardown, or a wait on either). */
   readonly following_is: (name: string) => boolean;
+  /** Whether a cluster's step in flight may breathe: its task is followed from here, or the cluster was heard lately. */
+  readonly inFlightFresh_is: (cluster: ClusterSummary) => boolean;
   /** The screen's header_draw. */
   readonly header_draw: () => void;
   /** How a control that sends these lines is drawn in a READ session (asks, held, or null), by the first line that would act. */

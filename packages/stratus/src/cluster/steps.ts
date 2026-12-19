@@ -159,6 +159,8 @@ interface StepCall extends BuildCall {
   readonly record: () => ClusterRecord;
   readonly remember: (ids: Record<string, string>) => void;
   readonly progress: JobContext['progress_set'];
+  /** Says what the step waits on now: kept on its record while it runs, and logged when it changes. */
+  readonly wait_say: (text: string) => void;
 }
 
 /**
@@ -372,6 +374,7 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
       }
       const ready: number = hosts.filter((host: InstallerHost): boolean => host.ready).length;
       if (ready !== seen) { call.progress({ current: ready, total: nodes.length, unit: 'nodes' }); seen = ready; }
+      call.wait_say(`waiting for discovery: ${String(hosts.length)} of ${String(nodes.length)} hosts registered, ${String(ready)} ready`);
       // Every host registered and passing the installer's checks (Assisted: `known`).
       if (hosts.length >= nodes.length && ready >= nodes.length) return `${hosts.length} of ${nodes.length} hosts registered and ready`;
       if (Date.now() >= deadline) throw new Error(`${hosts.length} of ${nodes.length} hosts registered, ${ready} ready, after ${Math.round(call.deps.hostsWaitMs / 60_000)} minutes`);
@@ -393,7 +396,8 @@ const STEP_WORK: Readonly<Record<string, (call: StepCall) => Promise<string>>> =
         call.log('install started');
         continue;
       }
-      if (status.percent !== last) { call.progress({ current: status.percent, total: 100 }); call.log(`install ${status.percent}% · ${status.note}`); last = status.percent; }
+      if (status.percent !== last) { call.progress({ current: status.percent, total: 100 }); last = status.percent; }
+      call.wait_say(`install ${String(status.percent)}% · ${status.note}`);
       if (status.state === 'installed') {
         call.deps.store.secret_write(call.name, 'kubeconfig', await call.deps.installer.kubeconfig_get(ids));
         call.deps.store.secret_write(call.name, 'kubeadmin-password', `${(await call.deps.installer.credentials_get(ids)).password}\n`);
@@ -476,7 +480,12 @@ function buildStart_validate(name: string, store: ClusterStore): ClusterSpec {
  */
 function stepCall_start(name: string, step: string, spec: ClusterSpec, deps: BuildDeps, context: JobContext): StepCall {
   context.data_set('step', step);
-  step_record(deps.store, name, step, { state: 'running', started: new Date().toISOString() });
+  // A step started again says nothing of what it waited on before: its wait is said afresh.
+  deps.store.record_update(name, (record: ClusterRecord): void => {
+    const kept: StepRecord = { ...(record.steps[step] ?? { state: 'not done' }), state: 'running', started: new Date().toISOString() };
+    delete kept.waiting;
+    record.steps[step] = kept;
+  });
   context.log_write(`${step}: started`);
   return {
     name, spec, deps,
@@ -485,6 +494,11 @@ function stepCall_start(name: string, step: string, spec: ClusterSpec, deps: Bui
     record: (): ClusterRecord => deps.store.record_read(name) as ClusterRecord,
     remember: (ids: Record<string, string>): void => { deps.store.record_update(name, (current: ClusterRecord): void => { Object.assign(current.ids, ids); }); },
     progress: (progress): void => context.progress_set(progress),
+    wait_say: (text: string): void => {
+      if (deps.store.record_read(name)?.steps[step]?.waiting === text) return;
+      deps.store.record_update(name, (record: ClusterRecord): void => { record.steps[step] = { ...(record.steps[step] ?? { state: 'running' }), waiting: text }; });
+      context.log_write(`${step}: ${text}`);
+    },
   };
 }
 

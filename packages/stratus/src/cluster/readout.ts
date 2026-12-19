@@ -444,7 +444,7 @@ export function clusterChris_read(store: ClusterStore | null, name: string): Fou
 }
 
 /**
- * A cluster's steps for the model: each with its name, evidence and times.
+ * A cluster's steps for the model: each with its name, evidence and times, and what a running one waits on.
  *
  * @param cluster - The cluster.
  * @param record - Its state on the host, or null.
@@ -458,6 +458,8 @@ export function summarySteps_map(cluster: ShownCluster, record: ClusterRecord | 
     evidence: step.evidence,
     started: record?.steps[step.name]?.started ?? null,
     ended: record?.steps[step.name]?.ended ?? null,
+    // What it waits on is said only while it runs: a finished step's last wait is history, not now.
+    waiting: step.state === 'running' ? record?.steps[step.name]?.waiting ?? null : null,
   }));
 }
 

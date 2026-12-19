@@ -24,6 +24,8 @@ export const clusterStepSchema = z.object({
   /** When it started and ended, when kept. */
   started: z.string().nullable().optional(),
   ended: z.string().nullable().optional(),
+  /** What it waits on while it runs, in a line, as it last said (`waiting for discovery: 1 of 3 hosts registered, 0 ready`); null when it is not running or has said nothing; absent from an older daemon. */
+  waiting: z.string().nullable().optional(),
 });
 
 /**

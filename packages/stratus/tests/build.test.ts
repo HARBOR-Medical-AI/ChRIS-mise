@@ -19,7 +19,7 @@ import { SPEC_DEFAULT, specOptions_apply, type ClusterSpec } from '../src/cluste
 import { BUILD_STEPS, buildJob_id, buildRun_make, stepNext_find, STEPS_SOURCE, teardownJob_id, type BuildDeps } from '../src/cluster/steps.js';
 import { cost_words, familyShape_find, specCost_compute, specFit_read } from '../src/cluster/sizing.js';
 import { builtCluster_read, type ShownCluster } from '../src/cluster/view.js';
-import { condition_derive, clusterReadout_build, clusterRun_derive, planSummary_build, refusals_derive } from '../src/cluster/readout.js';
+import { condition_derive, clusterReadout_build, clusterRun_derive, planSummary_build, refusals_derive, summarySteps_map } from '../src/cluster/readout.js';
 import { ClusterTree } from '../src/vfs/clusters.js';
 import { FakeKube, fakeChrisWork, verifyReach_fake } from '../src/kube/fakeKube.js';
 import type { KubeApi } from '../src/kube/kube.js';
@@ -341,6 +341,12 @@ describe('building a cluster over the fakes', () => {
     });
     const failed: JobRecord = await runner.job_start(STEPS_SOURCE, 'a', 'a', buildRun_make('stuck', undefined, { ...deps, hostsWaitMs: -1 })).finished;
     expect(failed.outcome).toBe('hosts: 0 of 3 hosts registered, 0 ready, after 0 minutes');
+    // What the step waited on is kept on its record, and said only while it runs.
+    expect(store.record_read('stuck')?.steps['hosts']?.waiting).toBe('waiting for discovery: 0 of 3 hosts registered, 0 ready');
+    const waited = (): ClusterSummary['steps'][number] | undefined => summarySteps_map(builtCluster_read(store, 'stuck') as ShownCluster, store.record_read('stuck')).find((step) => step.name === 'hosts');
+    expect(waited()?.waiting).toBeNull();
+    store.record_update('stuck', (record: ClusterRecord): void => { record.steps['hosts'] = { ...record.steps['hosts'], state: 'running' }; });
+    expect(waited()?.waiting).toBe('waiting for discovery: 0 of 3 hosts registered, 0 ready');
     // Hosts step with worker node, zoneless host, role already matching, and repeated ready count:
     const workerSpec: ClusterSpec = { ...SPEC_DEFAULT, workers: { ...SPEC_DEFAULT.workers, count: 1 } };
     record_new('worked', workerSpec);
@@ -627,7 +633,7 @@ describe('building a cluster over the fakes', () => {
     expect(before).toMatchObject({ condition: 'SIZING', billing: false, origin: 'built', protected: true, gone: null, region: 'us-ashburn-1', next: 'compartment', billingStep: 'infra-apply', running: null, plan: null, verify: null, asking: null });
     expect(before.refused).toEqual({ teardown: 'protected (cluster protect trial off lifts it)' });
     expect(before.spec).toEqual(SPEC_DEFAULT);
-    expect(before.steps[0]).toEqual({ folder: '01-compartment', state: 'not done', name: 'compartment', evidence: 'not run yet', started: null, ended: null });
+    expect(before.steps[0]).toEqual({ folder: '01-compartment', state: 'not done', name: 'compartment', evidence: 'not run yet', started: null, ended: null, waiting: null });
     surface.answers = ['y', 'y'];
     await cluster_run(context, ['build', 'trial']);
     store.file_write('trial', 'verify.json', JSON.stringify({ at: '2026-10-23T00:00:00.000Z', checks: [{ name: 'API', ok: true, detail: '/readyz ok', how: 'reads' }] }));

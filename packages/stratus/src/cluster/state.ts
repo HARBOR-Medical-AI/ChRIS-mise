@@ -39,6 +39,8 @@ export interface StepRecord {
   ended?: string;
   /** What it rests on, or why it failed, in a line. */
   note?: string;
+  /** What it waits on while it runs, in a line, as it last said (`1 of 3 hosts registered, 0 ready`); read only while it runs. */
+  waiting?: string;
 }
 
 /**

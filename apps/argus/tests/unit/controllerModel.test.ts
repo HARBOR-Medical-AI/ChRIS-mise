@@ -6,8 +6,8 @@
 import { describe, it, expect } from '@jest/globals';
 import type { ClusterSizeModel, ClusterSpecModel, ClusterSummary } from '@fnndsc/menu';
 import {
-  classBadge_render, conditionWhy_derive, duration_text, nameRefusal_derive, newLine_build, noteShort_format, planWords_render,
-  since_build, sizeCost_compute, sizeFit_compute, stepLooks_build, summary_merge, verifyWords_render, zoneShort_format,
+  classBadge_render, conditionWhy_derive, duration_text, elapsed_text, nameRefusal_derive, newLine_build, noteShort_format, planWords_render,
+  since_build, sizeCost_compute, sizeFit_compute, stepInFlight_is, stepLooks_build, summary_merge, verifyWords_render, zoneShort_format,
 } from '../../src/features/controller/model.js';
 
 const SPEC: ClusterSpecModel = {
@@ -51,6 +51,30 @@ describe('the TD controller model', () => {
     expect(summary_merge(read, { ...shown, cost: null }).cost).toBeNull();
   });
 
+  it('draws a step in flight only while the build\'s task runs it, with its clock and its wait', () => {
+    const steps: ClusterSummary['steps'] = [
+      { folder: '01-compartment', state: 'done', name: 'compartment', evidence: 'clusters/quay' },
+      { folder: '02-hosts', state: 'running', name: 'hosts', evidence: 'not run yet', started: '2026-12-18T14:00:00Z', waiting: 'waiting for discovery: 1 of 3 hosts registered, 0 ready' },
+    ];
+    const live: ClusterSummary = cluster_make({ steps, running: { job: 'quay-build', step: 'hosts', since: '2026-12-18T14:00:00Z' } });
+    expect(stepInFlight_is(live, 'hosts')).toBe(true);
+    expect(stepInFlight_is(live, 'compartment')).toBe(false);
+    const hosts = stepLooks_build(live, true)[1];
+    expect([hosts?.word, hosts?.tone, hosts?.pulse, hosts?.since, hosts?.waiting]).toEqual(['RUNNING', 'running', true, '2026-12-18T14:00:00Z', 'waiting for discovery: 1 of 3 hosts registered, 0 ready']);
+    expect(stepLooks_build(live, true)[0]?.pulse).toBe(false);
+    // Not heard lately: what was read is said as such, never drawn running now.
+    expect([stepLooks_build(live, false)[1]?.word, stepLooks_build(live, false)[1]?.pulse]).toEqual(['LAST HEARD RUNNING', false]);
+    // The record says it runs and no task does (the task died mid-step), or a teardown runs: never RUNNING.
+    expect(stepLooks_build(cluster_make({ steps, running: null }))[1]?.word).toBe('NO TASK RUNS IT');
+    expect(stepLooks_build(cluster_make({ steps, running: { job: 'quay-teardown', step: 'teardown', since: null } }))[1]?.tone).toBe('unknown');
+    // A task between steps runs none of them.
+    expect(stepInFlight_is(cluster_make({ steps, running: { job: 'quay-build', step: null, since: null } }), 'hosts')).toBe(false);
+  });
+
+  it('says the time in a step as its clock reads', () => {
+    expect([elapsed_text(0), elapsed_text(42_400), elapsed_text(192_000), elapsed_text(3_725_000), elapsed_text(-5_000)]).toEqual(['0:00', '0:42', '3:12', '1:02:05', '0:00']);
+  });
+
   it('draws each step, the next one asking while the engine asks', () => {
     expect(stepLooks_build(cluster_make()).map((look) => `${look.n} ${look.name} ${look.word} ${look.tone}${look.billFrom ? ' $' : ''}`)).toEqual([
       '01 compartment DONE done', '02 infra-plan DONE done', '03 infra-apply NEXT next $', '04 dns NOT DONE later',
@@ -68,7 +92,7 @@ describe('the TD controller model', () => {
     expect(stepLooks_build(cluster_make({ condition: 'GONE' }))[0]?.word).toBe('WAS DONE · GONE');
     // Adopted: where it is kept moved, though nothing in the cloud did; said since the last command.
     expect(since_build(cluster_make({ origin: 'found' }), cluster_make({ origin: 'adopted' }))).toContainEqual({ label: 'KEPT', text: 'FOUND → ADOPTED' });
-    const odd: ClusterSummary = cluster_make({ steps: [{ folder: '01-a', state: 'running' }, { folder: '02-b', state: 'failed' }, { folder: '03-c', state: 'expired' }, { folder: '04-d', state: 'unknown' }] });
+    const odd: ClusterSummary = cluster_make({ steps: [{ folder: '01-a', state: 'running' }, { folder: '02-b', state: 'failed' }, { folder: '03-c', state: 'expired' }, { folder: '04-d', state: 'unknown' }], running: { job: 'quay-build', step: 'a', since: null } });
     expect(stepLooks_build(odd).map((look) => `${look.name} ${look.tone}`)).toEqual(['a running', 'b failed', 'c expired', 'd unknown']);
     expect(noteShort_format('done before adoption (harbor-oci: done, Terraform state holds 79 resources)')).toBe('Terraform state holds 79 resources');
     expect(noteShort_format('x'.repeat(80))).toHaveLength(60);

@@ -3,6 +3,7 @@
  *
  * Key components:
  * `TdSections`: OVERVIEW, CLUSTER and CHRIS.
+ * `elapsed_make`: a step in flight's ticking clock.
  *
  * Typical usage:
  * ```ts
@@ -16,9 +17,44 @@
 import type { ClusterSpecModel, ClusterSummary } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
-import { CHRIS_STEPS, classBadge_render, LINES, stepLooks_build, verifyWords_render, type StepLook } from './model.js';
+import { CHRIS_STEPS, classBadge_render, elapsed_text, LINES, stepLooks_build, verifyWords_render, type StepLook } from './model.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, section_make } from '../takeover/sections.js';
+
+/**
+ * A step in flight's clock: the time since it started, which the controller's second hand moves (`.tdc-elapsed`).
+ *
+ * @param since - When the step started, ISO 8601.
+ * @returns The clock.
+ *
+ * @example
+ * ```ts
+ * word.append(' · ', elapsed_make(look.since));
+ * ```
+ */
+export function elapsed_make(since: string): HTMLElement {
+  const clock: HTMLElement = el('span', 'tdc-elapsed', elapsed_text(Date.now() - Date.parse(since)));
+  clock.dataset['since'] = since;
+  return clock;
+}
+
+/**
+ * A step's word, and the clock beside it while it is in flight (`RUNNING · 3:12`).
+ *
+ * @param look - The step.
+ * @param className - The word's class.
+ * @returns The word.
+ *
+ * @example
+ * ```ts
+ * cell.append(stepWord_make(look, 'tdc-step-word'));
+ * ```
+ */
+export function stepWord_make(look: StepLook, className: string): HTMLElement {
+  const word: HTMLElement = el('span', className, look.word);
+  if (look.since !== null) word.append(' · ', elapsed_make(look.since));
+  return word;
+}
 
 /**
  * The TD controller's OVERVIEW, CLUSTER and CHRIS: what a cluster is, what it holds, and the commits each offers.
@@ -54,7 +90,7 @@ export class TdSections {
     const title: string = cluster.origin === 'found' ? 'STEPS · AS FAR AS THE CLOUD ATTESTS THEM' : 'STEPS · THE MACHINE, THEN CHRIS';
     const steps: HTMLElement = section_make(title, 'tdc-col-steps', `PRESS A STEP · BUILD OPENS ON IT${counted}`);
     const grid: HTMLElement = el('div', 'tdc-step-grid');
-    for (const look of stepLooks_build(cluster)) grid.append(this.stepCell_make(look));
+    for (const look of stepLooks_build(cluster, this.face.inFlightFresh_is(cluster))) grid.append(this.stepCell_make(look));
     steps.append(grid, el('div', 'tdc-billing-line', `BILLING STARTS AT ${(cluster.billingStep ?? 'infra-apply').toUpperCase()} · EVERY STEP AFTER IT RUNS ON PAID MACHINES`));
     const commands: HTMLElement = el('div', 'tdc-commands');
     commands.append(el('span', 'tdc-commands-label', 'CLUSTER'),
@@ -66,7 +102,7 @@ export class TdSections {
       this.face.linePill_make('SPEND', LINES.spend(cluster.name)),
       el('span', 'tdc-flex'),
       // loop: td-build
-      this.face.linePill_make('BUILD', LINES.build(cluster.name), 'bill', this.face.runRefusal_get(cluster) ?? cluster.refused?.['build']));
+      this.buildRunning_make(cluster) ?? this.face.linePill_make('BUILD', LINES.build(cluster.name), 'bill', this.face.runRefusal_get(cluster) ?? cluster.refused?.['build']));
     steps.append(commands);
     // PLAN writes a plan job in the tenancy's Resource Manager and nothing else: said beside it, and its answer after.
     steps.append(el('p', 'tdc-prose tdc-quiet', 'PLAN makes a plan job in the tenancy\'s Resource Manager: nothing is built, changed or billed. VERIFY and SPEND only read.'));
@@ -75,18 +111,38 @@ export class TdSections {
   }
 
   /**
-   * One cell in OVERVIEW's step grid, opening BUILD when pressed.
+   * BUILD while the cluster's build runs: it says so, with the step, breathing, and opens BUILD (where KILL and
+   * FOLLOW stand) when pressed; null when no build runs, and BUILD is the line it sends.
+   *
+   * @param cluster - The cluster.
+   * @returns The pill, or null.
+   */
+  private buildRunning_make(cluster: ClusterSummary): HTMLButtonElement | null {
+    const running = cluster.running;
+    if (running === null || running === undefined || running.job.endsWith('-teardown')) return null;
+    // loop: td-build
+    const pill: HTMLButtonElement = el('button', `tdc-pill tdc-pill-bill tdc-pill-running${this.face.inFlightFresh_is(cluster) ? ' tdc-pill-pulse' : ''}`, `BUILD · RUNNING · ${(running.step ?? 'between steps').toUpperCase()}`);
+    pill.type = 'button';
+    pill.title = `${this.face.runRefusal_get(cluster) ?? ''}; opens BUILD, where KILL and FOLLOW stand`;
+    pill.addEventListener('click', (): void => { this.face.hooks.voice.pill('BUILD'); this.face.view_show('build'); });
+    return pill;
+  }
+
+  /**
+   * One cell in OVERVIEW's step grid, opening BUILD when pressed. A step in flight breathes, says RUNNING with
+   * its clock, and in place of its note what it waits on, when it said.
    *
    * @param look - The step's presentation.
    * @returns The button cell.
    */
   private stepCell_make(look: StepLook): HTMLButtonElement {
-    const cell: HTMLButtonElement = el('button', `tdc-step tdc-step-${look.tone}${look.billFrom ? ' tdc-step-billfrom' : ''}${look.unheld ? ' tdc-step-unheld' : ''}`);
+    const cell: HTMLButtonElement = el('button', `tdc-step tdc-step-${look.tone}${look.pulse ? ' tdc-step-pulse' : ''}${look.billFrom ? ' tdc-step-billfrom' : ''}${look.unheld ? ' tdc-step-unheld' : ''}`);
     cell.type = 'button';
-    cell.setAttribute('aria-label', `${look.name}, ${look.word}${look.held !== null ? `, ${look.held}` : ''}`);
-    cell.title = look.note;
+    const note: string = look.waiting ?? look.note;
+    cell.setAttribute('aria-label', `${look.name}, ${look.word}${look.waiting !== null ? `, ${look.waiting}` : ''}${look.held !== null ? `, ${look.held}` : ''}`);
+    cell.title = note;
     // The record's word, and beside it what the tenancy holds of what the step makes (a-change-is-a-loop, clause 1).
-    cell.append(el('span', 'tdc-step-n', look.n), el('span', 'tdc-step-name', look.name), el('span', 'tdc-step-note', look.note), el('span', 'tdc-step-word', look.word));
+    cell.append(el('span', 'tdc-step-n', look.n), el('span', 'tdc-step-name', look.name), el('span', `tdc-step-note${look.waiting !== null ? ' tdc-step-waiting' : ''}`, note), stepWord_make(look, 'tdc-step-word'));
     if (look.held !== null) cell.append(el('span', 'tdc-step-held', look.held));
     cell.addEventListener('click', (): void => { this.face.hooks.voice.pill(look.name); this.face.view_show('build'); });
     return cell;
@@ -125,11 +181,30 @@ export class TdSections {
       ? this.verifyUnkept_render(cluster)
       : `${cluster.condition === 'GONE' ? 'BEFORE ITS TEARDOWN: ' : ''}${verifyWords_render(cluster.verify.checks)} · ${(cluster.verify.at ?? '').slice(0, 19).replace('T', ' ')}`;
     const running: string = cluster.running == null ? 'nothing' : cluster.running.step ?? 'between steps';
-    glance.append(pairs_make([['ADDRESS', cluster.cluster ?? '?'], ['VERIFY', verify], ['RUNNING', running]]));
+    const pairs: HTMLElement = pairs_make([['ADDRESS', cluster.cluster ?? '?'], ['VERIFY', verify], ['RUNNING', running]]);
+    const runningValue: Element | undefined = pairs.querySelectorAll('.tdc-pair-value')[2];
+    if (runningValue !== undefined) this.glanceRunning_fill(runningValue, cluster);
+    glance.append(pairs);
     glance.append(el('span', 'tdc-section-title tdc-gap', 'IN ITS COMPARTMENT'));
     glance.append(this.resources_make(cluster));
     glance.append(el('p', 'tdc-prose tdc-quiet', 'Nodes per zone and projects come with the cluster in the tree (cluster/).'));
     return glance;
+  }
+
+  /**
+   * RUNNING at a glance, while a task runs: the time in its step, ticking, and what the step waits on when it
+   * said; said as last heard when the cluster was not heard lately.
+   *
+   * @param value - RUNNING's value, which names the step.
+   * @param cluster - The cluster.
+   */
+  private glanceRunning_fill(value: Element, cluster: ClusterSummary): void {
+    const running = cluster.running;
+    if (running === null || running === undefined) return;
+    if (!this.face.inFlightFresh_is(cluster)) { value.append(' · LAST HEARD, NOT LATELY'); return; }
+    if (running.since === null) return;
+    const waiting: string | null = cluster.steps.find((step): boolean => step.name === running.step)?.waiting ?? null;
+    value.append(' · ', elapsed_make(running.since), ...(waiting !== null ? [el('span', 'tdc-glance-waiting', waiting)] : []));
   }
 
   private spec_make(spec: ClusterSpecModel | null | undefined, found: boolean = false): HTMLElement[] {
