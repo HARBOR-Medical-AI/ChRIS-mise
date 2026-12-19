@@ -9,7 +9,7 @@
 import type { ClusterSpec } from '../../cluster/spec.js';
 import { specNodes_build, type SpecNode } from '../../cluster/spec.js';
 import type { ClusterCreateRequest, DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from '../../installer/installer.js';
-import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
+import { jobWait_text, teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { FakeDayTwo } from './dayTwo.js';
 
 /**
@@ -379,8 +379,22 @@ export class FakeCloudBuilder implements CloudBuilder {
     return had;
   }
 
+  /**
+   * A fake Resource Manager job's wait: a tick at a time, saying what it is doing as the real one's does.
+   *
+   * @param kind - The job's kind.
+   * @param ticks - How many ticks it takes.
+   * @param call - The step's call.
+   */
+  private async job_wait(kind: string, ticks: number, call: BuildCall): Promise<void> {
+    for (let tick: number = 0; tick < ticks && !call.signal.aborted; tick++) {
+      call.wait_say?.(jobWait_text(kind, tick === 0 ? 'ACCEPTED' : 'IN_PROGRESS', tick === 0 ? null : `${String(tick)} of ${String(ticks - 1)} destroyed`));
+      await this.world.tick(1, call.signal);
+    }
+  }
+
   async moduleDestroy_run(request: { region: string; stackRef: string; label: string }, call: BuildCall): Promise<string[]> {
-    await this.world.tick(2, call.signal);
+    await this.job_wait('destroy', 2, call);
     const stack = this.world.moduleStacks.get(request.stackRef);
     const gone: string[] = [];
     if (stack?.applied !== null && stack !== undefined) gone.push(`${FAKE_MODULES[stack.module].kinds.length} resources the stack held`);
@@ -553,9 +567,11 @@ export class FakeCloudBuilder implements CloudBuilder {
   async teardown_run(request: TeardownRequest, call: TeardownCall): Promise<string[]> {
     const gone: string[] = [];
     // One tick a step, each kept on the record as the real cloud's are.
-    const step = async (name: TeardownStep, work: () => string | null): Promise<void> => {
+    const step_run = async (name: TeardownStep, work: () => string | null, job: boolean = false): Promise<void> => {
       const went: string | null = await teardownStep_run(call, name, async (): Promise<string | null> => {
-        await this.world.tick(1, call.signal);
+        // The stack's destroy is a Resource Manager job, as long as an apply: it says what it is doing while it runs.
+        if (job) await this.job_wait('destroy', this.world.applyTicks, call);
+        else await this.world.tick(1, call.signal);
         return work();
       });
       if (went === null) return;
@@ -565,26 +581,26 @@ export class FakeCloudBuilder implements CloudBuilder {
     const held = (change: Partial<Record<'instances' | 'loadbalancers' | 'volumes' | 'buckets', number>>): void => {
       this.world.held.set(request.compartmentId, { ...this.world.held.get(request.compartmentId), ...change });
     };
-    await step('workers', (): string | null => this.workerStacks_drop(request));
-    await step('destroy', (): string | null => { held({ instances: 0, loadbalancers: 0, volumes: 0 }); return request.stackRef === undefined ? null : `the stack's resources (${request.stackRef})`; });
-    await step('dns', (): string | null => {
+    await step_run('workers', (): string | null => this.workerStacks_drop(request));
+    await step_run('destroy', (): string | null => { held({ instances: 0, loadbalancers: 0, volumes: 0 }); return request.stackRef === undefined ? null : `the stack's resources (${request.stackRef})`; }, request.stackRef !== undefined);
+    await step_run('dns', (): string | null => {
       if (request.baseDomain === '') return null;
       for (const name of request.zoneRecords ?? []) this.world.records.delete(name);
       return `${String(3 + (request.zoneRecords?.length ?? 0))} DNS records`;
     });
-    await step('image', (): string | null => {
+    await step_run('image', (): string | null => {
       held({ buckets: 0 });
       const images: string[] = [...(request.isoObject !== undefined ? [request.isoObject] : []), ...(request.workerImages ?? []).map((image): string => image.object)];
       return images.length === 0 ? null : images.length === 1 ? `the image ${images[0] ?? ''} and its link` : `the images ${images.join(', ')} and their links`;
     });
-    await step('volumes', (): string | null => request.volumeIds.length === 0 ? null : `${request.volumeIds.length} volumes the cluster made`);
-    await step('stack', (): string | null => {
+    await step_run('volumes', (): string | null => request.volumeIds.length === 0 ? null : `${request.volumeIds.length} volumes the cluster made`);
+    await step_run('stack', (): string | null => {
       if (request.stackRef === undefined) return null;
       this.world.stacks.delete(request.stackRef);
       this.world.stackResources.set(request.stackRef, 0);
       return 'the stack itself';
     });
-    await step('compartment', (): string | null => {
+    await step_run('compartment', (): string | null => {
       if (this.world.compartments.get(request.cluster) !== request.compartmentId) return null;
       this.world.compartments.delete(request.cluster);
       return `the compartment clusters/${request.cluster}`;

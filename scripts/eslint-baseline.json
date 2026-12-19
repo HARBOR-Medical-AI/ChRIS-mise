@@ -35,7 +35,7 @@
     "jsdoc/require-param": 465,
     "jsdoc/require-returns": 327,
     "jsdoc/require-throws": 8,
-    "local/file-overview-sections": 453
+    "local/file-overview-sections": 451
   },
   "apps/porter": {
     "@typescript-eslint/naming-convention": 142,
@@ -268,7 +268,7 @@
     "jsdoc/require-jsdoc": 266,
     "jsdoc/require-param": 30,
     "jsdoc/require-returns": 16,
-    "local/file-overview-sections": 85
+    "local/file-overview-sections": 83
   },
   "packages/orrery": {
     "@typescript-eslint/explicit-function-return-type": 1,
@@ -316,12 +316,12 @@
   },
   "packages/stratus": {
     "@typescript-eslint/explicit-function-return-type": 52,
-    "@typescript-eslint/naming-convention": 462,
+    "@typescript-eslint/naming-convention": 461,
     "@typescript-eslint/no-base-to-string": 5,
     "@typescript-eslint/no-confusing-void-expression": 24,
     "@typescript-eslint/no-dynamic-delete": 2,
     "@typescript-eslint/no-unnecessary-boolean-literal-compare": 4,
-    "@typescript-eslint/no-unnecessary-condition": 136,
+    "@typescript-eslint/no-unnecessary-condition": 131,
     "@typescript-eslint/no-unnecessary-type-assertion": 37,
     "@typescript-eslint/no-unnecessary-type-conversion": 13,
     "@typescript-eslint/no-unsafe-argument": 1,
@@ -337,7 +337,7 @@
     "jsdoc/check-param-names": 62,
     "jsdoc/check-tag-names": 99,
     "jsdoc/require-example": 542,
-    "jsdoc/require-jsdoc": 1479,
+    "jsdoc/require-jsdoc": 1478,
     "jsdoc/require-param": 207,
     "jsdoc/require-returns": 81,
     "jsdoc/require-throws": 1,

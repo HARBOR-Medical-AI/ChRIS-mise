@@ -22,7 +22,7 @@ import type { ClusterSummary } from '@fnndsc/menu';
 
 import { TdBuildRun } from './build.js';
 import type { ControllerHooks, TdReceipt, TdParts } from './hooks.js';
-import type { ControllerView } from './model.js';
+import type { ClusterHeard, ControllerView } from './model.js';
 import { TdTeardown } from './teardown.js';
 import type { ReadHold } from '../takeover/tier.js';
 
@@ -47,8 +47,8 @@ export interface TdFace {
   current: string;
   /** Whether the line on the lane follows this cluster's task (its build, its teardown, or a wait on either). */
   readonly following_is: (name: string) => boolean;
-  /** Whether a cluster's step in flight may breathe: its task is followed from here, or the cluster was heard lately. */
-  readonly inFlightFresh_is: (cluster: ClusterSummary) => boolean;
+  /** When a cluster was last heard, and whether its task is followed from here: what its activities go stale by. */
+  readonly heard_get: (cluster: ClusterSummary) => ClusterHeard;
   /** The screen's header_draw. */
   readonly header_draw: () => void;
   /** How a control that sends these lines is drawn in a READ session (asks, held, or null), by the first line that would act. */
@@ -71,8 +71,6 @@ export interface TdFace {
   readonly runRefusal_get: (cluster: ClusterSummary) => string | null;
   /** The screen's screen_draw. */
   readonly screen_draw: () => void;
-  /** The screen's sinceClock_text. */
-  readonly sinceClock_text: (since: string | null) => string;
   /** The last SPEND's answer, with when: a read whose answer stands in the panel, not only in the log. */
   readonly spent: TdReceipt | null;
   /** The lines of the build or plan running, for BUILD's log. */

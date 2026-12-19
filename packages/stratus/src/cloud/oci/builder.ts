@@ -23,7 +23,7 @@
 import { createHash } from 'node:crypto';
 import { jobLogLine_keep } from './jobLog.js';
 import type { ClusterSpec } from '../../cluster/spec.js';
-import { teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
+import { jobWait_text, teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { filesModule_digest, filesModule_zip, filesVariables_build, mountVariables_build } from './modules/files.js';
 import { netModule_digest, netModule_zip, netVariables_build } from './modules/net.js';
 import { moduleInputs_raise, VM_SHAPE, vmDataVariables_build, vmMachineVariables_build, vmModule_digest, vmModule_zip } from './modules/vm.js';
@@ -216,6 +216,14 @@ export const TAG_NAMESPACE: string = 'openshift-tags';
 /** The compartment every built cluster's own compartment sits in, under the tenancy root. */
 export const CLUSTERS_COMPARTMENT: string = 'clusters';
 
+/** How far a job's log has been passed on: how many lines, and the last one kept. */
+interface LogFollowed {
+  /** How many of the log's lines were read. */
+  readonly shown: number;
+  /** The last line passed on, or null before any. */
+  readonly last: string | null;
+}
+
 /** OCI's build half, over Resource Manager. */
 export class OciBuilder implements CloudBuilder {
   readonly id: string = 'oci';
@@ -245,7 +253,7 @@ export class OciBuilder implements CloudBuilder {
   async job_run(rm: RmApi, stackId: string, operation: RmOperation, name: string, call: BuildCall): Promise<RmJobRecord> {
     let job: RmJobRecord = await rm.job_create(stackId, operation, name);
     call.log(`Resource Manager ${operation.kind} job ${job.id}`);
-    let shown: number = 0;
+    let followed: LogFollowed = { shown: 0, last: null };
     let cancelAsked: boolean = false;
     for (;;) {
       if (call.signal.aborted && !cancelAsked) {
@@ -254,8 +262,10 @@ export class OciBuilder implements CloudBuilder {
         await rm.job_cancel(job.id);
       }
       job = await rm.job_get(job.id);
-      shown = await this.log_follow(rm, job.id, shown, call);
+      followed = await this.log_follow(rm, job.id, followed, call);
       if (JOB_OVER.includes(job.state)) break;
+      // Between log lines, what the job is doing now: a destroy that logs nothing for minutes still says it runs.
+      call.wait_say?.(jobWait_text(operation.kind, job.state, followed.last));
       await poll_wait(this.options.pollMs ?? 10_000, call.signal);
     }
     if (job.state !== 'SUCCEEDED') throw new Error(`Resource Manager ${operation.kind} job ${job.id}: ${job.state}${job.failure !== undefined ? `: ${job.failure}` : ''}`);
@@ -270,23 +280,24 @@ export class OciBuilder implements CloudBuilder {
    *
    * @param rm - Resource Manager.
    * @param jobId - The job.
-   * @param shown - How many lines were passed on already.
+   * @param followed - How many lines were passed on already, and the last one kept.
    * @param call - The step's log.
-   * @returns How many lines have been passed on now.
+   * @returns How many lines have been passed on now, and the last one kept.
    */
-  private async log_follow(rm: RmApi, jobId: string, shown: number, call: BuildCall): Promise<number> {
+  private async log_follow(rm: RmApi, jobId: string, followed: LogFollowed, call: BuildCall): Promise<LogFollowed> {
     let lines: string[];
     try {
       lines = await rm.jobLog_read(jobId);
     } catch {
-      return shown;
+      return followed;
     }
-    for (const line of lines.slice(shown)) {
+    let last: string | null = followed.last;
+    for (const line of lines.slice(followed.shown)) {
       // What every Terraform run says (its set-up, each resource refreshed) is left in Resource Manager; what this job does is passed on.
       const kept: string | null = jobLogLine_keep(line);
-      if (kept !== null) call.log(kept);
+      if (kept !== null) { call.log(kept); last = kept; }
     }
-    return Math.max(shown, lines.length);
+    return { shown: Math.max(followed.shown, lines.length), last };
   }
 
   /**

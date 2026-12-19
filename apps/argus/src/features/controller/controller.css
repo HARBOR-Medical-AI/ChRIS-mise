@@ -109,37 +109,20 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 .tdc-step-held { font-size: 0.5rem; letter-spacing: 0.08em; opacity: 0.85; }
 .tdc-step.tdc-step-unheld { border-color: var(--tdc-destroy); box-shadow: inset 0 0 0 2px var(--tdc-destroy); }
 .tdc-step.tdc-step-done { background: color-mix(in srgb, var(--harvestgold) 85%, transparent); border-color: var(--harvestgold); color: #000; }
-.tdc-step.tdc-step-running { background: var(--butter); border-color: var(--butter); color: #000; }
 .tdc-step.tdc-step-asking { background: var(--tdc-bill); border-color: var(--tdc-bill); color: #000; }
 .tdc-step.tdc-step-failed { background: var(--tdc-destroy); border-color: var(--tdc-destroy); color: #000; }
 .tdc-step.tdc-step-expired { border-color: var(--tdc-bill); color: var(--tdc-bill); }
 .tdc-step.tdc-step-unknown { border-color: color-mix(in srgb, var(--orange) 60%, transparent); color: var(--honey); }
 .tdc-step.tdc-step-next { border-color: var(--harvestgold); color: var(--honey); }
 .tdc-step.tdc-step-billfrom { box-shadow: -0.3rem 0 0 var(--tdc-bill); }
-/* A step in flight breathes: it keeps its orange outline and ink, and its fill swings from black to a tint of that
-   orange and back, about 1.8 s a breath, so an hour's wait reads as alive across a room without looking done. No
-   keyframe of the theme swings a fill alone under a steady outline (lcars-breath swings brightness, grip-breathe
-   opacity); BUILD's pill, a flat block, breathes with lcars-breath itself. */
-@keyframes tdc-step-breathe {
-  from { background: #000; border-color: var(--october-sunset); color: var(--orange); }
-  to { background: color-mix(in srgb, var(--october-sunset) 38%, #000); border-color: var(--october-sunset); color: var(--orange); }
-}
-.tdc-step.tdc-step-running.tdc-step-pulse, .tdc-strip-step.tdc-step-running.tdc-step-pulse { animation: tdc-step-breathe 0.9s ease-in-out infinite alternate; }
-.tdc-pill-running.tdc-pill-pulse { animation: lcars-breath 0.9s ease-in-out infinite alternate; }
-.tdc-pill-running:hover { animation: none; }
-.tdc-elapsed { font-variant-numeric: tabular-nums; }
-.tdc-step-waiting { font-weight: 700; }
-.tdc-glance-waiting { display: block; font-size: 0.8em; opacity: 0.85; }
-/* Motion is a preference: the step in flight stands still in RUNNING's fill; its word and clock still say it runs. */
-@media (prefers-reduced-motion: reduce) {
-  .tdc-step.tdc-step-running.tdc-step-pulse, .tdc-strip-step.tdc-step-running.tdc-step-pulse, .tdc-pill-running.tdc-pill-pulse { animation: none; }
-}
+/* A step in flight is the activity mark's to draw (lcars/alive.css): it breathes, its clock ticks, its wait stands in
+   place of its note. The strip has room for the name and the word only; its wait is in the row's title. */
+.tdc-col-strip .alive-detail { display: none; }
 .tdc-billing-line { font-size: 0.72rem; letter-spacing: 0.08em; color: var(--tdc-bill); border-left: 0.3rem solid var(--tdc-bill); padding-left: 0.5rem; }
 .tdc-col-strip { gap: 0.3rem; }
 .tdc-strip-step { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; border-radius: 0.9rem; border: 2px solid var(--october-sunset); color: var(--orange); padding: 0.2rem 0.7rem; font-size: 0.85rem; }
 .tdc-strip-word { font-size: 0.62rem; letter-spacing: 0.1em; }
 .tdc-strip-step.tdc-step-done { background: color-mix(in srgb, var(--harvestgold) 85%, transparent); border-color: var(--harvestgold); color: #000; }
-.tdc-strip-step.tdc-step-running { background: var(--butter); border-color: var(--butter); color: #000; }
 .tdc-strip-step.tdc-step-asking { background: var(--tdc-bill); border-color: var(--tdc-bill); color: #000; }
 .tdc-strip-step.tdc-step-failed { background: var(--tdc-destroy); border-color: var(--tdc-destroy); color: #000; }
 .tdc-strip-step.tdc-step-next { border-color: var(--harvestgold); color: var(--honey); }
@@ -185,7 +168,8 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 
 /* TEARDOWN */
 .tdc-teardown-rows { display: grid; grid-template-columns: 1.2rem 13rem minmax(0, 1fr); gap: 0.45rem 0.6rem; font-size: 0.9rem; }
-/* the teardown's steps: the build strip's blocks, one a removal, red while it stands, lit while it goes, gold once gone */
+/* the teardown's steps: the build strip's blocks, one a removal, red while it stands, breathing red while it goes
+   (the activity mark, its hue the destroy red), gold once gone */
 .tdc-teardown-strip { display: flex; flex-direction: column; gap: 0.35rem; }
 .tdc-teardown-step { display: grid; grid-template-columns: 13rem minmax(0, 1fr) auto; align-items: baseline; }
 .tdc-teardown-step .tdc-teardown-how { color: inherit; opacity: 0.85; }

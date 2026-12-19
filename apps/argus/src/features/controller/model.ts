@@ -9,9 +9,22 @@
  * redraws fit and cost from what `cluster size` read once: presentation only,
  * the engine checks again when COMMIT sends `cluster new`.
  *
+ * Key components:
+ * - `stepLooks_build`, `teardownLooks_build`: each step as drawn, its activity for the activity mark.
+ * - `TEARDOWN_WORDS`: the seat's words for each teardown step the kernel runs.
+ * - `sizeFit_compute`, `sizeCost_compute`, `newLine_build`: SIZE's fit, cost and line.
+ * - `LINES`: the lines each control sends.
+ *
+ * Typical usage:
+ * ```ts
+ * const looks: StepLook[] = stepLooks_build(cluster, { heardAt: aliveHeard_get(cluster.name), followed: false });
+ * ```
+ *
+ * Dependencies: `@fnndsc/menu`'s cluster models and activity contract.
+ *
  * @module
  */
-import { CLUSTER_NAME, HOST_NAME, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
+import { ACTIVITY_IDLE, ACTIVITY_ORPHAN_REASON, ACTIVITY_ORPHAN_WORD, ACTIVITY_WORDS, CLUSTER_NAME, CLUSTER_TEARDOWN_STEPS, HOST_NAME, wallClock_text, type Activity, type ActivitySaid, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
 
 /** The views the gutter offers, in its order. */
 export type ControllerView = 'overview' | 'size' | 'build' | 'cluster' | 'chris' | 'teardown';
@@ -121,43 +134,39 @@ export interface StepLook {
   name: string;
   /** The word under it. */
   word: string;
-  /** How it is drawn. */
+  /** How it is drawn when it is not under way (a step under way is drawn by its activity alone). */
   tone: 'done' | 'running' | 'failed' | 'asking' | 'next' | 'later' | 'unknown' | 'expired';
   /** What it rests on, in a line. */
   note: string;
   /** Whether billing starts at it: the line is drawn before it. */
   billFrom: boolean;
-  /** What the tenancy holds of what it makes, as the compartment was counted (`HOLDS 3 INSTANCES`, `HOLDS NONE`); null for a step that makes nothing in the cloud, or when the compartment was not counted. */
+  /** What the tenancy holds of what it makes, as the compartment was counted (`LIVE: 3 INSTANCES`, `NONE LIVE`); null for a step that makes nothing in the cloud, or when the compartment was not counted. */
   held: string | null;
   /** Whether the record says done and the tenancy holds none of what it makes. */
   unheld: boolean;
-  /** When the step in flight started, for its ticking clock; null for a step not in flight. */
-  since: string | null;
-  /** What the step in flight waits on, as it last said; null when it said nothing or is not in flight. */
-  waiting: string | null;
-  /** Whether the step is drawn in flight (breathing): its task runs it, and that was heard lately. */
-  pulse: boolean;
+  /** The step as work: running (its clock from when it started, what it waits on), done, failed or not started; the activity mark draws it. */
+  activity: Activity;
+  /** The cluster's name, what the step is heard by. */
+  cluster: string;
 }
 
 /**
- * How long a step has been in flight, as its clock reads: `0:42`, `3:12`, `1:02:05`.
- *
- * @param ms - The time in flight, in milliseconds; a negative time (a clock behind the daemon's) reads as none.
- * @returns The text.
+ * When a cluster was last heard, and whether its task is followed from here: what an activity needs to go stale, or not.
  *
  * @example
  * ```ts
- * elapsed_text(192_000); // '3:12'
- * elapsed_text(3_725_000); // '1:02:05'
+ * const heard: ClusterHeard = { heardAt: aliveHeard_get(cluster.name), followed: true };
  * ```
  */
-export function elapsed_text(ms: number): string {
-  const seconds: number = Math.max(0, Math.floor(ms / 1000));
-  const digits_pad = (value: number): string => String(value).padStart(2, '0');
-  const hours: number = Math.floor(seconds / 3600);
-  const minutes: number = Math.floor((seconds % 3600) / 60);
-  return hours > 0 ? `${String(hours)}:${digits_pad(minutes)}:${digits_pad(seconds % 60)}` : `${String(minutes)}:${digits_pad(seconds % 60)}`;
+export interface ClusterHeard {
+  /** When the cluster was last heard (a read or an event), epoch milliseconds. */
+  readonly heardAt: number;
+  /** Whether its task is followed from here. */
+  readonly followed: boolean;
 }
+
+/** Heard as followed: what is drawn never goes stale (a pure read of the model). */
+export const HEARD_FOLLOWED: ClusterHeard = Object.freeze({ heardAt: 0, followed: true });
 
 /**
  * Whether a step is in flight: the record says it runs, and the cluster's build task, alive when read, names it.
@@ -199,32 +208,44 @@ export function stepHeld_derive(name: string, resources: Readonly<Record<string,
   return held.length === 0 ? 'NONE LIVE' : `LIVE: ${held.join(' · ')}`;
 }
 
+/** The activity state each step tone is, when it is not under way. */
+const TONE_ACTIVITY: Readonly<Record<StepLook['tone'], ActivitySaid>> = Object.freeze({
+  done: 'done', running: 'running', failed: 'failed', asking: 'idle', next: 'idle', later: 'idle', unknown: 'idle', expired: 'idle',
+});
+
 /**
  * Each step, as the grid and the strip draw it. A step is drawn RUNNING only
  * while the build's task runs it; one the record says runs and no task does
- * (the task died, or was stopped, mid-step) says so instead.
+ * (the task died, or was stopped, mid-step) says NOTHING IS RUNNING IT
+ * instead. Whether it was heard lately is the activity's to say, not the step's.
  *
  * @param cluster - The cluster.
- * @param fresh - Whether the cluster was heard lately (or its task is followed): a step in flight not heard lately reads LAST HEARD RUNNING.
+ * @param heard - When the cluster was last heard, and whether its task is followed.
  * @returns The steps in build order.
  *
  * @example
  * ```ts
- * stepLooks_build(cluster, true).find((look: StepLook): boolean => look.pulse)?.name; // 'hosts'
+ * stepLooks_build(cluster).find((look: StepLook): boolean => look.activity.state === 'running')?.name; // 'hosts'
  * ```
  */
-export function stepLooks_build(cluster: ClusterSummary, fresh: boolean = true): StepLook[] {
+export function stepLooks_build(cluster: ClusterSummary, heard: ClusterHeard = HEARD_FOLLOWED): StepLook[] {
   return cluster.steps.map((step, index: number): StepLook => {
     const name: string = step.name ?? step.folder.replace(/^\d+-/, '');
     const held: string | null = stepHeld_derive(name, cluster.resources);
-    const base: StepLook = {
-      n: String(index + 1).padStart(2, '0'), name, word: '', tone: 'later', note: noteShort_format(step.evidence ?? ''),
-      billFrom: name === cluster.billingStep, held, unheld: false, since: null, waiting: null, pulse: false,
+    const [word, tone] = stepWord_derive(cluster, step, name);
+    const orphan: boolean = word === ACTIVITY_ORPHAN_WORD;
+    const running: boolean = tone === 'running';
+    // In flight: its clock from when it started, and what it waits on, as it last said. A step done reads DONE alone.
+    const activity: Activity = {
+      ...ACTIVITY_IDLE, what: name, heardAt: heard.heardAt, followed: heard.followed,
+      state: orphan ? 'failed' : TONE_ACTIVITY[tone], reason: orphan ? ACTIVITY_ORPHAN_REASON : null,
+      since: running ? step.started ?? cluster.running?.since ?? null : null,
+      waiting: running ? step.waiting ?? null : null,
     };
-    const [word, tone] = stepWord_derive(cluster, step, name, fresh);
-    const look: StepLook = { ...base, word, tone, unheld: tone === 'done' && held === 'NONE LIVE' };
-    // In flight: its clock from when it started, and what it waits on, as it last said.
-    return tone === 'running' ? { ...look, since: step.started ?? cluster.running?.since ?? null, waiting: step.waiting ?? null, pulse: true } : look;
+    return {
+      n: String(index + 1).padStart(2, '0'), name, word, tone, note: noteShort_format(step.evidence ?? ''),
+      billFrom: name === cluster.billingStep, held, unheld: tone === 'done' && held === 'NONE LIVE', activity, cluster: cluster.name,
+    };
   });
 }
 
@@ -234,91 +255,117 @@ export function stepLooks_build(cluster: ClusterSummary, fresh: boolean = true):
  * @param cluster - The cluster.
  * @param step - The step as the cluster carries it.
  * @param name - Its name.
- * @param fresh - Whether the cluster was heard lately (or its task is followed).
  * @returns The word and the tone.
  */
-function stepWord_derive(cluster: ClusterSummary, step: ClusterSummary['steps'][number], name: string, fresh: boolean): [string, StepLook['tone']] {
+function stepWord_derive(cluster: ClusterSummary, step: ClusterSummary['steps'][number], name: string): [string, StepLook['tone']] {
   // Torn down whole, what a step made is gone: it was done, it does not stand.
   if (step.state === 'done') return cluster.condition === 'GONE' ? ['WAS DONE · GONE', 'later'] : ['DONE', 'done'];
-  // Not heard lately and not followed: what was read is said as such, never drawn as running now; no task, never RUNNING.
-  if (step.state === 'running') return !stepInFlight_is(cluster, name) ? ['NO TASK RUNNING', 'unknown'] : fresh ? ['RUNNING', 'running'] : ['LAST HEARD RUNNING', 'unknown'];
+  // No task, never RUNNING: the record is said as what it is.
+  if (step.state === 'running') return stepInFlight_is(cluster, name) ? [ACTIVITY_WORDS.running, 'running'] : [ACTIVITY_ORPHAN_WORD, 'unknown'];
   const kept: Readonly<Record<string, [string, StepLook['tone']]>> = { failed: ['FAILED', 'failed'], expired: ['EXPIRED', 'expired'], unknown: ['UNKNOWN', 'unknown'] };
   if (Object.hasOwn(kept, step.state)) return kept[step.state] as [string, StepLook['tone']];
   if (name === cluster.next) return cluster.asking !== null && cluster.asking !== undefined ? ['ASKING', 'asking'] : ['NEXT', 'next'];
   return ['NOT DONE', 'later'];
 }
 
-/** One teardown step as the TEARDOWN seat draws it: a block that reads STANDS until it goes, GONE once it has. */
+/** One teardown step as the TEARDOWN seat draws it: a row that reads EXISTS (or NOT COUNTED) until it goes, REMOVING while it does, GONE once it has. */
 export interface TeardownLook {
-  /** The kernel's name for it (`destroy`, `dns`, …), in the order they run. */
+  /** The kernel's name for it (`mount`, `destroy`, …), in the order they run. */
   name: string;
   /** What goes, in the seat's words. */
   what: string;
   /** How it goes. */
   how: string;
-  /** The word on the block. */
+  /** The word on the row. */
   word: string;
   tone: 'stands' | 'going' | 'gone' | 'skipped' | 'failed';
-  /** When it ended, `HH:MM`, or null. */
-  at: string | null;
   /** What went, or why it failed, when the kernel said. */
   note: string | null;
+  /** The step as work: removing (its clock from when it started, what it waits on), gone, failed or standing; the activity mark draws it. */
+  activity: Activity;
 }
 
-/** The teardown's removals, in the order the kernel takes them, with the seat's words for each. */
-export const TEARDOWN_WHAT: ReadonlyArray<[string, string, string]> = [
-  ['destroy', 'the stack\'s resources', 'a destroy job on the cluster\'s Resource Manager stack'],
-  ['dns', 'the DNS records', 'api, api-int and *.apps in the zone'],
-  ['image', 'the image and its link', 'the discovery ISO and its pre-authenticated request'],
-  ['volumes', 'the cluster\'s volumes', 'the block volumes the CSI driver made for its claims, found through the cluster, and any left in the compartment with the attribution tag'],
-  ['stack', 'the stack itself', 'it carries the tag; if left, the cluster would show up as found again'],
-  ['compartment', 'its compartment and the image bucket', 'only if stratus created them (clusters/<name>); a compartment created elsewhere stays and loses the tag'],
-  ['installer', 'the installer\'s records', 'the cluster and the infra-env at Red Hat'],
-];
-
-/** The teardown block's word and tone for each active or finished step state. */
-const TEARDOWN_STEP_STATES: Readonly<Record<string, { /** The step's word. */ readonly word: string; /** The step's tone. */ readonly tone: TeardownLook['tone'] }>> = Object.freeze({
-  running: { word: 'GOING', tone: 'going' },
-  done: { word: 'GONE', tone: 'gone' },
-  skipped: { word: 'NOTHING', tone: 'skipped' },
+/** The seat's words for each teardown step the kernel runs, by its name: what goes, and how. */
+export const TEARDOWN_WORDS: Readonly<Record<string, readonly [string, string]>> = Object.freeze({
+  mount: ['the file store\'s mount', 'a destroy job on the mount stack, which stands in the cluster\'s subnet'],
+  workers: ['the day-2 workers', 'a destroy job on each day-2 workers\' stack, and their machines'],
+  destroy: ['the stack\'s resources', 'a destroy job on the cluster\'s Resource Manager stack'],
+  dns: ['the DNS records', 'api, api-int and *.apps in the zone'],
+  image: ['the image and its link', 'the discovery ISO and its pre-authenticated request'],
+  volumes: ['the cluster\'s volumes', 'the block volumes the CSI driver made for its claims, found through the cluster, and any left in the compartment with the attribution tag'],
+  stack: ['the stack itself', 'it carries the tag; if left, the cluster would show up as found again'],
+  compartment: ['its compartment and the image bucket', 'only if stratus created them (clusters/<name>); a compartment created elsewhere stays and loses the tag'],
+  installer: ['the installer\'s records', 'the cluster and the infra-env at Red Hat'],
+  files: ['the file system', 'kept, with its data, unless you tear down with --all'],
 });
 
 /**
- * Derives one teardown removal's block before the removal has started.
+ * The seat's words for a teardown step: its own, or a plain fallback for a step this screen has no words for.
+ *
+ * @param name - The kernel's name for the step.
+ * @returns What goes, and how.
+ *
+ * @example
+ * ```ts
+ * teardownWords_get('mount')[0]; // 'the file store\'s mount'
+ * ```
+ */
+export function teardownWords_get(name: string): readonly [string, string] {
+  return Object.hasOwn(TEARDOWN_WORDS, name) ? TEARDOWN_WORDS[name] as readonly [string, string] : [`the ${name} step`, 'a step stratus runs'];
+}
+
+/** The teardown row's word, tone and activity state for each active or finished step state. */
+const TEARDOWN_STEP_STATES: Readonly<Record<string, { /** The step's word. */ readonly word: string; /** The step's tone. */ readonly tone: TeardownLook['tone']; /** Its activity state. */ readonly state: ActivitySaid }>> = Object.freeze({
+  running: { word: 'REMOVING', tone: 'going', state: 'running' },
+  done: { word: 'GONE', tone: 'gone', state: 'done' },
+  skipped: { word: 'NOTHING', tone: 'skipped', state: 'done' },
+});
+
+/**
+ * The word a teardown step reads before it has started.
  *
  * @param cluster - The cluster.
- * @param entry - The removal's name, what goes, and how.
- * @param note - Any note kept on the step.
- * @returns The standing teardown look.
+ * @param name - The step.
+ * @returns `EXISTS · READ 14:22 UTC`, `NOT COUNTED · NOT READ`, or `NOT COUNTED · CHECKED WHEN TEARDOWN RUNS`.
  */
-function teardownStanding_derive(cluster: ClusterSummary, entry: readonly [string, string, string], note: string | null): TeardownLook {
-  const [name, what, how] = entry;
+function teardownStanding_word(cluster: ClusterSummary, name: string): string {
   // Standing, as the compartment was last counted: said with when, so the word is a read, not a default.
   // What the compartment's count reads (its machines, balancers, volumes in the stack; the compartment itself) is said
   // with when; the rest (the claims' volumes, the DNS records, the image) is counted only when the line runs.
   const counted: boolean = name === 'destroy' || name === 'compartment' || name === 'stack';
   // What no count read is never said to stand: it is NOT COUNTED, and the line counts it as it runs (clause 1b).
-  if (!counted) return { name, what, how, word: 'NOT COUNTED', tone: 'stands', at: 'CHECKED WHEN TEARDOWN RUNS', note };
+  if (!counted) return 'NOT COUNTED · CHECKED WHEN TEARDOWN RUNS';
   const readAt: string | null | undefined = cluster.resourcesAt;
-  return { name, what, how, word: readAt != null ? 'EXISTS' : 'NOT COUNTED', tone: 'stands', at: readAt != null ? `READ ${readAt.slice(11, 16)}` : 'NOT READ', note };
+  return readAt != null ? `EXISTS · READ ${wallClock_text(readAt)}` : 'NOT COUNTED · NOT READ';
 }
 
 /**
- * Each teardown step as the seat draws it: from the kernel's record once a teardown has started, STANDS before.
+ * Each teardown step as the seat draws it, every step the kernel runs, in its
+ * order: the kernel's record once a teardown has started (its steps as they
+ * stand, whatever their names), the contract's list before.
  *
  * @param cluster - The cluster.
+ * @param heard - When the cluster was last heard, and whether its teardown is followed.
  * @returns The steps in the order they run.
+ *
+ * @example
+ * ```ts
+ * teardownLooks_build(cluster).map((look: TeardownLook): string => look.name); // ['mount', 'workers', 'destroy', …, 'files']
+ * ```
  */
-export function teardownLooks_build(cluster: ClusterSummary): TeardownLook[] {
-  const kept = new Map((cluster.teardown?.steps ?? []).map((step) => [step.name, step]));
-  return TEARDOWN_WHAT.map((entry: readonly [string, string, string]): TeardownLook => {
-    const [name, what, how] = entry;
-    const step = kept.get(name);
-    const note: string | null = step?.note ?? null;
-    if (step === undefined || step.state === 'not done') return teardownStanding_derive(cluster, entry, note);
-    const at: string | null = step.ended?.slice(11, 16) ?? null;
+export function teardownLooks_build(cluster: ClusterSummary, heard: ClusterHeard = HEARD_FOLLOWED): TeardownLook[] {
+  const steps = cluster.teardown?.steps ?? CLUSTER_TEARDOWN_STEPS.map((name: string) => ({ name, state: 'not done', started: null, ended: null, note: null, waiting: null }));
+  return steps.map((step): TeardownLook => {
+    const [what, how] = teardownWords_get(step.name);
+    const base: Activity = { ...ACTIVITY_IDLE, what: step.name, heardAt: heard.heardAt, followed: heard.followed };
+    if (step.state === 'not done') return { name: step.name, what, how, word: teardownStanding_word(cluster, step.name), tone: 'stands', note: step.note, activity: base };
     const mapped = Object.hasOwn(TEARDOWN_STEP_STATES, step.state) ? TEARDOWN_STEP_STATES[step.state] : undefined;
-    return { name, what, how, word: mapped?.word ?? 'FAILED', tone: mapped?.tone ?? 'failed', at, note };
+    const state: ActivitySaid = mapped?.state ?? 'failed';
+    const activity: Activity = {
+      ...base, state, since: step.started, endedAt: state === 'running' ? null : step.ended,
+      waiting: state === 'running' ? step.waiting ?? null : null, reason: state === 'failed' ? step.note : null,
+    };
+    return { name: step.name, what, how, word: mapped?.word ?? 'FAILED', tone: mapped?.tone ?? 'failed', note: step.note, activity };
   });
 }
 

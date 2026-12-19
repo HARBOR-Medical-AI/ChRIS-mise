@@ -169,20 +169,37 @@ export function teardownRun_make(store: ClusterStore, builder: CloudBuilder, ins
     // first step not done, and the state is shown each time.
     store.record_update(name, (current: ClusterRecord): void => { current.teardown = { started: current.teardown?.started ?? now(), steps: { ...(current.teardown?.steps ?? {}) } }; delete current.teardownRefused; });
     shown();
-    const step = (stepName: TeardownStep, state: TeardownStepState, note?: string): void => {
-      store.record_update(name, (current: ClusterRecord): void => {
-        const steps: Record<string, TeardownStepRecord> = current.teardown?.steps ?? {};
+    // The step under way, for what it says it waits on.
+    let under: TeardownStep | null = null;
+    const step_mark = (stepName: TeardownStep, state: TeardownStepState, note?: string): void => {
+      under = state === 'running' ? stepName : null;
+      store.record_update(name, (record: ClusterRecord): void => {
+        const steps: Record<string, TeardownStepRecord> = record.teardown?.steps ?? {};
         const was: TeardownStepRecord | undefined = steps[stepName];
         // A step an earlier pass finished and kept keeps that pass's time and words; the pass over it is only logged.
         // One the earlier pass did without keeping it (an empty stack, read before steps were kept) lands now.
         if (note === EARLIER_PASS && was?.state === 'done') return;
-        steps[stepName] = { ...(was ?? {}), state, ...(state === 'running' ? { started: now() } : { ended: now() }), ...(note !== undefined ? { note } : {}) };
-        current.teardown = { started: current.teardown?.started ?? now(), steps };
+        // A step begun or ended says nothing of what it waited on before.
+        const kept: TeardownStepRecord = was === undefined ? { state } : { ...was };
+        delete kept.waiting;
+        steps[stepName] = { ...kept, state, ...(state === 'running' ? { started: now() } : { ended: now() }), ...(note !== undefined ? { note } : {}) };
+        record.teardown = { started: record.teardown?.started ?? now(), steps };
       });
       if (state !== 'running') context.log_write(`${stepName}: ${state}${note !== undefined ? ` (${note})` : ''}`);
       shown();
     };
-    const call: TeardownCall = { ...jobCall_make(context), step, done };
+    // What the step under way waits on (a Resource Manager job's state and last log line): kept on its record, shown when it changes.
+    const wait_say = (text: string): void => {
+      const stepName: TeardownStep | null = under;
+      if (stepName === null || store.record_read(name)?.teardown?.steps[stepName]?.waiting === text) return;
+      store.record_update(name, (record: ClusterRecord): void => {
+        const was: TeardownStepRecord | undefined = record.teardown?.steps[stepName];
+        if (record.teardown === undefined || was?.state !== 'running') return;
+        record.teardown.steps[stepName] = { ...was, waiting: text };
+      });
+      shown();
+    };
+    const call: TeardownCall = { ...jobCall_make(context), step: step_mark, done, wait_say };
     const mount: string | null = await teardownStep_run(call, 'mount', (): Promise<string | null> => mountStack_drop(store, builder, name, call));
     const gone: string[] = mount === null ? [] : [mount];
     // The day-2 workers' stacks and images, as `workers.json` keeps them; the cloud finds by its tag any it lost.

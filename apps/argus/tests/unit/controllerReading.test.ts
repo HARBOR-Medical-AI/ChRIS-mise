@@ -9,11 +9,12 @@
  * size` and a family's re-read on SIZE, and the VM controller's READING THE
  * TENANCY.
  */
-import { describe, it, expect } from '@jest/globals';
-import type { ClusterSizeModel, ClusterSpecModel, ClusterSummary } from '@fnndsc/menu';
+import { describe, it, expect, jest } from '@jest/globals';
+import { ACTIVITY_STALE_MS, CLUSTER_TEARDOWN_STEPS, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
 import type { ControllerHooks } from '../../src/features/controller/hooks.js';
 import { readingSaid_derive } from '../../src/features/controller/model.js';
 import { TdController } from '../../src/features/controller/screen.js';
+import { aliveClock } from '../../src/lcars/alive.js';
 import { readingNote_make } from '../../src/features/takeover/sections.js';
 import { readingTransient_make } from '../../src/features/vm/machines.js';
 
@@ -201,5 +202,79 @@ describe('the TD controller while it reads', () => {
     expect(body.querySelector('.tdc-note-refused')).toBeNull();
     expect(body.querySelectorAll('.tdc-zone').length).toBe(1);
     controller.dispose(); controller.root.remove();
+  });
+});
+
+describe('a followed teardown that ends', () => {
+  const teardown = (states: Record<string, string>, since: string): NonNullable<ClusterSummary['teardown']> => ({
+    started: since,
+    steps: CLUSTER_TEARDOWN_STEPS.map((name: string) => ({ name, state: states[name] ?? 'not done', started: states[name] === undefined ? null : since, ended: states[name] === 'done' ? new Date().toISOString() : null, note: null, waiting: states[name] === 'running' ? 'Resource Manager destroy job in progress' : null })),
+  });
+  const rows = (root: HTMLElement): string[] => [...root.querySelectorAll<HTMLElement>('.tdc-teardown-step')].map((row: HTMLElement): string => `${row.dataset['alive'] ?? ''}:${row.querySelector('.alive-word')?.textContent ?? ''}`);
+  const hooks_make = (run: Gate<boolean>[], counts: { stops: number; reads: number }): ControllerHooks => ({
+    run: (): Promise<boolean> => { const one: Gate<boolean> = gate_make<boolean>(); run.push(one); return one.promise; },
+    refresh: async (): Promise<void> => { counts.reads++; },
+    size_read: async (): Promise<null> => null,
+    stop: (): void => { counts.stops++; run.at(-1)?.open(true); },
+    leave: (): void => undefined,
+    manage_is: (): boolean | null => true,
+    elevate_ask: null,
+    voice: { pill: (): void => undefined, cue: (): void => undefined },
+  });
+
+  it('is drawn GONE within seconds when its line never comes back: the follow is stopped, the clusters read again, nothing reloaded', async () => {
+    // The page clock is one for the page: stopped with nothing on it, so it starts again on the fake timers.
+    document.body.replaceChildren();
+    aliveClock.clock_tick();
+    jest.useFakeTimers({ now: Date.parse('2026-12-19T03:23:00Z') });
+    const run: Gate<boolean>[] = [];
+    const counts = { stops: 0, reads: 0 };
+    const controller: TdController = new TdController(hooks_make(run, counts));
+    document.body.append(controller.root);
+    const since: string = new Date().toISOString();
+    const tearing: ClusterSummary = { ...cluster_make('blt'), condition: 'TEARING DOWN', protected: false, running: { job: 'blt-teardown', step: 'destroy', since }, teardown: teardown({ mount: 'done', workers: 'done', destroy: 'running' }, since) };
+    controller.clusters_take([tearing]);
+    controller.cluster_choose('blt');
+    controller.view_show('teardown');
+    void controller.line_send('wait blt-teardown');
+    controller.cluster_take(tearing);
+    const body: HTMLElement = controller.root.querySelector('.tdc-body') as HTMLElement;
+    expect(rows(body).slice(0, 3)).toEqual(['done:GONE', 'done:GONE', 'running:REMOVING']);
+    await jest.advanceTimersByTimeAsync(1000);
+    // The task ends: the record says GONE, every step done, and the line that follows it never comes back.
+    const steps: Record<string, string> = Object.fromEntries(CLUSTER_TEARDOWN_STEPS.map((name: string): [string, string] => [name, 'done']));
+    controller.cluster_take({ ...cluster_make('blt'), condition: 'GONE', gone: new Date().toISOString(), protected: false, running: null, teardown: teardown(steps, since) });
+    expect(rows(body).every((row: string): boolean => row === 'done:GONE')).toBe(true);
+    expect(body.querySelector('.tdc-running')).toBeNull();
+    // Within a few seconds the follow is stopped, the line returns, and the clusters are read again.
+    await jest.advanceTimersByTimeAsync(6000);
+    expect(counts.stops).toBe(1);
+    expect(counts.reads).toBeGreaterThan(0);
+    expect(controller.root.textContent).not.toContain('STOP FOLLOWING');
+    controller.dispose(); controller.root.remove();
+    jest.useRealTimers();
+  });
+
+  it('reads LAST HEARD, never RUNNING, when the followed task says nothing for three minutes; SINCE stops counting', async () => {
+    // The page clock is one for the page: stopped with nothing on it, so it starts again on the fake timers.
+    document.body.replaceChildren();
+    aliveClock.clock_tick();
+    jest.useFakeTimers({ now: Date.parse('2026-12-19T03:23:00Z') });
+    const controller: TdController = new TdController(hooks_make([], { stops: 0, reads: 0 }));
+    document.body.append(controller.root);
+    const since: string = new Date().toISOString();
+    const tearing: ClusterSummary = { ...cluster_make('blt'), condition: 'TEARING DOWN', protected: false, running: { job: 'blt-teardown', step: 'destroy', since }, teardown: teardown({ destroy: 'running' }, since) };
+    controller.clusters_take([tearing]);
+    controller.cluster_choose('blt');
+    controller.view_show('teardown');
+    void controller.line_send('wait blt-teardown');
+    const body: HTMLElement = controller.root.querySelector('.tdc-body') as HTMLElement;
+    await jest.advanceTimersByTimeAsync(ACTIVITY_STALE_MS + 1000);
+    const removing: HTMLElement = body.querySelectorAll<HTMLElement>('.tdc-teardown-step')[2] as HTMLElement;
+    expect([removing.dataset['alive'], removing.querySelector('.alive-word')?.textContent, removing.querySelector('.alive-clock')?.textContent]).toEqual(['stale', 'LAST HEARD REMOVING', '3 MIN AGO']);
+    const sinceValue: HTMLElement = body.querySelector('.tdc-running .alive-value') as HTMLElement;
+    expect([sinceValue.dataset['alive'], sinceValue.querySelector('.alive-clock')?.textContent]).toEqual(['stale', '3 MIN AGO']);
+    controller.dispose(); controller.root.remove();
+    jest.useRealTimers();
   });
 });

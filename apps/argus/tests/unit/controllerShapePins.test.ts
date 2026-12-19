@@ -95,8 +95,8 @@ describe('TD controller model branch pins', () => {
     expect(conditionWhy_derive(cluster_make('quay', { condition: 'PARTLY TORN' }))).toEqual({ text: 'TEARDOWN STOPPED PART WAY · TEAR DOWN TO FINISH · NOTHING BILLED', billing: false });
 
     const looksWithRead = teardownLooks_build(cluster_make('quay', { resourcesAt: '2026-11-05T14:22:00Z' }));
-    expect(looksWithRead[0]).toMatchObject({ name: 'destroy', word: 'EXISTS', tone: 'stands', at: 'READ 14:22' });
-    expect(looksWithRead[1]).toMatchObject({ name: 'dns', word: 'NOT COUNTED', tone: 'stands', at: 'CHECKED WHEN TEARDOWN RUNS' });
+    expect(looksWithRead[2]).toMatchObject({ name: 'destroy', word: 'EXISTS · READ 14:22 UTC', tone: 'stands' });
+    expect(looksWithRead[3]).toMatchObject({ name: 'dns', word: 'NOT COUNTED · CHECKED WHEN TEARDOWN RUNS', tone: 'stands' });
 
     const base = cluster_make('quay');
     expect(since_build(base, cluster_make('harbor', { condition: 'SIZING' }))).toEqual([{ label: 'HARBOR', text: 'SPEC WRITTEN · NOTHING BUILT' }]);

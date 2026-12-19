@@ -4,6 +4,18 @@
  * surface lays them out (docs/stratus.adoc, D11: the CLUSTERS and CAPACITY
  * tiles; a host with Docker is any host).
  *
+ * Key components:
+ * - `clusterSummarySchema`, `clustersModelSchema`: a cluster as `cluster status` answers it.
+ * - `CLUSTER_TEARDOWN_STEPS`: the one list of a cluster's teardown steps.
+ * - `capacityRowSchema`, `hostsModelSchema`: what `capacity` and `host status` answer.
+ *
+ * Typical usage:
+ * ```ts
+ * const clusters: ClustersModel = clustersModelSchema.parse(envelope.model);
+ * ```
+ *
+ * Dependencies: zod. Times are ISO 8601 strings.
+ *
  * @module
  */
 import { z } from 'zod';
@@ -37,15 +49,27 @@ export const clusterStepSchema = z.object({
  */
 export const CLUSTER_CONDITIONS = ['SIZING', 'PLANNED', 'PARTLY BUILT', 'ASKING', 'BUILDING', 'UP', 'SERVING', 'TEARING DOWN', 'PARTLY TORN', 'FAILED', 'GONE'] as const;
 
+/**
+ * A cluster's teardown steps, in the order the kernel runs them: the one list, which stratus runs and every surface
+ * draws. `mount` (the file store's mount stack) and `workers` (the day-2 workers' stacks) go before `destroy`;
+ * the installer's records after the cloud's; `files` last.
+ */
+export const CLUSTER_TEARDOWN_STEPS = ['mount', 'workers', 'destroy', 'dns', 'image', 'volumes', 'stack', 'compartment', 'installer', 'files'] as const;
+
+/** One of a cluster's teardown steps. */
+export type ClusterTeardownStep = typeof CLUSTER_TEARDOWN_STEPS[number];
+
 /** One teardown step, where it stands: `not done`, `running`, `done`, `skipped` (nothing of it to remove) or `failed`. */
 export const teardownStepSchema = z.object({
-  /** `destroy`, `dns`, `image`, `volumes`, `stack`, `compartment` or `installer`, in the order they run. */
+  /** The kernel's step name (`mount`, `workers`, `destroy`, `dns`, … `files`), in the order they run. */
   name: z.string(),
   state: z.string(),
   started: z.string().nullable(),
   ended: z.string().nullable(),
   /** What went, or why it failed, in a line. */
   note: z.string().nullable(),
+  /** What it waits on while it runs, as it last said (`Resource Manager destroy job in progress · <its last log line>`); null when it is not running or has said nothing; absent from an older daemon. */
+  waiting: z.string().nullable().optional(),
 });
 
 /**

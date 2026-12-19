@@ -30,6 +30,7 @@ import { doorPill_wire } from './door.js';
 // not, the type falls back and the frame is unchanged.
 import '../lcars/argus.css';
 import '../lcars/takeover.css';
+import '../lcars/alive.css';
 import '../features/trek/trek.css';
 import '../features/controller/controller.css';
 import '../features/script/script.css';

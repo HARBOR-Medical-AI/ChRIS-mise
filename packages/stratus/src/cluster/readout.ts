@@ -28,7 +28,7 @@ import * as path from 'path';
 import { runner_get, type JobRecord } from '@fnndsc/brasa/core';
 import { taskState_isOver, type ClusterCondition, type ClusterSummary, type FoundationChris, type PlanSummary, type VerifyCheckModel } from '@fnndsc/menu';
 
-import type { ClusterRecord, ClusterStore } from './state.js';
+import type { ClusterRecord, ClusterStore, TeardownStepRecord } from './state.js';
 import { BUILD_STEPS, buildJob_id, FIRST_BILLING_STEP, stepNext_find, STEPS_SOURCE, teardownJob_id } from './steps.js';
 import { VERIFY_FILE, verifyKept_read, verifyUnread_check, type VerifyKept } from './verify.js';
 import { lastDone_find, type ShownCluster, type StepState } from './view.js';
@@ -63,7 +63,10 @@ export function teardownSummary_build(record: ClusterRecord | null): NonNullable
   const kept = record.teardown.steps;
   return {
     started: record.teardown.started,
-    steps: TEARDOWN_STEPS.map((name: TeardownStep) => ({ name, state: kept[name]?.state ?? 'not done', started: kept[name]?.started ?? null, ended: kept[name]?.ended ?? null, note: kept[name]?.note ?? null })),
+    steps: TEARDOWN_STEPS.map((name: TeardownStep) => {
+      const step: TeardownStepRecord | undefined = Object.hasOwn(kept, name) ? kept[name] : undefined;
+      return { name, state: step?.state ?? 'not done', started: step?.started ?? null, ended: step?.ended ?? null, note: step?.note ?? null, waiting: step?.state === 'running' ? step.waiting ?? null : null };
+    }),
   };
 }
 
