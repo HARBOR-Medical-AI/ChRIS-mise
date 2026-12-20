@@ -24,6 +24,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { xdgDir_resolve, recordFile_write } from '@fnndsc/fond';
+import type { ActivityCount } from '@fnndsc/menu';
 import { z } from 'zod';
 
 import { specYaml_parse, specYaml_render, type ClusterSpec } from './spec.js';
@@ -41,6 +42,8 @@ export interface StepRecord {
   note?: string;
   /** What it waits on while it runs, in a line, as it last said (`1 of 3 hosts registered, 0 ready`); read only while it runs. */
   waiting?: string;
+  /** How far it has come while it runs, counted, as it last said (a transfer's megabytes); read only while it runs. */
+  progress?: ActivityCount;
 }
 
 /**

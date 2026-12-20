@@ -464,6 +464,7 @@ export function summarySteps_map(cluster: ShownCluster, record: ClusterRecord | 
     ended: record?.steps[step.name]?.ended ?? null,
     // What it waits on is said only while it runs: a finished step's last wait is history, not now.
     waiting: step.state === 'running' ? record?.steps[step.name]?.waiting ?? null : null,
+    progress: step.state === 'running' ? record?.steps[step.name]?.progress ?? null : null,
   }));
 }
 

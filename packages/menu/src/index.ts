@@ -47,6 +47,7 @@ export {
   activity_segment,
   activityFromProgress_derive,
   activityFromWarmup_derive,
+  progress_text,
   elapsed_text,
   span_text,
   age_text,

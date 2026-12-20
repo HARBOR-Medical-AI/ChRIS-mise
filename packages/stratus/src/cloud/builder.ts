@@ -9,7 +9,7 @@
  *
  * @module
  */
-import { CLUSTER_TEARDOWN_STEPS, type ClusterTeardownStep } from '@fnndsc/menu';
+import { CLUSTER_TEARDOWN_STEPS, type ActivityCount, type ClusterTeardownStep } from '@fnndsc/menu';
 import { z } from 'zod';
 
 import type { ClusterSpec } from '../cluster/spec.js';
@@ -161,7 +161,22 @@ export interface BuildCall {
   /** Aborted when the operator asks the step to stop. */
   readonly signal: AbortSignal;
   /** Says what the step waits on now (a Resource Manager job's state and its last log line): kept on the step's record while it runs, for a surface to show between log lines. */
-  readonly wait_say?: (text: string) => void;
+  readonly wait_say?: (text: string, said?: WaitSaid) => void;
+}
+
+/**
+ * What a wait says beyond its line: how far it has come, and whether the line goes in the log.
+ *
+ * @example
+ * ```ts
+ * call.wait_say?.('210 of 1,100 MB · 270 KB/s', { progress: { current: 210, total: 1100, unit: 'MB' }, logged: false });
+ * ```
+ */
+export interface WaitSaid {
+  /** How far, counted, kept on the step's record beside the line. */
+  readonly progress?: ActivityCount;
+  /** Whether the line is written to the log too; true when absent. A line kept off the log still moves the step's record. */
+  readonly logged?: boolean;
 }
 
 /** The addresses an apply leaves for the DNS records. */

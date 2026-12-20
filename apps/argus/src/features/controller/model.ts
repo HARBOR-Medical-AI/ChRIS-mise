@@ -250,6 +250,7 @@ export function stepLooks_build(cluster: ClusterSummary, heard: ClusterHeard = H
       state: orphan ? 'failed' : TONE_ACTIVITY[tone], reason: orphan ? ACTIVITY_ORPHAN_REASON : null,
       since: running ? step.started ?? cluster.running?.since ?? null : null,
       waiting: running ? step.waiting ?? null : null,
+      progress: running ? step.progress ?? null : null,
     };
     return {
       n: String(index + 1).padStart(2, '0'), name, word, tone, note: noteShort_format(step.evidence ?? ''),

@@ -156,7 +156,9 @@ export class TdSections {
     const running = cluster.running;
     if (running === null || running === undefined || running.job.endsWith('-teardown')) return null;
     const heard = this.face.heard_get(cluster);
-    const look: ActivityLook = activity_derive({ ...ACTIVITY_IDLE, state: 'running', what: running.step ?? 'between steps', since: running.since, heardAt: heard.heardAt, followed: heard.followed }, Date.now());
+    // How far the step has come, when it counts (the image copy's megabytes): the pill says it beside the step.
+    const progress = cluster.steps.find((step): boolean => step.name === running.step)?.progress ?? null;
+    const look: ActivityLook = activity_derive({ ...ACTIVITY_IDLE, state: 'running', what: running.step ?? 'between steps', since: running.since, heardAt: heard.heardAt, followed: heard.followed, progress }, Date.now());
     // loop: td-build
     const pill: HTMLElement = alivePill_make(look, 'BUILD', { what: (running.step ?? 'between steps').toUpperCase(), className: 'tdc-pill tdc-pill-bill', key: cluster.name });
     pill.title = `${this.face.runRefusal_get(cluster) ?? ''}; opens BUILD, where you can KILL or FOLLOW the build`;
