@@ -1,5 +1,61 @@
 # @fnndsc/menu
 
+## 0.45.0
+
+### Minor Changes
+
+- 685b053: Trusted Domains now read RUNNING or TORN DOWN, in place of BUILT, UP, SERVING and GONE. A VM busy with a command reads BUSY. The BUILT HERE badge is gone; only FOUND and ADOPTED clusters wear one.
+- 8c40745: A ChRIS on a cluster answers at a public name the operator chooses, with a Let's Encrypt certificate browsers trust.
+
+  `chris deploy <name> --on <cluster> --cube-host <fqdn>` puts CUBE at that name instead of `cube.apps.<cluster>.<zone>`, kept with the ChRIS so a redeploy keeps it and a redeploy with another changes it (one label names a host under the cluster's apps domain). A name in the cluster's own OCI zone gets its A record from stratus; a name outside it, such as `blt.chrisproject.org` at GoDaddy, gets none: the deploy says the CNAME the operator adds and reads public DNS for it. `--acme-email <address>` asks for a certificate for that name from Let's Encrypt (`--issuer staging` for a trial, `production` by default): the deploy installs the cert-manager Operator for Red Hat OpenShift through a Subscription, both Let's Encrypt ClusterIssuers solving HTTP-01 through the router, and CUBE's Certificate, waits for public DNS to give the name the cluster's address, and points the chart's Route at the certificate's secret with `spec.tls.externalCertificate`. After the rollout it checks the name resolves to the cluster and serves a certificate the router's CA did not sign. The menu adds `--cube-host`, `--acme-email` and `--issuer` to `chris deploy`'s value options.
+
+- 78f1ba5: A CUBE account can be deleted on a VM or a cluster: `chris user rm <name>` lists what goes with it, then asks.
+
+  The account is deleted in CUBE's container with CUBE's own user model (on a cluster, CUBE's server pod), the program on stdin. The same program first reads, read-only, what Django's delete would take with it: feeds (named, the first ten), plugin instances, files with uploads and PACS files, folders, group memberships, tokens and any other row by its model. `--force` skips only the question. The admin `chris`, superusers, staff, members of CUBE's admin group and an account CUBE does not hold are always refused. It needs MANAGE: `chris user rm` joins the acting verbs, and its question carries the purpose `stratus.chris.user.remove`, whose yes destroys.
+
+- baf959b: An OpenShift cluster stratus builds installs in FIPS mode by default; `cluster new --fips off` turns it off before the build.
+
+  The spec carries `fips: on|off` beside `family:`, and the build's `cluster` step sets the installer's install-config override `{"fips":true}` when it is on. FIPS is set at install: once the installer has made the cluster, `cluster new` refuses another FIPS and says a change means a rebuild. A kept spec without the line, and a cluster found in the tenancy, read as FIPS off. The cluster spec model in menu carries `fips`. On the TD controller's SIZE, a pill at the end of the TIER row reads `FIPS: ON` (green) and a press turns it `FIPS: OFF` (orange) and back, BUILD's line then carrying `--fips off`; a standing cluster shows its FIPS read-only on SIZE and OVERVIEW.
+
+- 1961e73: One activity contract for work under way: its words, its clock text and its one three-minute stale rule.
+
+  The stale rule holds for followed work too. `activity.ts` adds `Activity`, `activity_derive`, `activity_segment`, `elapsed_text`, `span_text`, `age_text`, `wallClock_text`, and adapters from progress events and the index warm-up. `CLUSTER_TEARDOWN_STEPS` is the one list of a cluster's teardown steps, and a teardown step may carry `waiting`.
+
+- 71a8863: A screen can now show why a new cluster cannot have FIPS on: `cluster size` carries the reason (`fipsRefused`).
+- 311ba50: The prompt contract carries the /proc index's retry, its unit (feeds), and what of it is on disk.
+
+  `procWarmup` gains optional `unit` (`'jobs' | 'feeds'`) and `retry` (`attempt`, `error`, `nextAt`), and the prompt context an optional `procOnDisk` (`bytes`, `feeds`, `writtenAt`); an older daemon still parses. `procOnDisk_format` is the one on-disk line every surface draws: `1.3 MB · 5,035 feeds · 15:38`.
+
+- ad19ee4: A cluster's step may carry `waiting`: what it waits on while it runs, in a line.
+- 56ab9f8: Every cluster's workers now join once its control plane is installed, and `cluster grow` adds workers to a cluster.
+
+  The control plane installs alone, one node or three, with the cluster's stack at compute count 0. The build's new `workers` step then adds the spec's workers as day-2 workers, so `cluster new solo --plane 1x8/24 --workers 1x4/40` (COMPACT), `--workers 2x4/40` (BASIC) and `--plane 3x8/24 --workers 3x4/40` (STANDARD) are built by one mechanism. The step imports the installed cluster at the Assisted Installer as a day-2 cluster with its own discovery image, makes the machines with Oracle's pinned `add-nodes` stack (wired into the apps load balancer's ingress backends), installs each host, approves each new node's two certificate signing requests by name, and is done when every node is Ready; `workers.json` keeps its progress so a rerun repeats nothing. `cluster grow <name> --workers N` raises the spec's worker count, asks with the cost of the workers it adds, and runs that same step and `verify` again; it never removes a worker. A cluster installed earlier with its workers keeps them, and grow adds beyond them. `cluster plan` prices the day-2 workers, `verify` counts them, the OCI preflight no longer refuses workers, and a teardown removes their stacks, images and day-2 records first. The menu adds `cluster grow` to the acting verbs and the `stratus.cluster.workers.bill` question.
+
+- 8155671: A stratus session has a home of its own, `/home/<user>`, holding the person's scripts and the host's records.
+
+  `cd` alone and `~` land in `/home/<user>` on the daemon's host, and a new session starts there, connected or not. `~/scripts/` is the script library's own folder, the same one `/scripts/mine` shows. `~/vms/`, `~/clusters/` and `~/chris/` hold one read-only file per record this host keeps, whose text is what `vm status`, `cluster status` and `chris status` show of it from the record; secrets never appear, and a write there is refused. `tenant.mise` moves from the tenancy's `clusters/` to the home, so `play ~/tenant.mise` still finds it. The prompt context carries `home`, the session's home directory, from both the stratus and the ChRIS backend.
+
+- 1cbf984: A stratus session declares hosts it did not build and finds the CUBEs running on them, read-only.
+
+  `host new <name> --ssh <user>@<address> [--key <file>]` declares a lab server or workstation reached over ssh, and `host new <name> --local` the machine the session runs on; `host forget <name>` drops the record and never touches the host. `host status` reads each host: whether it answers, its container engine (Docker or Podman) and version, and every CUBE running there with its version, its address and whether it answers HTTP, with no credential sent. A CUBE found this way was not deployed by stratus: no secret is held for it and no verb changes it. `chris status` lists it marked found, `~/hosts/<name>` holds each host's record, and `@fnndsc/menu` carries the `stratus.hosts` model and a `found` list on `stratus.chris.status`. The fake cloud's hosts answer as a lab box running miniChRIS.
+
+- 5349c0e: The discovery image copy now says how far it has come (`210 of 1,100 MB · 270 KB/s`), so a build never looks stalled.
+
+  The `iso` step reports as its bytes move: the step's detail at most every five seconds, and a log line on each twentieth of the image and at least once a minute. ARGUS draws the line on the iso tile and the count on the running BUILD pill (`BUILD · RUNNING · ISO · 210 OF 1,100 MB`), and neither reads LAST HEARD while reports arrive. A cluster's step carries the count as `progress`, and menu's activity contract says it in words (`progress_text`).
+
+- ee1c89a: SIZE offers tiers to start from, says what each block of levers sizes, and marks Red Hat's minimum and the suggestion.
+
+  The cluster controller's SIZE opens a new cluster on STANDARD (3 control-plane nodes of 8 vCPU and 24 GiB, 3 workers of 4 vCPU and 40 GiB), its values in the levers. Pressing a tier sets the levers; moving any lever turns the tier to CUSTOM. COMPACT and BASIC, one control-plane node with one or two workers, are shown greyed until stratus builds a one-node control plane. Each tier's line gives its shape, its rate from the price list and what it holds. `cluster new` now refuses a control-plane node under 4 vCPU and 16 GiB, or a worker under 2 vCPU and 8 GiB, Red Hat's minimums, the same numbers SIZE marks.
+
+- a7c62e3: porter runs in a stratus-only, local-only mode (`porter --tug`): this machine's stratus session, behind a one-time link.
+
+  tug binds loopback only (port 4182 by default, any other address refused) and serves none of porter's ChRIS routes. The address it prints carries a one-time pass, taken on first load for an HttpOnly, SameSite=Strict `tug_session` cookie, after which the browser is sent on with the pass gone; a second use is refused. Every request must name tug's loopback address in its Host, and its Origin when it says one. Running tug again while one is up prints a fresh address for that one. The session runs on this account's own credentials (`~/.oci/config` when present), starts read-only, and is raised to MANAGE by a confirmation: calypso takes a local door (`CALYPSO_ELEVATION_CONFIRM`) and says `elevationBy: "confirm"` at attach, and ARGUS's door to MANAGE says THIS NEEDS MANAGE MODE at both doors, what the line does, and how to switch: the ChRIS password at a porter, no password at tug; SWITCH TO MANAGE and CANCEL. The session's stratus records are the operator's own (`$XDG_STATE_HOME/stratus`). A stratus session entered at `?land=domains` opens on TRUSTED DOMAINS. porter's ChRIS mode is unchanged.
+
+### Patch Changes
+
+- 9da46ca: A Trusted Domain's actions now sit in one row that is always in view, and its cost is in the body for every state. BUILD AGAIN opens on the torn-down cluster's own spec even before prices are read; an unbuilt spec can be resized on SIZE; FIPS on a rebuild can go back on. MODE and CONDITION are readouts, not pills; the run's view is called PROGRESS; KILL is never dropped while the build is followed. A torn-down cluster's cost names the file system its teardown kept.
+- c8c08c2: A cluster that was torn down can be built again under the same name. `cluster new <name>` on a torn-down cluster writes a new record and spec, with FIPS off. The build mounts the file system the teardown kept. The last state is saved beside the new one as `torn-down-<when>.json`. In ARGUS, a torn-down cluster now shows a BUILD AGAIN button. It opens the SIZE screen with everything as it was: the sizes, FIPS and the CUBE address. You can change anything there, then press BUILD.
+
 ## 0.44.0
 
 ### Minor Changes
