@@ -76,6 +76,24 @@ describe('the TD controller model', () => {
     expect(stepInFlight_is(cluster_make({ steps, running: { job: 'quay-build', step: null, since: null } }), 'hosts')).toBe(false);
   });
 
+  it('draws the image copy\'s count on its step, and keeps it live while its reports keep it heard', () => {
+    const steps: ClusterSummary['steps'] = [
+      { folder: '04-iso', state: 'running', name: 'iso', evidence: 'not run yet', started: '2026-12-19T14:00:00Z', waiting: '210 of 1,100 MB · 270 KB/s', progress: { current: 210, total: 1100, unit: 'MB' } },
+    ];
+    const live: ClusterSummary = cluster_make({ steps, running: { job: 'quay-build', step: 'iso', since: '2026-12-19T14:00:00Z' } });
+    const start: number = Date.parse('2026-12-19T14:13:00Z');
+    // A report a minute, each one heard: well past the three minutes, it still breathes and says how far.
+    for (let minute: number = 0; minute <= 10; minute++) {
+      const heardAt: number = start + minute * 60_000;
+      const iso = stepLooks_build(live, { heardAt, followed: true })[0];
+      const drawn = activity_derive(iso?.activity as NonNullable<typeof iso>['activity'], heardAt + 59_000);
+      expect([drawn.state, drawn.breathes, drawn.detail, drawn.count, drawn.fraction]).toEqual(['running', true, '210 of 1,100 MB · 270 KB/s', '210 of 1,100 MB', 210 / 1100]);
+    }
+    // Done, its count is history: the tile reads DONE alone.
+    const done = stepLooks_build(cluster_make({ steps: [{ ...steps[0] as ClusterSummary['steps'][number], state: 'done' }] }))[0];
+    expect(done?.activity.progress).toBeNull();
+  });
+
   it('draws every teardown step stratus runs, in its order, and a step it has no words for', () => {
     // Before a teardown has started: the contract's one list, which stratus runs (its TEARDOWN_STEPS is this list).
     expect(teardownLooks_build(cluster_make()).map((look) => look.name)).toEqual([...CLUSTER_TEARDOWN_STEPS]);

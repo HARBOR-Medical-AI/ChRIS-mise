@@ -9,7 +9,7 @@
 import type { ClusterSpec } from '../../cluster/spec.js';
 import { specNodes_build, type SpecNode } from '../../cluster/spec.js';
 import type { ClusterCreateRequest, DayTwoEnvRequest, DayTwoImport, DayTwoImportRequest, Installer, InstallerCredentials, InstallerEvent, InstallerHost, InstallerIds, InstallStatus, PlatformManifest } from '../../installer/installer.js';
-import { jobWait_text, teardownStep_run, type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
+import { jobWait_text, teardownStep_run, TransferWatch, transferSay_make,  type BuildCall, type CloudBuilder, type FilesPlaceRequest, type InfraOutputs, type InfraPlan, type ModulePlanRequest, type ModuleStackRead, type PlaceAnswer, type PlanRow, type PreflightCheck, type RecordUpsertRequest, type ShellSession, type ShellSessionRequest, type StackModule, type TeardownCall, type TeardownRequest, type TeardownStep, type IsoStoreRequest, type IsoStored, type WorkersApplyRequest, type WorkersPlanRequest } from '../builder.js';
 import { FakeDayTwo } from './dayTwo.js';
 
 /**
@@ -111,6 +111,21 @@ function fakeChange_rows(module: StackModule, owner: string, key: string, before
     : module === 'vmData' ? fakeDataChange_rows(owner, key, before, after) : null;
   return rows ?? [{ action: 'change', kind: FAKE_MODULES[module].kinds[0] as string, name: `${owner} ${key}` }];
 }
+
+/** The fake discovery image's shape. */
+interface FakeIso {
+  /** Its size in bytes. */
+  bytes: number;
+  /** How many chunks it comes in. */
+  chunks: number;
+  /** How long a chunk takes on its own clock, ms. */
+  chunkMs: number;
+  /** How many chunks pass in a tick of real time. */
+  chunksPerTick: number;
+}
+
+/** The fake discovery image: its size, the chunks it comes in, how long each takes on its own clock (5.5 MB/s), and how many pass in a tick of real time. */
+export const FAKE_ISO: Readonly<FakeIso> = Object.freeze({ bytes: 1_100_000_000, chunks: 100, chunkMs: 2_000, chunksPerTick: 20 });
 
 /** The zones the fake region has, as the fake driver names them. */
 const FAKE_ZONES: ReadonlyArray<string> = ['AD-1', 'AD-2', 'AD-3'];
@@ -418,6 +433,23 @@ export class FakeCloudBuilder implements CloudBuilder {
     return { sessionId: `ocid1.bastionsession.oc1..fake-${this.world.sessions.length}`, host: `host.bastion.${request.region}.fake.example` };
   }
 
+  /**
+   * A fake image's transfer: its bytes in chunks on a clock of their own (each chunk a few seconds of it), said
+   * through the one transfer watch the real copy uses; a tick of real time every few chunks.
+   *
+   * @param call - The step.
+   */
+  private async isoTransfer_run(call: BuildCall): Promise<void> {
+    let clock: number = Date.now();
+    const watch: TransferWatch = new TransferWatch(FAKE_ISO.bytes, transferSay_make(call), (): number => clock);
+    for (let chunk: number = 0; chunk < FAKE_ISO.chunks && !call.signal.aborted; chunk++) {
+      clock += FAKE_ISO.chunkMs;
+      watch.bytes_take(FAKE_ISO.bytes / FAKE_ISO.chunks);
+      if ((chunk + 1) % FAKE_ISO.chunksPerTick === 0) await this.world.tick(1, call.signal);
+    }
+    watch.end_say();
+  }
+
   async preflight(request: { cluster: string; spec: ClusterSpec; region: string; baseDomain: string; compartmentId: string }, call: BuildCall): Promise<PreflightCheck[]> {
     await this.world.tick(1, call.signal);
     const checks: PreflightCheck[] = [
@@ -430,8 +462,18 @@ export class FakeCloudBuilder implements CloudBuilder {
     return checks;
   }
 
+  /**
+   * Stores the discovery image: the fake transfer runs first, its bytes reported as the real one's are.
+   *
+   * @param request - Where it goes.
+   * @param call - The step.
+   * @returns What was stored.
+   *
+   * @example
+   * const stored: IsoStored = await builder.iso_store({ cluster: 'trial', compartmentId, url }, call);
+   */
   async iso_store(request: IsoStoreRequest, call: BuildCall): Promise<IsoStored> {
-    await this.world.tick(2, call.signal);
+    await this.isoTransfer_run(call);
     const object: string = request.object ?? `${request.cluster}-discovery.iso`;
     this.world.held.set(request.compartmentId, { ...this.world.held.get(request.compartmentId), buckets: 1 });
     call.log(`stored ${object} in stratus-iso, linked for 7 days`);

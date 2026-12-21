@@ -37,9 +37,10 @@
 
 /* The parts: the word and the clock on one line, the separators drawn here so a clock that appears or goes needs no redraw. */
 .alive-clock, .alive-at { font-variant-numeric: tabular-nums; }
-.alive-at:empty, .alive-clock:empty, .alive-what:empty, .alive-value .alive-detail:empty, .alive-text .alive-detail:empty { display: none; }
+.alive-at:empty, .alive-clock:empty, .alive-what:empty, .alive-count:empty, .alive-value .alive-detail:empty, .alive-text .alive-detail:empty { display: none; }
 .alive-label::after { content: ' · '; }
-.alive-at:not(:empty)::before, .alive-clock:not(:empty)::before, .alive-what:not(:empty)::before { content: ' · '; }
+.alive-at:not(:empty)::before, .alive-clock:not(:empty)::before, .alive-what:not(:empty)::before, .alive-count:not(:empty)::before { content: ' · '; }
+.alive-count { font-variant-numeric: tabular-nums; }
 .alive-value .alive-detail { display: block; font-size: 0.8em; opacity: 0.85; }
 .alive-tile:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying'], [data-alive='stale']) .alive-detail { font-weight: 700; }
 .alive-text .alive-mark { margin-right: 0.35em; }

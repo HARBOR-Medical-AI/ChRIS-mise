@@ -277,4 +277,34 @@ describe('a followed teardown that ends', () => {
     controller.dispose(); controller.root.remove();
     jest.useRealTimers();
   });
+
+  it('draws the image copy\'s count on the iso tile and the BUILD pill, and never LAST HEARD while its reports arrive', async () => {
+    document.body.replaceChildren();
+    aliveClock.clock_tick();
+    jest.useFakeTimers({ now: Date.parse('2026-12-19T14:00:00Z') });
+    const controller: TdController = new TdController(hooks_make([], { stops: 0, reads: 0 }));
+    document.body.append(controller.root);
+    const since: string = new Date().toISOString();
+    const copying = (megabytes: number): ClusterSummary => ({
+      ...cluster_make('blt'), condition: 'BUILDING', running: { job: 'blt-build', step: 'iso', since },
+      steps: [{ folder: '04-iso', state: 'running', name: 'iso', evidence: 'not run yet', started: since, waiting: `${String(megabytes)} of 1,100 MB · 270 KB/s`, progress: { current: megabytes, total: 1100, unit: 'MB' } }],
+    });
+    controller.clusters_take([copying(0)]);
+    controller.cluster_choose('blt');
+    const tile = (): HTMLElement => controller.root.querySelector('.tdc-step') as HTMLElement;
+    const pill = (): HTMLElement => controller.root.querySelector('.alive-pill') as HTMLElement;
+    // A report a minute, each one an event: ten minutes on, the tile still breathes and says how far.
+    for (let minute: number = 1; minute <= 10; minute++) {
+      await jest.advanceTimersByTimeAsync(60_000);
+      controller.cluster_take({ ...copying(minute * 16), cost: undefined });
+    }
+    await jest.advanceTimersByTimeAsync(59_000);
+    expect([tile().dataset['alive'], tile().querySelector('.alive-detail')?.textContent]).toEqual(['running', '160 of 1,100 MB · 270 KB/s']);
+    expect([pill().dataset['alive'], pill().querySelector('.alive-what')?.textContent, pill().querySelector('.alive-count')?.textContent]).toEqual(['running', 'ISO', '160 OF 1,100 MB']);
+    // Silent for the threshold, the one stale rule holds as ever.
+    await jest.advanceTimersByTimeAsync(ACTIVITY_STALE_MS);
+    expect([tile().dataset['alive'], pill().dataset['alive']]).toEqual(['stale', 'stale']);
+    controller.dispose(); controller.root.remove();
+    jest.useRealTimers();
+  });
 });

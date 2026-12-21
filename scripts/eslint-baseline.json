@@ -337,7 +337,7 @@
     "jsdoc/check-param-names": 62,
     "jsdoc/check-tag-names": 99,
     "jsdoc/require-example": 538,
-    "jsdoc/require-jsdoc": 1477,
+    "jsdoc/require-jsdoc": 1475,
     "jsdoc/require-param": 207,
     "jsdoc/require-returns": 81,
     "jsdoc/require-throws": 1,
