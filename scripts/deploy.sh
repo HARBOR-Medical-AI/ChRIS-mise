@@ -3,7 +3,7 @@
 # cannot leave a host empty.
 #
 #   make deploy                 publish via the Version Packages PR, then install
-#   make deploy HOSTS=pangea    one host only (pangea | titan | "pangea titan")
+#   make deploy HOSTS=olympus   one host only (olympus | titan | "olympus titan")
 #   make deploy SKIP_PUBLISH=1  published already: waits out main's release run, then installs
 #
 # Rules (2026-10-05, after a reinstall left both hosts empty for minutes):
@@ -19,9 +19,12 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-HOSTS=${HOSTS:-"pangea titan"}
+HOSTS=${HOSTS:-"olympus titan"}
 SKIP_PUBLISH=${SKIP_PUBLISH:-}
-PANGEA_PREFIX=${PANGEA_PREFIX:-$HOME/.local/share/porter-published}
+# olympus: the door's system unit runs everything from local disk under /srv/rudolph (never the NFS home).
+OLYMPUS_PREFIX=${OLYMPUS_PREFIX:-/srv/rudolph/porter-published}
+OLYMPUS_NPM=${OLYMPUS_NPM:-/srv/rudolph/node/bin/npm}
+OLYMPUS_NODE=${OLYMPUS_NODE:-/srv/rudolph/node/bin/node}
 TITAN=${TITAN:-titan}
 # Where the packages are published from (the Makefile's PUBLISHER_REPO).
 PUBLISHER_REPO=${PUBLISHER_REPO:-FNNDSC/chrisproject.org}
@@ -115,17 +118,17 @@ say "berth image run $berth_run: success; mise-berth:latest holds the calypso an
 
 for host in $HOSTS; do
   case "$host" in
-    pangea)
+    olympus)
       # Explicit versions beside porter (hoisted; porter resolves them); nothing removed first.
-      npm install --prefix "$PANGEA_PREFIX" "@fnndsc/porter@$pv" $spec >/dev/null 2>&1 || die "pangea install failed; its tree is untouched"
-      for p in argus brasa chell calypso porter; do printf '  pangea %-8s %s\n' "$p" "$(node -p "require('$PANGEA_PREFIX/node_modules/@fnndsc/$p/package.json').version")"; done
-      systemctl --user restart porter && sleep 3 && say "pangea porter $(systemctl --user is-active porter)"
+      "$OLYMPUS_NPM" install --prefix "$OLYMPUS_PREFIX" "@fnndsc/porter@$pv" $spec >/dev/null 2>&1 || die "olympus install failed; its tree is untouched"
+      for p in argus brasa chell calypso porter; do printf '  olympus %-8s %s\n' "$p" "$("$OLYMPUS_NODE" -p "require('$OLYMPUS_PREFIX/node_modules/@fnndsc/$p/package.json').version")"; done
+      sudo -n systemctl restart porter && sleep 3 && say "olympus porter $(systemctl is-active porter)"
       ;;
     titan)
       # A global install replaces the tree, so root's npm must see every version first.
       ssh -o BatchMode=yes -o ConnectTimeout=15 "$TITAN" "for s in$spec @fnndsc/porter@$pv; do for i in \$(seq 1 40); do sudo -n npm view \$s version --prefer-online >/dev/null 2>&1 && break; sleep 15; done; done; sudo -n npm i -g @fnndsc/porter@$pv --prefer-online >/dev/null 2>&1 || { echo '[deploy] FAIL: titan install failed; its tree is kept'; exit 1; }; sudo -n systemctl restart porter && sleep 3 && echo \"[deploy] titan porter \$(systemctl is-active porter)\"; for p in argus brasa chell calypso; do printf '  titan  %-8s %s\n' \$p \"\$(node -p \"require('/usr/lib/node_modules/@fnndsc/porter/node_modules/@fnndsc/\$p/package.json').version\")\"; done; printf '  titan  %-8s %s\n' porter \"\$(node -p \"require('/usr/lib/node_modules/@fnndsc/porter/package.json').version\")\""
       ;;
-    *) die "unknown host '$host' (pangea | titan)";;
+    *) die "unknown host '$host' (olympus | titan)";;
   esac
 done
 say "done; sessions on old code restart once at their owner's next login"
