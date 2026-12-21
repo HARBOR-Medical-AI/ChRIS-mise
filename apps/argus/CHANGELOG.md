@@ -1,5 +1,115 @@
 # @fnndsc/argus
 
+## 0.61.0
+
+### Minor Changes
+
+- 311ba50: The INDEX row counts feeds, reads RETRYING with the next try instead of FAILED, and an ON DISK row says what is kept.
+
+  `FEEDS 1,200 / 5,035 INDEXED · RETRYING · TRY 3 AT 15:42:10` keeps the running hue, with the last error in its title; `ON DISK 1.3 MB · 5,035 feeds · 15:38` stands below it while saving works, and gives way to FAILED: ON DISK when a write fails. The status strip says FEEDS and RETRYING the same way.
+
+- 53abb22: SIZE offers COMPACT and BASIC, OpenShift with one control-plane node, now that stratus adds workers after the install.
+
+  The control plane's NODES lever reads 1 or 3, never 2.
+
+- ad19ee4: A cluster's step in flight breathes, reads RUNNING with a ticking clock, and says what it waits on.
+
+  The tile's fill swings between not done and done about every 1.8 s while the build's task runs that step (still under reduced motion); THE CLUSTER AT A GLANCE's RUNNING and the BUILD pill say the step and its time. A step no task runs reads NO TASK RUNS IT, and one not heard in three minutes reads LAST HEARD RUNNING; while a build runs unfollowed, the clusters are read again each minute.
+
+- c859037: A new Trusted Domain on OpenShift can be given CUBE's public name on SIZE, beside its NAME.
+
+  SIZE's NEW holds CUBE ADDRESS next to NAME, its placeholder the cluster's own `cube.apps.<name>.<zone>`. Left empty, nothing changes; given a host name such as `blt.chrisproject.org`, the tenant line BUILD sends carries it as `--param CUBE_HOST=<host>`, and a name that is not a host holds BUILD. `tenant.mise` takes `CUBE_HOST` (empty unless given, leaving the cluster's own host) and passes it to `chris deploy … --cube-host` when given.
+
+- 1961e73: TEARDOWN shows every step stratus runs; the one being removed breathes red with a ticking clock and its job's progress.
+
+  Each removal reads EXISTS or NOT COUNTED, REMOVING · 2:14 with what its Resource Manager job is doing, or GONE with when and how long it took; `mount` and `workers` now have rows. SINCE ticks each second. Every busy thing is drawn by one activity mark (`lcars/alive.ts`, `alive.css`) on one page clock: BUILD's tiles and strip keep the look they had, and a step its record says runs with no task reads NOTHING IS RUNNING IT. A followed task that has ended is drawn GONE within seconds even when its line never returns, and one silent for three minutes reads LAST HEARD, never RUNNING.
+
+- baf959b: An OpenShift cluster stratus builds installs in FIPS mode by default; `cluster new --fips off` turns it off before the build.
+
+  The spec carries `fips: on|off` beside `family:`, and the build's `cluster` step sets the installer's install-config override `{"fips":true}` when it is on. FIPS is set at install: once the installer has made the cluster, `cluster new` refuses another FIPS and says a change means a rebuild. A kept spec without the line, and a cluster found in the tenancy, read as FIPS off. The cluster spec model in menu carries `fips`. On the TD controller's SIZE, a pill at the end of the TIER row reads `FIPS: ON` (green) and a press turns it `FIPS: OFF` (orange) and back, BUILD's line then carrying `--fips off`; a standing cluster shows its FIPS read-only on SIZE and OVERVIEW.
+
+- ee1c89a: SIZE offers tiers to start from, says what each block of levers sizes, and marks Red Hat's minimum and the suggestion.
+
+  The cluster controller's SIZE opens a new cluster on STANDARD (3 control-plane nodes of 8 vCPU and 24 GiB, 3 workers of 4 vCPU and 40 GiB), its values in the levers. Pressing a tier sets the levers; moving any lever turns the tier to CUSTOM. COMPACT and BASIC, one control-plane node with one or two workers, are shown greyed until stratus builds a one-node control plane. Each tier's line gives its shape, its rate from the price list and what it holds. `cluster new` now refuses a control-plane node under 4 vCPU and 16 GiB, or a worker under 2 vCPU and 8 GiB, Red Hat's minimums, the same numbers SIZE marks.
+
+- 25d20a0: A new Trusted Domain starts by choosing its type: VM or OpenShift, each with what it is and what runs ChRIS on it.
+
+  - NEW TRUSTED DOMAIN, and the controller's door when the tenancy holds none, open TYPE, a listing of the types this surface can build. VM opens the machine's NEW · SPEC; OPENSHIFT opens the cluster controller on its NEW. The types are one declaration list (`DOMAIN_TYPES`), so a later type is one more entry.
+
+- a7c62e3: porter runs in a stratus-only, local-only mode (`porter --tug`): this machine's stratus session, behind a one-time link.
+
+  tug binds loopback only (port 4182 by default, any other address refused) and serves none of porter's ChRIS routes. The address it prints carries a one-time pass, taken on first load for an HttpOnly, SameSite=Strict `tug_session` cookie, after which the browser is sent on with the pass gone; a second use is refused. Every request must name tug's loopback address in its Host, and its Origin when it says one. Running tug again while one is up prints a fresh address for that one. The session runs on this account's own credentials (`~/.oci/config` when present), starts read-only, and is raised to MANAGE by a confirmation: calypso takes a local door (`CALYPSO_ELEVATION_CONFIRM`) and says `elevationBy: "confirm"` at attach, and ARGUS's door to MANAGE says THIS NEEDS MANAGE MODE at both doors, what the line does, and how to switch: the ChRIS password at a porter, no password at tug; SWITCH TO MANAGE and CANCEL. The session's stratus records are the operator's own (`$XDG_STATE_HOME/stratus`). A stratus session entered at `?land=domains` opens on TRUSTED DOMAINS. porter's ChRIS mode is unchanged.
+
+### Patch Changes
+
+- 9da46ca: A Trusted Domain's actions now sit in one row that is always in view, and its cost is in the body for every state. BUILD AGAIN opens on the torn-down cluster's own spec even before prices are read; an unbuilt spec can be resized on SIZE; FIPS on a rebuild can go back on. MODE and CONDITION are readouts, not pills; the run's view is called PROGRESS; KILL is never dropped while the build is followed. A torn-down cluster's cost names the file system its teardown kept.
+- 71a8863: On SIZE, FIPS reads OFF and cannot be pressed, with the reason in its tooltip, while stratus cannot install it (#1681).
+- d122b3b: The files panes take their home from the session, never from the user's name.
+
+  Their trail starts at `~` under the home the prompt context names; a backend that names no home leaves the panes with none.
+
+- 77a21e2: The stratus screens speak plain English: a protected cluster says how to unprotect it.
+
+  The cluster controller, the VM screen, the script screen, the stratus tiles and the takeover chrome were rewritten line by line: short labels, active voice, the real command in backticks where the fix is a command, and every cost and every "nothing was changed" kept. The lock pills read UNPROTECT and PROTECT.
+
+- 99f5f83: During a build, OVERVIEW offers only SPEND and the running BUILD, and says when PLAN and VERIFY return.
+
+  They were drawn as PLAN · REFUSED and VERIFY · REFUSED pills, which read as a failure that never happened, and pushed the running BUILD pill onto a clipped second line.
+
+- 685b053: Trusted Domains now read RUNNING or TORN DOWN, in place of BUILT, UP, SERVING and GONE. A VM busy with a command reads BUSY. The BUILT HERE badge is gone; only FOUND and ADOPTED clusters wear one.
+- 1291920: The seat you are on in every gutter is drawn hollow, black with its own colour, and joined to the stage by a short bar. The page's own gutter now marks its current domain too, and a takeover's elbow stays solid when its first seat is the one shown.
+- bf863d4: A new cluster's BUILD on SIZE asks the password first in a READ session, before the spec is written.
+
+  It takes the hold of the tenant's play, as every other acting control does: dashed with the ask in its title where the session can be raised, `BUILD · REFUSED` with the reason where it cannot.
+
+  With the head rolled away, the frame wears the same MODE pill at its top right, so READ or MANAGE always shows beside controls that act.
+
+- 364a2c3: A running cluster step now breathes from black to an orange tint and back, so it no longer looks done.
+- 8fff10f: The TRUSTED DOMAINS listing reads TORN DOWN instead of GONE, and a teardown step that finished reads REMOVED.
+- f8b6ad0: Trusted Domains rows lead with their kind's glyph, and a machine's or cluster's name is a pill that opens it.
+
+  A row's control is now one trait of the listing: a level declares its glyph or word, whether the row opens and its kind, and the listing draws the cell the same way everywhere, a capsule when the row opens and bare when it does not, clear of the column beside it. A glyph capsule shows its glyph larger in its kind's colour on a dark fill, lighting on hover, so it reads in the files browser and on TRUSTED DOMAINS alike. Any column can be declared pressable: its text becomes a pill, from the same capsule, where the row opens. The files browser, the PACS folds, the runs roster's OPEN and the GATHER cohort's fold use the control; on TRUSTED DOMAINS a machine shows a server, an OpenShift cluster the Kubernetes wheel and a host a box, and a host's name stays plain.
+
+- 5349c0e: The discovery image copy now says how far it has come (`210 of 1,100 MB · 270 KB/s`), so a build never looks stalled.
+
+  The `iso` step reports as its bytes move: the step's detail at most every five seconds, and a log line on each twentieth of the image and at least once a minute. ARGUS draws the line on the iso tile and the count on the running BUILD pill (`BUILD · RUNNING · ISO · 210 OF 1,100 MB`), and neither reads LAST HEARD while reports arrive. A cluster's step carries the count as `progress`, and menu's activity contract says it in words (`progress_text`).
+
+- c8c08c2: A cluster that was torn down can be built again under the same name. `cluster new <name>` on a torn-down cluster writes a new record and spec, with FIPS off. The build mounts the file system the teardown kept. The last state is saved beside the new one as `torn-down-<when>.json`. In ARGUS, a torn-down cluster now shows a BUILD AGAIN button. It opens the SIZE screen with everything as it was: the sizes, FIPS and the CUBE address. You can change anything there, then press BUILD.
+- 3eb28ef: The Trusted Domains listing shows each declared host and the CUBEs found on it, marked found and read-only.
+
+  The controller's door asks `host status` beside the machines and clusters. A host row reads METAL · DOCKER or METAL · PODMAN, its address and each CUBE found there (version, address, UP or DOWN); an unreachable host says why. Host rows offer no lever, teardown, deploy or cost, and open nothing. With no machine, READING holds until a Trusted Domain is read or every read has answered, so a tenancy of hosts alone never shows TYPE first.
+
+- b44ed5f: Each read on the OpenShift route says READING or WAITING; the gutter keeps its elbow; SIZE's values clear the scrollbar.
+
+  Opening the cluster controller shows the read of the clusters until they arrive, never NO CLUSTER CHOSEN. A line in flight (`cluster <name>`, `cluster plan`, `spend`, `cluster verify`, a lock, `cluster new`) and the clusters read again after it are said at the head of the view and in the header. SIZE says it reads `cluster size`; a family pressed holds its fit, cost and BUILD until its read answers, and a read that answers nothing says NOT READ. One note, the one READING THE TENANCY wears, says all of them. On SIZE a scrollbar no longer lies over the levers' values or the rates' last digit, and on a phone the body is one column.
+
+- 1321083: The Trusted Domain controller says READING THE TENANCY while it reads, instead of showing the script library.
+
+  Every open of the controller shows a transient until `vm status` answers: the stage and one pulsing note say what is being read, the rail offers no pane and the machine pills are held, so nothing can be pressed on a seat not yet read. The seat the open chose follows when the answer lands; an open that fails returns to the door.
+
+- 3f8375d: The new Trusted Domain's TYPE screen offers this machine's Docker or Podman as HOST, and each type is a pill to press.
+
+  Pressing HOST declares this machine at once (`host new local --local`, run through the console) and shows TRUSTED DOMAINS with the host and the CUBEs found on it. Once this machine is declared, HOST stands greyed, says what it is declared as, and opens nothing. VM, OPENSHIFT and HOST wear the same pill as a Trusted Domain's name. The line that sent a host to the command line is gone.
+
+- 003499f: SIZE's tiers give every OpenShift worker 8 vCPU / 40 GiB, so ChRIS's own pods leave room for plugins on each worker.
+- Updated dependencies [9da46ca]
+- Updated dependencies [685b053]
+- Updated dependencies [8c40745]
+- Updated dependencies [78f1ba5]
+- Updated dependencies [baf959b]
+- Updated dependencies [1961e73]
+- Updated dependencies [71a8863]
+- Updated dependencies [311ba50]
+- Updated dependencies [ad19ee4]
+- Updated dependencies [56ab9f8]
+- Updated dependencies [8155671]
+- Updated dependencies [1cbf984]
+- Updated dependencies [5349c0e]
+- Updated dependencies [c8c08c2]
+- Updated dependencies [ee1c89a]
+- Updated dependencies [a7c62e3]
+  - @fnndsc/menu@0.45.0
+
 ## 0.60.1
 
 ### Patch Changes

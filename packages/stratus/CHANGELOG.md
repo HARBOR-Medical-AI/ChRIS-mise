@@ -1,5 +1,135 @@
 # @fnndsc/stratus
 
+## 0.24.0
+
+### Minor Changes
+
+- c859037: A new Trusted Domain on OpenShift can be given CUBE's public name on SIZE, beside its NAME.
+
+  SIZE's NEW holds CUBE ADDRESS next to NAME, its placeholder the cluster's own `cube.apps.<name>.<zone>`. Left empty, nothing changes; given a host name such as `blt.chrisproject.org`, the tenant line BUILD sends carries it as `--param CUBE_HOST=<host>`, and a name that is not a host holds BUILD. `tenant.mise` takes `CUBE_HOST` (empty unless given, leaving the cluster's own host) and passes it to `chris deploy … --cube-host` when given.
+
+- 8c40745: A ChRIS on a cluster answers at a public name the operator chooses, with a Let's Encrypt certificate browsers trust.
+
+  `chris deploy <name> --on <cluster> --cube-host <fqdn>` puts CUBE at that name instead of `cube.apps.<cluster>.<zone>`, kept with the ChRIS so a redeploy keeps it and a redeploy with another changes it (one label names a host under the cluster's apps domain). A name in the cluster's own OCI zone gets its A record from stratus; a name outside it, such as `blt.chrisproject.org` at GoDaddy, gets none: the deploy says the CNAME the operator adds and reads public DNS for it. `--acme-email <address>` asks for a certificate for that name from Let's Encrypt (`--issuer staging` for a trial, `production` by default): the deploy installs the cert-manager Operator for Red Hat OpenShift through a Subscription, both Let's Encrypt ClusterIssuers solving HTTP-01 through the router, and CUBE's Certificate, waits for public DNS to give the name the cluster's address, and points the chart's Route at the certificate's secret with `spec.tls.externalCertificate`. After the rollout it checks the name resolves to the cluster and serves a certificate the router's CA did not sign. The menu adds `--cube-host`, `--acme-email` and `--issuer` to `chris deploy`'s value options.
+
+- c1fe912: ChRIS runs CUBE 6.12.0 with pfcon 6.0.7, on a VM and on a cluster (fnndsc/chris 1.2.0), with CUBE's cache and queues.
+
+  A VM's `minimal` profile and the chart carry the same pair and the same services. There are five Celery workers, one per class of CUBE's queues: `worker-mains` (`submit,status`), `worker-register`, `worker-heavy` (`register_large,delete`, both with a cold shutdown), `worker-background` (`cleanup,pacs`) and `worker-periodic`. CUBE's shared cache (`CACHE_URL`, which CUBE 6.12 requires) runs on a Dragonfly in cache mode, apart from the broker. pfcon 6 runs each job's copy, upload and delete from `ghcr.io/fnndsc/pfconopjob:6.0.7` (`PFCON_OP_IMAGE`), which a VM deploy pulls. On a VM, both Dragonflies move to v2.0.2 and the broker keeps its queues in a `broker` volume. The `worker` service is now `worker-mains`, and a replay removes the old one. A cluster deploy installs chart 1.2.0 and also waits on `cache`, `worker-register`, `worker-heavy` and `worker-background`.
+
+- 78f1ba5: A CUBE account can be deleted on a VM or a cluster: `chris user rm <name>` lists what goes with it, then asks.
+
+  The account is deleted in CUBE's container with CUBE's own user model (on a cluster, CUBE's server pod), the program on stdin. The same program first reads, read-only, what Django's delete would take with it: feeds (named, the first ten), plugin instances, files with uploads and PACS files, folders, group memberships, tokens and any other row by its model. `--force` skips only the question. The admin `chris`, superusers, staff, members of CUBE's admin group and an account CUBE does not hold are always refused. It needs MANAGE: `chris user rm` joins the acting verbs, and its question carries the purpose `stratus.chris.user.remove`, whose yes destroys.
+
+- e0a6863: A cluster build makes a ReadWriteMany file store on OCI File Storage, and its teardown keeps the file system.
+
+  The new `files` step makes the file system outside the cluster's stack and a mount target in the cluster's network, with NFS open to it. After the install the cluster has an `oci-fss` StorageClass beside the default `oci-bv`. `verify` claims a ReadWriteMany volume on it and deletes the claim again. ChRIS's file-store claim goes on the kept file system; Postgres stays on block volumes. A teardown removes the mount and keeps the file system, recorded as kept on purpose in the tenancy. A rebuild of the same name mounts it again. `cluster teardown <name> --all` deletes it. `cluster status` shows the file store's rate per GB-month.
+
+- baf959b: An OpenShift cluster stratus builds installs in FIPS mode by default; `cluster new --fips off` turns it off before the build.
+
+  The spec carries `fips: on|off` beside `family:`, and the build's `cluster` step sets the installer's install-config override `{"fips":true}` when it is on. FIPS is set at install: once the installer has made the cluster, `cluster new` refuses another FIPS and says a change means a rebuild. A kept spec without the line, and a cluster found in the tenancy, read as FIPS off. The cluster spec model in menu carries `fips`. On the TD controller's SIZE, a pill at the end of the TIER row reads `FIPS: ON` (green) and a press turns it `FIPS: OFF` (orange) and back, BUILD's line then carrying `--fips off`; a standing cluster shows its FIPS read-only on SIZE and OVERVIEW.
+
+- 11906f2: A cluster's control plane can be one node (single-node OpenShift) as well as three, and never two.
+
+  `cluster new --plane 1x8/24` declares a single node in the first availability domain, registered with the Assisted Installer as `control_plane_count: 1`; any count but 1 or 3 is refused with the etcd quorum reason. A single node installs alone: the installer refuses workers beside it, so `--plane 1x…` with workers is refused until workers can join after the install. Cost counts the three load balancers Oracle's stack makes for one node as for three.
+
+- 50d3d26: CUBE's sign-up is off on a cluster as on a VM; a tenant replay keeps the chosen host; teardown removes the CUBE record.
+
+  `values-openshift.yaml` sets `DISABLE_USER_ACCOUNT_CREATION: "true"`, so CUBE's public registration endpoint makes no account on a cluster either. The seed phase makes the smoke journey's test user inside CUBE's server pod with `kubectl exec`, CUBE's own user model, its program and password on stdin and never on the command line, as a VM's deploy makes accounts in CUBE's container; chrisomatic registers only the compute resource and the plugins. `kubectl` joins `helm` and `uv` on the host. `tenant.mise` takes `CUBE_HOST`, `ACME_EMAIL` and `ISSUER`, each empty unless given, and passes each to `chris deploy … --on <cluster>` only when it is given, so a replay no longer passes `--cube-host cube` and moves a chosen host back. The cluster's record keeps each DNS record a ChRIS deploy pointed CUBE's host with (`cubeRecords`); `cluster teardown` removes an A record stratus wrote in the cluster's zone in its `dns` step, beside the cluster's own three, and names in its answer a record the operator added at another DNS host, which stratus never wrote and leaves. The OpenShift values and the placement code now say that `pfcon.pman` is fnndsc/chris 1.0.8's key for the pman container that chart still runs beside pfcon 5.2.3.
+
+- c14a673: A single control-plane node takes at most two workers, Red Hat's tested maximum; cluster new and cluster grow refuse a third.
+
+  For more, build a STANDARD cluster (three control-plane nodes); its file store carries ChRIS's files over.
+
+- 56ab9f8: Every cluster's workers now join once its control plane is installed, and `cluster grow` adds workers to a cluster.
+
+  The control plane installs alone, one node or three, with the cluster's stack at compute count 0. The build's new `workers` step then adds the spec's workers as day-2 workers, so `cluster new solo --plane 1x8/24 --workers 1x4/40` (COMPACT), `--workers 2x4/40` (BASIC) and `--plane 3x8/24 --workers 3x4/40` (STANDARD) are built by one mechanism. The step imports the installed cluster at the Assisted Installer as a day-2 cluster with its own discovery image, makes the machines with Oracle's pinned `add-nodes` stack (wired into the apps load balancer's ingress backends), installs each host, approves each new node's two certificate signing requests by name, and is done when every node is Ready; `workers.json` keeps its progress so a rerun repeats nothing. `cluster grow <name> --workers N` raises the spec's worker count, asks with the cost of the workers it adds, and runs that same step and `verify` again; it never removes a worker. A cluster installed earlier with its workers keeps them, and grow adds beyond them. `cluster plan` prices the day-2 workers, `verify` counts them, the OCI preflight no longer refuses workers, and a teardown removes their stacks, images and day-2 records first. The menu adds `cluster grow` to the acting verbs and the `stratus.cluster.workers.bill` question.
+
+- 8155671: A stratus session has a home of its own, `/home/<user>`, holding the person's scripts and the host's records.
+
+  `cd` alone and `~` land in `/home/<user>` on the daemon's host, and a new session starts there, connected or not. `~/scripts/` is the script library's own folder, the same one `/scripts/mine` shows. `~/vms/`, `~/clusters/` and `~/chris/` hold one read-only file per record this host keeps, whose text is what `vm status`, `cluster status` and `chris status` show of it from the record; secrets never appear, and a write there is refused. `tenant.mise` moves from the tenancy's `clusters/` to the home, so `play ~/tenant.mise` still finds it. The prompt context carries `home`, the session's home directory, from both the stratus and the ChRIS backend.
+
+- 1cbf984: A stratus session declares hosts it did not build and finds the CUBEs running on them, read-only.
+
+  `host new <name> --ssh <user>@<address> [--key <file>]` declares a lab server or workstation reached over ssh, and `host new <name> --local` the machine the session runs on; `host forget <name>` drops the record and never touches the host. `host status` reads each host: whether it answers, its container engine (Docker or Podman) and version, and every CUBE running there with its version, its address and whether it answers HTTP, with no credential sent. A CUBE found this way was not deployed by stratus: no secret is held for it and no verb changes it. `chris status` lists it marked found, `~/hosts/<name>` holds each host's record, and `@fnndsc/menu` carries the `stratus.hosts` model and a `found` list on `stratus.chris.status`. The fake cloud's hosts answer as a lab box running miniChRIS.
+
+- 71a8863: A refused OpenShift install fails `cluster build` at once with Red Hat's reason, and FIPS is off and refused (#1681).
+
+  Once the install has started, a cluster that Red Hat's installer puts back to ready or insufficient fails the `run` step at the next read. The reason is Red Hat's own, from the cluster's event log, cut to the line that decides it, and the next `cluster build` starts the install again. A new cluster is FIPS off, and `cluster new --fips on` is refused: Red Hat's hosted Assisted Installer cannot install a FIPS cluster. With FIPS on, the build's preflight refuses an SSH key that is not RSA or ECDSA, and names the types that work.
+
+- 5349c0e: The discovery image copy now says how far it has come (`210 of 1,100 MB · 270 KB/s`), so a build never looks stalled.
+
+  The `iso` step reports as its bytes move: the step's detail at most every five seconds, and a log line on each twentieth of the image and at least once a minute. ARGUS draws the line on the iso tile and the count on the running BUILD pill (`BUILD · RUNNING · ISO · 210 OF 1,100 MB`), and neither reads LAST HEARD while reports arrive. A cluster's step carries the count as `progress`, and menu's activity contract says it in words (`progress_text`).
+
+- 4c88366: The tenancy now keeps a cluster's spec and a short history, so a torn-down cluster can be built again from any host. The keep (`mise-cluster-<name>`) holds the spec, its DNS zone, CUBE's hosts, the kept file system and the newest 20 history lines (each build's start and end, each teardown), never the kubeconfig or passwords. On a host with no record of the cluster, `cluster new <name>` starts a torn-down cluster over from what the tenancy keeps, and refuses one that is still standing. `cluster status` says whether the spec is kept in the tenancy and how many history lines are kept, or that the tenancy did not answer.
+- c8c08c2: A cluster that was torn down can be built again under the same name. `cluster new <name>` on a torn-down cluster writes a new record and spec, with FIPS off. The build mounts the file system the teardown kept. The last state is saved beside the new one as `torn-down-<when>.json`. In ARGUS, a torn-down cluster now shows a BUILD AGAIN button. It opens the SIZE screen with everything as it was: the sizes, FIPS and the CUBE address. You can change anything there, then press BUILD.
+- ad19ee4: A running build step says what it waits on: hosts the hosts registered and ready, run the install's percent and note.
+
+  `cluster status` and the build's state event carry it as `waiting` on the step while it runs; the step's log gets the line when it changes.
+
+- 1961e73: A teardown step now records what its Resource Manager job is doing: the job's state and its last log line.
+
+  `job_run` says it on every poll, for every Resource Manager job (build, teardown, mount, workers); the teardown keeps it on the running step's record and `cluster status` carries it. The teardown's steps are `@fnndsc/menu`'s `CLUSTER_TEARDOWN_STEPS`. The fake cloud's destroy job says it too.
+
+- ee1c89a: SIZE offers tiers to start from, says what each block of levers sizes, and marks Red Hat's minimum and the suggestion.
+
+  The cluster controller's SIZE opens a new cluster on STANDARD (3 control-plane nodes of 8 vCPU and 24 GiB, 3 workers of 4 vCPU and 40 GiB), its values in the levers. Pressing a tier sets the levers; moving any lever turns the tier to CUSTOM. COMPACT and BASIC, one control-plane node with one or two workers, are shown greyed until stratus builds a one-node control plane. Each tier's line gives its shape, its rate from the price list and what it holds. `cluster new` now refuses a control-plane node under 4 vCPU and 16 GiB, or a worker under 2 vCPU and 8 GiB, Red Hat's minimums, the same numbers SIZE marks.
+
+- 6f28702: A tenant's CUBE host, certificate account and issuer are empty unless given; its deploy line carries only those given.
+
+  `tenant.mise` declares `CUBE_HOST`, `ACME_EMAIL` and `ISSUER` with empty defaults and writes each option as `${CUBE_HOST:+--cube-host ${CUBE_HOST}}`, so a play without them sends `chris deploy … --on <cluster>` with the options left out, which keeps what the ChRIS's record holds (the cluster's own host on a first deploy). `chris deploy` no longer reads the word `kept` for `--cube-host`, `--acme-email` or `--issuer`; given there, it is a value like any other.
+
+### Patch Changes
+
+- 9da46ca: A Trusted Domain's actions now sit in one row that is always in view, and its cost is in the body for every state. BUILD AGAIN opens on the torn-down cluster's own spec even before prices are read; an unbuilt spec can be resized on SIZE; FIPS on a rebuild can go back on. MODE and CONDITION are readouts, not pills; the run's view is called PROGRESS; KILL is never dropped while the build is followed. A torn-down cluster's cost names the file system its teardown kept.
+- 19e2d77: A cluster deploy fetches the ChRIS chart from harbor-medical-ai.github.io/charts, where the charts now publish.
+
+  The old address, fnndsc.github.io/charts, answers 404 since the repository moved to HARBOR-Medical-AI/charts.
+
+- cba0df7: ChRIS on a cluster installs fnndsc/chris 1.1.0: pfcon 5.3.1 makes plugin Jobs itself, with no pman and no image mirror.
+
+  `chris deploy … --on <cluster>` installs chart 1.1.0, whose pfcon 2.0.0 subchart runs pfcon 5.3.1 in one container that makes each plugin's Job itself under the Role `<release>-pfcon-job-creator`; CUBE stays 6.11.0. On a ReadWriteOnce storebase the plugin jobs are pinned with `pfcon.jobs.nodeSelector.kubernetes\.io/hostname`, which pfcon reads as `NODE_SELECTOR`; the chart refuses any `pfcon.pman` key. The chart pulls postgresql, rabbitmq, nats and the heart pod's init image from `docker.io/bitnamilegacy`, so the deploy no longer makes the cluster-wide `bitnami-legacy` ImageTagMirrorSet or waits for the nodes to take it. A cluster that already has that mirror keeps it; nothing pulls through it.
+
+- 245568e: ChRIS on a cluster with a file store runs its pods and plugin jobs on any node, no longer pinned to one.
+
+  When ChRIS's storebase claim is ReadWriteMany on `oci-fss`, `chris deploy --on <cluster>` turns the chart's pod-affinity workaround off and sets no node selector for pfcon or its plugin jobs. A storebase claim that stays ReadWriteOnce (a cluster without a file store, or a claim kept on `oci-bv`) keeps the workaround and its pinned node as before.
+
+- 73f4b85: Internal: the Red Hat account keeper is held to make each missing folder 700 and its file 600.
+
+  porter's per-person creds tree relies on it.
+
+- 77a21e2: stratus's questions, refusals and step notes speak plain English.
+
+  Asks, refusals, step notes, preflight lines, errors and command help were rewritten in short, active sentences that name the command to run, with every cost and every "nothing was changed" kept.
+
+- ead372f: When the nodes' SSH key is missing, a cluster build's preflight says which file it belongs in and what goes there.
+
+  The SSH key check reads "no public key at <file>: put there the OpenSSH public key (one line, ssh-ed25519 …) the cluster's nodes will trust", naming the `--ssh-key` file (default `~/.ssh/id_ed25519.pub`). A new stack's plan and the installer say the same.
+
+- Updated dependencies [9da46ca]
+- Updated dependencies [685b053]
+- Updated dependencies [6f28702]
+- Updated dependencies [bf863d4]
+- Updated dependencies [19ed33f]
+- Updated dependencies [311ba50]
+- Updated dependencies [8c40745]
+- Updated dependencies [78f1ba5]
+- Updated dependencies [baf959b]
+- Updated dependencies [1961e73]
+- Updated dependencies [71a8863]
+- Updated dependencies [311ba50]
+- Updated dependencies [ad19ee4]
+- Updated dependencies [56ab9f8]
+- Updated dependencies [8155671]
+- Updated dependencies [1cbf984]
+- Updated dependencies [5349c0e]
+- Updated dependencies [c8c08c2]
+- Updated dependencies [ee1c89a]
+- Updated dependencies [a7c62e3]
+- Updated dependencies [fc991c6]
+  - @fnndsc/menu@0.45.0
+  - @fnndsc/brasa@0.59.0
+  - @fnndsc/calypso@0.31.0
+
 ## 0.23.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@fnndsc/menu",
-  "version": "0.44.0",
+  "version": "0.45.0",
   "description": "The mise wire contract: envelope, session protocol, and result-model schemas that surfaces and the kernel both speak",
   "repository": {
     "type": "git",

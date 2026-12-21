@@ -1,5 +1,69 @@
 # @fnndsc/porter
 
+## 0.15.0
+
+### Minor Changes
+
+- a7c62e3: porter runs in a stratus-only, local-only mode (`porter --tug`): this machine's stratus session, behind a one-time link.
+
+  tug binds loopback only (port 4182 by default, any other address refused) and serves none of porter's ChRIS routes. The address it prints carries a one-time pass, taken on first load for an HttpOnly, SameSite=Strict `tug_session` cookie, after which the browser is sent on with the pass gone; a second use is refused. Every request must name tug's loopback address in its Host, and its Origin when it says one. Running tug again while one is up prints a fresh address for that one. The session runs on this account's own credentials (`~/.oci/config` when present), starts read-only, and is raised to MANAGE by a confirmation: calypso takes a local door (`CALYPSO_ELEVATION_CONFIRM`) and says `elevationBy: "confirm"` at attach, and ARGUS's door to MANAGE says THIS NEEDS MANAGE MODE at both doors, what the line does, and how to switch: the ChRIS password at a porter, no password at tug; SWITCH TO MANAGE and CANCEL. The session's stratus records are the operator's own (`$XDG_STATE_HOME/stratus`). A stratus session entered at `?land=domains` opens on TRUSTED DOMAINS. porter's ChRIS mode is unchanged.
+
+### Patch Changes
+
+- 71a8863: A person's cluster SSH key now lives at `creds/<key>/ssh/nodes.pub`; a key under the old `id_ed25519.pub` name still works.
+
+  The new name says what the key is for, not its type, since a FIPS cluster takes RSA or ECDSA keys only. The old name is read only while no `nodes.pub` stands beside it: rename the file to retire it.
+
+- 73f4b85: Your Red Hat service account is asked for once and kept: your next stratus session, or one after a restart, finds it.
+
+  porter starts each stratus session with `--redhat-account <porter state>/creds/<identity key>/redhat/service-account.env`, the person's own beside their OCI key. When the file is missing, `cluster build` asks for the client id and secret as before and keeps them there (folder 700, file 600). Before, the session looked under its own sandboxed home, so every new session asked again and kept the answer only there. A session never reads porter's own `~/.config/ocm`, and no one's session reads another's. tug's session is unchanged: its home is the account's own.
+
+- ead372f: Your cluster build finds the SSH key kept beside your OCI key, not the session's empty sandbox home.
+
+  porter starts each stratus session with `--ssh-key <porter state>/creds/<identity key>/ssh/id_ed25519.pub`, beside the person's OCI key and Red Hat account. Before, stratus looked under the session's own sandboxed `~/.ssh`, which holds nothing, so `cluster build`'s preflight failed with "SSH key: no public key on the host". The operator puts the chosen public key at that path; no one's session reads another's, nor porter's own `~/.ssh`. tug's session is unchanged: its home is the account's own.
+
+- fe81ebc: tug names itself in lower case at start-up, as the harbour word it is rather than an acronym.
+- Updated dependencies [9da46ca]
+- Updated dependencies [685b053]
+- Updated dependencies [c859037]
+- Updated dependencies [19e2d77]
+- Updated dependencies [cba0df7]
+- Updated dependencies [8c40745]
+- Updated dependencies [245568e]
+- Updated dependencies [c1fe912]
+- Updated dependencies [78f1ba5]
+- Updated dependencies [e0a6863]
+- Updated dependencies [baf959b]
+- Updated dependencies [11906f2]
+- Updated dependencies [50d3d26]
+- Updated dependencies [19ed33f]
+- Updated dependencies [311ba50]
+- Updated dependencies [1961e73]
+- Updated dependencies [71a8863]
+- Updated dependencies [311ba50]
+- Updated dependencies [ad19ee4]
+- Updated dependencies [c14a673]
+- Updated dependencies [73f4b85]
+- Updated dependencies [56ab9f8]
+- Updated dependencies [8155671]
+- Updated dependencies [1cbf984]
+- Updated dependencies [71a8863]
+- Updated dependencies [5349c0e]
+- Updated dependencies [77a21e2]
+- Updated dependencies [4c88366]
+- Updated dependencies [ead372f]
+- Updated dependencies [c8c08c2]
+- Updated dependencies [ad19ee4]
+- Updated dependencies [1961e73]
+- Updated dependencies [ee1c89a]
+- Updated dependencies [6f28702]
+- Updated dependencies [a7c62e3]
+  - @fnndsc/stratus@0.24.0
+  - @fnndsc/menu@0.45.0
+  - @fnndsc/cumin@3.33.0
+  - @fnndsc/calypso@0.31.0
+  - @fnndsc/chell@5.21.3
+
 ## 0.14.3
 
 ### Patch Changes
