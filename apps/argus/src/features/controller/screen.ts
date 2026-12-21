@@ -406,20 +406,23 @@ export class TdController {
   }
 
   /**
-   * Sends a line: shown in the log as typed, run by the host, and the
-   * cluster remembered as it stood, for SINCE LAST COMMAND.
-   *
-   * @param line - The line.
-   */
-  /**
    * Writes a note into the domain log, for a part that says what it did beside a line.
    *
    * @param text - The note.
+   *
+   * @example
+   * screen.note_add('kill blt-build: sent beside the follow');
    */
   public note_add(text: string): void {
     this.log_add(text, 'note');
   }
 
+  /**
+   * Sends a line: shown in the log as typed, run by the host, and the
+   * cluster remembered as it stood, for SINCE LAST COMMAND.
+   *
+   * @param line - The line.
+   */
   public async line_send(line: string): Promise<void> {
     if (this.busy !== null) {
       this.log_add(`busy with: ${this.busy} (STOP FOLLOWING frees the prompt; the task keeps running)`, 'note');
@@ -687,6 +690,9 @@ export class TdController {
    *
    * @param cluster - The cluster.
    * @returns Its rows.
+   *
+   * @example
+   * pairs_make([...rows, ...screen.costRows_get(cluster)]);
    */
   public costRows_get(cluster: ClusterSummary): Array<[string, string]> {
     return this.cost_rows(cluster).map(([label, value]: [string, string]): [string, string] => [label.startsWith('COST') ? label : `COST · ${label}`, value]);
@@ -703,6 +709,8 @@ export class TdController {
   private againCost_rows(cluster: ClusterSummary, label: string): Array<[string, string]> {
     if (cluster.spec == null) return [];
     if (this.sizing.size === null) {
+      // A read that answered nothing is asked again only when pressed: a redraw asking again would loop.
+      if (this.sizing.unread_is()) return [[label, 'PRICES NOT READ · PRESS REFRESH PRICES']];
       void this.sizing.size_need();
       return [[label, 'READING PRICES…']];
     }

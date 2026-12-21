@@ -656,6 +656,19 @@ export class TdSizing {
    *
    * @returns The note, or null when the last read answered.
    */
+  /**
+   * Whether the last `cluster size` answered nothing: what prices the levers was not read, and is asked again only when
+   * pressed (REFRESH PRICES, SIZE), never by a redraw.
+   *
+   * @returns True when the last read answered nothing.
+   *
+   * @example
+   * if (sizing.unread_is()) return [['WHEN BUILT', 'PRICES NOT READ']];
+   */
+  public unread_is(): boolean {
+    return this.unread !== null;
+  }
+
   private unreadNote_make(): HTMLElement | null {
     if (this.unread === null) return null;
     const note: HTMLElement = el('div', 'tdc-note tdc-note-refused');

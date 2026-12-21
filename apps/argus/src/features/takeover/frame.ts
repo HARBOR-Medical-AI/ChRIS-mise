@@ -43,7 +43,12 @@ export interface TakeoverSpec {
   /** The seat that closes the gutter. */
   leave: { label: string; destroy?: boolean };
   /** The strip over the body. */
-  stage: { title: string; note: string };
+  stage: {
+    /** The strip's title. */
+    title: string;
+    /** The strip's note. */
+    note: string;
+  };
   /** Whether the stage carries an action row under its strip (a screen with actions of its own); absent, none. */
   actions?: boolean;
   /** The strip over the log. */
@@ -64,6 +69,7 @@ export interface TakeoverFrame {
   leave: HTMLButtonElement;
   /** The strip over the body: its title and its note. */
   stageTitle: HTMLElement;
+  /** The strip's note: the view shown. */
   stageNote: HTMLElement;
   /** The view's actions, one right-aligned row under the strip and outside the body's scroll: always in view. */
   actions: HTMLElement;
