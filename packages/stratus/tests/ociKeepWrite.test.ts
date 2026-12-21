@@ -28,7 +28,9 @@ const world: {
   /** Every update is refused outright, in words that quote what was sent. */
   refused: boolean;
   asked: string[];
-} = { secret: null, unreadable: null, contentless: false, rawContent: null, versions: 1, replyLost: false, conflictsFirst: 0, tagless: false, refused: false, asked: [] };
+  /** The secret's versions, newest last: their numbers, stages, and when each is to be deleted. */
+  versionList: Array<{ versionNumber: number; stages: string[]; timeOfDeletion?: Date }>;
+} = { versionList: [], secret: null, unreadable: null, contentless: false, rawContent: null, versions: 1, replyLost: false, conflictsFirst: 0, tagless: false, refused: false, asked: [] };
 
 class StandInClient {
   regionId?: string;
@@ -54,6 +56,17 @@ class StandInClient {
     if (world.secret !== null) world.secret.content = Buffer.from(request.updateSecretDetails.secretContent.content, 'base64').toString('utf-8');
     world.versions += 1;
     if (world.replyLost) { world.replyLost = false; throw Object.assign(new Error('Service Unavailable'), { statusCode: 503 }); }
+    return {};
+  };
+  listSecretVersions = async () => {
+    world.asked.push('listSecretVersions');
+    if (world.versionList.length === 1 && world.versionList[0]?.versionNumber === -1) throw Object.assign(new Error('NotAuthorized'), { statusCode: 404, serviceCode: 'NotAuthorizedOrNotFound' });
+    return { items: world.versionList };
+  };
+  scheduleSecretVersionDeletion = async (request: { secretVersionNumber: number; scheduleSecretVersionDeletionDetails: { timeOfDeletion: Date } }) => {
+    world.asked.push(`schedule ${String(request.secretVersionNumber)}`);
+    const one = world.versionList.find((version) => version.versionNumber === request.secretVersionNumber);
+    if (one !== undefined) one.timeOfDeletion = request.scheduleSecretVersionDeletionDetails.timeOfDeletion;
     return {};
   };
   createSecret = async (request: { createSecretDetails: { secretContent: { content: string } } }) => {
@@ -93,6 +106,33 @@ beforeEach(() => {
   world.conflictsFirst = 0;
   world.tagless = false;
   world.asked = [];
+  world.versionList = [];
+});
+
+describe('a secret keeps few versions', () => {
+  it('schedules all but the newest five for deletion before it writes, never one in use or already scheduled', async () => {
+    // Thirty versions: 30 is current, 29 previous, 3 already scheduled.
+    world.versionList = Array.from({ length: 30 }, (_, i) => ({ versionNumber: i + 1, stages: i + 1 === 30 ? ['CURRENT', 'LATEST'] : i + 1 === 29 ? ['PREVIOUS'] : [] }));
+    world.versionList[2]!.timeOfDeletion = new Date('2026-12-30T00:00:00Z');
+    const said: string[] = [];
+    await keep().secret_write('store', 'changed', (line: string): void => { said.push(line); });
+    const scheduled: string[] = world.asked.filter((asked: string): boolean => asked.startsWith('schedule '));
+    // 30..26 kept; 25 down to 1 scheduled, but not 3, which was already.
+    expect(scheduled).toHaveLength(24);
+    expect(scheduled).not.toContain('schedule 3');
+    expect(scheduled).not.toContain('schedule 30');
+    expect(said).toContain('the secret store: 24 older versions scheduled for deletion, the newest 5 kept');
+    expect(count('updateSecret')).toBe(1);
+  });
+
+  it('writes anyway when the versions cannot be listed, and says so', async () => {
+    // A listing the cloud refuses (the stand-in's mark: one version numbered -1).
+    world.versionList = [{ versionNumber: -1, stages: [] }];
+    const said: string[] = [];
+    await keep().secret_write('store', 'changed', (line: string): void => { said.push(line); });
+    expect(count('updateSecret')).toBe(1);
+    expect(said.some((line: string): boolean => line.startsWith('the secret store: its older versions were not pruned (HTTP 404'))).toBe(true);
+  });
 });
 
 describe('writing a secret that is there', () => {

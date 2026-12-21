@@ -29,6 +29,13 @@ const KEEP_TAGS: Record<string, string> = { 'mise-keep': 'stratus' };
 /** How long a dropped secret waits before the cloud deletes it: the cloud's shortest. */
 const DROP_DAYS: number = 1;
 
+/**
+ * The versions a secret keeps: the cloud holds thirty at most and refuses a
+ * write beyond (HTTP 400 LimitExceeded), so before each write the older
+ * ones are scheduled for deletion, keeping the newest few to read back.
+ */
+export const KEEP_VERSIONS: number = 5;
+
 /** The calls, in one region. */
 export interface OciKeepApi {
   /** A secret's content, or null when the vault or the secret is not there (or the secret is scheduled for deletion). */
@@ -204,7 +211,7 @@ async function secret_find(wire: KeepWire, vaultId: string, name: string): Promi
  * @param secretId - The secret.
  * @returns Its tag.
  */
-async function secret_settle(wire: KeepWire, secretId: string): Promise<string | undefined> {
+async function secret_settle(wire: Pick<KeepWire, 'secretsOf' | 'pause_wait'>, secretId: string): Promise<string | undefined> {
   const { secretsOf, pause_wait } = wire;
   for (let tries: number = 0; tries < 60; tries += 1) {
     const answer = await secretsOf.getSecret({ secretId });
@@ -300,6 +307,47 @@ function updateError_classify(
 }
 
 /**
+ * Schedules a secret's older versions for deletion, keeping the newest
+ * {@link KEEP_VERSIONS} and every version in use (current, pending, latest);
+ * one already scheduled is left as it is, each scheduled once the secret is
+ * settled from the last. The cloud deletes them a day on,
+ * the shortest it allows, so a secret never reaches its thirty. A version the
+ * cloud will not schedule is passed over and said: the write goes on.
+ *
+ * @param wire - The keep's clients.
+ * @param secretId - The secret.
+ * @param name - Its name, for what is said.
+ * @param log - Where what is scheduled is said.
+ * @returns How many versions were scheduled.
+ *
+ * @example
+ * ```ts
+ * await versions_prune(wire, kept.id, 'mise-vm-store', log); // 24
+ * ```
+ */
+export async function versions_prune(wire: Pick<KeepWire, 'secretsOf' | 'pause_wait'>, secretId: string, name: string, log: (line: string) => void): Promise<number> {
+  const { secretsOf } = wire;
+  const all: vault.models.SecretVersionSummary[] = await pages_drain((page: string | undefined) => secretsOf.listSecretVersions({ secretId, page }));
+  const inUse: ReadonlySet<string> = new Set(['CURRENT', 'PENDING', 'LATEST']);
+  const live: vault.models.SecretVersionSummary[] = all.filter((one): boolean => one.timeOfDeletion == null).sort((a, b): number => b.versionNumber - a.versionNumber);
+  const older: vault.models.SecretVersionSummary[] = live.slice(KEEP_VERSIONS).filter((one): boolean => !(one.stages ?? []).some((stage): boolean => inUse.has(stage)));
+  const at: Date = new Date(Date.now() + (DROP_DAYS * 24 + 1) * 3_600_000);
+  let scheduled: number = 0;
+  for (const one of older) {
+    try {
+      // Each scheduling puts the secret in UPDATING for a moment; the next is refused (409) until it is ACTIVE again.
+      await secret_settle(wire, secretId);
+      await secretsOf.scheduleSecretVersionDeletion({ secretId, secretVersionNumber: one.versionNumber, scheduleSecretVersionDeletionDetails: { timeOfDeletion: at } });
+      scheduled += 1;
+    } catch (error: unknown) {
+      log(`the secret ${name}: version ${String(one.versionNumber)} not scheduled for deletion (${errorStatus_describe(error)})`);
+    }
+  }
+  if (scheduled > 0) log(`the secret ${name}: ${String(scheduled)} older version${scheduled === 1 ? '' : 's'} scheduled for deletion, the newest ${String(KEEP_VERSIONS)} kept`);
+  return scheduled;
+}
+
+/**
  * Writes a secret's content: a new version when it differs, else a new secret; the vault and its key made first when missing.
  *
  * @param wire - The keep's clients.
@@ -319,6 +367,12 @@ async function secret_write(wire: KeepWire, name: string, content: string, log: 
     return;
   }
   if (kept.lifecycleState === 'PENDING_DELETION') await secretsOf.cancelSecretDeletion({ secretId: kept.id });
+  // Pruning serves the write and never stands in its way: a listing the cloud refuses is said, and the write goes on.
+  try {
+    await versions_prune(wire, kept.id, name, log);
+  } catch (error: unknown) {
+    log(`the secret ${name}: its older versions were not pruned (${errorStatus_describe(error)})`);
+  }
   // Every update makes a version and the cloud holds thirty at once, so
   // a write of what the secret already holds is not made. Each try
   // reads the secret's tag and then its content, compares, and writes

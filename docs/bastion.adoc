@@ -66,6 +66,7 @@ The spoke reads bottom up as a machine: Oracle's API lays the nodes; OpenShift i
 * It holds cloud keys and no cluster-management role. The RHACM hub, when it comes (<<stratus.adoc#fleet,stratus.adoc>>), sits beside it on the Hub cluster, holds cluster management and no cloud key, and spoke agents pull from it.
 * There is no scheduler in the picture. A schedule, if one is wanted, is `chell -c` under cron on the host: a shell line, not a component.
 * There is no instance principal. The bastion never runs inside a tenancy, so its identity is the key file, as <<stratus.adoc#identity,stratus.adoc>> describes.
+* A spoke's machines are reached only through the cloud's managed bastion on the spoke's network, and that bastion admits named hosts only: the Hub bastion that built the network, and the hosts its `net new` line lists with `--admit` (<<stratus.adoc#,stratus.adoc>>, the network's shell access). Every Hub bastion that deploys or replays onto a spoke is on that list; when the Hub bastion moves to another host, the network is built again from the new one, or its line names the new host's public address, before anything is deployed from there.
 
 [[spoke]]
 == The spoke bastion: code comes to the cohort

@@ -22,7 +22,7 @@ import { clusterSpec_diff, fipsChange_check, fipsFixed_read, specOptions_apply, 
 import type { ClusterRecord, ClusterStore, StepRecord } from '../cluster/state.js';
 import { buildJob_id, FIRST_BILLING_STEP, stepNext_find, STEPS_SOURCE } from '../cluster/steps.js';
 import { NET_JOBS } from '../net/build.js';
-import { cidr_read, netSpec_diff, type NetSpec } from '../net/spec.js';
+import { admit_read, cidr_read, netSpec_diff, type NetSpec } from '../net/spec.js';
 import type { NetRecord, NetStore } from '../net/state.js';
 import { VM_JOBS } from '../vm/build.js';
 import { sshKeyFile_resolve, VM_OPTIONS, vmSpec_diff, vmSpec_read, vmStands_diff, type VmSpec } from '../vm/spec.js';
@@ -73,6 +73,22 @@ function options_parse(words: ReadonlyArray<string>, from: number, known: Readon
 }
 
 /**
+ * The spec a `net new` line declares, or why the line cannot run.
+ *
+ * @param words - The line's words.
+ * @returns The spec, or the line's standing when it is refused.
+ */
+function netLineSpec_read(words: ReadonlyArray<string>): NetSpec | LineStatus {
+  const read = options_parse(words, 3, ['--cidr', '--admit']);
+  const cidrText: string | undefined = read?.options.get('--cidr');
+  const cidr = cidrText === undefined ? null : cidr_read(cidrText);
+  if (cidr === null || 'error' in cidr) return { state: 'ready', detail: cidr === null ? '--cidr <range> is needed' : `--cidr ${cidr.error}` };
+  const admit = admit_read(read?.options.get('--admit') ?? '');
+  if ('error' in admit) return { state: 'ready', detail: admit.error };
+  return { cidr: cidr.cidr, ...(admit.admit.length > 0 ? { admit: admit.admit } : {}) };
+}
+
+/**
  * `net new <name> …`, from the kept record and spec.
  *
  * @param words - The line's words.
@@ -81,11 +97,9 @@ function options_parse(words: ReadonlyArray<string>, from: number, known: Readon
  * @returns Its standing.
  */
 function netNew_status(words: ReadonlyArray<string>, record: NetRecord | null, keptSpec: NetSpec | null): LineStatus {
-  const read = options_parse(words, 3, ['--cidr']);
-  const cidrText: string | undefined = read?.options.get('--cidr');
-  const cidr = cidrText === undefined ? null : cidr_read(cidrText);
-  if (cidr === null || 'error' in cidr) return { state: 'ready', detail: cidr === null ? '--cidr <range> is needed' : `--cidr ${cidr.error}` };
-  const spec: NetSpec = { cidr: cidr.cidr };
+  const declared: NetSpec | LineStatus = netLineSpec_read(words);
+  if ('state' in declared) return declared;
+  const spec: NetSpec = declared;
   if (keptSpec === null || record === null) return { state: 'ready', detail: '' };
   const changes: string[] = netSpec_diff(keptSpec, spec);
   // What the change does to what stands, said with it: a built network's CIDR is its VCN's and its subnet's.
