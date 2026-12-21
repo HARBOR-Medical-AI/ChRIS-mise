@@ -63,6 +63,19 @@ export function stepTone_classes(base: string, look: StepLook): string {
  * @param cluster - The cluster.
  * @returns The title.
  */
+
+/**
+ * Whether a cluster is a spec written with nothing built: no step done, nothing billing, not torn down or found.
+ *
+ * @param cluster - The cluster.
+ * @returns True when nothing of it is built yet.
+ *
+ * @example
+ * unbuilt_is(cluster); // true for a cluster new'd and never built
+ */
+export function unbuilt_is(cluster: ClusterSummary): boolean {
+  return cluster.origin !== 'found' && cluster.origin !== 'adopted' && cluster.condition !== 'GONE' && cluster.billing !== true && cluster.running == null && !cluster.steps.some((step): boolean => step.state === 'done');
+}
 function classNoteTitle_derive(cluster: ClusterSummary): string {
   const badge: string | null = classBadge_render(cluster);
   if (badge !== null) return badge;
@@ -93,56 +106,69 @@ export class TdSections {
   private overviewSteps_make(cluster: ClusterSummary): HTMLElement {
     const counted: string = cluster.resourcesAt != null ? ` · RESOURCES READ ${cluster.resourcesAt.slice(11, 16)} UTC` : '';
     const title: string = cluster.origin === 'found' ? 'STEPS · AS REPORTED BY THE CLOUD' : 'STEPS · INFRASTRUCTURE, THEN CHRIS';
-    const steps: HTMLElement = section_make(title, 'tdc-col-steps', `PRESS A STEP TO OPEN BUILD${counted}`);
+    const steps: HTMLElement = section_make(title, 'tdc-col-steps', `PRESS A STEP TO SEE ITS PROGRESS${counted}`);
     const grid: HTMLElement = el('div', 'tdc-step-grid');
     for (const look of stepLooks_build(cluster, this.face.heard_get(cluster))) grid.append(this.stepCell_make(look));
     steps.append(grid, el('div', 'tdc-billing-line', `BILLING STARTS AT ${(cluster.billingStep ?? 'infra-apply').toUpperCase()} · EVERY STEP FROM THERE ON RUNS ON PAID MACHINES`));
-    const commands: HTMLElement = el('div', 'tdc-commands');
     const running = cluster.running ?? null;
+    // The cluster's actions stand at the top of the screen, always in view ({@link overviewActions_make}); the column says what they do.
     if (running !== null) {
-      // While a build or teardown runs, only what works is offered: SPEND reads, and BUILD opens on the run in flight.
-      // PLAN and VERIFY wait for it; they are not drawn as refused pills, which read as a failure that never happened.
-      const building: HTMLElement | null = this.buildRunning_make(cluster);
-      commands.append(el('span', 'tdc-commands-label', 'CLUSTER'),
-        // loop: td-spend
-        this.face.linePill_make('SPEND', LINES.spend(cluster.name)),
-        el('span', 'tdc-flex'),
-        ...(building === null ? [] : [building]));
-      steps.append(commands);
       const kind: string = running.job.endsWith('-teardown') ? 'teardown' : 'build';
-      steps.append(el('p', 'tdc-prose tdc-quiet', `PLAN and VERIFY come back when the ${kind} ends. SPEND only reads.`));
-      this.receiptNotes_append(steps, cluster);
-      return steps;
+      steps.append(el('p', 'tdc-prose tdc-quiet', `PLAN and VERIFY come back when the ${kind} ends.`));
+    } else if (cluster.condition === 'GONE' && cluster.origin !== 'found' && cluster.spec != null) {
+      steps.append(el('p', 'tdc-prose tdc-quiet', `BUILD AGAIN, at the top of the screen, opens SIZE with ${cluster.name}'s sizes, FIPS and CUBE address as they were. Change anything there. Nothing is made until BUILD there, which asks first.`));
+    } else if (unbuilt_is(cluster)) {
+      steps.append(el('p', 'tdc-prose tdc-quiet', 'Its spec is written and nothing is built. BUILD, at the top of the screen, first asks you to approve what it creates, then asks again before anything bills.'));
+    } else {
+      // PLAN writes a plan job in the tenancy's Resource Manager and nothing else: said here, and its answer after.
+      steps.append(el('p', 'tdc-prose tdc-quiet', 'PLAN, at the top of the screen, creates a plan job in Resource Manager. Nothing is built, changed or billed. VERIFY only reads.'));
     }
-    if (cluster.condition === 'GONE' && cluster.origin !== 'found' && cluster.spec != null) {
-      // Torn down, its spec kept: BUILD AGAIN opens SIZE with everything as it was, one press short of the build.
-      // loop: td-new-commit
-      const again: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-bill', 'BUILD AGAIN');
-      again.type = 'button';
-      again.title = `opens SIZE with ${cluster.name} as it was: change anything there, then BUILD`;
-      again.addEventListener('click', (): void => { this.face.hooks.voice.pill('BUILD AGAIN'); this.face.view_show('size'); });
-      commands.append(el('span', 'tdc-commands-label', 'CLUSTER'),
-        // loop: td-spend
-        this.face.linePill_make('SPEND', LINES.spend(cluster.name)),
-        el('span', 'tdc-flex'), again);
-      steps.append(commands, el('p', 'tdc-prose tdc-quiet', `BUILD AGAIN opens SIZE with ${cluster.name}'s sizes, FIPS and CUBE address as they were. Change anything there. Nothing is made until BUILD there, which asks first.`));
-      return steps;
+    this.receiptNotes_append(steps, cluster);
+    return steps;
+  }
+
+  /**
+   * OVERVIEW's actions for the screen's action slot, always in view: while a build runs, BUILD on the run in flight
+   * (PLAN and VERIFY wait for it, never drawn refused); on a torn-down cluster, BUILD AGAIN; else PLAN, VERIFY and BUILD.
+   *
+   * @param cluster - The cluster.
+   * @returns The pills.
+   *
+   * @example
+   * slot.append(...this.sections.overviewActions_make(cluster));
+   */
+  public overviewActions_make(cluster: ClusterSummary): HTMLElement[] {
+    if (cluster.running != null) {
+      const building: HTMLElement | null = this.buildRunning_make(cluster);
+      return building === null ? [] : [building];
     }
-    commands.append(el('span', 'tdc-commands-label', 'CLUSTER'),
+    if (cluster.condition === 'GONE') return cluster.origin !== 'found' && cluster.spec != null ? [this.buildAgain_make(cluster)] : [];
+    // A spec written and nothing built: BUILD starts it; there is nothing yet to plan a change to or verify.
+    // loop: td-build
+    if (unbuilt_is(cluster)) return [this.face.linePill_make('BUILD', LINES.build(cluster.name), 'bill', cluster.refused?.['build'])];
+    return [
       // loop: td-plan
       this.face.linePill_make('PLAN', LINES.plan(cluster.name), 'plain', cluster.refused?.['plan']),
       // loop: td-verify
       this.face.linePill_make('VERIFY', LINES.verify(cluster.name), 'plain', cluster.refused?.['verify']),
-      // loop: td-spend
-      this.face.linePill_make('SPEND', LINES.spend(cluster.name)),
-      el('span', 'tdc-flex'),
       // loop: td-build
-      this.face.linePill_make('BUILD', LINES.build(cluster.name), 'bill', cluster.refused?.['build']));
-    steps.append(commands);
-    // PLAN writes a plan job in the tenancy's Resource Manager and nothing else: said beside it, and its answer after.
-    steps.append(el('p', 'tdc-prose tdc-quiet', 'PLAN creates a plan job in Resource Manager. Nothing is built, changed or billed. VERIFY and SPEND only read.'));
-    this.receiptNotes_append(steps, cluster);
-    return steps;
+      this.face.linePill_make('BUILD', LINES.build(cluster.name), 'bill', cluster.refused?.['build']),
+    ];
+  }
+
+  /**
+   * BUILD AGAIN on a torn-down cluster: opens SIZE with it as it was, one press short of the build.
+   *
+   * @param cluster - The torn-down cluster.
+   * @returns The pill.
+   */
+  private buildAgain_make(cluster: ClusterSummary): HTMLButtonElement {
+    // loop: td-new-commit
+    const again: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-bill', 'BUILD AGAIN');
+    again.type = 'button';
+    again.title = `opens SIZE with ${cluster.name} as it was: change anything there, then BUILD`;
+    again.addEventListener('click', (): void => { this.face.hooks.voice.pill('BUILD AGAIN'); this.face.view_show('size'); });
+    return again;
   }
 
   /**
@@ -159,7 +185,7 @@ export class TdSections {
     const look: ActivityLook = activity_derive({ ...ACTIVITY_IDLE, state: 'running', what: running.step ?? 'between steps', since: running.since, heardAt: heard.heardAt, followed: heard.followed }, Date.now());
     // loop: td-build
     const pill: HTMLElement = alivePill_make(look, 'BUILD', { what: (running.step ?? 'between steps').toUpperCase(), className: 'tdc-pill tdc-pill-bill', key: cluster.name });
-    pill.title = `${this.face.runRefusal_get(cluster) ?? ''}; opens BUILD, where you can KILL or FOLLOW the build`;
+    pill.title = `${this.face.runRefusal_get(cluster) ?? ''}; opens PROGRESS, where you can KILL or FOLLOW the build`;
     pill.addEventListener('click', (): void => { this.face.hooks.voice.pill('BUILD'); this.face.view_show('build'); });
     return pill;
   }
@@ -200,12 +226,6 @@ export class TdSections {
       box.append(el('span', 'tdc-note-title', `PLANNED · ${this.face.planned.at.slice(11, 16)}`), ...this.face.planned.said.map((one: string): HTMLElement => el('span', 'tdc-mono', one)));
       steps.append(box);
     }
-    // What SPEND answered, with when, beside SPEND.
-    if (this.face.spent !== null && this.face.spent.cluster === cluster.name) {
-      const box: HTMLElement = el('div', 'tdc-note tdc-note-found tdc-note-spent');
-      box.append(el('span', 'tdc-note-title', `SPEND · READ ${this.face.spent.at.slice(11, 16)}`), ...this.face.spent.said.map((one: string): HTMLElement => el('span', 'tdc-mono', one)));
-      steps.append(box);
-    }
   }
 
   /**
@@ -220,7 +240,7 @@ export class TdSections {
       ? this.verifyUnkept_render(cluster)
       : `${cluster.condition === 'GONE' ? 'BEFORE TEARDOWN: ' : ''}${verifyWords_render(cluster.verify.checks)} · ${(cluster.verify.at ?? '').slice(0, 19).replace('T', ' ')}`;
     const running: string = cluster.running == null ? 'nothing' : cluster.running.step ?? 'between steps';
-    const pairs: HTMLElement = pairs_make([['ADDRESS', cluster.cluster ?? '?'], ['VERIFY', verify], ['RUNNING', running]]);
+    const pairs: HTMLElement = pairs_make([['ADDRESS', cluster.cluster ?? '?'], ['VERIFY', verify], ['RUNNING', running], ...this.face.costRows_get(cluster)]);
     const runningValue: Element | undefined = pairs.querySelectorAll('.tdc-pair-value')[2];
     if (runningValue !== undefined) this.glanceRunning_fill(runningValue, cluster);
     glance.append(pairs);

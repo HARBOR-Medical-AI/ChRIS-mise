@@ -18,13 +18,13 @@
  *
  * @module
  */
-import { ACTIVITY_REREAD_MS, AnsiPlainStream, clusterConditionWord_render, type ClusterSpecModel, type ClusterSummary, type PromptKind } from '@fnndsc/menu';
+import { ACTIVITY_REREAD_MS, AnsiPlainStream, clusterConditionWord_render, wallClock_text, type ClusterSpecModel, type ClusterSummary, type PromptKind } from '@fnndsc/menu';
 
 import { TdBuildRun } from './build.js';
 import type { TdFace } from './face.js';
 import { type ControllerHooks, NEW_KEY, type TdReceipt, type TdParts } from './hooks.js';
 import { classBadge_render, conditionWhy_derive, CONTROLLER_VIEWS, duration_text, HOURS_PER_MONTH, LINES, money_text, planWords_render, readingSaid_derive, since_build, sizeCost_compute, sizeFit_compute, stepsDone_count, summary_merge, zoneShort_format, type ClusterHeard, type ControllerView, type ReadingSaid, type SinceRow, type ZoneFitLook } from './model.js';
-import { TdSections } from './sections.js';
+import { TdSections, unbuilt_is } from './sections.js';
 import { TdSizing } from './size.js';
 import { TdTeardown } from './teardown.js';
 import { aliveClock_subscribe, aliveHeard_get, aliveHeard_mark } from '../../lcars/alive.js';
@@ -34,7 +34,7 @@ import { el } from '../takeover/el.js';
 import { modeAway_show, takeoverFrame_build, type TakeoverFrame, type TakeoverView } from '../takeover/frame.js';
 import { raiseBar_make } from '../takeover/raise.js';
 import { empty_make, headSection_make, readingNote_make, section_make } from '../takeover/sections.js';
-import { modePill_make, READ_ASKS, READ_HELD, readHold_derive, type ReadHold } from '../takeover/tier.js';
+import { modeReadout_make, READ_ASKS, READ_HELD, readHold_derive, type ReadHold } from '../takeover/tier.js';
 
 /** A question the engine put, standing on the strip. */
 interface OpenAsk {
@@ -55,7 +55,7 @@ const HEADER_REDRAW_MS: number = 15_000;
 const FOLLOW_END_GRACE_MS: number = 5_000;
 
 /** The view names as the gutter says them. */
-const VIEW_LABELS: Readonly<Record<ControllerView, string>> = { overview: 'OVERVIEW', size: 'SIZE', build: 'BUILD', cluster: 'CLUSTER', chris: 'CHRIS', teardown: 'TEARDOWN' };
+const VIEW_LABELS: Readonly<Record<ControllerView, string>> = { overview: 'OVERVIEW', size: 'SIZE', build: 'PROGRESS', cluster: 'CLUSTER', chris: 'CHRIS', teardown: 'TEARDOWN' };
 
 /** The TD controller over a stratus session. */
 export class TdController {
@@ -92,6 +92,8 @@ export class TdController {
       raise_take: (line: string): Promise<boolean> => screen.raise_take(line),
       get hooks(): TdFace['hooks'] { return screen.hooks; },
       linePill_make: (...args: Parameters<TdFace['linePill_make']>): HTMLButtonElement => screen.linePill_make(...args),
+      costRows_get: (cluster: ClusterSummary): Array<[string, string]> => screen.costRows_get(cluster),
+      note_add: (text: string): void => { screen.note_add(text); },
       line_send: (line: string): Promise<void> => screen.line_send(line),
       names_get: (): string[] => screen.names_get(),
       get parts(): TdFace['parts'] { return screen.parts; },
@@ -168,6 +170,7 @@ export class TdController {
       banner: 'STRATUS • TD CONTROLLER',
       views: CONTROLLER_VIEWS.map((view: ControllerView): TakeoverView => ({ key: view, label: VIEW_LABELS[view], destroy: view === 'teardown' })),
       leave: { label: 'LEAVE' },
+      actions: true,
       stage: { title: 'NEW TRUSTED DOMAIN', note: VIEW_LABELS['size'] },
       log: { title: 'TRUSTED DOMAIN LOG', note: 'THE SESSION\'S LINES · TYPE BELOW' },
       labels: { views: 'Views', log: 'Cluster log' },
@@ -408,6 +411,15 @@ export class TdController {
    *
    * @param line - The line.
    */
+  /**
+   * Writes a note into the domain log, for a part that says what it did beside a line.
+   *
+   * @param text - The note.
+   */
+  public note_add(text: string): void {
+    this.log_add(text, 'note');
+  }
+
   public async line_send(line: string): Promise<void> {
     if (this.busy !== null) {
       this.log_add(`busy with: ${this.busy} (STOP FOLLOWING frees the prompt; the task keeps running)`, 'note');
@@ -487,12 +499,13 @@ export class TdController {
 
   private draw(): void {
     this.pills_draw();
-    this.header_draw();
     this.frame.view_mark(this.view);
     for (const [view, button] of this.parts.views) button.classList.toggle('tdc-view-on', view === this.view);
     this.frame.stageTitle.textContent = this.current === NEW_KEY ? 'NEW TRUSTED DOMAIN' : this.current.toUpperCase();
     this.frame.stageNote.textContent = VIEW_LABELS[this.view];
     this.body_draw();
+    // After the body: the header and the actions read what the body's levers synced.
+    this.header_draw();
     this.strip_draw();
     this.parts.promptLabel.textContent = this.current === NEW_KEY ? 'stratus ›' : `stratus ~/${this.current} ›`;
     this.parts.input.disabled = this.busy !== null;
@@ -522,27 +535,48 @@ export class TdController {
     }
   }
 
+  /**
+   * Draws the header (supplemental: condition, mode, where, cost, build, since) and, with it, the view's action row.
+   */
   private header_draw(): void {
+    // The action row moves with every header draw: a lever moved, a clock ticked, a line answered.
+    this.actions_draw();
     const header: HTMLElement = this.parts.header;
     header.replaceChildren();
     const cluster: ClusterSummary | null = this.cluster_get();
-    header.append(this.condition_make(cluster));
-    if (cluster === null) {
-      header.append(
-        headSection_make('TRUSTED DOMAIN', [['NAME', this.sizing.newName === '' ? '[SET ON SIZE]' : this.sizing.newName], ['REGION', this.sizing.size?.region ?? '…'], ['ADDRESS', this.sizing.size === null ? '…' : this.sizing.zone === null ? 'NO ZONE · CHOOSE ONE ON SIZE' : `${this.sizing.newName || '<name>'}.${this.sizing.zone}`]]),
-        headSection_make('COST · AS SIZED', this.sizedCost_rows()),
-        headSection_make('FIT', this.fit_rows()),
-        this.since_make('SINCE LAST CHANGE', [{ label: '', text: 'NOTHING SAVED YET' }]),
-      );
-      return;
-    }
+    header.append(this.condition_make(cluster), ...(cluster === null ? this.newHead_make() : this.clusterHead_make(cluster)));
+  }
+
+  /**
+   * The header's sections on + NEW: the name and where it goes, its cost as sized, its fit, and nothing saved yet.
+   *
+   * @returns The sections.
+   */
+  private newHead_make(): HTMLElement[] {
+    const address: string = this.sizing.size === null ? '…' : this.sizing.zone === null ? 'NO ZONE · CHOOSE ONE ON SIZE' : `${this.sizing.newName || '<name>'}.${this.sizing.zone}`;
+    return [
+      headSection_make('TRUSTED DOMAIN', [['NAME', this.sizing.newName === '' ? '[SET ON SIZE]' : this.sizing.newName], ['REGION', this.sizing.size?.region ?? '…'], ['ADDRESS', address]]),
+      headSection_make('COST · AS SIZED', this.sizedCost_rows()),
+      headSection_make('FIT', this.fit_rows()),
+      this.since_make('SINCE LAST CHANGE', [{ label: '', text: 'NOTHING SAVED YET' }]),
+    ];
+  }
+
+  /**
+   * The header's sections for a cluster: where it is, its cost, its build, and what moved since the last command.
+   *
+   * @param cluster - The cluster.
+   * @returns The sections.
+   */
+  private clusterHead_make(cluster: ClusterSummary): HTMLElement[] {
     const tenancy: string = cluster.path.match(/^\/net\/[^/]+\/([^/]+)\//)?.[1] ?? '?';
-    header.append(
+    return [
       headSection_make('TRUSTED DOMAIN', [['TENANCY', tenancy], ['REGION', cluster.region ?? '?'], ['ADDRESS', cluster.cluster ?? (cluster.origin === 'found' ? 'NO ZONE KNOWN' : '?')]]),
-      headSection_make('COST', this.cost_rows(cluster), cluster.billing === true ? 0 : -1),
+      // On a torn-down cluster's SIZE, COST is what the spec on the levers would bill, as on + NEW, never the old cluster's.
+      this.view === 'size' && (cluster.condition === 'GONE' || unbuilt_is(cluster)) ? headSection_make('COST · AS SIZED', this.sizedCost_rows()) : headSection_make('COST', this.cost_rows(cluster), cluster.billing === true ? 0 : -1),
       headSection_make('BUILD', this.build_rows(cluster)),
       this.since_make('SINCE LAST COMMAND', this.since),
-    );
+    ];
   }
 
   private condition_make(cluster: ClusterSummary | null): HTMLElement {
@@ -566,11 +600,39 @@ export class TdController {
     } else {
       chips.append(el('span', 'tdc-chip', 'NO SPEC YET'));
     }
-    const mode: HTMLElement | null = modePill_make(this.hooks.manage_is(), this.hooks.elevate_ask !== null);
-    // The head rolled away takes this pill with it: the frame wears its own at the top while it is away.
+    const mode: HTMLElement | null = modeReadout_make(this.hooks.manage_is(), this.hooks.elevate_ask !== null);
+    // The head rolled away takes MODE and the actions with it: the frame wears its own at the top while it is away, so they are always in view.
     modeAway_show(this.frame, this.hooks.manage_is(), this.hooks.elevate_ask !== null);
-    section.append(pill, ...(mode === null ? [] : [mode]), whyLine, chips);
+    section.append(pill, whyLine, chips, ...(mode === null ? [] : [mode]));
     return section;
+  }
+
+  /**
+   * Fills the view's action row under the strip, always in view and never in the header: the view's actions, then on
+   * OVERVIEW the read REFRESH COST, which reads the cost the body shows.
+   */
+  private actions_draw(): void {
+    const cluster: ClusterSummary | null = this.cluster_get();
+    // A torn-down cluster has no cost to read again: what a rebuild costs is SIZE's.
+    const reads: HTMLElement[] = this.view !== 'overview' || cluster === null ? []
+      // Only what bills has a bill to read again; a spec torn down or not yet built is priced by the region's list.
+      // loop: td-spend
+      : cluster.billing === true ? [this.linePill_make('REFRESH COST', LINES.spend(cluster.name), 'quiet')]
+        : cluster.spec != null && (cluster.condition === 'GONE' || unbuilt_is(cluster)) ? [this.sizing.pricesPill_make()] : [];
+    this.frame.actions.replaceChildren(...reads, ...this.actions_make(cluster));
+  }
+
+  /**
+   * The view's committing actions, for the action row: BUILD and RESET on SIZE, BUILD AGAIN on a torn-down
+   * cluster's OVERVIEW, PLAN, VERIFY and BUILD on a standing one's.
+   *
+   * @param cluster - The cluster shown, or null on + NEW.
+   * @returns The pills, none when the view has none.
+   */
+  private actions_make(cluster: ClusterSummary | null): HTMLElement[] {
+    if (this.view === 'size') return this.sizing.actions_make();
+    if (this.view === 'overview' && cluster !== null) return this.sections.overviewActions_make(cluster);
+    return [];
   }
 
   private lock_make(cluster: ClusterSummary): HTMLElement {
@@ -620,7 +682,58 @@ export class TdController {
     return section;
   }
 
+  /**
+   * What the cluster costs, for the body's AT A GLANCE: the header's COST rows, each label prefixed COST.
+   *
+   * @param cluster - The cluster.
+   * @returns Its rows.
+   */
+  public costRows_get(cluster: ClusterSummary): Array<[string, string]> {
+    return this.cost_rows(cluster).map(([label, value]: [string, string]): [string, string] => [label.startsWith('COST') ? label : `COST · ${label}`, value]);
+  }
+
+  /**
+   * What a torn-down cluster would cost built again as its spec stands, priced as SIZE prices the levers: the region's
+   * prices are read once, and the rows say so until they answer.
+   *
+   * @param cluster - The torn-down or unbuilt cluster.
+   * @param label - The first row's label: BUILT AGAIN or WHEN BUILT.
+   * @returns Its rows, none when it has no spec.
+   */
+  private againCost_rows(cluster: ClusterSummary, label: string): Array<[string, string]> {
+    if (cluster.spec == null) return [];
+    if (this.sizing.size === null) {
+      void this.sizing.size_need();
+      return [[label, 'READING PRICES…']];
+    }
+    const sized = sizeCost_compute(this.sizing.size, cluster.spec);
+    if (sized.hourly === null) return [[label, 'NOT PRICED']];
+    return [[label, `${money_text(sized.hourly, sized.currency)} AN HOUR · EST`], ['A MONTH', `${money_text(sized.hourly * HOURS_PER_MONTH, sized.currency, 0)} · EST`], ['PRICED', this.sizing.reading !== null ? 'READING…' : `${this.sizing.sizeReadAt === null ? '…' : wallClock_text(this.sizing.sizeReadAt)}, LIST PRICES`]];
+  }
+
+  /**
+   * The cluster's cost rows by its state: torn down, unbuilt, or as the tenancy priced it; with when REFRESH COST read it.
+   *
+   * @param cluster - The cluster.
+   * @returns Its rows.
+   */
   private cost_rows(cluster: ClusterSummary): Array<[string, string]> {
+    // What REFRESH COST answered stands here, with when: a press is seen to land, even when the figures did not move.
+    const read: Array<[string, string]> = this.spent !== null && this.spent.cluster === cluster.name ? [['READ', wallClock_text(this.spent.at)]] : [];
+    // Torn down, the machines bill nothing; a file system its teardown kept still bills by what it holds.
+    if (cluster.condition === 'GONE') return [...this.againCost_rows(cluster, 'BUILT AGAIN'), ['NOW', '0 AN HOUR · TORN DOWN'], ...(cluster.filesKept != null ? [['STILL BILLS', 'ITS KEPT FILE SYSTEM, PER GB IT HOLDS'] as [string, string]] : [])];
+    // Nothing built: what it will cost once built, as SIZE prices it; there is no bill yet.
+    if (unbuilt_is(cluster)) return [...this.againCost_rows(cluster, 'WHEN BUILT'), ['NOW', '0 AN HOUR · NOTHING BUILT']];
+    return [...this.costFigures_rows(cluster), ...read];
+  }
+
+  /**
+   * The header's COST figures for a cluster that stands: as the tenancy priced it, or as SIZE estimates while billing starts.
+   *
+   * @param cluster - The cluster.
+   * @returns Its rows.
+   */
+  private costFigures_rows(cluster: ClusterSummary): Array<[string, string]> {
     if (cluster.cost === null || cluster.cost === undefined) {
       // Billing, and the tenancy not priced yet (the apply is making it): the rate SIZE priced, said as such, never NOT PRICED.
       const sized = cluster.billing === true && this.sizing.size !== null && cluster.spec != null ? sizeCost_compute(this.sizing.size, cluster.spec as ClusterSpecModel) : null;

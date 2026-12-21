@@ -163,17 +163,21 @@
 }
 .takeover[data-header='away'] .takeover-wrap { margin-top: 12px; }
 .takeover-header-restore { display: none; }
-/* The MODE pill goes with the head; while the head is away the frame wears
- * the same pill at its top right, over the band's end, so a screen whose
- * controls would act always says READ or MANAGE. */
+/* MODE and the screen's committing actions go with the head; while the head
+ * is away the frame wears them at its top right, over the band's end, so a
+ * screen always says READ or MANAGE and its BUILD is never below the fold. */
 .takeover-mode-away { display: none; }
 .takeover[data-header='away'] .takeover-mode-away:not(:empty) {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
   position: absolute;
   top: 6px;
   right: 16px;
-  width: 15rem;
   z-index: 5;
+  padding: 0.3rem 0.6rem;
+  background: #000;
+  border-radius: 2rem;
 }
 .takeover-mode-away .tdc-mode { margin-top: 0; }
 .takeover[data-header='away'] .takeover-header-restore {
@@ -194,3 +198,7 @@
   background-color: var(--harvestgold);
   box-shadow: 0 0 8px color-mix(in srgb, var(--harvestgold) 60%, transparent);
 }
+
+/* The view's actions: one right-aligned row under the strip, outside the body's scroll, so they are always in view. */
+.takeover-actions { display: flex; justify-content: flex-end; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.45rem 0.4rem 0.2rem; }
+.takeover-actions:empty { display: none; }

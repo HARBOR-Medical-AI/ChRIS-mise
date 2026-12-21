@@ -177,7 +177,7 @@ export class TdTeardown {
     // Torn down from here: said as such, with when; the line is refused by name and no lock stands.
     const box: HTMLElement = el('div', 'tdc-note tdc-note-found');
     const when: string = cluster.gone == null ? '' : `${cluster.gone.slice(0, 16).replace('T', ' ')} `;
-    box.append(el('span', 'tdc-note-title', 'TORN DOWN'), el('span', 'tdc-prose', `${cluster.name} was torn down ${when}and nothing of it bills. Its record and spec stay on this host. A torn-down cluster cannot be built again; use + NEW to make a new one.`));
+    box.append(el('span', 'tdc-note-title', 'TORN DOWN'), el('span', 'tdc-prose', `${cluster.name} was torn down ${when}and nothing of it bills. Its record and spec stay on this host. BUILD AGAIN, on OVERVIEW, builds it again as it was.`));
     return box;
   }
 

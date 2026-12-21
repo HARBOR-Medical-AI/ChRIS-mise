@@ -180,7 +180,7 @@ describe('the TD controller while it reads', () => {
     expect(body.querySelector('.tdc-cost-rows')).toBeNull();
     expect(body.querySelectorAll('.tdc-note[role="status"]').length).toBe(2);
     expect(body.querySelector('.tdc-col-fit .tdc-section-aside')?.textContent).toBe('FROM us-ashburn-1 · READING');
-    expect(body.querySelector('.tdc-commit .tdc-pill-bill')?.textContent).toBe('BUILD · READING');
+    expect(body.ownerDocument.querySelector('.takeover-actions .tdc-pill-bill')?.textContent).toBe('BUILD · READING');
     expect(headReading(controller.root)).toBe('cluster size --family E4');
     reads[1]?.open({ ...SIZE, family: 'E4' });
     await flush();

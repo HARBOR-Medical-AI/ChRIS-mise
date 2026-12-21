@@ -268,7 +268,7 @@ export function stepLooks_build(cluster: ClusterSummary, heard: ClusterHeard = H
  */
 function stepWord_derive(cluster: ClusterSummary, step: ClusterSummary['steps'][number], name: string): [string, StepLook['tone']] {
   // Torn down whole, what a step made is gone: it was done, it does not stand.
-  if (step.state === 'done') return cluster.condition === 'GONE' ? ['WAS DONE · TORN DOWN', 'later'] : ['DONE', 'done'];
+  if (step.state === 'done') return cluster.condition === 'GONE' ? ['REMOVED', 'later'] : ['DONE', 'done'];
   // No task, never RUNNING: the record is said as what it is.
   if (step.state === 'running') return stepInFlight_is(cluster, name) ? [ACTIVITY_WORDS.running, 'running'] : [ACTIVITY_ORPHAN_WORD, 'unknown'];
   const kept: Readonly<Record<string, [string, StepLook['tone']]>> = { failed: ['FAILED', 'failed'], expired: ['EXPIRED', 'expired'], unknown: ['UNKNOWN', 'unknown'] };

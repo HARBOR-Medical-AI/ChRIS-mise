@@ -238,9 +238,14 @@ export class TdBuildRun {
     // The build's line holds the lane while it follows: stop following first, then ask the task to stop.
     if (this.face.busy !== null) {
       this.face.hooks.stop();
-      for (let i: number = 0; i < 50 && this.face.busy !== null; i++) await new Promise((resolve): void => { setTimeout(resolve, 100); });
+      for (let i: number = 0; i < 100 && this.face.busy !== null; i++) await new Promise((resolve): void => { setTimeout(resolve, 100); });
     }
-    await this.face.line_send(LINES.kill(job));
+    if (this.face.busy === null) await this.face.line_send(LINES.kill(job));
+    else {
+      // The follow did not let go of the prompt: a KILL pressed is never dropped, it goes to the daemon beside the follow.
+      this.face.note_add(`${LINES.kill(job)}: the follow did not stop within 10 s, so the kill is sent beside it`);
+      await this.face.hooks.run(LINES.kill(job));
+    }
     // The kill's receipt is the task stopped: the clusters are read again until it no longer runs (a minute at most).
     for (let i: number = 0; i < 30; i++) {
       const now: ClusterSummary | null = this.face.cluster_get();

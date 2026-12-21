@@ -27,7 +27,7 @@
       "apps/argus/src/console/progress.ts": 1,
       "apps/argus/src/features/controller/build.ts": 2,
       "apps/argus/src/features/controller/screen.ts": 3,
-      "apps/argus/src/features/controller/sections.ts": 4,
+      "apps/argus/src/features/controller/sections.ts": 3,
       "apps/argus/src/features/controller/size.ts": 1,
       "apps/argus/src/features/script/chrisSeat.ts": 2,
       "apps/argus/src/features/script/edits.ts": 1,

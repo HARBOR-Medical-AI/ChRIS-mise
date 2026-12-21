@@ -22,12 +22,12 @@ body[data-takeover='vm'] > *:not(#vm-controller) { visibility: hidden; }
 .ss-seat-source { font-size: 0.6rem; letter-spacing: 0.12em; color: #000; opacity: 0.8; text-align: right; }
 
 /* the header's condition in the script's words */
-.script-screen .tdc-condition[data-condition='READY'] { background: var(--harvestgold); }
-.script-screen .tdc-condition[data-condition='DONE'] { background: var(--harvestgold); }
-.script-screen .tdc-condition[data-condition='CHANGED'] { background: var(--tdc-bill); }
-.script-screen .tdc-condition[data-condition='NOT YET'] { background: var(--honey); }
-.script-screen .tdc-condition[data-condition='RUNNING'] { background: var(--butter); }
-.script-screen .tdc-condition[data-condition='LIBRARY'], .script-screen .tdc-condition[data-condition='READING'] { background: var(--honey); }
+.script-screen .tdc-condition[data-condition='READY'] { color: var(--harvestgold); }
+.script-screen .tdc-condition[data-condition='DONE'] { color: var(--harvestgold); }
+.script-screen .tdc-condition[data-condition='CHANGED'] { color: var(--tdc-bill); }
+.script-screen .tdc-condition[data-condition='NOT YET'] { color: var(--honey); }
+.script-screen .tdc-condition[data-condition='RUNNING'] { color: var(--butter); }
+.script-screen .tdc-condition[data-condition='LIBRARY'], .script-screen .tdc-condition[data-condition='READING'] { color: var(--honey); }
 
 /* the body: the library in two columns, a step in three */
 .ss-body[data-view='library'] { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
