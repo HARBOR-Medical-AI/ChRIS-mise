@@ -11,7 +11,7 @@
  */
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 
-import type { NetSpec } from './spec.js';
+import { admitted_derive, type NetSpec } from './spec.js';
 import { NET_TAG, type NetRecord, type NetStore } from './state.js';
 import { infraPlan_read, plan_count, planCounts_words, type BuildCall, type CloudBuilder, type InfraPlan } from '../cloud/builder.js';
 import type { CloudDriver, ResourceCounts } from '../cloud/driver.js';
@@ -113,8 +113,11 @@ export function netPlanRun_make(name: string, deps: NetDeps): JobRun {
       placeId = place.id;
       deps.store.record_update(name, (current: NetRecord): void => { current.placeId = place.id; current.placeMade = place.made; });
     }
-    const clientCidr: string = await deps.clientCidr_read();
-    context.log_write(`the bastion allows only ${clientCidr}, this host's public address`);
+    // The bastion admits this host (it builds, so it must reach what it builds) and the hosts the spec names.
+    const host: string = await deps.clientCidr_read();
+    const admitted: string[] = admitted_derive(spec, host);
+    const clientCidr: string = admitted.join(',');
+    context.log_write(`the bastion admits ${admitted.join(', ')}: this host's public address${admitted.length > 1 ? ' and the hosts --admit names' : ''}`);
     const plan: InfraPlan = await builder.modulePlan_run({
       module: 'net', owner: { tag: NET_TAG, name }, region: record.region, placeId,
       inputs: { cidr: spec.cidr, clientCidr },

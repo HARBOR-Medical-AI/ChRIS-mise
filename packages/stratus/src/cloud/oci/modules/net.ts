@@ -134,7 +134,7 @@ resource "oci_bastion_bastion" "shell" {
   compartment_id               = var.compartment_ocid
   target_subnet_id             = oci_core_subnet.public.id
   name                         = var.bastion_name
-  client_cidr_block_allow_list = [var.client_cidr]
+  client_cidr_block_allow_list = split(",", var.client_cidr)
   max_session_ttl_in_seconds   = 10800
   freeform_tags                = local.tags
   lifecycle {

@@ -21,7 +21,7 @@ import { job_runFollowed } from './build.js';
 import { infraPlan_read, plan_count, planCounts_alter, planCounts_words, type CloudBuilder, type InfraPlan, type PlanCounts } from '../cloud/builder.js';
 import type { CloudDriver } from '../cloud/driver.js';
 import { NET_JOBS, netApplyRun_make, netPlanRun_make, netTeardownRun_make, standing_words, type NetDeps } from '../net/build.js';
-import { cidr_read, NET_RESOURCES, netSpec_diff, subnet_derive, type NetSpec } from '../net/spec.js';
+import { admit_read, cidr_read, NET_RESOURCES, netSpec_diff, subnet_derive, type NetSpec } from '../net/spec.js';
 import { NET_NAME, type NetRecord, type NetStore } from '../net/state.js';
 import { TIER_REFUSAL, tasks_granted, tierRefusal_get } from '../tier.js';
 import { netsFound_read, type FoundNet } from '../vm/found.js';
@@ -113,7 +113,7 @@ function netStatus_lines(record: NetRecord, spec: NetSpec | null, stands: NetSta
   if (record.placeId !== undefined) lines.push(`  place    ${record.placeId}${record.placeMade === false ? chalk.gray(' (adopted)') : ''}`);
   if (record.stackRef !== undefined) lines.push(`  stack    ${record.stackRef}`);
   if (stands !== null) lines.push(`  vcn      ${stands.cidr ?? chalk.yellow('the tenancy has no VCN for it')}${chalk.gray(`  (read from the tenancy ${stands.at.slice(11, 16)} UTC)`)}`);
-  if (record.clientCidr !== undefined) lines.push(`  bastion  ${record.outputs?.['bastion_id'] ?? chalk.gray('not built')}, admitting ${record.clientCidr}`);
+  if (record.clientCidr !== undefined) lines.push(`  bastion  ${record.outputs?.['bastion_id'] ?? chalk.gray('not built')}, admitting ${record.clientCidr.split(',').join(', ')}`);
   if (record.outputs?.['subnet_id'] !== undefined) lines.push(`  subnet   ${record.outputs['subnet_id']}`);
   if (record.built !== undefined) lines.push(chalk.gray(`  built ${record.built}`));
   if (record.gone !== undefined) lines.push(chalk.gray(`  torn down ${record.gone}: net build ${record.name} builds it again`));
@@ -275,13 +275,15 @@ async function netStatus_run(context: NetCommandContext, names: ReadonlyArray<st
  * @param kept - Its record.
  * @param beforeCidr - Its previous CIDR.
  * @param nextCidr - Its newly declared CIDR.
+ * @param admitOnly - Whether the only change is the hosts its bastion admits.
  * @returns The note to append.
  */
-function netNew_builtNote(name: string, kept: NetRecord, beforeCidr: string, nextCidr: string): string {
+function netNew_builtNote(name: string, kept: NetRecord, beforeCidr: string, nextCidr: string, admitOnly: boolean = false): string {
   if (kept.built === undefined) return '';
   if ((kept.builtCidr ?? beforeCidr) !== nextCidr) {
     return chalk.red('; a new CIDR on a built network replaces its VCN and subnet, and every machine on them: net build refuses it unless --allow-alter');
   }
+  if (admitOnly) return chalk.gray(`; already built: net build ${name} plans the change; a new admit list changes only its bastion, and the apply asks for --allow-alter`);
   return chalk.gray(`; already built: net build ${name} plans the change and asks first`);
 }
 
@@ -290,26 +292,30 @@ function netNew_builtNote(name: string, kept: NetRecord, beforeCidr: string, nex
  *
  * @param name - The network name.
  * @param cidrText - Its range as typed, if given.
+ * @param admitText - The hosts its bastion admits beside this one, as typed, if given.
  * @returns The validated spec, or the refusal envelope.
  */
-function netNewSpec_read(name: string, cidrText: string | undefined): { /** The validated spec. */ spec: NetSpec } | { /** The refusal envelope. */ envelope: CommandEnvelope } {
+function netNewSpec_read(name: string, cidrText: string | undefined, admitText: string | undefined): { /** The validated spec. */ spec: NetSpec } | { /** The refusal envelope. */ envelope: CommandEnvelope } {
   if (!NET_NAME.test(name)) return { envelope: envelope_error('', undefined, `net new: ${name}: a network's name is lower-case letters, digits and hyphens, starting with a letter\n`) };
   if (cidrText === undefined) return { envelope: envelope_error('', undefined, 'net new: --cidr <range> is needed (10.20.0.0/16)\n') };
   const cidr = cidr_read(cidrText);
   if ('error' in cidr) return { envelope: envelope_error('', undefined, `net new: --cidr ${cidr.error}\n`) };
-  return { spec: { cidr: cidr.cidr } };
+  const admit = admit_read(admitText ?? '');
+  if ('error' in admit) return { envelope: envelope_error('', undefined, `net new: ${admit.error}\n`) };
+  return { spec: { cidr: cidr.cidr, ...(admit.admit.length > 0 ? { admit: admit.admit } : {}) } };
 }
 
 /**
- * `net new <name> --cidr <range>`: declares; on one declared, compares.
+ * `net new <name> --cidr <range> [--admit <hosts>]`: declares; on one declared, compares.
  *
  * @param context - The session.
  * @param name - The network.
  * @param cidrText - Its range as typed, if given.
+ * @param admitText - The hosts its bastion admits beside this one, as typed, if given.
  * @returns The envelope.
  */
-function netNew_run(context: NetCommandContext, name: string, cidrText: string | undefined): CommandEnvelope {
-  const parsed = netNewSpec_read(name, cidrText);
+function netNew_run(context: NetCommandContext, name: string, cidrText: string | undefined, admitText: string | undefined): CommandEnvelope {
+  const parsed = netNewSpec_read(name, cidrText, admitText);
   if ('envelope' in parsed) return parsed.envelope;
   const { spec } = parsed;
   const region: string | null = context.region();
@@ -321,7 +327,8 @@ function netNew_run(context: NetCommandContext, name: string, cidrText: string |
   if (kept !== null && beforeSpec !== null && changes.length === 0) return envelope_ok(`${name}: unchanged\n`);
   context.store.declare(name, spec, kept?.region ?? (region as string));
   if (kept === null) return envelope_ok(`${name}: declared, ${spec.cidr} in ${region}; net build ${name} builds it\n`);
-  const built: string = netNew_builtNote(name, kept, beforeSpec !== null ? beforeSpec.cidr : spec.cidr, spec.cidr);
+  const admitOnly: boolean = changes.length > 0 && changes.every((change: string): boolean => change.startsWith('admit '));
+  const built: string = netNew_builtNote(name, kept, beforeSpec !== null ? beforeSpec.cidr : spec.cidr, spec.cidr, admitOnly);
   return envelope_ok(`${name}: ${changes.join(', ')}${built}\n`);
 }
 
@@ -458,7 +465,10 @@ const NET_GRAMMAR = {
     new: {
       summary: 'Declare a network, or compare with its declaration; builds nothing',
       operands: [{ name: 'name', kind: 'word', summary: 'Its name: lower-case letters, digits and hyphens' }],
-      options: { cidr: { long: 'cidr', summary: 'Its address range, /16 to /24 (10.20.0.0/16)', value: { name: 'range', kind: 'word' } } },
+      options: {
+        cidr: { long: 'cidr', summary: 'Its address range, /16 to /24 (10.20.0.0/16)', value: { name: 'range', kind: 'word' } },
+        admit: { long: 'admit', summary: 'The public addresses its bastion admits beside the host that builds it, comma separated (134.174.21.22,73.167.233.252)', value: { name: 'hosts', kind: 'word' } },
+      },
     },
     plan: { summary: 'What the network is made of; with the tasks tier, plan a built one again', operands: [{ ...NETWORK_OPERAND, optional: true, summary: 'The network; none, the only one' }] },
     build: {
@@ -486,7 +496,7 @@ async function netLine_run(context: NetCommandContext, args: CommandArguments<ty
       return envelope_error('', undefined, `net: ${named}: not a net verb (net status, new, plan, build, teardown)\n`);
     }
     case 'status': return netStatus_run(context, args.operands.names);
-    case 'new': return netNew_run(context, args.operands.name, args.options.cidr);
+    case 'new': return netNew_run(context, args.operands.name, args.options.cidr, args.options.admit);
     case 'plan': return await netPlan_run(context, args.operands.name);
     case 'build': return await netBuild_run(context, args.operands.name, args.options.allowAlter);
     case 'teardown': return await netTeardown_run(context, args.operands.name);

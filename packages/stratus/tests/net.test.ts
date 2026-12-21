@@ -21,7 +21,7 @@ import { OciBuilder } from '../src/cloud/oci/builder.js';
 import { files_zip } from '../src/cloud/oci/zip.js';
 import { netModule_zip, netVariables_build } from '../src/cloud/oci/modules/net.js';
 import { FakeBuildWorld, FakeCloudBuilder } from '../src/cloud/fake/builder.js';
-import { cidr_read, netSpec_diff, netSpecYaml_parse, netSpecYaml_render, subnet_derive } from '../src/net/spec.js';
+import { admit_read, admitted_derive, cidr_read, netSpec_diff, netSpecYaml_parse, netSpecYaml_render, subnet_derive } from '../src/net/spec.js';
 import { NET_TAG, NetStore } from '../src/net/state.js';
 import { echoAnswer_read } from '../src/net/address.js';
 import { STEPS_SOURCE } from '../src/cluster/steps.js';
@@ -55,6 +55,27 @@ describe('a network\'s range', () => {
     expect(netSpec_diff({ cidr: '10.20.0.0/16' }, { cidr: '10.20.0.0/16' })).toEqual([]);
     expect(netSpec_diff({ cidr: '10.20.0.0/16' }, { cidr: '10.30.0.0/16' })).toEqual(['cidr 10.20.0.0/16 → 10.30.0.0/16']);
   });
+
+  it('names the hosts its bastion admits: public addresses, a bare one a /32, never a private range or the whole internet', () => {
+    expect(admit_read('134.174.21.22, 73.167.233.252/32,134.174.21.22')).toEqual({ admit: ['134.174.21.22/32', '73.167.233.252/32'] });
+    expect(admit_read('')).toEqual({ admit: [] });
+    expect(admit_read('0.0.0.0/0')).toEqual({ error: '--admit 0.0.0.0/0: a bastion admits named hosts, /16 at widest' });
+    expect(admit_read('10.26.23.163')).toEqual({ error: '--admit 10.26.23.163/32: a private address; a bastion admits the public address a host reaches the cloud from' });
+    expect(admit_read('192.168.1.5')).toHaveProperty('error');
+    expect(admit_read('172.20.0.1')).toHaveProperty('error');
+    expect(admit_read('nope')).toEqual({ error: '--admit nope/32: not an IPv4 address or range (134.174.21.22)' });
+    expect(admit_read('134.174.21.300')).toHaveProperty('error');
+    // The host that builds is always admitted, first; the spec's beside it, without a repeat.
+    expect(admitted_derive({ cidr: '10.20.0.0/16', admit: ['73.167.233.252/32', '134.174.21.22/32'] }, '134.174.21.22/32')).toEqual(['134.174.21.22/32', '73.167.233.252/32']);
+    expect(admitted_derive({ cidr: '10.20.0.0/16' }, '134.174.21.22/32')).toEqual(['134.174.21.22/32']);
+    // Kept in spec.yaml, read back, and compared.
+    const text: string = netSpecYaml_render('store', { cidr: '10.20.0.0/16', admit: ['73.167.233.252/32'] });
+    expect(text).toContain('admit:\n  - 73.167.233.252/32');
+    expect(netSpecYaml_parse(text)).toEqual({ spec: { cidr: '10.20.0.0/16', admit: ['73.167.233.252/32'] } });
+    expect(netSpecYaml_parse('cidr: 10.20.0.0/16\nadmit: 10.0.0.1\n')).toEqual({ error: 'spec.yaml: admit is a list of addresses' });
+    expect(netSpecYaml_parse('cidr: 10.20.0.0/16\nadmit: [10.0.0.1]\n')).toHaveProperty('error');
+    expect(netSpec_diff({ cidr: '10.20.0.0/16' }, { cidr: '10.20.0.0/16', admit: ['73.167.233.252/32'] })).toEqual(['admit none → 73.167.233.252/32']);
+  });
 });
 
 describe('this host\'s address', () => {
@@ -86,6 +107,10 @@ describe('the network module', () => {
     expect(text.match(/ignore_changes = \[defined_tags\]/g)).toHaveLength(6);
     expect(text).toContain('display_name   = "${var.net_name}-gateway"');
     expect(text).not.toContain('source   = "0.0.0.0/0"\n    tcp_options');
+  });
+
+  it('splits the bastion\'s admitted hosts from one comma-separated variable', () => {
+    expect(netModule_zip().toString('utf-8')).toContain('client_cidr_block_allow_list = split(",", var.client_cidr)');
   });
 
   it('is given the range, its first /24, labels in letters and digits, and the one address the bastion admits', () => {
@@ -257,6 +282,18 @@ describe('net, over the fake cloud', () => {
     surface.asked = [];
     expect(plain((await net_run(context, ['build', 'scratch'])).rendered)).toBe('scratch: built; the plan has nothing to do\n');
     expect(surface.asked).toEqual([]);
+  });
+
+  it('admits this host and the hosts --admit names: the bastion\'s list, the status, the script line read back', async () => {
+    expect(plain((await net_run(context, ['new', 'admitted', '--cidr', '10.60.0.0/16', '--admit', '73.167.233.252'])).rendered)).toBe('admitted: declared, 10.60.0.0/16 in us-ashburn-1; net build admitted builds it\n');
+    expect(plain((await net_run(context, ['new', 'admitted', '--cidr', '10.60.0.0/16', '--admit', '73.167.233.252/32'])).rendered)).toBe('admitted: unchanged\n');
+    expect((await net_run(context, ['new', 'admitted', '--cidr', '10.60.0.0/16', '--admit', '10.1.2.3'])).renderedErr).toContain('a private address');
+    surface.answers = ['y'];
+    const built = await net_run(context, ['build', 'admitted']);
+    expect(plain(built.rendered)).toContain('admitting 134.174.21.21/32, 73.167.233.252/32');
+    expect(store.record_read('admitted')).toMatchObject({ clientCidr: '134.174.21.21/32,73.167.233.252/32' });
+    // A different list on a built network: its bastion only, said so.
+    expect(plain((await net_run(context, ['new', 'admitted', '--cidr', '10.60.0.0/16'])).rendered)).toBe('admitted: admit 73.167.233.252/32 → none; already built: net build admitted plans the change; a new admit list changes only its bastion, and the apply asks for --allow-alter\n');
   });
 
   it('asks before the apply, naming the free compartment and stack its plan made, and a no makes nothing else', async () => {
