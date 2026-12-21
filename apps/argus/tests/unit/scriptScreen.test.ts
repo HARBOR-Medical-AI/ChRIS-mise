@@ -580,7 +580,7 @@ describe('the script screen', () => {
     const { screen, sent } = screen_make(['done', 'done', 'ready', 'not yet', 'not yet'], false, false);
     await screen.open('/scripts/chrisproject/store.mise');
     await settle();
-    expect(screen.root.querySelector('.tdc-mode .tdc-condition-name')?.textContent).toBe('READ');
+    expect(screen.root.querySelector('.tdc-mode .tdc-mode-name')?.textContent).toBe('READ');
     screen.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="line-2"]')?.click();
     await settle();
     // VM NEW's BUILD would act: held. Its DECLARE and the lock are kept in the tenancy, which READ would keep on this host
@@ -607,7 +607,7 @@ describe('the script screen', () => {
     const { screen: managed } = screen_make(['done', 'done', 'ready', 'not yet', 'not yet'], false, true);
     await managed.open('/scripts/chrisproject/store.mise');
     await settle();
-    expect(managed.root.querySelector('.tdc-mode .tdc-condition-name')?.textContent).toBe('MANAGE');
+    expect(managed.root.querySelector('.tdc-mode .tdc-mode-name')?.textContent).toBe('MANAGE');
     managed.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="line-2"]')?.click();
     await settle();
     expect(button_named(managed.root, 'BUILD')?.disabled).toBe(false);

@@ -57,7 +57,7 @@ import { ScriptScreen } from '../script/screen.js';
 import { el } from '../takeover/el.js';
 import { modeAway_show, type TakeoverView } from '../takeover/frame.js';
 import { headSection_make } from '../takeover/sections.js';
-import { modePill_make, type ReadHold } from '../takeover/tier.js';
+import { modeReadout_make, type ReadHold } from '../takeover/tier.js';
 
 /** The order the VM's seats stand in, whatever order the script's lines come. */
 const SEAT_ORDER: ReadonlyArray<string> = ['SPEC', 'BUILD', 'SERVICES', 'CHRIS', 'USERS', 'TEARDOWN'];
@@ -834,7 +834,7 @@ export class VmScreen extends ScriptScreen {
     if (word.length > 9) pill.classList.add('tdc-condition-long');
     const labelText: string = listing ? `TRUSTED DOMAIN${standing === 1 ? '' : 'S'} IN THE TENANCY` : this.vm === '' ? 'A NEW TRUSTED DOMAIN' : this.vm.toUpperCase();
     pill.append(el('span', 'tdc-condition-label', labelText), el('span', 'tdc-condition-name', word));
-    const mode: HTMLElement | null = modePill_make(this.hooks.manage_is(), this.hooks.elevate_ask !== null);
+    const mode: HTMLElement | null = modeReadout_make(this.hooks.manage_is(), this.hooks.elevate_ask !== null);
     // The head rolled away takes this pill with it: the frame wears its own at the top while it is away.
     modeAway_show(this.frame, this.hooks.manage_is(), this.hooks.elevate_ask !== null);
     condition.append(pill, ...(mode === null ? [] : [mode]));

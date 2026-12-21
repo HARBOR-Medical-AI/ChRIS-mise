@@ -103,7 +103,7 @@ describe('the TD controller model', () => {
     expect(stepLooks_build(done).map((look) => [look.held, look.unheld])).toEqual([['EXISTS', false], ['NONE LIVE', true]]);
     expect(stepLooks_build(cluster_make({ resources: null }))[0]?.held).toBeNull();
     // Torn down whole, a step that was done does not stand: said so, never DONE.
-    expect(stepLooks_build(cluster_make({ condition: 'GONE' }))[0]?.word).toBe('WAS DONE · TORN DOWN');
+    expect(stepLooks_build(cluster_make({ condition: 'GONE' }))[0]?.word).toBe('REMOVED');
     // Adopted: where it is kept moved, though nothing in the cloud did; said since the last command.
     expect(since_build(cluster_make({ origin: 'found' }), cluster_make({ origin: 'adopted' }))).toContainEqual({ label: 'KEPT', text: 'FOUND → ADOPTED' });
     const odd: ClusterSummary = cluster_make({ steps: [{ folder: '01-a', state: 'running' }, { folder: '02-b', state: 'failed' }, { folder: '03-c', state: 'expired' }, { folder: '04-d', state: 'unknown' }], running: { job: 'quay-build', step: 'a', since: null } });

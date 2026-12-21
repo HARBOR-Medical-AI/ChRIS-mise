@@ -13,11 +13,12 @@
  *
  * @module
  */
-import { CLUSTER_NODE_MINIMUMS, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary, type NodeMinimum } from '@fnndsc/menu';
+import { CLUSTER_NODE_MINIMUMS, wallClock_text, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary, type NodeMinimum } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
 import { NEW_KEY } from './hooks.js';
 import { CLUSTER_TIERS, cubeHostRefusal_derive, fipsPill_text, HOURS_PER_MONTH, LINES, money_text, nameRefusal_derive, newLine_build, sizeCost_compute, spec_copy, sizeFit_compute, tier_apply, TIER_CUSTOM, tierKey_derive, tierShape_render, TIER_START, zoneShort_format, type ClusterTier, type ZoneFitLook } from './model.js';
+import { unbuilt_is } from './sections.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, readingNote_make, section_make } from '../takeover/sections.js';
 import { READ_ASKS, READ_HELD, type ReadHold } from '../takeover/tier.js';
@@ -134,6 +135,32 @@ function mark_place(mark: HTMLElement, at: number): void {
  * private readonly sizing: TdSizing = new TdSizing(this.face);
  * ```
  */
+
+/**
+ * The FIPS pill's title: fixed at install, not offered, held while on, or what it does.
+ *
+ * @param existing - Whether the cluster stands.
+ * @param unoffered - Whether FIPS on is not offered here.
+ * @param onRefused - Whether FIPS is on (or may go back on) while stratus refuses it.
+ * @param refused - Why FIPS on cannot be had, or undefined.
+ * @returns The title.
+ */
+function fipsTitle_derive(existing: boolean, unoffered: boolean, onRefused: boolean, refused: string | undefined): string {
+  if (existing) return 'set at install; changing it means a rebuild';
+  if (unoffered) return `FIPS on is not offered: ${refused ?? ''}`;
+  if (onRefused) return `FIPS on cannot be installed now: ${refused ?? ''}. BUILD is held while it is on.`;
+  return 'OpenShift installs in FIPS mode. Set at install; cannot be changed later.';
+}
+/** What BUILD would send as the levers stand, and what holds it back. */
+interface CommitLook {
+  /** Why BUILD is held, or null. */
+  readonly refusal: string | null;
+  /** The spec's line (cluster new …). */
+  readonly line: string;
+  /** The tenant's play. */
+  readonly tenant: string;
+}
+
 export class TdSizing {
   /**
    * Makes the owner over its screen.
@@ -169,7 +196,7 @@ export class TdSizing {
   public zone: string | null = null;
 
   /** When what SIZE is sized against (each zone's free room, the price) was read from the cloud. */
-  private sizeReadAt: string | null = null;
+  public sizeReadAt: string | null = null;
 
   /** The `cluster size` line in flight, or null: SIZE says it reads, never draws the last family's fit as the new one's. */
   public reading: string | null = null;
@@ -182,6 +209,12 @@ export class TdSizing {
 
   /** The torn-down cluster SIZE sizes again under its name, or null. */
   private rebuildOf: string | null = null;
+
+  /** For a spec written and not built, the spec kept, which BUILD's line changes (cluster new replays over it); null for a torn-down one, which starts from the session's start spec. */
+  private rebuildBase: ClusterSpecModel | null = null;
+
+  /** Whether the torn-down cluster was FIPS on: its SIZE may return to that, refused or not, and BUILD says why it is held. */
+  private rebuildFips: boolean = false;
 
   /** The tier the levers stand at on a new cluster, or `custom` once a lever has moved off it. */
   public tier: string = TIER_START;
@@ -265,18 +298,18 @@ export class TdSizing {
    */
   private fipsPill_make(spec: ClusterSpecModel, existing: boolean, refused: string | undefined): HTMLButtonElement {
     const fips: boolean = spec.fips;
-    const unoffered: boolean = !existing && refused !== undefined && !fips;
-    const onRefused: boolean = !existing && refused !== undefined && fips;
+    // A torn-down cluster that was FIPS on may go back to it: its own state, held at BUILD while refused.
+    const back: boolean = this.rebuildOf !== null && this.rebuildFips;
+    const unoffered: boolean = !existing && refused !== undefined && !fips && !back;
+    const onRefused: boolean = !existing && refused !== undefined && (fips || back);
     const pill: HTMLButtonElement = el('button', `tdc-family tdc-fips${fips ? '' : ' tdc-fips-off'}${unoffered ? ' vm-row-unoffered' : ''}`, fipsPill_text(fips));
     pill.type = 'button';
     pill.disabled = existing || unoffered;
-    pill.title = existing ? 'set at install; changing it means a rebuild'
-      : unoffered ? `FIPS on is not offered: ${refused ?? ''}`
-      : onRefused ? `FIPS on is not offered: ${refused ?? ''}. Press to turn it off.` : 'OpenShift installs in FIPS mode. Set at install; cannot be changed later.';
+    pill.title = fipsTitle_derive(existing, unoffered, onRefused, refused);
     pill.addEventListener('click', (): void => {
       if (existing || unoffered || this.levers === null) return;
-      // Where FIPS on is refused, the pill turns it off and never back on.
-      if (refused !== undefined && !this.levers.fips) return;
+      // Where FIPS on is refused, the pill turns it off, and back on only to the torn-down cluster's own state.
+      if (refused !== undefined && !this.levers.fips && !back) return;
       this.levers.fips = !this.levers.fips;
       this.face.hooks.voice.pill(fipsPill_text(this.levers.fips));
       this.face.screen_draw();
@@ -410,7 +443,8 @@ export class TdSizing {
    */
   public size_make(cluster: ClusterSummary | null): HTMLElement[] {
     // A cluster torn down is sized as a new one under its name: BUILD starts it over.
-    const rebuild: string | null = cluster !== null && cluster.condition === 'GONE' ? cluster.name : null;
+    // A cluster torn down, or a spec written and nothing built, is sized as a new one under its name: its levers move and BUILD builds it.
+    const rebuild: string | null = cluster !== null && (cluster.condition === 'GONE' || unbuilt_is(cluster)) ? cluster.name : null;
     const existing: boolean = cluster !== null && rebuild === null;
     this.levers_sync(cluster, rebuild);
     const levers: HTMLElement = section_make(this.leversTitle_derive(cluster, rebuild), 'tdc-col-levers');
@@ -438,7 +472,7 @@ export class TdSizing {
    * @returns The title.
    */
   private leversTitle_derive(cluster: ClusterSummary | null, rebuild: string | null): string {
-    if (rebuild !== null) return `${rebuild.toUpperCase()} AGAIN`;
+    if (rebuild !== null) return cluster?.condition === 'GONE' ? `${rebuild.toUpperCase()} AGAIN` : `${rebuild.toUpperCase()} · NOT BUILT YET`;
     return cluster !== null ? `THE SPEC OF ${cluster.name.toUpperCase()}` : 'A NEW TRUSTED DOMAIN';
   }
 
@@ -451,6 +485,7 @@ export class TdSizing {
    */
   private leversHead_make(existing: boolean, rebuild: string | null): HTMLElement[] {
     if (existing) return [el('p', 'tdc-prose tdc-quiet', 'A cluster\'s spec is written once, by cluster new. These are its sizes, against the region now; + NEW sizes another.')];
+    if (rebuild !== null && this.rebuildBase !== null) return [el('p', 'tdc-prose tdc-quiet', `${rebuild}'s spec is written and nothing is built. Change anything here; BUILD saves the change and builds it.`), this.cubeHostRow_make()];
     if (rebuild !== null) return [el('p', 'tdc-prose tdc-quiet', `${rebuild} was torn down. Everything is as it was: its sizes, FIPS and CUBE address. Change anything here. BUILD makes it again under the same name and mounts the file system its teardown kept.`), this.cubeHostRow_make()];
     return [this.nameRow_make(), this.cubeHostRow_make()];
   }
@@ -494,11 +529,15 @@ export class TdSizing {
    */
   private leversRebuild_sync(cluster: ClusterSummary): void {
     if (this.rebuildOf === cluster.name && this.levers !== null) return;
-    this.rebuildOf = cluster.name;
     this.newName = cluster.name;
     this.leversStanding = false;
-    if (this.size === null) { this.levers = null; return; }
-    this.levers = cluster.spec == null ? this.leversStart_make(this.size) : spec_copy(cluster.spec);
+    // Its own spec goes on the levers at once, before what the region holds is read: that read keeps the levers it finds.
+    if (cluster.spec != null) this.levers = spec_copy(cluster.spec);
+    else if (this.size !== null) this.levers = this.leversStart_make(this.size);
+    else { this.levers = null; return; }
+    this.rebuildOf = cluster.name;
+    this.rebuildBase = cluster.condition !== 'GONE' && cluster.spec != null ? spec_copy(cluster.spec) : null;
+    this.rebuildFips = cluster.spec?.fips === true;
     this.newCubeHost = cluster.cubeHost ?? '';
     this.tier = tierKey_derive(this.levers);
   }
@@ -617,6 +656,19 @@ export class TdSizing {
    *
    * @returns The note, or null when the last read answered.
    */
+  /**
+   * Whether the last `cluster size` answered nothing: what prices the levers was not read, and is asked again only when
+   * pressed (REFRESH PRICES, SIZE), never by a redraw.
+   *
+   * @returns True when the last read answered nothing.
+   *
+   * @example
+   * if (sizing.unread_is()) return [['WHEN BUILT', 'PRICES NOT READ']];
+   */
+  public unread_is(): boolean {
+    return this.unread !== null;
+  }
+
   private unreadNote_make(): HTMLElement | null {
     if (this.unread === null) return null;
     const note: HTMLElement = el('div', 'tdc-note tdc-note-refused');
@@ -725,20 +777,69 @@ export class TdSizing {
     return button;
   }
 
-  private commit_fill(commit: HTMLElement): void {
-    if (this.size === null || this.levers === null) return;
-    commit.replaceChildren();
+  /**
+   * What BUILD would send as the levers stand, and what holds it back: null when nothing is sized yet.
+   *
+   * @returns The refusal (or null), the spec's line and the tenant's play.
+   */
+  private commit_derive(): CommitLook | null {
+    if (this.size === null || this.levers === null) return null;
     // Held while the family is read: what BUILD sends is priced by what that read answers.
     // A torn-down cluster's own name is free to it: BUILD starts it over.
     const taken: string[] = this.face.names_get().filter((known: string): boolean => known !== this.rebuildOf);
     const fipsHeld: string | null = this.levers.fips && this.size.fipsRefused !== undefined ? 'FIPS ON IS REFUSED' : null;
     const refusal: string | null = this.reading !== null ? 'READING' : nameRefusal_derive(this.newName, taken) ?? fipsHeld ?? cubeHostRefusal_derive(this.newCubeHost) ?? (this.zone === null ? 'NO ZONE' : null);
     // The zone goes on the line only when it is not the one the session would take.
-    const line: string = newLine_build(this.newName || '<name>', this.levers, this.size.start, this.zone !== this.size.baseDomain ? this.zone : null);
-    const tenant: string = LINES.tenant(this.newName || '<name>', this.newCubeHost);
-    commit.append(el('span', 'tdc-section-title', 'COMMANDS BUILD RUNS'), el('div', 'tdc-mono tdc-commit-line', line), el('div', 'tdc-mono tdc-commit-line', tenant),
-      el('p', 'tdc-prose tdc-quiet', 'The first saves the spec. The second runs the tenant script. Its build first asks you to approve what it creates before billing starts (the compartment, the records at Red Hat, the discovery ISO and its link, the plan), then asks again before anything bills at the rate above. Answering NO to the first question keeps the spec and builds nothing.'));
-    const pills: HTMLElement = el('div', 'tdc-commands');
+    // A spec kept and not built changes over itself (cluster new replays); anything else starts from the session's start spec.
+    const line: string = newLine_build(this.newName || '<name>', this.levers, this.rebuildBase ?? this.size.start, this.zone !== this.size.baseDomain ? this.zone : null);
+    return { refusal, line, tenant: LINES.tenant(this.newName || '<name>', this.newCubeHost) };
+  }
+
+  /**
+   * COMMANDS BUILD RUNS: the two lines BUILD would send, as the levers stand.
+   *
+   * @param commit - The section to fill.
+   */
+  private commit_fill(commit: HTMLElement): void {
+    const commitLook = this.commit_derive();
+    if (commitLook === null) return;
+    commit.replaceChildren();
+    commit.append(el('span', 'tdc-section-title', 'COMMANDS BUILD RUNS'), el('div', 'tdc-mono tdc-commit-line', commitLook.line), el('div', 'tdc-mono tdc-commit-line', commitLook.tenant),
+      el('p', 'tdc-prose tdc-quiet', 'The first saves the spec. The second runs the tenant script. Its build first asks you to approve what it creates before billing starts (the compartment, the records at Red Hat, the discovery ISO and its link, the plan), then asks again before anything bills at the rate above. Answering NO to the first question keeps the spec and builds nothing. BUILD and RESET stand at the top of the screen.'));
+  }
+
+  /**
+   * REFRESH PRICES: reads what the region holds and charges again (`cluster size`), so the cost priced before BUILD
+   * is current; held while a read runs.
+   *
+   * @returns The pill.
+   *
+   * @example
+   * row.append(this.sizing.pricesPill_make());
+   */
+  public pricesPill_make(): HTMLButtonElement {
+    const pill: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', this.reading !== null ? 'READING PRICES…' : 'REFRESH PRICES');
+    pill.type = 'button';
+    pill.disabled = this.reading !== null;
+    pill.title = `reads the region's room and prices again (${LINES.size(this.levers?.family)})${this.sizeReadAt === null ? '' : `; last read ${wallClock_text(this.sizeReadAt)}`}`;
+    pill.addEventListener('click', (): void => { this.face.hooks.voice.pill('REFRESH PRICES'); void this.size_need(this.levers?.family ?? this.size?.family); });
+    return pill;
+  }
+
+  /**
+   * SIZE's actions for the action row, always in view: REFRESH PRICES, BUILD and RESET on a new, torn-down or
+   * unbuilt cluster's SIZE; nothing on a standing one's or before anything is sized.
+   *
+   * @returns The pills.
+   *
+   * @example
+   * slot.append(...this.sizing.actions_make());
+   */
+  public actions_make(): HTMLElement[] {
+    if (this.face.current !== NEW_KEY && this.rebuildOf === null) return [];
+    const commitLook = this.commit_derive();
+    if (commitLook === null) return [];
+    const { refusal, line, tenant } = commitLook;
     const button: HTMLButtonElement = this.buildPill_make(refusal, line, tenant);
     button.addEventListener('click', (): void => {
       this.face.hooks.voice.pill('BUILD');
@@ -762,8 +863,14 @@ export class TdSizing {
     });
     const reset: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', 'RESET');
     reset.type = 'button';
-    reset.addEventListener('click', (): void => { this.face.hooks.voice.pill('RESET'); if (this.size !== null) this.levers = this.leversStart_make(this.size); this.face.screen_draw(); });
-    pills.append(button, el('span', 'tdc-flex'), reset);
-    commit.append(pills);
+    reset.title = this.rebuildOf === null ? 'back to the spec a new cluster starts from' : `back to ${this.rebuildOf} as it was`;
+    reset.addEventListener('click', (): void => {
+      this.face.hooks.voice.pill('RESET');
+      // A torn-down cluster resets to itself as it was (copied again on the next draw); a new one to the start spec.
+      if (this.rebuildOf !== null) this.levers = null;
+      else if (this.size !== null) this.levers = this.leversStart_make(this.size);
+      this.face.screen_draw();
+    });
+    return [this.pricesPill_make(), button, reset];
   }
 }

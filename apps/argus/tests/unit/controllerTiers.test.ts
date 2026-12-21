@@ -221,6 +221,38 @@ describe('SIZE with tiers', () => {
     controller.dispose(); controller.root.remove();
   });
 
+  it('BUILD AGAIN before the region is read still opens on the torn-down cluster\'s own spec, never the new-cluster default', async () => {
+    let answer: (size: ClusterSizeModel) => void = (): void => undefined;
+    const hooks: ControllerHooks = {
+      run: async (): Promise<boolean> => true,
+      refresh: async (): Promise<void> => undefined,
+      size_read: (): Promise<ClusterSizeModel> => new Promise((resolve) => { answer = resolve; }),
+      stop: (): void => undefined,
+      leave: (): void => undefined,
+      manage_is: (): boolean | null => true,
+      elevate_ask: null,
+      voice: { pill: (): void => undefined, cue: (): void => undefined },
+    };
+    const controller: TdController = new TdController(hooks);
+    document.body.append(controller.root);
+    const spec: ClusterSpecModel = { ...spec_copy(START), fips: false, chris: { dataGib: 670, databaseGib: 60, queueGib: 1 } };
+    tier_apply(spec, tier_get('basic'));
+    const cluster = { name: 'blt', path: '/net/oci/t/clusters/blt', cluster: null, lastDone: null, steps: [], resources: null, cost: null, condition: 'GONE', billing: false, origin: 'built', protected: true, refused: {}, region: 'us-ashburn-1', compartment: null, gone: '2026-12-19T03:34:23.745Z', spec, next: null, billingStep: 'infra-apply', running: null, plan: null, verify: null, asking: null } as unknown as ClusterSummary;
+    controller.clusters_take([cluster]);
+    controller.cluster_choose('blt');
+    controller.view_show('overview');
+    ([...controller.root.querySelectorAll<HTMLButtonElement>('.takeover-actions .tdc-pill')].find((one: HTMLButtonElement): boolean => one.textContent === 'BUILD AGAIN'))?.click();
+    // The region answers only now, after SIZE opened.
+    answer(SIZE);
+    await flush();
+    const body: HTMLElement = controller.root.querySelector('.tdc-body') as HTMLElement;
+    expect(lit(body)).toBe('BASIC');
+    expect(value(body, 'cd')).toBe('670');
+    expect(value(body, 'cb')).toBe('60');
+    expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new blt --fips off --plane 1x8/24 --workers 2x8/40 --data 670 --database 60');
+    controller.dispose(); controller.root.remove();
+  });
+
   it('a torn-down cluster offers BUILD AGAIN, which opens SIZE with everything as it was: sizes, FIPS, CUBE address; levers move; BUILD sends cluster new <name>', async () => {
     const reason: string = "Red Hat's hosted Assisted Installer cannot install a FIPS cluster (see issue #1681)";
     const { controller, body } = await sizeNew_open({ ...SIZE, start: { ...START, fips: false }, fipsRefused: reason });
@@ -230,9 +262,9 @@ describe('SIZE with tiers', () => {
     controller.clusters_take([cluster]);
     controller.cluster_choose('blt');
     controller.view_show('overview');
-    const again: HTMLButtonElement | undefined = [...body.querySelectorAll<HTMLButtonElement>('.tdc-commands .tdc-pill')].find((one: HTMLButtonElement): boolean => one.textContent === 'BUILD AGAIN');
+    const again: HTMLButtonElement | undefined = [...body.ownerDocument.querySelectorAll<HTMLButtonElement>('.takeover-actions .tdc-pill')].find((one: HTMLButtonElement): boolean => one.textContent === 'BUILD AGAIN');
     expect(again).toBeDefined();
-    expect([...body.querySelectorAll('.tdc-commands .tdc-pill')].map((one: Element): string => one.textContent ?? '')).toEqual(['SPEND', 'BUILD AGAIN']);
+    expect([...body.querySelectorAll('.tdc-commands .tdc-pill')].map((one: Element): string => one.textContent ?? '')).toEqual([]);
     again?.click();
     expect(body.querySelector('.tdc-col-levers .tdc-section-title')?.textContent).toContain('BLT AGAIN');
     expect(lit(body)).toBe('BASIC');
@@ -240,15 +272,19 @@ describe('SIZE with tiers', () => {
     expect((body.querySelector('#tdc-new-cube-host') as HTMLInputElement).value).toBe('blt.example.org');
     // FIPS as it was: ON, and while stratus refuses it the pill turns it off and never back on, BUILD held until then.
     const fips = (): HTMLButtonElement => body.querySelector('.tdc-tiers .tdc-fips') as HTMLButtonElement;
-    const build = (): HTMLButtonElement => body.querySelector('.tdc-commands .tdc-pill-bill') as HTMLButtonElement;
+    const build = (): HTMLButtonElement => body.ownerDocument.querySelector('.takeover-actions .tdc-pill-bill') as HTMLButtonElement;
     expect(fips().textContent).toBe('FIPS: ON');
     expect(fips().disabled).toBe(false);
-    expect(fips().title).toBe(`FIPS on is not offered: ${reason}. Press to turn it off.`);
+    expect(fips().title).toBe(`FIPS on cannot be installed now: ${reason}. BUILD is held while it is on.`);
     expect(build().textContent).toBe('BUILD · FIPS ON IS REFUSED');
     expect(build().disabled).toBe(true);
     fips().click();
     expect(fips().textContent).toBe('FIPS: OFF');
-    expect(fips().disabled).toBe(true);
+    // A torn-down cluster that was FIPS on may go back to it, and BUILD is held again.
+    expect(fips().disabled).toBe(false);
+    fips().click();
+    expect(fips().textContent).toBe('FIPS: ON');
+    expect(build().textContent).toBe('BUILD · FIPS ON IS REFUSED');
     fips().click();
     expect(fips().textContent).toBe('FIPS: OFF');
     expect(body.querySelector('.tdc-commit-line')?.textContent).toBe('cluster new blt --plane 1x8/24 --workers 2x8/40');
