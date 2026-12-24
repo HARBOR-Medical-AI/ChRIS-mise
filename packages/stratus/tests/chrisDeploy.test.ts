@@ -18,7 +18,7 @@ import { FakeDriver, fakeCloud_sample } from '../src/cloud/fake/driver.js';
 import { FakeBuildWorld, FakeCloudBuilder } from '../src/cloud/fake/builder.js';
 import { CHRIS_IMAGES, CHRIS_PROFILES, floor_short, type ChrisProfile } from '../src/chris/profiles.js';
 import { BERTH_SOCKET, berths_has, caddyfile_render, compose_render, cubeEnv_render, launcherEnv_render, pfconEnv_render, PORTER_CONTAINER, porterEnv_render, type ChrisSecrets, type ChrisTarget } from '../src/chris/compose.js';
-import { chrisDeployRun_make, curlQuote, type DeployDeps, type DeployRequest } from '../src/chris/deploy.js';
+import { chrisDeployRun_make, COMPUTE_MARK, computeNameProgram_render, curlQuote, type DeployDeps, type DeployRequest } from '../src/chris/deploy.js';
 import { launcherSecret_ensure, secrets_read } from '../src/chris/secrets.js';
 import { goDaddy_make, host_split, point_plan, type Registrar, type RegistrarRecord } from '../src/chris/registrar.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -266,6 +266,34 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(vm.computes).toEqual(['NERC']);
     expect(secrets_read(vms, 'store')).toEqual(secrets);
     expect(plain((await chris_run(context, [])).rendered)).toContain('store  minimal  http://203.0.113.10/api/v1/  compute NERC');
+  });
+
+  it('leaves its pfcon one compute: an empty stray beside the name asked removed, a lone other renamed with its work, one holding work left', async () => {
+    surface.answers = ['y', ''];
+    await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--compute', 'NERC']);
+    vm.computesHolding.add('NERC');
+    vm.computes.push('store');
+    surface.answers = ['y'];
+    await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--compute', 'NERC']);
+    expect(vm.computes).toEqual(['NERC']);
+    surface.answers = ['y'];
+    const renamed = await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--compute', 'ours']);
+    expect(renamed.renderedErr ?? '').toBe('');
+    expect(vm.computes).toEqual(['ours']);
+    expect([...vm.computesHolding]).toEqual(['ours']);
+    expect(vms.record_read('store')?.chris?.compute).toBe('ours');
+    vm.computes.push('theirs');
+    vm.computesHolding.add('theirs');
+    surface.answers = ['y'];
+    await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--compute', 'ours']);
+    expect(vm.computes).toEqual(['ours', 'theirs']);
+  });
+
+  it('the compute-name program carries the name as data, never in its text', () => {
+    const program: string = computeNameProgram_render('NERC');
+    expect(program).toContain('from plugins.models import ComputeResource');
+    expect(program).toContain(`print("${COMPUTE_MARK} " + json.dumps(said))`);
+    expect(program).not.toContain('NERC');
   });
 
   it('with a host, waits on DNS and says so; once the name gives the address, it is done', async () => {

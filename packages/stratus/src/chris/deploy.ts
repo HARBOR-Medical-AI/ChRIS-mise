@@ -4,8 +4,9 @@
  * (user data is readable by anyone who can read the compartment's
  * instances). The job reaches the VM, waits for its cloud-init, writes the
  * compose file and its environment to the data volume, starts it, waits for
- * CUBE, registers the compute resource the plugin uploads name, and checks
- * that `chris` sees the admin API. With a host, it then waits for public
+ * CUBE, registers the compute resource the plugin uploads name (a compute
+ * already on this pfcon under another name is renamed, its plugins and jobs
+ * kept), and checks that `chris` sees the admin API. With a host, it then waits for public
  * DNS to show the VM's address and for the certificate; with a porter, for
  * porter's name and its certificate too. A porter is the latest release on
  * npm at every deploy: its image is built without Docker's layer cache, and
@@ -20,6 +21,7 @@
  */
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 import { BERTH_LAUNCHER_SECRET_FILE, BERTH_POLICY_FILE } from '@fnndsc/menu';
+import { z } from 'zod';
 
 import { apiUrl_derive, BERTH_DIR, caddyfile_render, CHRIS_DIR, compose_render, cubeEnv_render, LAUNCHER_CONTAINER, launcherEnv_render, PFCON_HOST, PFCON_USER, pfconEnv_render, PORTER_IMAGE, PORTER_IMAGE_LABEL, PORTER_UID, porterEnv_render, type ChrisSecrets, type ChrisTarget } from './compose.js';
 import { berthLimits_equal } from './plan.js';
@@ -27,6 +29,7 @@ import { BERTH_LIMITS_DEFAULT, CHRIS_IMAGES, type ChrisProfile } from './profile
 import { adminHomeProgram_render, CUBE_PYTHON_LINE, HOME_MARK } from './users.js';
 import type { BuildCall, CloudBuilder } from '../cloud/builder.js';
 import type { NetStore } from '../net/state.js';
+import { json_read } from '../read.js';
 import { vm_read } from '../vm/build.js';
 import { vmKept_write } from '../vm/keep.js';
 import { pause, vmRemote_open, type RemoteAnswer, type VmRemote } from '../vm/remote.js';
@@ -364,6 +367,75 @@ async function adminHome_give(remote: VmRemote, context: JobContext): Promise<vo
   context.log_write(homeMade === 'there' ? 'chris\'s home is already set up (/home/chris/feeds, uploads)' : `made chris's home: ${homeMade}`);
 }
 
+/** pfcon's address, as CUBE keeps it for the compute resource. */
+const PFCON_URL: string = `http://${PFCON_HOST}:5005/api/v1/`;
+
+/** What the compute-name program did: renamed this pfcon's one other compute, or removed the empty ones and named those holding work. */
+const COMPUTE_SAID = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('renamed'), was: z.string() }),
+  z.object({ kind: z.literal('tidied'), dropped: z.array(z.string()), held: z.array(z.string()) }),
+]);
+
+/** The compute-name program's answer. */
+type ComputeSaid = z.infer<typeof COMPUTE_SAID>;
+
+/** What the compute-name program's answer line starts with. */
+export const COMPUTE_MARK: string = 'stratus-compute';
+
+/**
+ * The program that leaves this pfcon one compute resource, under the name
+ * asked: CUBE's admin API renames none, so it runs in CUBE's container. With
+ * the name asked missing and one other compute on this pfcon, that one is
+ * renamed, keeping its plugins and its jobs. With the name asked there, every
+ * other compute on this pfcon that holds no plugin and no job (one a deploy
+ * under another name registered) is removed; one that holds work is left and
+ * said.
+ *
+ * @param name - The compute's name asked.
+ * @returns The Python program.
+ * @example
+ * await remote.run(CUBE_PYTHON_LINE, computeNameProgram_render('NERC')); // prints 'stratus-compute {"kind": "tidied", …}'
+ */
+export function computeNameProgram_render(name: string): string {
+  const carried: string = Buffer.from(JSON.stringify({ name, url: PFCON_URL }), 'utf-8').toString('base64');
+  return [
+    'import base64, json',
+    'from plugins.models import ComputeResource',
+    `ask = json.loads(base64.b64decode('${carried}').decode('utf-8'))`,
+    'named = ComputeResource.objects.filter(name=ask["name"]).first()',
+    'others = list(ComputeResource.objects.filter(compute_url=ask["url"]).exclude(name=ask["name"]))',
+    'if named is None and len(others) == 1:',
+    '    ComputeResource.objects.filter(pk=others[0].pk).update(name=ask["name"])',
+    '    said = {"kind": "renamed", "was": others[0].name}',
+    'else:',
+    '    empty = [each for each in others if each.plugins.count() == 0 and each.plugin_instances.count() == 0]',
+    '    dropped = [each.name for each in empty] if named is not None else []',
+    '    for each in (empty if named is not None else []):',
+    '        each.delete()',
+    '    said = {"kind": "tidied", "dropped": dropped, "held": [each.name for each in others if each.name not in dropped]}',
+    `print("${COMPUTE_MARK} " + json.dumps(said))`,
+    '',
+  ].join('\n');
+}
+
+/**
+ * Leaves this pfcon one compute, under the name asked (`computeNameProgram_render`).
+ *
+ * @param remote - The VM.
+ * @param name - The compute's name asked.
+ * @param context - The job's log.
+ * @throws {Error} When the program fails or says nothing.
+ */
+async function computeName_settle(remote: VmRemote, name: string, context: JobContext): Promise<void> {
+  const answer: RemoteAnswer = await remote.run(CUBE_PYTHON_LINE, computeNameProgram_render(name));
+  const line: string | undefined = answer.stdout.split('\n').find((each: string): boolean => each.startsWith(`${COMPUTE_MARK} `));
+  if (answer.code !== 0 || line === undefined) throw new Error(`naming the compute resource ${name} in CUBE: exit ${String(answer.code)}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' / ')}`);
+  const said: ComputeSaid = json_read(line.slice(COMPUTE_MARK.length + 1), COMPUTE_SAID, 'chris deploy: the compute-name answer');
+  if (said.kind === 'renamed') { context.log_write(`renamed the compute resource ${said.was} to ${name}, its plugins and jobs kept`); return; }
+  if (said.dropped.length > 0) context.log_write(`removed the empty compute resource${said.dropped.length > 1 ? 's' : ''} ${said.dropped.join(', ')} beside ${name} on this pfcon`);
+  if (said.held.length > 0) context.log_write(`left the compute resource${said.held.length > 1 ? 's' : ''} ${said.held.join(', ')} on this pfcon beside ${name}: ${said.held.length > 1 ? 'they hold' : 'it holds'} plugins or jobs`);
+}
+
 /**
  * Registers the compute resource plugin uploads name, once: pfcon, in-network.
  *
@@ -373,6 +445,7 @@ async function adminHome_give(remote: VmRemote, context: JobContext): Promise<vo
  * @throws {Error} When CUBE refuses the search or the registration.
  */
 async function computeResource_register(remote: VmRemote, request: DeployRequest, context: JobContext): Promise<void> {
+  await computeName_settle(remote, request.compute, context);
   const found = await cube_ask(remote, request.secrets, `api/v1/computeresources/search/?name=${encodeURIComponent(request.compute)}`);
   if (found.status !== 200) throw new Error(`asking CUBE for the compute resource ${request.compute}: HTTP ${found.status} (is the admin password the one CUBE was made with?)`);
   if (found.body.includes(`"name":"${request.compute}"`) || found.body.includes(`"name": "${request.compute}"`)) {
@@ -380,7 +453,7 @@ async function computeResource_register(remote: VmRemote, request: DeployRequest
   } else {
     const made = await cube_ask(remote, request.secrets, 'chris-admin/api/v1/computeresources/', {
       name: request.compute,
-      compute_url: `http://${PFCON_HOST}:5005/api/v1/`,
+      compute_url: PFCON_URL,
       compute_user: PFCON_USER,
       compute_password: request.secrets.pfconPassword,
       compute_innetwork: true,
