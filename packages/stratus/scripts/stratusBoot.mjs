@@ -78,7 +78,7 @@ const CHECKS = [
   { line: 'touch ../regions/x', ok: false },
   { line: 'cluster new trial --base-domain fake.example --workers 2x8/32', ok: true, has: ['spec written', 'workers 2 × 8 vCPU 32 GiB'] },
   { line: 'ls /net/oci/fnndsc/clusters/trial', ok: true, has: ['spec.yaml', 'state.json', 'steps', 'auth'] },
-  { line: 'cat ~/clusters/trial', ok: true, has: ['trial', 'built here'] },
+  { line: 'cat ~/clusters/trial', ok: true, has: ['trial', 'record'] },
   { line: 'cluster plan trial', ok: true, has: ['8 of 9238 cores', 'an hour', 'entered as READ, so nothing outside this host changes'] },
   { line: 'cluster build trial', ok: false, has: ['stratus cannot build on this cloud yet'] },
   { line: 'kill trial-build', ok: false, has: ['no such task'] },
