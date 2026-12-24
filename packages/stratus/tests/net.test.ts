@@ -250,7 +250,7 @@ describe('net, over the fake cloud', () => {
     const emptyDriver = { ...context.driver, clusters_find: async () => [] } as unknown as CloudDriver;
     expect(plain((await net_run({ ...context, store: new NetStore(join(root, 'empty-nets')), driver: emptyDriver }, [])).rendered)).toBe('no networks here or in the tenancy: net new <name> --cidr <range> declares one\n');
     expect((await net_run({ ...context, driver: emptyDriver }, ['status', 'nope'])).renderedErr).toBe('net: nope: no such network (scratch)\n');
-    expect(plain((await net_run(context, [])).rendered)).toContain('scratch  declared  10.50.0.0/16 (subnet 10.50.0.0/24)  us-ashburn-1');
+    expect(plain((await net_run(context, [])).rendered)).toContain('scratch  DECLARED  10.50.0.0/16 (subnet 10.50.0.0/24)  us-ashburn-1');
     const brokenDriver = { ...context.driver, clusters_find: async (): Promise<never> => { throw 'raw-err'; } } as unknown as CloudDriver;
     expect(plain((await net_run({ ...context, driver: brokenDriver }, [])).rendered)).toContain('the tenancy was not searched for networks (raw-err)');
     const foundDriver = {
@@ -273,7 +273,7 @@ describe('net, over the fake cloud', () => {
     // What the plan made before the question is said in it: free, and kept on a STOP.
     expect(surface.asked).toEqual(['net build scratch: 6 to create, 0 to change, 0 to destroy. No part of a network bills. Already made, free, for the plan: the compartment scratch, its stack fake-stack-net-scratch; a NO leaves them in place, and a later build reuses them. Continue? [y/N]']);
     expect(requests.map((request: PromptRequest) => [request.purpose, request.subject])).toEqual([['stratus.net.build', { network: 'scratch' }]]);
-    expect(plain(built.rendered)).toContain('scratch  built');
+    expect(plain(built.rendered)).toContain('scratch  RUNNING');
     expect(plain(built.rendered)).toContain('bastion  ocid1.bastion.oc1..fake-scratch, admitting 134.174.21.21/32');
     const record = store.record_read('scratch');
     expect(record).toMatchObject({ placeId: 'ocid1.compartment.oc1..fake-scratch', placeMade: true, stackRef: 'fake-stack-net-scratch', clientCidr: '134.174.21.21/32' });
@@ -386,7 +386,7 @@ describe('net, over the fake cloud', () => {
     expect(world.removed).toEqual(['stack fake-stack-net-scratch', 'compartment scratch']);
     expect(store.record_read('scratch')).toMatchObject({ gone: expect.any(String) });
     expect(store.record_read('scratch')?.placeId).toBeUndefined();
-    expect(plain((await net_run(context, ['scratch'])).rendered)).toContain('scratch  gone');
+    expect(plain((await net_run(context, ['scratch'])).rendered)).toContain('scratch  TORN DOWN');
     expect(plain((await net_run(context, ['teardown', 'scratch'])).rendered)).toBe('scratch: nothing of it is built\n');
   });
 

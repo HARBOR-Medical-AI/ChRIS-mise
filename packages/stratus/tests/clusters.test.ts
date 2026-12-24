@@ -118,8 +118,8 @@ describe('cluster status', () => {
     const answer = await cluster_run(context, []);
     expect(answer.status).toBe('ok');
     const text: string = ansi_strip(answer.rendered);
-    expect(text.split('\n')[0]).toBe('harbor  harbor.oci.chrisproject.org');
-    expect(text.split('\n')[1]).toMatch(/^built here {3}\/.*\/clusters\/harbor$/);
+    expect(text.split('\n')[0]).toBe('harbor  FAILED  harbor.oci.chrisproject.org');
+    expect(text.split('\n')[1]).toMatch(/^record {7}\/.*\/clusters\/harbor$/);
     expect(text).toContain('  03-cluster      done      Assisted Installer cluster cluster-1');
     expect(text).toContain('  12-postinstall  failed    the console did not answer');
     expect(text).toContain('compartment  3 instances, 1 networks, 3 subnets, 2 securitygroups, 2 loadbalancers, 5 volumes, 1 buckets, 1 dns (us-ashburn-1)');
@@ -203,7 +203,7 @@ describe('cluster status', () => {
     expect((await cluster_run(emptyContext, ['status', 'nope'])).rendered).toBe('no clusters here or in the tenancy: cluster new <name> makes one\n');
     const customCluster: ShownCluster = { name: 'bare', root: '/r/bare', spec: null, settings: {}, state: { gone: '2026-10-20T00:00:00Z' }, secrets: [], cluster: null, origin: 'built', steps: [] };
     const customTree = { clusters_read: () => [customCluster], cluster_read: () => customCluster } as unknown as ClusterTree;
-    expect(ansi_strip((await clusterStatus_read({ ...emptyContext, clusters: customTree }, customCluster)).lines.join('\n'))).toContain('bare  (no cluster name in its settings)\ntorn down    /r/bare');
+    expect(ansi_strip((await clusterStatus_read({ ...emptyContext, clusters: customTree }, customCluster)).lines.join('\n'))).toContain('bare  SIZING  (no cluster name in its settings)\ntorn down    /r/bare');
     const foundBare: ShownCluster = { name: 'fbare', root: '/r/fbare', spec: null, settings: {}, state: null, secrets: [], cluster: null, origin: 'found', steps: [], found: { condition: 'PARTLY BUILT', stack: null, compartmentId: null, baseDomain: null, spec: null, stackResources: null, resources: null } };
     expect(ansi_strip((await clusterStatus_read({ ...emptyContext, clusters: customTree }, foundBare)).lines.join('\n'))).toContain('found        no stack; not adopted: cluster adopt fbare adds it here');
     expect((await cluster_run(context, ['harbor', 'x'])).renderedErr).toContain("cluster: unexpected operand 'x'");

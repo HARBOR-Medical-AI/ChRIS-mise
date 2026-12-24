@@ -798,7 +798,7 @@ describe('building a cluster over the fakes', () => {
     expect(plain(built.rendered)).toBe('trial: every step done\n');
     expect(store.record_read('trial')?.billingAccepted).toBeDefined();
     const status = await cluster_run(context, ['status', 'trial']);
-    expect(plain(status.rendered)).toContain('built here');
+    expect(plain(status.rendered)).toContain('record       ');
     // A cluster built here is priced as it runs, from its record's compartment: its machines, read from the tenancy.
     expect((status.model as ClustersModel).data.clusters[0]?.cost?.hourly).toBeGreaterThan(0.5);
   });

@@ -26,7 +26,7 @@
  * @module
  */
 import chalk from 'chalk';
-import { envelope_error, envelope_ok, STRATUS_CLUSTERS_MODEL_KIND, type CommandEnvelope, type ClusterSummary, type ClustersModel } from '@fnndsc/menu';
+import { clusterConditionWord_render, envelope_error, envelope_ok, STRATUS_CLUSTERS_MODEL_KIND, type CommandEnvelope, type ClusterSummary, type ClustersModel } from '@fnndsc/menu';
 import { command_declare, type AnyCommandDeclaration, type CommandArguments, type CommandDeclaration, type CommandGrammar, type CommandGroup } from '@fnndsc/brasa/core';
 import { clusterGrow_run } from './grow.js';
 import { hostCommand_make, type HostCommandContext } from './host.js';
@@ -215,8 +215,38 @@ function foundOrigin_line(cluster: ShownCluster): string {
 }
 
 /**
+ * The word `cluster status` heads a cluster's block with, in the words ARGUS
+ * reads a Trusted Domain in (`clusterConditionWord_render`): one found in the
+ * tenancy and not adopted says so.
+ *
+ * @param origin - Built here, adopted, or found in the tenancy.
+ * @param condition - Its condition, when read.
+ * @returns The word, empty when there is none to say.
+ *
+ * @example
+ * clusterHeadWord_render('found', 'GONE'); // 'TORN DOWN · NOT ADOPTED'
+ */
+export function clusterHeadWord_render(origin: ShownCluster['origin'], condition: ClusterSummary['condition']): string {
+  if (condition === undefined) return origin === 'found' ? 'FOUND · NOT ADOPTED' : '';
+  const word: string = clusterConditionWord_render(condition);
+  return origin === 'found' ? `${word} · NOT ADOPTED` : word;
+}
+
+/**
+ * Paints the head word in its tone: what runs cyan, what was torn down gray, the rest yellow.
+ *
+ * @param condition - The condition.
+ * @param word - The word.
+ * @returns The painted word.
+ */
+function clusterWord_paint(condition: ClusterSummary['condition'], word: string): string {
+  if (condition === 'UP' || condition === 'SERVING') return chalk.cyan(word);
+  return condition === 'GONE' ? chalk.gray(word) : chalk.yellow(word);
+}
+
+/**
  * A cluster's origin line in `cluster status`: found in the tenancy, adopted,
- * torn down, or built here.
+ * torn down, or the record kept here.
  *
  * @param cluster - The cluster.
  * @returns The second line of its status block.
@@ -224,7 +254,7 @@ function foundOrigin_line(cluster: ShownCluster): string {
 function clusterOrigin_line(cluster: ShownCluster): string {
   if (cluster.origin === 'found') return foundOrigin_line(cluster);
   const state = cluster.state as { /** When adopted. */ adopted?: unknown; /** When torn down. */ gone?: unknown } | null;
-  const tag: string = state?.adopted !== undefined ? 'adopted    ' : state?.gone !== undefined ? 'torn down  ' : 'built here ';
+  const tag: string = state?.adopted !== undefined ? 'adopted    ' : state?.gone !== undefined ? 'torn down  ' : 'record     ';
   return `${tag}  ${cluster.root}`;
 }
 
@@ -315,22 +345,25 @@ function clusterHistory_apply(lines: string[], summary: ClusterSummary, counts: 
 
 /**
  * A cluster's lines as its record holds them, the first half of its
- * `cluster status` block: its name, where it came from, each step and any
- * teardown. What the tenancy is asked (its live resources, its cost) follows
- * in `clusterStatus_read`; this reads nothing but the record.
+ * `cluster status` block: its name and its condition (when given), where it
+ * came from, each step and any teardown. What the tenancy is asked (its live
+ * resources, its cost) follows in `clusterStatus_read`; this reads nothing but
+ * the record.
  *
  * @param cluster - The cluster.
+ * @param condition - Its condition, read by the caller; left out, the head says none.
  * @returns The lines.
  *
  * @example
  * ```ts
- * clusterRecord_lines(cluster); // ['harbor  harbor.oci.chrisproject.org', 'built here   …', '  01-compartment  done  …']
+ * clusterRecord_lines(cluster, 'UP'); // ['harbor  RUNNING  harbor.oci.chrisproject.org', 'record       …', '  01-compartment  done  …']
  * ```
  */
-export function clusterRecord_lines(cluster: ShownCluster): string[] {
+export function clusterRecord_lines(cluster: ShownCluster, condition?: ClusterSummary['condition']): string[] {
   const width: number = Math.max(0, ...cluster.steps.map((step: StepState): number => step.folder.length));
+  const word: string = clusterHeadWord_render(cluster.origin, condition);
   return [
-    `${chalk.bold(cluster.name)}  ${cluster.cluster ?? '(no cluster name in its settings)'}`,
+    `${chalk.bold(cluster.name)}  ${word === '' ? '' : `${clusterWord_paint(condition, word)}  `}${cluster.cluster ?? '(no cluster name in its settings)'}`,
     clusterOrigin_line(cluster),
     ...cluster.steps.map((step: StepState): string => `  ${step.folder.padEnd(width)}  ${stateTone_paint(step.state, step.state.padEnd(8))}  ${chalk.gray(step.evidence)}`),
     ...teardownLines_make(cluster, width),
@@ -374,9 +407,10 @@ export async function clusterStatus_read(context: ClusterCommandContext, cluster
   const keptLine: string[] = await clusterKeptLine_read(context, cluster);
   const [compartment, cost] = await Promise.all([compartment_count(context, compartmentId, found?.resources ?? null), clusterCost_read(context, cluster)]);
   const countedAt: string = new Date().toISOString();
-  const lines: string[] = [...clusterRecord_lines(cluster), ...keptLine, compartment.line, cost.line];
+  const read: ClusterSummary = clusterSummary_read(context.build?.store ?? null, context.clustersPath(), cluster);
+  const lines: string[] = [...clusterRecord_lines(cluster, read.condition), ...keptLine, compartment.line, cost.line];
   const summary: ClusterSummary = {
-    ...clusterSummary_read(context.build?.store ?? null, context.clustersPath(), cluster),
+    ...read,
     resources: compartment.counts === null ? null : { ...compartment.counts },
     resourcesAt: compartment.counts === null ? null : countedAt,
     cost: cost.spend === null ? null : { hourly: cost.spend.hourly, soFar: cost.spend.soFar, currency: cost.spend.currency },

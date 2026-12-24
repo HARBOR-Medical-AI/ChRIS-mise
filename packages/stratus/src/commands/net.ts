@@ -14,7 +14,7 @@
  * @module
  */
 import { command_declare, repl_confirm, repl_question, type CommandArguments, type CommandDeclaration, type CommandGrammar } from '@fnndsc/brasa/core';
-import { envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, STRATUS_NET_STATUS_MODEL_KIND, STRATUS_PROMPT_PURPOSES, type CommandEnvelope, type NetStatusRow } from '@fnndsc/menu';
+import { envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, RUNNING_WORD, STRATUS_NET_STATUS_MODEL_KIND, STRATUS_PROMPT_PURPOSES, TORN_DOWN_WORD, type CommandEnvelope, type NetStatusRow } from '@fnndsc/menu';
 import chalk from 'chalk';
 
 import { job_runFollowed } from './build.js';
@@ -87,15 +87,17 @@ function net_need(context: NetCommandContext, name: string | undefined, verb: st
 }
 
 /**
- * Paints a network's state word in its status tone.
+ * Paints a network's state in its status tone, in the words ARGUS reads a
+ * Trusted Domain in (`@fnndsc/menu`): what stands reads RUNNING, what was torn
+ * down TORN DOWN, the rest upper-cased.
  *
  * @param state - `declared`, `planned`, `built` or `gone`.
- * @returns The painted state word.
+ * @returns The painted word.
  */
 function netState_paint(state: string): string {
-  if (state === 'built') return chalk.cyan(state);
-  if (state === 'gone') return chalk.gray(state);
-  return chalk.yellow(state);
+  if (state === 'built') return chalk.cyan(RUNNING_WORD);
+  if (state === 'gone') return chalk.gray(TORN_DOWN_WORD);
+  return chalk.yellow(state.toUpperCase());
 }
 
 /**
