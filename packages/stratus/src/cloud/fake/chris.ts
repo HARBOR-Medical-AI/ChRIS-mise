@@ -59,6 +59,8 @@ export class FakeChrisVm implements VmRemote {
   lines: string[] = [];
   files: Map<string, string> = new Map();
   computes: string[] = [];
+  /** The computes holding plugins or jobs, which the compute-name program keeps. */
+  computesHolding: Set<string> = new Set();
   /** CUBE's accounts, by name: their emails. */
   users: Map<string, string> = new Map([['chris', 'dev@babymri.org']]);
   /** CUBE's groups, by name: their members, as a fresh CUBE holds them (the admin's home program puts chris in both). */
@@ -166,6 +168,32 @@ export class FakeChrisVm implements VmRemote {
   }
 
   /**
+   * Answers the compute-name program as CUBE would: every fake compute is on this pfcon, holding work when in `computesHolding`.
+   *
+   * @param input - The program.
+   * @returns The answer.
+   */
+  private computeName_answer(input: string): RemoteAnswer {
+    const carried: string = /b64decode\('([^']+)'\)/.exec(input)?.[1] ?? '';
+    const { name } = JSON.parse(Buffer.from(carried, 'base64').toString('utf-8')) as {
+      /** The name asked. */
+      name: string;
+    };
+    const others: string[] = this.computes.filter((each: string): boolean => each !== name);
+    const named: boolean = this.computes.includes(name);
+    const [other] = others;
+    if (!named && others.length === 1) {
+      this.computes = [name];
+      if (this.computesHolding.delete(other)) this.computesHolding.add(name);
+      return { code: 0, stdout: `stratus-compute ${JSON.stringify({ kind: 'renamed', was: other })}\n`, stderr: '' };
+    }
+    const dropped: string[] = named ? others.filter((each: string): boolean => !this.computesHolding.has(each)) : [];
+    this.computes = this.computes.filter((each: string): boolean => !dropped.includes(each));
+    const held: string[] = others.filter((each: string): boolean => !dropped.includes(each));
+    return { code: 0, stdout: `stratus-compute ${JSON.stringify({ kind: 'tidied', dropped, held })}\n`, stderr: '' };
+  }
+
+  /**
    * Answers a Python one-liner run inside CUBE's container: the admin's home, a password change, or an account add/modify.
    *
    * @param input - The Python program on stdin.
@@ -178,6 +206,7 @@ export class FakeChrisVm implements VmRemote {
       return { code: 0, stdout: `stratus-home ${made ? 'home/chris/uploads, home/chris/feeds, home/chris/public, home/chris/shared' : 'there'}\n`, stderr: '' };
     }
     if (input.includes('stratus-user-rm')) return this.accountRm_answer(input);
+    if (input.includes('stratus-compute')) return this.computeName_answer(input);
     const ask = JSON.parse(Buffer.from((/b64decode\('([^']+)'\)/.exec(input) as RegExpMatchArray)[1] as string, 'base64').toString('utf-8')) as {
       /** Account username. */
       username: string;
