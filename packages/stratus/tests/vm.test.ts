@@ -405,7 +405,7 @@ describe('vm, over the fake cloud', () => {
       'vm build store: data 3 to create, 0 to change, 0 to destroy; machine planned once its data volume is built (2 vCPU, 8 GiB, disk 50 GB). It bills $37.83 a month ($0.052 an hour). A NO builds nothing; the declaration stays written. Already made, free, for the plan, and kept if you answer no: its data stack fake-stack-vmData-store. Continue? [y/N]',
       'vm build store: its data stands; now the machine: 3 to create, 0 to change, 0 to destroy (2 vCPU, 8 GiB, disk 50 GB). It bills $0.052 an hour, $37.83 a month (the data alone, kept after a teardown: $0.003 an hour, $2.13 a month) with its data. A NO makes no machine: its data stays, billing $0.003 an hour, $2.13 a month, until vm teardown store --all. Continue? [y/N]',
     ]);
-    expect(plain(built.rendered)).toContain('store  built  protected');
+    expect(plain(built.rendered)).toContain('store  RUNNING  protected');
     expect(plain(built.rendered)).toContain('address  203.0.113.10');
     expect(store.record_read('store')).toMatchObject({ image: 'ocid1.image.oc1..fake-ubuntu', dataStackRef: 'fake-stack-vmData-store', machineStackRef: 'fake-stack-vmMachine-store', placeId: 'ocid1.compartment.oc1..fake-scratch' });
     expect(world.addressPoints.get('ocid1.publicip.oc1..fake-store')).toBe('ocid1.privateip.oc1..fake-store');
@@ -605,7 +605,7 @@ describe('vm, over the fake cloud', () => {
     expect(row?.teardown?.steps.map((one) => `${one.name}:${one.state}`)).toEqual(['machine:done', 'data:kept']);
     // What the teardown keeps by its own default is kept on purpose: the machine with only its data left is retired.
     expect(row?.retired).toBe(true);
-    expect(plain((await vm_run(context, ['store'])).rendered)).toContain('store  data kept');
+    expect(plain((await vm_run(context, ['store'])).rendered)).toContain('store  DATA KEPT');
     surface.answers = ['y'];
     await vm_run(context, ['build', 'store']);
     expect(store.record_read('store')?.built).toEqual(expect.any(String));
@@ -947,7 +947,7 @@ describe('vm, over the fake cloud', () => {
     expect((await vm_run({ ...context, driver: untaggedCollisionDriver }, ['new', 'store', ...STORE_LINE])).renderedErr).toContain('the tenancy already runs a VM by that name (made outside stratus)');
     await vm_run(context, ['new', 'store', ...STORE_LINE]);
     expect((await vm_run(context, ['status', 'nope'])).renderedErr).toBe('vm: nope: no such VM (store)\n');
-    expect(plain((await vm_run(context, ['status'])).rendered)).toContain('store  declared');
+    expect(plain((await vm_run(context, ['status'])).rendered)).toContain('store  DECLARED');
     // A kept teardown record with started and no steps reports machine and data as not done:
     store.record_update('store', (rec): void => { rec.teardown = { started: '2026-11-01T00:00:00Z' } as unknown as NonNullable<VmRecord['teardown']>; });
     const statusWithTeardown = await vm_run(context, ['status']);

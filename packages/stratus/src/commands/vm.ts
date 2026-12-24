@@ -23,7 +23,7 @@
  * @module
  */
 import { command_declare, hostProcess_refusal, repl_confirm, repl_question, runner_get, sink_dataLine, sink_get, type CommandArguments, type CommandDeclaration, type CommandGrammar } from '@fnndsc/brasa/core';
-import { envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, taskState_isOver, STRATUS_VM_LIMITS_MODEL_KIND, STRATUS_VM_STATE_EVENT, STRATUS_VM_STATUS_MODEL_KIND, type CommandEnvelope, type VmState, type VmStatusRow, STRATUS_PROMPT_PURPOSES, STRATUS_VM_STEP_EVENT, type VmStepEvent, VM_NAME } from '@fnndsc/menu';
+import { envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, taskState_isOver, STRATUS_VM_LIMITS_MODEL_KIND, STRATUS_VM_STATE_EVENT, STRATUS_VM_STATUS_MODEL_KIND, type CommandEnvelope, type VmState, type VmStatusRow, STRATUS_PROMPT_PURPOSES, STRATUS_VM_STEP_EVENT, type VmStepEvent, VM_NAME, vmStateWord_render } from '@fnndsc/menu';
 import chalk from 'chalk';
 
 import { job_runFollowed } from './build.js';
@@ -273,15 +273,16 @@ function vmNotes_lines(store: VmStore, record: VmRecord): string[] {
  *
  * @example
  * ```ts
- * const lines: string[] = vmStatus_lines(vms, record, spec); // ['store  built  protected …', '  declared  2 vCPU · …']
+ * const lines: string[] = vmStatus_lines(vms, record, spec); // ['store  RUNNING  protected …', '  declared  2 vCPU · …']
  * ```
  */
 export function vmStatus_lines(store: VmStore, record: VmRecord, spec: VmSpec | null): string[] {
-  const state: string = vmState_word(record);
+  const state: VmState = vmState_word(record);
   const state_tone = state === 'built' ? chalk.cyan : state === 'gone' ? chalk.gray : chalk.yellow;
   const guard: string = `${record.protected === true ? chalk.gray('  protected') : chalk.yellow('  unprotected')} ${chalk.gray(lock_where(record, false))}`;
   // What runs, read from the tenancy, beside what is declared: the two are said apart, never one for the other.
-  const lines: string[] = [`${chalk.bold(record.name)}  ${state_tone(state)}${guard}  ${record.region}`, vmDeclared_line(record, spec)];
+  // The state in ARGUS's words (RUNNING, TORN DOWN); the model keeps its keys.
+  const lines: string[] = [`${chalk.bold(record.name)}  ${state_tone(vmStateWord_render(state))}${guard}  ${record.region}`, vmDeclared_line(record, spec)];
   if (record.stands !== undefined) lines.push(vmStands_line(record.stands));
   if (record.dataOutputs !== undefined) lines.push(`  address  ${record.dataOutputs['public_ip'] ?? '?'}${record.built === undefined ? chalk.gray(' (reserved, kept)') : ''}`);
   if (record.machineOutputs !== undefined) lines.push(`  inside   ${record.machineOutputs['private_ip'] ?? '?'}, instance ${record.machineOutputs['instance_id'] ?? '?'}`);

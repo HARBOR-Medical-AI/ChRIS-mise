@@ -84,7 +84,7 @@ describe('the session\'s home', () => {
     expect(names_of(await dispatcher.list('/home/rudolph/scripts'))).toEqual(['a.mise', 'deep']);
     // A copy inside the home writes only into scripts/.
     expect(await dispatcher.cp('/home/rudolph/vms/store', '/home/rudolph/scripts/store.txt', {})).toEqual({ ok: true, value: true });
-    expect((await files.read('/scripts/mine/store.txt')).toString()).toContain('store  declared');
+    expect((await files.read('/scripts/mine/store.txt')).toString()).toContain('store  DECLARED');
     expect(await files.standing!('/home/rudolph/scripts/gone.mise')).toBe('absent');
   });
 
@@ -93,7 +93,7 @@ describe('the session\'s home', () => {
     const record = made.vms.record_read('store');
     const read = made.vms.spec_read('store');
     expect(text).toBe(`${ansi_strip(vmStatus_lines(made.vms, record!, read !== null && 'spec' in read ? read.spec : null).join('\n'))}\n`);
-    expect(text).toMatch(/^store {2}declared {2}protected/);
+    expect(text).toMatch(/^store {2}DECLARED {2}protected/);
     expect(text).toContain('  declared  2 vCPU · 8 GiB · disk 50 GB · data 50 GB (daily backups) · ubuntu-26.04 · open 80,443 · on scratch');
     expect(text).not.toContain('\u001b');
   });

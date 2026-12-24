@@ -176,7 +176,7 @@ describe('a session over a tenancy holding a cluster it keeps nothing of', () =>
     world.stacks.set(QUAY_STACK, { state: 'active', compartmentId: QUAY_COMPARTMENT, baseDomain: 'oci.example.org', spec: SPEC_DEFAULT });
     const answer = await cluster_run(context, []);
     const text: string = ansi_strip(answer.rendered);
-    expect(text).toContain('quay  quay.oci.example.org');
+    expect(text).toContain('quay  PARTLY BUILT · NOT ADOPTED  quay.oci.example.org');
     expect(text).toContain(`found        stack ${QUAY_STACK} (active), compartment ${QUAY_COMPARTMENT}; not adopted: cluster adopt quay adds it here`);
     expect(text).toMatch(/01-compartment\s+done\s+found ocid1\.compartment\.oc1\.\.quay/);
     expect(text).toContain('unknown: adopt it, then run cluster verify');
