@@ -1,5 +1,16 @@
 # @fnndsc/stratus
 
+## 0.25.0
+
+### Minor Changes
+
+- ed229d8: chris deploy leaves its pfcon one compute resource, under the name asked. A lone compute under another name is renamed, keeping its plugins and jobs; an empty one beside the name asked is removed.
+- 739decf: A network's bastion can admit more hosts than the one that builds it. `net new <name> --cidr <range> --admit <address,...>` names the public addresses it admits; `net status` lists them.
+
+### Patch Changes
+
+- 739decf: A vault secret no longer fills up its thirty versions. Before each write stratus schedules the older versions for deletion and keeps the newest five.
+
 ## 0.24.0
 
 ### Minor Changes
