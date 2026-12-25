@@ -1,5 +1,12 @@
 # @fnndsc/tug
 
+## 0.1.1
+
+### Patch Changes
+
+- c77eb47: tug is published by the release workflow through npm trusted publishing, with no token kept anywhere.
+  - @fnndsc/porter@0.15.2
+
 ## 0.1.0
 
 ### Minor Changes

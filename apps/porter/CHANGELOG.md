@@ -1,5 +1,12 @@
 # @fnndsc/porter
 
+## 0.15.2
+
+### Patch Changes
+
+- Updated dependencies [4848f30]
+  - @fnndsc/stratus@0.26.0
+
 ## 0.15.1
 
 ### Patch Changes
