@@ -1,5 +1,11 @@
 # @fnndsc/stratus
 
+## 0.26.0
+
+### Minor Changes
+
+- 4848f30: cluster status, vm status and net status read RUNNING and TORN DOWN, as ARGUS does. A cluster's block is headed by its condition, and one found in the tenancy says NOT ADOPTED.
+
 ## 0.25.0
 
 ### Minor Changes

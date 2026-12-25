@@ -1,6 +1,6 @@
 {
   "name": "@fnndsc/porter",
-  "version": "0.15.1",
+  "version": "0.15.2",
   "description": "PORTER: the mise display manager — logs an operator in, finds or starts their calypso, and shows them to argus",
   "type": "module",
   "main": "dist/porter.js",
@@ -35,7 +35,7 @@
     "@fnndsc/cumin": "^3.33.0",
     "@fnndsc/fond": "^0.7.0",
     "@fnndsc/menu": "^0.45.0",
-    "@fnndsc/stratus": "^0.25.0",
+    "@fnndsc/stratus": "^0.26.0",
     "fastify": "^5.12.5",
     "ws": "^8.18.0",
     "zod": "^4.6.7"

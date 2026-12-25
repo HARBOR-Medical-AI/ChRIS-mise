@@ -1,6 +1,6 @@
 {
   "name": "@fnndsc/tug",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TUG Unlocks Ground: this machine's stratus session, on loopback, opened by a one-time address (porter in its stratus-only mode)",
   "type": "module",
   "bin": {
@@ -12,7 +12,7 @@
   "author": "Rudolph Pienaar",
   "license": "MIT",
   "dependencies": {
-    "@fnndsc/porter": "^0.15.0"
+    "@fnndsc/porter": "^0.15.2"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
