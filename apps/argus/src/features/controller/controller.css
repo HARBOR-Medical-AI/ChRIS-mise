@@ -100,15 +100,15 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 .td-controller[data-busy='yes'] .tdc-pill:not(:disabled) { opacity: 0.85; }
 
 /* steps: the grid on OVERVIEW, the strip on BUILD */
-/* Every tile one size, its text fixed to its lines: a note or a word that changes as a step moves never moves the grid. */
-.tdc-step-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 4.9rem; gap: 0.35rem; }
-.tdc-step { border: 2px solid var(--october-sunset); border-radius: 0.8rem; background: transparent; color: var(--orange); padding: 0.3rem 0.5rem; display: grid; grid-template-rows: auto auto 1fr auto; text-align: left; height: 100%; gap: 0.05rem; min-width: 0; overflow: hidden; }
+/* The text sizes the tiles and the column's width sets how many stand in a row, so no screen or type size cuts a line. Every tile is as tall as the tallest, each holding its five lines (number, name, two of note, word, what the tenancy holds) whether or not they are filled: a step that moves never moves the grid. */
+.tdc-step-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.4rem), 1fr)); grid-auto-rows: 1fr; gap: 0.35rem; }
+.tdc-step { border: 2px solid var(--october-sunset); border-radius: 0.8rem; background: transparent; color: var(--orange); padding: 0.3rem 0.5rem; display: grid; grid-template-rows: auto auto 1fr auto minmax(0.6rem, auto); line-height: 1.2; text-align: left; height: 100%; gap: 0.05rem; min-width: 0; overflow: hidden; }
 .tdc-step-n { font-size: 0.55rem; opacity: 0.8; }
-.tdc-step-name { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.02em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tdc-step-note { font-size: 0.52rem; line-height: 1.2; height: 2.4em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tdc-step-name { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.02em; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tdc-step-note { font-size: 0.52rem; line-height: 1.2; height: 2.4em; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .tdc-step-word { font-size: 0.55rem; font-weight: 700; letter-spacing: 0.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tdc-col-steps .tdc-section-aside { white-space: normal; text-align: right; }
 /* what the tenancy holds of what the step makes, as counted; a step done of which it holds none is drawn as the disagreement it is */
-.tdc-step:has(.tdc-step-held) { grid-template-rows: auto auto 1fr auto auto; }
 .tdc-step-held { font-size: 0.5rem; letter-spacing: 0.08em; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tdc-step.tdc-step-unheld { border-color: var(--tdc-destroy); box-shadow: inset 0 0 0 2px var(--tdc-destroy); }
 .tdc-step.tdc-step-done { background: color-mix(in srgb, var(--harvestgold) 85%, transparent); border-color: var(--harvestgold); color: #000; }

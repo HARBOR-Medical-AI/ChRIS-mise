@@ -9,6 +9,7 @@ import {
   classBadge_render, conditionWhy_derive, duration_text, nameRefusal_derive, newLine_build, noteShort_format, planWords_render,
   since_build, sizeCost_compute, sizeFit_compute, stepInFlight_is, stepLooks_build, summary_merge, teardownLooks_build, teardownWords_get, verifyWords_render, zoneShort_format,
 } from '../../src/features/controller/model.js';
+import { unbilled_is } from '../../src/features/controller/sections.js';
 
 const SPEC: ClusterSpecModel = {
   family: 'E5',
@@ -187,9 +188,22 @@ describe('the TD controller model', () => {
     expect(cost.rows[2]?.hourly).toBeCloseTo((600 * (0.0255 + 30 * 0.0017)) / 730);
     expect(cost.rows[4]?.hourly).toBeCloseTo(3 * (0.0113 + 10 * 0.0001));
     expect(cost.hourly).toBeCloseTo(cost.rows.reduce((sum, row) => sum + (row.hourly ?? 0), 0));
+    expect(cost.filesGbMonth).toBeNull();
+    // With a file store priced, ChRIS's files bill as they fill: their rate is said and the sum leaves them out.
+    const services = { volumeGibMonth: 0.0255, vpuGibMonth: 0.0017, balancerHour: 0.0113, balancerMbpsHour: 0.0001, fileGbMonth: 0.3 };
+    const filed = sizeCost_compute({ ...SIZE, services }, SPEC);
+    expect(filed.rows[3]?.what).toBe('CHRIS VOLUMES · 6 GiB');
+    expect(filed.filesGbMonth).toBe(0.3);
+    expect(filed.hourly).toBeLessThan(cost.hourly ?? 0);
     const unpriced = sizeCost_compute({ ...SIZE, price: null, services: null }, SPEC);
     expect(unpriced.hourly).toBeNull();
     expect(unpriced.rows.every((row) => row.hourly === null)).toBe(true);
+  });
+
+  it('knows a cluster nothing bills for yet, built in part or not at all', () => {
+    expect(unbilled_is(cluster_make())).toBe(true);
+    expect(unbilled_is(cluster_make({ running: { job: 'quay-build', step: 'iso', since: null } as ClusterSummary['running'] }))).toBe(true);
+    for (const extra of [{ billing: true }, { condition: 'GONE' }, { origin: 'found' }, { origin: 'adopted' }] as Array<Partial<ClusterSummary>>) expect(unbilled_is(cluster_make(extra))).toBe(false);
   });
 
   it('commits a spec as cluster new with only what differs from the start', () => {
