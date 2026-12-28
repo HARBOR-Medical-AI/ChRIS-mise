@@ -9,6 +9,7 @@ import { TEST_PASSWORD_FILE, type ChrisCall, type ChrisWork, type HostResult } f
 import type { KubeApi } from './kube.js';
 import { KubeError } from './kube.js';
 import { parts_derive } from './parts.js';
+import { porterHost_derive } from '../chris/address.js';
 import { CUBE_PYTHON_LINE } from '../chris/users.js';
 import type { FakeBuildWorld } from '../cloud/fake/builder.js';
 import { FakeChrisVm } from '../cloud/fake/chris.js';
@@ -228,6 +229,7 @@ export function fakeChrisWork_make(cube: VmRemote): ChrisWork {
     deploy(call: ChrisCall): Promise<string> {
       call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion} (fake)`);
       call.parts_keep?.(parts_derive(call.profile, (): boolean => true));
+      call.porter_keep?.({ url: `https://${porterHost_derive(call.address.appsDomain)}/`, version: '0.0.0' });
       return Promise.resolve(`fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/ (fake)`);
     },
     seed(call: ChrisCall): Promise<string> {

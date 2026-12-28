@@ -118,6 +118,8 @@ export interface CubeCertificateAsk {
   readonly namespace: string;
   /** CUBE's public host. */
   readonly host: string;
+  /** porter's public host, named by the same certificate; absent, CUBE's alone is. */
+  readonly porterHost?: string;
   /** The account and the directory. */
   readonly acme: AcmeAsk;
 }
@@ -231,7 +233,7 @@ export function cubeCertificate_build(ask: CubeCertificateAsk): KubeObject {
   return {
     apiVersion: 'cert-manager.io/v1', kind: 'Certificate', metadata: { name: CUBE_CERTIFICATE, namespace: ask.namespace },
     spec: {
-      commonName: ask.host, dnsNames: [ask.host], usages: ['server auth'], secretName: CUBE_TLS_SECRET,
+      commonName: ask.host, dnsNames: [ask.host, ...(ask.porterHost !== undefined ? [ask.porterHost] : [])], usages: ['server auth'], secretName: CUBE_TLS_SECRET,
       issuerRef: { kind: 'ClusterIssuer', name: acmeIssuerName_derive(ask.acme.issuer) },
     },
   };
@@ -247,6 +249,8 @@ interface Condition {
   readonly reason?: string;
   /** Why, in a sentence. */
   readonly message?: string;
+  /** The version of what was asked that it speaks of. */
+  readonly observedGeneration?: number;
 }
 
 /**
@@ -328,8 +332,10 @@ async function certificateReady_wait(kube: KubeApi, path: string, waits: Certifi
   const deadline: number = Date.now() + waits.certificateWaitMs;
   let said: string = '';
   while (!signal.aborted) {
-    const ready: Condition | null = condition_find(await object_find(kube, path), 'Ready');
-    if (ready?.status === 'True') return;
+    const found = await object_find(kube, path) as { /** Its metadata. */ metadata?: { /** The version of what is asked. */ generation?: number } } | null;
+    const ready: Condition | null = condition_find(found, 'Ready');
+    // A certificate asked for another host is still ready by its old one until cert-manager has seen the change.
+    if (ready?.status === 'True' && (ready.observedGeneration ?? Infinity) >= (found?.metadata?.generation ?? 0)) return;
     const why: string = ready === null ? 'not issued yet' : `${ready.reason ?? 'not ready'}: ${ready.message ?? ''}`.trim();
     if (why !== said) { log(`certificate: ${why}`); said = why; }
     if (Date.now() >= deadline) throw new Error(`the certificate was not issued after ${String(Math.round(waits.certificateWaitMs / 60_000))} minutes: ${why}`);

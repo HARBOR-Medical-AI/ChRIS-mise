@@ -92,6 +92,8 @@ export const foundationChrisSchema = z.object({
   name: z.string(),
   /** CUBE's API, once its deploy put it up. */
   url: z.string().nullable(),
+  /** Where people sign in, once a deploy put porter up; null while it has none, and absent from an older daemon. */
+  porter: z.string().nullable().optional(),
   condition: z.enum(CHRIS_CONDITIONS),
   /** What was put on it (`minimal`): the profile its deploy goes on with; absent from an older daemon. */
   profile: z.string().optional(),

@@ -132,6 +132,22 @@ export function clusterCubeHost_derive(cluster: Pick<ClusterRecord, 'name' | 'ba
 }
 
 /**
+ * porter's host on a cluster: always under its apps domain, whose own record
+ * answers it, so where CUBE's host was put changes nothing for it.
+ *
+ * @param appsDomain - The cluster's apps domain.
+ * @returns `porter.apps.<cluster>.<baseDomain>`.
+ *
+ * @example
+ * ```ts
+ * porterHost_derive('apps.harbor.oci.chrisproject.org'); // 'porter.apps.harbor.oci.chrisproject.org'
+ * ```
+ */
+export function porterHost_derive(appsDomain: string): string {
+  return `porter.${appsDomain}`;
+}
+
+/**
  * The host `--cube-host` names: a fully qualified name as it is, or one
  * label, which names a host under the cluster's apps domain (`cube` is the
  * default's).
@@ -352,7 +368,7 @@ export async function cubeAddress_ensure(call: ChrisCall): Promise<string> {
   const waits: CertificateWaits = call.waits;
   await project_ensure(call.kube, call.release.namespace, call.log);
   await certManager_ensure(call.kube, waits, call.log, call.signal);
-  const certificate: string = await cubeCertificate_ensure(call.kube, { namespace: call.release.namespace, host: call.cubeHost, acme }, waits, call.log, call.signal);
+  const certificate: string = await cubeCertificate_ensure(call.kube, { namespace: call.release.namespace, host: call.cubeHost, porterHost: porterHost_derive(call.address.appsDomain), acme }, waits, call.log, call.signal);
   return `${dns}; ${certificate}`;
 }
 

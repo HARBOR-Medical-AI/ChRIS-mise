@@ -50,6 +50,7 @@ import { KubeError, type KubeApi } from './kube.js';
 import { object_find, pause_wait, project_ensure } from './objects.js';
 import { PACS_DEPLOYMENTS, pacs_prepare, pacsHelm_args, pacsJourney_run } from './pacs.js';
 import { oxidicom_restart, parts_derive } from './parts.js';
+import { porter_ensure, porterJourney_run, PORTER_DEPLOYMENT } from './porter.js';
 import { storebase_prepare } from './storebase.js';
 import { cubeAddress_check, cubeAddress_ensure, type CubeAddress, type CubeAddressCheck } from '../chris/address.js';
 import { profilePacs_is } from '../chris/profiles.js';
@@ -93,7 +94,7 @@ const CHRIS_SUPERUSER: string = 'chris';
 const PFCON_NAME: string = 'innetwork';
 
 /** The workloads a deploy waits on, heart (the migrations) first. */
-const DEPLOYMENTS: ReadonlyArray<string> = ['heart', 'server', 'cache', 'worker-mains', 'worker-register', 'worker-heavy', 'worker-background', 'worker-periodic', 'pfcon'];
+const DEPLOYMENTS: ReadonlyArray<string> = ['heart', 'server', 'cache', 'worker-mains', 'worker-register', 'worker-heavy', 'worker-background', 'worker-periodic', 'pfcon', PORTER_DEPLOYMENT];
 const STATEFULSETS: ReadonlyArray<string> = ['postgresql', 'rabbitmq', 'nats'];
 
 /** The test user's password, under the cluster's `auth/`. */
@@ -144,6 +145,21 @@ export const CHRIS_WAITS: ChrisWaits = {
   dnsWaitMs: 30 * 60_000, operatorWaitMs: 15 * 60_000, certificateWaitMs: 15 * 60_000,
 };
 
+/**
+ * porter as a deploy put it up.
+ *
+ * @example
+ * ```ts
+ * const kept: PorterKept = { url: 'https://porter.apps.harbor.example.org/', version: '0.15.2' };
+ * ```
+ */
+export interface PorterKept {
+  /** Where people sign in. */
+  readonly url: string;
+  /** The version of `@fnndsc/porter` it runs. */
+  readonly version: string;
+}
+
 /** What a ChRIS step is handed. */
 export interface ChrisCall {
   readonly kube: KubeApi;
@@ -163,6 +179,10 @@ export interface ChrisCall {
   readonly studies: StudiesPlace;
   /** Keeps which parts run, as the deploy sees them come up; absent, nothing is kept. */
   readonly parts_keep?: (parts: ChrisPart[]) => void;
+  /** The version of porter npm names as its latest. */
+  readonly porterLatest_read: () => Promise<string>;
+  /** Keeps where porter answers and the version it runs, once the cluster took it; absent, nothing is kept. */
+  readonly porter_keep?: (porter: PorterKept) => void;
   readonly release: ChrisRelease;
   /** The cluster's kept file system, when its build mounted one: the storebase claim goes on it. */
   readonly files?: FilesHandle;
@@ -731,6 +751,7 @@ export const chrisWork_cluster: ChrisWork = {
     await host_need(call, 'helm', ['repo', 'add', CHART_REPO.name, CHART_REPO.url, '--force-update']);
     await host_need(call, 'helm', helmInstall_args(call, node, storage.args), { line: (text: string): void => call.log(`helm: ${text}`) });
     call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion}; waiting for the rollouts (the first pulls images and migrates the database)`);
+    await porter_ensure(call);
     await rollouts_wait(call);
     if (profilePacs_is(call.profile)) await oxidicom_restart(call);
     const trusted: string = await trustedAddress_confirm(call);
@@ -766,23 +787,19 @@ export const chrisWork_cluster: ChrisWork = {
       mkdirSync(venv, { recursive: true });
       writeFileSync(stamp, call.release.smokeSource);
     }
-    const trust: Record<string, string> = await smokeTrust_env(call);
+    const asUser: Record<string, string> = { CHRIS_SMOKE_USER: call.release.testUser, CHRIS_SMOKE_PASSWORD_FILE: call.secret_path(TEST_PASSWORD_FILE), ...await smokeTrust_env(call) };
     const result: HostResult = await call.host(python, ['-m', 'chris_smoke'], {
       cwd: call.folder,
       signal: call.signal,
       line: (text: string): void => call.log(`smoke: ${text}`),
-      env: {
-        CUBE_URL: `https://${call.cubeHost}/api/v1/`,
-        CHRIS_SMOKE_USER: call.release.testUser,
-        CHRIS_SMOKE_PASSWORD_FILE: call.secret_path(TEST_PASSWORD_FILE),
-        ...trust,
-      },
+      env: { CUBE_URL: `https://${call.cubeHost}/api/v1/`, ...asUser },
     });
     const last: string = smokeVerdict_words(result.stdout.trim().split('\n').pop() ?? '');
     if (result.code === 1) throw new Error(`the smoke journey found ChRIS broken: ${last}`);
     if (result.code !== 0) throw new Error(`the smoke journey could not start (exit ${result.code}): ${(result.stderr.trim().split('\n').pop() ?? last)}`);
+    const signedIn: string = await porterJourney_run(call, python, asUser);
     const pacs: string = profilePacs_is(call.profile) ? ` · ${await pacsJourney_run(call, (program: string): Promise<HostResult> => chrisWork_cluster.cubePython_run(call, program))}` : '';
-    return `the smoke journey passes as ${call.release.testUser}${last !== '' ? ` · ${last}` : ''}${pacs}`;
+    return `the smoke journey passes as ${call.release.testUser}${last !== '' ? ` · ${last}` : ''} · ${signedIn}${pacs}`;
   },
 
   async adminPassword_read(call: ChrisCall): Promise<string> {

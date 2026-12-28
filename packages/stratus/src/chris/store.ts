@@ -85,6 +85,10 @@ export interface ChrisRecord {
   studies?: StudiesPlace;
   /** Its parts on a cluster, as its last deploy saw them come up. */
   parts?: ChrisPart[];
+  /** Where people sign in on a cluster, once a deploy put porter up there. */
+  porter?: string;
+  /** The version of porter that deploy installed. */
+  porterVersion?: string;
   /** Each phase's history, by name. */
   phases: Partial<Record<ChrisPhase, StepRecord>>;
 }
@@ -105,6 +109,8 @@ export const chrisStoreRecordSchema = z.looseObject({
   acme: z.looseObject({ email: z.string(), issuer: z.enum(ACME_ISSUERS) }).optional(),
   studies: studiesPlaceSchema.optional(),
   parts: z.array(chrisPartSchema).optional(),
+  porter: z.string().optional(),
+  porterVersion: z.string().optional(),
   phases: z.record(z.string(), phaseSchema),
 });
 
@@ -283,6 +289,7 @@ export function foundationChris_model(record: ChrisRecord): FoundationChris {
   return {
     name: record.name,
     url: record.url,
+    porter: record.porter ?? null,
     condition: chrisCondition_derive(record),
     profile: record.profile,
     ...(record.studies !== undefined ? { studies: record.studies } : {}),

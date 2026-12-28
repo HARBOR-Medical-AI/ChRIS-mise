@@ -37,6 +37,7 @@ interface PartMade {
 
 /** What every ChRIS on a cluster is made of. */
 const PARTS_CORE: ReadonlyArray<PartMade> = [
+  { name: 'porter', what: 'the web interface, where people sign in', workloads: ['porter'] },
   { name: 'CUBE', what: 'the ChRIS server', workloads: ['heart', 'server', 'cache'] },
   { name: 'Workers', what: 'run CUBE\'s background jobs', workloads: ['worker-mains', 'worker-register', 'worker-heavy', 'worker-background', 'worker-periodic'] },
   { name: 'pfcon', what: 'runs plugins', workloads: ['pfcon'] },

@@ -211,13 +211,31 @@ describe('chris deploy <name> --on <cluster>', () => {
     chris.record_update('blt', (record: ChrisRecord): void => { record.profile = 'older'; });
     surface.answers = ['n'];
     const declined = await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal']);
-    expect(surface.asked.at(-1)).toBe('chris deploy blt --on harbor: profile older → minimal; nothing restarts; deploy, seed, smoke run again. A NO changes nothing. Continue? [y/N]');
+    expect(surface.asked.at(-1)).toBe('chris deploy blt --on harbor: profile older → minimal; restarts porter when npm has a newer release than 0.0.0, which ends the sessions open in it; deploy, seed, smoke run again. A NO changes nothing. Continue? [y/N]');
     expect(declined.model).toMatchObject({ kind: 'line.declined', data: { line: 'chris deploy blt --on harbor' } });
     expect(chris.record_read('blt')?.profile).toBe('older');
     surface.answers = ['y'];
     await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal']);
     expect(work.calls).toEqual(['deploy', 'seed', 'smoke', 'deploy', 'seed', 'smoke']);
     expect(chris.record_read('blt')?.profile).toBe('minimal');
+  });
+
+  it('puts porter up on a ChRIS deployed before it was part of one, asking first, and keeps where people sign in', async () => {
+    verified();
+    surface.answers = ['y', 'y'];
+    const line: string[] = ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal'];
+    const first = await chris_run(context, line);
+    expect(surface.asked[0]).toContain('porter at https://porter.apps.harbor.oci.chrisproject.org/, the web interface people sign in to with their ChRIS account; it keeps their sessions on a 50 GiB disk (billed as long as it stands)');
+    expect(plain(first.rendered)).toContain('people sign in at https://porter.apps.harbor.oci.chrisproject.org/');
+    const shown = () => clusterSummary_read(clusters, '/c', builtCluster_read(clusters, 'harbor') as ShownCluster).chris?.[0];
+    expect(shown()?.porter).toBe('https://porter.apps.harbor.oci.chrisproject.org/');
+    chris.record_update('blt', (record: ChrisRecord): void => { delete record.porter; });
+    expect(shown()?.porter).toBeNull();
+    await chris_run(context, line);
+    expect(surface.asked.at(-1)).toMatch(/^chris deploy blt --on harbor: porter at https:\/\/porter\.apps\..*; nothing restarts; deploy, seed, smoke run again/);
+    expect(chris.record_read('blt')).toMatchObject({ porter: 'https://porter.apps.harbor.oci.chrisproject.org/', porterVersion: '0.0.0' });
+    // Its name is not CUBE's to take.
+    expect((await chris_run(context, [...line, '--cube-host', 'porter'])).renderedErr).toContain('porter.apps.harbor.oci.chrisproject.org is where people sign in; CUBE needs another name');
   });
 
   it('puts the PACS side up with the complete profile, saying what it adds and bills, and keeps the studies when it goes back to minimal', async () => {
@@ -311,7 +329,7 @@ describe('chris deploy <name> --on <cluster>', () => {
     // The production issuer for the same account, and the cluster's own host again, are a change: asked, then every phase runs.
     surface.answers = ['y'];
     await chris_run(context, [...line, '--cube-host', 'cube', '--issuer', 'production']);
-    expect(surface.asked.at(-1)).toBe('chris deploy blt --on harbor: CUBE at https://blt.chrisproject.org/ with a Let\'s Encrypt staging certificate (account ops@example.org) from cert-manager → https://cube.apps.harbor.oci.chrisproject.org/ with a Let\'s Encrypt production certificate (account ops@example.org) from cert-manager; nothing restarts; deploy, seed, smoke run again. A NO changes nothing. Continue? [y/N]');
+    expect(surface.asked.at(-1)).toBe('chris deploy blt --on harbor: CUBE at https://blt.chrisproject.org/ with a Let\'s Encrypt staging certificate (account ops@example.org) from cert-manager → https://cube.apps.harbor.oci.chrisproject.org/ with a Let\'s Encrypt production certificate (account ops@example.org) from cert-manager; restarts porter when npm has a newer release than 0.0.0, which ends the sessions open in it; deploy, seed, smoke run again. A NO changes nothing. Continue? [y/N]');
     const record: ChrisRecord = chris.record_read('blt') as ChrisRecord;
     expect(record.cubeHost).toBeUndefined();
     expect(record.acme).toEqual({ email: 'ops@example.org', issuer: 'production' });
