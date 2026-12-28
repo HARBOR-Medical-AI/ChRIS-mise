@@ -51,6 +51,10 @@
 .alive-bar .alive-fill { display: block; height: 100%; background: var(--alive-hue); }
 .alive-bar[data-alive-pace='yes'] .alive-fill { width: 35%; animation: alive-pace 1.4s linear infinite; }
 
+/* The connection is gone: nothing on the page is known to be alive but the attempt to attach again. */
+body[data-connection='lost'] > :not(.connection-lost) .alive[data-alive],
+body[data-connection='lost'] > :not(.connection-lost) .alive[data-alive] * { animation: none; }
+
 /* Motion is a preference: nothing moves; the fill stands at a tint, and the word and the ticking clock still say it runs
    (text that changes is not motion). */
 @media (prefers-reduced-motion: reduce) {

@@ -12,6 +12,17 @@
  * in a notice over the stage, that ARGUS has been updated in the
  * background — and the notice's word `refresh` is the control that reloads.
  *
+ * Key components:
+ * - {@link stalePage_is}: whether a failure is a missing chunk of an older build.
+ * - {@link stalePage_watch}: the page's watch, which says so once.
+ *
+ * Typical usage:
+ * ```ts
+ * if (stalePage_is(error)) readout.textContent = STALE_PAGE_READOUT;
+ * ```
+ *
+ * Dependencies: a DOM.
+ *
  * @module
  */
 

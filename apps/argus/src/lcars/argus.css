@@ -6185,6 +6185,23 @@ body[data-zoom] #header-restore {
   cursor: pointer;
 }
 
+/* The connection is gone: what the page shows is from before, so it is dimmed
+ * under the notice that says so. Opacity, never a filter: a filter would
+ * become the frame of the fixed parts inside. */
+body[data-connection='lost'] > :not(.connection-lost, .restart-question, .restart-said) {
+  opacity: 0.45;
+}
+
+.connection-lost {
+  flex-wrap: wrap;
+}
+
+/* The controls stand apart from the words, each as tall as a finger. */
+.connection-lost .stale-page-reload {
+  min-height: 2.4rem;
+  padding: 0 0.4rem;
+}
+
 .errand-bar {
   display: flex;
   align-items: center;
