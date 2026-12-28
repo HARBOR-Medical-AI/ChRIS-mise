@@ -161,7 +161,7 @@ export async function clusterNetwork_read(rm: RmApi, clusterStackRef: string): P
  * What a batch's stack variables are made from.
  *
  * @example
- * const request: WorkersVarsRequest = { cluster: 'solo', spec, count: 1, tenancyId, compartmentId, tagNamespaceCompartmentId, isoLink, network };
+ * const request: WorkersVarsRequest = { cluster: 'solo', region: 'us-ashburn-1', spec, count: 1, tenancyId, compartmentId, tagNamespaceCompartmentId, isoLink, network };
  */
 export interface WorkersVarsRequest {
   /** The cluster. */
@@ -170,6 +170,8 @@ export interface WorkersVarsRequest {
   readonly spec: ClusterSpec;
   /** How many machines the batch adds. */
   readonly count: number;
+  /** The cluster's region: the stack declares no `region`, but its provider reads it (see {@link workersVariables_build}). */
+  readonly region: string;
   /** The tenancy. */
   readonly tenancyId: string;
   /** The cluster's compartment. */
@@ -185,19 +187,23 @@ export interface WorkersVarsRequest {
 /**
  * A batch's `add-nodes` variables: no control-plane nodes, `count` compute
  * nodes at the spec's worker size, in the cluster's own compartment and
- * network. The keys are the stack's own (`variables.tf`).
+ * network. The keys are the stack's own (`variables.tf`), and `region`, which
+ * the stack does not declare: its default provider has no block, so it takes
+ * its region from the job's environment, where Resource Manager puts every
+ * stack variable. Without it the plan fails with `can not get region from
+ * Terraform configuration`.
  *
  * @param request - The cluster, the batch, the image and the network.
  * @returns The variables, each a string.
  *
  * @example
  * ```ts
- * workersVariables_build({ cluster: 'solo', spec, count: 1, tenancyId, compartmentId, tagNamespaceCompartmentId, isoLink, network })['compute_count']; // '1'
+ * workersVariables_build({ cluster: 'solo', region: 'us-ashburn-1', spec, count: 1, tenancyId, compartmentId, tagNamespaceCompartmentId, isoLink, network })['compute_count']; // '1'
  * ```
  */
 export function workersVariables_build(request: WorkersVarsRequest): Record<string, string> {
   const place: Array<[string, string]> = [
-    ['tenancy_ocid', request.tenancyId], ['compartment_ocid', request.compartmentId],
+    ['region', request.region], ['tenancy_ocid', request.tenancyId], ['compartment_ocid', request.compartmentId],
     ['tag_namespace_compartment_ocid_resource_tagging', request.tagNamespaceCompartmentId],
     ['cluster_name', request.cluster], ['openshift_image_source_uri', request.isoLink],
     ['vcn_compartment_ocid', request.compartmentId], ['subnet_compartment_ocid', request.compartmentId],
@@ -255,7 +261,7 @@ export async function workersPlan_oci(oci: WorkersOci, request: WorkersPlanReque
   const tenancyId: string = (await oci.api.tenancy_get()).id;
   const tagHome: string = (await oci.api.tagNamespaceCompartment_find(oci.tagNamespace)) ?? request.compartmentId;
   const variables: Record<string, string> = workersVariables_build({
-    cluster: request.cluster, spec: request.spec, count: request.count, tenancyId, compartmentId: request.compartmentId,
+    cluster: request.cluster, region: request.region, spec: request.spec, count: request.count, tenancyId, compartmentId: request.compartmentId,
     tagNamespaceCompartmentId: tagHome, isoLink: request.isoLink, network,
   });
   const zipBase64: string = (await oci.zip_read()).toString('base64');
