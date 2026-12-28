@@ -76,9 +76,9 @@ describe('the add-nodes stack', () => {
   });
 
   it('sets the batch as compute nodes at the spec\'s worker size, no control plane, in the cluster\'s compartment and network', () => {
-    const variables = workersVariables_build({ cluster: 'solo', spec: COMPACT, count: 2, tenancyId: 't', compartmentId: 'c', tagNamespaceCompartmentId: 'tags', isoLink: 'https://par', network: { vcnId: 'v', privateOcpSubnetId: 'o', privateBareMetalSubnetId: 'b', publicSubnetId: 'p' } });
+    const variables = workersVariables_build({ cluster: 'solo', region: 'us-ashburn-1', spec: COMPACT, count: 2, tenancyId: 't', compartmentId: 'c', tagNamespaceCompartmentId: 'tags', isoLink: 'https://par', network: { vcnId: 'v', privateOcpSubnetId: 'o', privateBareMetalSubnetId: 'b', publicSubnetId: 'p' } });
     expect(variables).toMatchObject({
-      cluster_name: 'solo', openshift_image_source_uri: 'https://par', control_plane_count: '0',
+      region: 'us-ashburn-1', cluster_name: 'solo', openshift_image_source_uri: 'https://par', control_plane_count: '0',
       compute_count: '2', compute_shape: 'VM.Standard.E5.Flex', compute_ocpu: '2', compute_memory: '40', compute_boot_size: '120', compute_boot_volume_vpus_per_gb: '10',
       existing_vcn_id: 'v', existing_private_ocp_subnet_id: 'o', existing_private_bare_metal_subnet_id: 'b', existing_public_subnet_id: 'p', vcn_compartment_ocid: 'c', subnet_compartment_ocid: 'c',
       tag_namespace_compartment_ocid_resource_tagging: 'tags',
@@ -90,7 +90,7 @@ describe('the add-nodes stack', () => {
     expect(plan).toMatchObject({ ref: 'job-plan-stack-1', stackRef: 'stack-1' });
     expect(plan.rows).toEqual([expect.objectContaining({ action: 'create', kind: 'instances' })]);
     expect(rm.stacks[0]).toMatchObject({ displayName: 'solo · its workers 1', tags: { [WORKERS_TAG]: 'solo' } });
-    expect(rm.stacks[0]?.variables).toMatchObject({ compute_count: '1', existing_vcn_id: 'vcn-1', tag_namespace_compartment_ocid_resource_tagging: 'tags-home' });
+    expect(rm.stacks[0]?.variables).toMatchObject({ region: request.region, compute_count: '1', existing_vcn_id: 'vcn-1', tag_namespace_compartment_ocid_resource_tagging: 'tags-home' });
     // A run stopped before it recorded the stack plans again in the one its tag finds, never a second.
     await builder.workersPlan_run(request, call());
     expect(rm.stacks).toHaveLength(1);
