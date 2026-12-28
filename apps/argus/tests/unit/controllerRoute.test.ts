@@ -228,6 +228,16 @@ describe('the users of a ChRIS on a cluster', () => {
     controller.dispose();
   });
 
+  it('shows each part a deploy puts up, the PACS side among them, and which run', () => {
+    const parts = [{ name: 'Orthanc', what: 'the PACS', up: true }, { name: 'oxidicom', what: 'receives studies for CUBE', up: false }];
+    const coming: ClusterSummary = cluster_make(14, 'not done', { chris: [{ ...chris_make('DEPLOYING', ['running', 'not done', 'not done']), profile: 'complete', parts }] });
+    const { controller } = controller_make(coming, row);
+    controller.view_show('chris');
+    expect([...controller.root.querySelectorAll('.tdc-part')].map((one): string | null => one.textContent)).toEqual(['Orthancthe PACSUP', 'oxidicomreceives studies for CUBESTARTING']);
+    expect(controller.root.textContent).toContain('sends an image from Orthanc to CUBE');
+    controller.dispose();
+  });
+
   it('grows the studies\' own disk once it is there, and offers no move', async () => {
     const own: ClusterSummary = cluster_make(14, 'not done', { chris: [{ ...chris_make('SERVING', ['done', 'done', 'done']), profile: 'complete', studies: 100 }] });
     const { controller, sent } = controller_make(own, row);

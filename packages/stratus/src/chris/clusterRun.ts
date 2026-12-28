@@ -29,7 +29,7 @@
 import { join } from 'node:path';
 
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
-import type { StudiesPlace } from '@fnndsc/menu';
+import type { ChrisPart, StudiesPlace } from '@fnndsc/menu';
 
 import type { AcmeAsk } from './acme.js';
 import { clusterAppsDomain_derive, clusterCubeHost_derive, tlsIssuer_read, type CubeAddress } from './address.js';
@@ -180,6 +180,7 @@ export function clusterChrisCall_make(deps: ClusterChrisDeps, name: string, clus
     secret_read: (file: string): string | null => deps.chris.secret_read(name, file) ?? deps.clusters.secret_read(cluster, file),
     secret_write: (file: string, text: string): void => { deps.chris.secret_write(name, file, text); },
     secret_path: (file: string): string => chrisSecret_path(deps, name, cluster, file),
+    parts_keep: (parts: ChrisPart[]): void => { deps.chris.record_update(name, (held: ChrisRecord): void => { held.parts = parts; }); },
     log: call.log,
     signal: call.signal,
   };

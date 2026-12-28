@@ -21,7 +21,7 @@
  * @module
  */
 
-import { ACTIVITY_IDLE, ACTIVITY_WORDS, type ActivitySaid, type ClusterSummary, type FoundationChris } from '@fnndsc/menu';
+import { ACTIVITY_IDLE, ACTIVITY_WORDS, CHRIS_PROFILE_OFFERS, type ActivitySaid, type ChrisProfileOffer, type ClusterSummary, type FoundationChris } from '@fnndsc/menu';
 
 import { CHRIS_STEPS, duration_text, HEARD_FOLLOWED, LINES, noteShort_format, stepLooks_build, tierKey_derive, verifyWords_render, type ClusterHeard, type StepLook } from './model.js';
 
@@ -93,6 +93,21 @@ const BILLING_STEP_DEFAULT: string = 'infra-apply';
 /** What each phase of a deploy does, before it has said anything of its own. */
 const PHASE_WHAT: Readonly<Record<string, string>> = Object.freeze({ deploy: 'installs ChRIS', seed: 'adds plugins and users', smoke: 'runs a test' });
 
+/** What a phase does beside that, for a profile with a PACS. */
+const PHASE_WHAT_PACS: Readonly<Record<string, string>> = Object.freeze({ deploy: 'installs ChRIS, Orthanc, PFDCM and oxidicom', smoke: 'runs a test, and sends an image from Orthanc to CUBE' });
+
+/**
+ * What a phase of a ChRIS's deploy does, in words.
+ *
+ * @param phase - The phase.
+ * @param profile - The ChRIS's profile, when it has one.
+ * @returns The words.
+ */
+function phaseWhat_say(phase: string, profile: string | undefined): string {
+  const pacs: boolean = CHRIS_PROFILE_OFFERS.some((offer: ChrisProfileOffer): boolean => offer.name === profile && offer.pacs);
+  return (pacs ? PHASE_WHAT_PACS[phase] : undefined) ?? PHASE_WHAT[phase] ?? '';
+}
+
 /** A deploy's phases, before one was ever started. */
 const PHASES_UNSTARTED: FoundationChris['phases'] = Object.keys(PHASE_WHAT).map((name: string) => ({ name, state: 'not done', started: null, ended: null, note: null }));
 
@@ -145,7 +160,7 @@ export function chrisLooks_build(cluster: ClusterSummary, heard: ClusterHeard = 
     const running: boolean = state === 'running';
     return {
       n: String(index + 1).padStart(2, '0'), name: phase.name, word, tone,
-      note: noteShort_format(phase.note ?? PHASE_WHAT[phase.name] ?? ''), billFrom: false, held: null, unheld: false, cluster: cluster.name,
+      note: noteShort_format(phase.note ?? phaseWhat_say(phase.name, chris?.profile)), billFrom: false, held: null, unheld: false, cluster: cluster.name,
       activity: {
         ...ACTIVITY_IDLE, what: phase.name, heardAt: heard.heardAt, followed: heard.followed, state,
         since: running ? phase.started : null, waiting: running ? phase.waiting ?? null : null, reason: state === 'failed' ? phase.note : null,
@@ -362,7 +377,7 @@ function chrisNext_derive(cluster: ClusterSummary, deployLine: string): RouteNex
   const failed = chris.phases.find((phase): boolean => phase.state === 'failed');
   const at: string = (failed ?? chris.phases.find((phase): boolean => phase.state !== 'done'))?.name ?? 'deploy';
   const why: string = failed?.note != null ? `: ${failed.note}.` : '.';
-  return { ...NEXT_IDLE, word: 'STOPPED', said: `The ChRIS deploy ${failed === undefined ? 'has not finished: it stopped before' : 'stopped at'} ${at}${why} What it installed stays. RESUME DEPLOY goes on from ${at}.`, label: 'RESUME DEPLOY', line: deployLine };
+  return { ...NEXT_IDLE, word: 'STOPPED', said: `The ChRIS deploy ${failed === undefined ? 'has not finished: it stopped before' : 'stopped at'} ${at}${why} What it installed stays. RESUME DEPLOY goes on from ${at === 'smoke' ? 'the start, and changes only what is not right' : at}.`, label: 'RESUME DEPLOY', line: deployLine };
 }
 
 /**

@@ -179,6 +179,8 @@ describe('ChRIS on a cluster', () => {
     expect(rollout_done(null)).toBe(false);
     expect(rollout_done({ metadata: { generation: 2 }, spec: { replicas: 1 }, status: { observedGeneration: 1, updatedReplicas: 1, readyReplicas: 1 } })).toBe(false);
     expect(rollout_done(ROLLED() as never)).toBe(true);
+    // An upgrade whose new pod keeps failing: the one ready is the old one.
+    expect(rollout_done({ metadata: { generation: 2 }, spec: { replicas: 1 }, status: { observedGeneration: 2, replicas: 2, updatedReplicas: 1, readyReplicas: 1 } })).toBe(false);
   });
 
   it('seeds through chrisomatic in a job, its config in a secret, and says the summary', async () => {

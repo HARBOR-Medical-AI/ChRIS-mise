@@ -189,6 +189,21 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(chris.record_read('blt')?.phases['smoke']?.state).toBe('done');
   });
 
+  it('goes on from the deploy after a smoke that failed, unasked: only the deploy puts right what a smoke finds', async () => {
+    verified();
+    surface.answers = ['y'];
+    const line: string[] = ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal'];
+    await chris_run(context, line);
+    chris.record_update('blt', (record: ChrisRecord): void => { record.phases.smoke = { state: 'failed', note: 'no image came' }; });
+    expect(plain((await chris_run(context, [...line, '--plan'])).rendered)).toContain('resumes at deploy');
+    expect(chris.record_read('blt')?.phases.smoke?.state).toBe('failed');
+    const asked: number = surface.asked.length;
+    await chris_run(context, line);
+    expect(surface.asked).toHaveLength(asked);
+    expect(work.calls).toEqual(['deploy', 'seed', 'smoke', 'deploy', 'seed', 'smoke']);
+    expect(clusterSummary_read(clusters, '/c', builtCluster_read(clusters, 'harbor') as ShownCluster).chris?.[0]?.parts?.map((one) => [one.name, one.up])).toContainEqual(['CUBE', true]);
+  });
+
   it('asks again and runs every phase when the profile changes', async () => {
     verified();
     surface.answers = ['y'];

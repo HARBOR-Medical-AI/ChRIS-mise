@@ -18,7 +18,7 @@
  * @module
  */
 
-import { ACTIVITY_WORDS, CHRIS_PROFILE_OFFERS, EMAIL, HOST_NAME, STUDIES_GIB, VM_NAME, word_write, type ChrisProfileOffer, type ClusterSummary, type FoundationChris, type StudiesPlace } from '@fnndsc/menu';
+import { ACTIVITY_WORDS, CHRIS_PROFILE_OFFERS, EMAIL, HOST_NAME, STUDIES_GIB, VM_NAME, word_write, type ChrisPart, type ChrisProfileOffer, type ClusterSummary, type FoundationChris, type StudiesPlace } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
 import { LINES, type StepLook } from './model.js';
@@ -471,6 +471,7 @@ export class TdChris {
     section.append(pairs_make([
       ['NAME', chris.name], ...(up ? [] : [['PROFILE', (chris.profile ?? 'NOT SAID').toUpperCase()]] as Array<[string, string]>), ['CONDITION', chris.condition],
       ['ADDRESS', chris.url ?? 'NONE YET'], ['DEPLOYED', deployed == null ? 'NOT YET' : `${deployed.slice(0, 16).replace('T', ' ')} UTC`],
+      ...(up && chris.parts !== undefined ? [['PARTS UP', chris.parts.filter((part: ChrisPart): boolean => part.up).map((part: ChrisPart): string => part.name).join(' · ')]] as Array<[string, string]> : []),
       ['ADMIN', 'chris · PASSWORD ON THE HOST, NEVER SHOWN HERE'],
     ]));
     if (up && chris.url !== null && /^https?:\/\//.test(chris.url)) {
@@ -482,6 +483,23 @@ export class TdChris {
       section.append(open);
     }
     return section;
+  }
+
+  /**
+   * The parts of the ChRIS, each with what it does and whether it runs.
+   *
+   * @param parts - The parts.
+   * @param coming - Whether the deploy is putting them up now.
+   * @returns The list.
+   */
+  private parts_make(parts: ReadonlyArray<ChrisPart>, coming: boolean): HTMLElement {
+    const list: HTMLElement = el('ul', 'tdc-parts');
+    for (const part of parts) {
+      const item: HTMLElement = el('li', `tdc-part${part.up ? ' tdc-part-up' : ''}`);
+      item.append(el('span', 'tdc-part-name', part.name), el('span', 'tdc-part-what', part.what), el('span', 'tdc-part-word', part.up ? 'UP' : coming ? 'STARTING' : 'NOT UP'));
+      list.append(item);
+    }
+    return list;
   }
 
   /**
@@ -499,6 +517,7 @@ export class TdChris {
       row.append(aliveRow_make(stepLook_derive(look), look.name.toUpperCase(), { className: 'tdc-chris-step-head', key: cluster.name, parts: { name: 'tdc-chris-step-name', line: 'tdc-chris-step-word' } }));
       const why: string = chris?.phases.find((phase): boolean => phase.name === look.name)?.note ?? look.note;
       if (why !== '') row.append(el('span', 'tdc-prose', why));
+      if (look.name === 'deploy' && chris?.condition !== 'SERVING' && chris?.parts !== undefined) row.append(this.parts_make(chris.parts, look.tone === 'running'));
       section.append(row);
     }
     if (chris?.condition === 'DEPLOYING' && !this.face.following_is(cluster.name)) {
