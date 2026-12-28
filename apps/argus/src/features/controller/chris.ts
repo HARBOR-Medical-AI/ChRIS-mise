@@ -48,7 +48,7 @@ export interface ChrisSettings {
 }
 
 /** The profile a deploy takes when none was chosen: the first the engine deploys. */
-const PROFILE_DEFAULT: string = CHRIS_PROFILE_OFFERS.find((offer: ChrisProfileOffer): boolean => offer.built)?.name ?? 'minimal';
+const PROFILE_DEFAULT: string = CHRIS_PROFILE_OFFERS.find((offer: ChrisProfileOffer): boolean => offer.onCluster)?.name ?? 'minimal';
 
 /** One label of a host name, which stands under the cluster's apps domain. */
 const HOST_LABEL: RegExp = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -245,9 +245,9 @@ export class TdChris {
     const row: HTMLElement = el('div', 'tdc-setting');
     const pills: HTMLElement = el('div', 'tdc-families');
     for (const offer of CHRIS_PROFILE_OFFERS) {
-      const pill: HTMLButtonElement = el('button', `tdc-family${offer.name === settings.profile ? ' tdc-family-on' : ''}`, offer.built ? offer.name.toUpperCase() : `${offer.name.toUpperCase()} · NOT YET`);
+      const pill: HTMLButtonElement = el('button', `tdc-family${offer.name === settings.profile ? ' tdc-family-on' : ''}`, offer.onCluster ? offer.name.toUpperCase() : `${offer.name.toUpperCase()} · NOT YET`);
       pill.type = 'button';
-      pill.disabled = !offer.built;
+      pill.disabled = !offer.onCluster;
       pill.setAttribute('aria-pressed', offer.name === settings.profile ? 'true' : 'false');
       pill.addEventListener('click', (): void => { this.face.hooks.voice.pill(offer.name); settings.profile = offer.name; this.face.screen_draw(); });
       pills.append(pill);

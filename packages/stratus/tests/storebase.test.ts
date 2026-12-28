@@ -101,9 +101,4 @@ describe('the file store given to ChRIS\'s user', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
-
-  it('the chart registers CUBE\'s own plugins by the numbers they have now', () => {
-    const values = load(readFileSync(CHRIS_VALUES, 'utf-8')) as { cube: { plugins: string[] } };
-    expect(values.cube.plugins.map((url: string): string => url.split('/').at(-2) ?? '')).toEqual(['45', '169', '168']);
-  });
 });

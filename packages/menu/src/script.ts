@@ -93,14 +93,16 @@ export interface ChrisProfileOffer {
   readonly summary: string;
   /** The least a machine has, or null while it is not set. */
   readonly floor: ChrisProfileFloor | null;
-  /** Whether the engine deploys it; one that is not is listed and never offered. */
+  /** Whether the engine deploys it on a machine; one that is not is listed there and never offered. */
   readonly built: boolean;
+  /** Whether the engine deploys it on a cluster. */
+  readonly onCluster: boolean;
 }
 
 /** The profiles, one source for the engine that deploys them and the screens that list them. */
 export const CHRIS_PROFILE_OFFERS: ReadonlyArray<ChrisProfileOffer> = [
-  { name: 'minimal', summary: 'CUBE, workers, Postgres, Dragonfly, NATS, pfcon, Caddy', floor: { vcpu: 2, memory: 4, data: 50 }, built: true },
-  { name: 'complete', summary: 'minimal + Orthanc, pfdcm, oxidicom (the PACS side)', floor: null, built: false },
+  { name: 'minimal', summary: 'CUBE, workers, Postgres, Dragonfly, NATS, pfcon, Caddy', floor: { vcpu: 2, memory: 4, data: 50 }, built: true, onCluster: true },
+  { name: 'complete', summary: 'minimal + Orthanc, pfdcm, oxidicom (the PACS side)', floor: null, built: false, onCluster: true },
 ];
 
 /** What one berth may use: CPUs and GiB of memory. */

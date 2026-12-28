@@ -34,6 +34,7 @@ import type { AcmeAsk } from './acme.js';
 import { clusterAppsDomain_derive, clusterCubeHost_derive, tlsIssuer_read, type CubeAddress } from './address.js';
 import { chrisKept_write } from './keep.js';
 import type { ChrisPlan } from './plan.js';
+import { profilePacs_is } from './profiles.js';
 import { CHRIS_PHASES, chrisPhaseNext_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from './store.js';
 import type { BuildCall, CloudBuilder } from '../cloud/builder.js';
 import { filesHandle_read, type FilesHandle } from '../cluster/files.js';
@@ -41,6 +42,7 @@ import type { ClusterSpec } from '../cluster/spec.js';
 import type { ClusterRecord, ClusterStore, CubeRecordKept, StepRecord } from '../cluster/state.js';
 import type { VerifyReach } from '../commands/verify.js';
 import { CHRIS_RELEASE, CHRIS_WAITS, chrisWork_cluster, hostRun_spawn, type ChrisCall, type ChrisWaits, type ChrisWork, type HostRun } from '../kube/chris.js';
+import { ORTHANC_GIB } from '../kube/pacs.js';
 
 /** The admin's password the chart made, under the ChRIS's `auth/`. */
 export const CHRIS_ADMIN_FILE: string = 'admin-password';
@@ -169,6 +171,7 @@ export function clusterChrisCall_make(deps: ClusterChrisDeps, name: string, clus
     cubeHost: chrisCubeHost_resolve(chris, record),
     address: cubeAddress_make(deps, record, chris, call),
     spec,
+    profile: chris?.profile ?? 'minimal',
     release: CHRIS_RELEASE,
     ...(files !== undefined ? { files } : {}),
     waits: deps.waits ?? CHRIS_WAITS,
@@ -243,6 +246,22 @@ function addressChanges_derive(deployed: ChrisRecord, cluster: Pick<ClusterRecor
   return same ? [] : [`CUBE at ${cubeAddress_words(host, acme)} → ${cubeAddress_words(ask.cubeHost, ask.acme)}`];
 }
 
+/** What the PACS side is, in the plan's words. */
+const PACS_WORDS: string = `the PACS side: Orthanc on two block volumes of its own (${String(ORTHANC_GIB.index)} and ${String(ORTHANC_GIB.storage)} GiB, billed as long as they stand), PFDCM and oxidicom, reached from inside the cluster only`;
+
+/**
+ * What changes with the profile, with what it does to the PACS side.
+ *
+ * @param from - The profile deployed.
+ * @param to - The profile asked for.
+ * @returns The changes, none when it stays.
+ */
+function profileChange_derive(from: string, to: string): string[] {
+  if (from === to) return [];
+  const pacs: string[] = profilePacs_is(to) ? [PACS_WORDS] : profilePacs_is(from) ? ['Orthanc, PFDCM and oxidicom stop; Orthanc\'s studies stay on its volumes'] : [];
+  return [`profile ${from} → ${to}`, ...pacs];
+}
+
 /**
  * What a deploy on a cluster would do over what was deployed: a first deploy
  * asks with what it puts up; a replay asks only when the profile, CUBE's
@@ -264,11 +283,12 @@ export function clusterChrisPlan_derive(deployed: ChrisRecord | null, cluster: P
   if (deployed?.deployed === undefined) {
     const changes: string[] = [
       `a first deploy on ${ask.cluster}: the fnndsc/chris chart ${chart} (CUBE with its workers and its cache, Postgres, RabbitMQ, NATS and pfcon in project ${CHRIS_RELEASE.namespace}), seeded with the test user ${CHRIS_RELEASE.testUser} and the smoke plugins, then the smoke journey`,
+      ...(profilePacs_is(ask.profile) ? [`${PACS_WORDS}, and one test image sent through them`] : []),
       `CUBE at ${cubeAddress_words(ask.cubeHost, ask.acme)}`,
     ];
     return { changes, restarts: [], sessions: null, asks: true, first: true };
   }
-  const changes: string[] = [...deployed.profile !== ask.profile ? [`profile ${deployed.profile} → ${ask.profile}`] : [], ...addressChanges_derive(deployed, cluster, ask)];
+  const changes: string[] = [...profileChange_derive(deployed.profile, ask.profile), ...addressChanges_derive(deployed, cluster, ask)];
   const restarts: string[] = deployed.chart !== undefined && deployed.chart !== chart ? [`CUBE and its workers (fnndsc/chris ${deployed.chart} → ${chart})`] : [];
   return { changes, restarts, sessions: null, asks: changes.length > 0 || restarts.length > 0, first: false };
 }

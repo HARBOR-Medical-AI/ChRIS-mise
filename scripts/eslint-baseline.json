@@ -333,7 +333,7 @@
     "@typescript-eslint/typedef": 69,
     "@typescript-eslint/unbound-method": 10,
     "import/first": 2,
-    "import/order": 128,
+    "import/order": 127,
     "jsdoc/check-param-names": 62,
     "jsdoc/check-tag-names": 99,
     "jsdoc/require-example": 538,

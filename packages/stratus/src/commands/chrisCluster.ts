@@ -33,7 +33,7 @@ import { clusterAppsDomain_derive, clusterCubeHost_derive, cubeHostWord_resolve 
 import { chrisClusterRun_make, chrisCubeHost_resolve, chrisPhases_reset, clusterChrisPlan_derive, type ClusterChrisDeps } from '../chris/clusterRun.js';
 import { CHRIS_JOBS } from '../chris/deploy.js';
 import { chrisPlan_words, type ChrisPlan } from '../chris/plan.js';
-import { CHRIS_PROFILES } from '../chris/profiles.js';
+import { CLUSTER_PROFILES } from '../chris/profiles.js';
 import { CHRIS_PHASES, chrisOn_list, chrisPhaseNext_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from '../chris/store.js';
 import type { CloudBuilder } from '../cloud/builder.js';
 import type { ClusterRecord, ClusterStore } from '../cluster/state.js';
@@ -164,7 +164,7 @@ function clusterOptions_check(name: string, options: ReadonlyMap<string, string>
   const flag: string | undefined = VM_ONLY_FLAGS.find((one: string): boolean => options.has(one));
   if (flag !== undefined) return refusal_make(`${flag}: this option is for VMs; on a cluster the chart sets CUBE's compute and admin, and --cube-host sets its address`);
   const profile: string | undefined = options.get('--profile');
-  if (profile === undefined || !Object.hasOwn(CHRIS_PROFILES, profile)) return refusal_make(`--profile ${profile ?? '<profile>'}: one of ${Object.keys(CHRIS_PROFILES).join(', ')}`);
+  if (profile === undefined || !CLUSTER_PROFILES.includes(profile)) return refusal_make(`--profile ${profile ?? '<profile>'}: one of ${CLUSTER_PROFILES.join(', ')}`);
   return { profile };
 }
 

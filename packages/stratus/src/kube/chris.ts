@@ -47,8 +47,10 @@ import { z } from 'zod';
 import { CUBE_TLS_SECRET } from './certManager.js';
 import { KubeError, type KubeApi } from './kube.js';
 import { object_find, pause_wait, project_ensure } from './objects.js';
+import { PACS_DEPLOYMENTS, pacs_prepare, pacsHelm_args, pacsJourney_run } from './pacs.js';
 import { storebase_prepare } from './storebase.js';
 import { cubeAddress_check, cubeAddress_ensure, type CubeAddress, type CubeAddressCheck } from '../chris/address.js';
+import { profilePacs_is } from '../chris/profiles.js';
 import { CUBE_PYTHON_PROGRAM, userAddProgram_render, userAnswer_parse, type UserAnswer } from '../chris/users.js';
 import { storebaseStorage_ensure, type FilesHandle, type StorebaseStorage } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
@@ -69,7 +71,7 @@ export interface ChrisRelease {
 export const CHRIS_RELEASE: ChrisRelease = {
   namespace: 'chris',
   release: 'chris',
-  chartVersion: '1.2.0',
+  chartVersion: '1.3.0',
   chrisomaticImage: 'ghcr.io/fnndsc/chrisomatic:1.0.0',
   testUser: 'smoke',
   smokeSource: 'git+https://github.com/FNNDSC/miniChRIS-OKD@bc27e67faf76c859f0eb3365a52d58aa02834376#subdirectory=smoke',
@@ -153,6 +155,8 @@ export interface ChrisCall {
   /** The cluster's addresses, how its records are written, and the certificate asked for. */
   readonly address: CubeAddress;
   readonly spec: ClusterSpec;
+  /** What goes up: a profile of `CLUSTER_PROFILES`. */
+  readonly profile: string;
   readonly release: ChrisRelease;
   /** The cluster's kept file system, when its build mounted one: the storebase claim goes on it. */
   readonly files?: FilesHandle;
@@ -265,14 +269,14 @@ async function pinNode_choose(call: ChrisCall): Promise<string> {
 
 /**
  * The chart's values that place ChRIS's pods. Pinned to a node: the chart's
- * RWO workaround (fnndsc/chris 1.2.0 `values.yaml`, "Use inter-pod affinity
+ * RWO workaround (fnndsc/chris `values.yaml`, "Use inter-pod affinity
  * as a workaround for using a ReadWriteOnce PersistentVolumeClaim";
  * `_cube_snippets.tpl` `cube.podAffinityWorkaround` gives CUBE's pods a
  * required pod affinity to pfcon on `kubernetes.io/hostname`; chrisproject.org
  * `run/helm.md`, "RWO Volume Workarounds"), pfcon's node selector, and the
- * plugin jobs' through `pfcon.jobs.nodeSelector`: pfcon 6.0.7 is one
+ * plugin jobs' through `pfcon.jobs.nodeSelector`: pfcon is one
  * container that makes the plugin Jobs (and each job's copy, upload and
- * delete Jobs) itself, and the pfcon chart 3.0.0 hands that selector to it
+ * delete Jobs) itself, and the pfcon chart hands that selector to it
  * as `NODE_SELECTOR`. Free: the workaround off and
  * no selector, so every pod and plugin job lands on any worker.
  *
@@ -305,7 +309,7 @@ export function placement_args(node: string | null): string[] {
  * @param storage - The storebase claim's class and access, when it goes on the file store.
  * @returns The arguments after `helm`.
  */
-export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release' | 'cubeHost' | 'spec'> & { /** The certificate asked for, when there is an address. */ readonly address?: Pick<CubeAddress, 'acme'> }, node: string | null, storage: ReadonlyArray<string> = []): string[] {
+export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release' | 'cubeHost' | 'spec' | 'profile'> & { /** The certificate asked for, when there is an address. */ readonly address?: Pick<CubeAddress, 'acme'> }, node: string | null, storage: ReadonlyArray<string> = []): string[] {
   const sizes: Array<[string, number]> = [
     ['pfcon.storage.size', call.spec.chris.dataGib],
     ['postgresql.primary.persistence.size', call.spec.chris.databaseGib],
@@ -318,6 +322,7 @@ export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'relea
     ...(call.address?.acme != null ? ['--set-string', `route.tls.externalCertificate.name=${CUBE_TLS_SECRET}`] : []),
     ...placement_args(node),
     ...sizes.flatMap(([key, gib]): string[] => ['--set-string', `${key}=${gib}Gi`]),
+    ...(profilePacs_is(call.profile) ? pacsHelm_args() : []),
     ...storage,
   ];
 }
@@ -352,7 +357,7 @@ export function rollout_done(workload: Workload | null): boolean {
 async function rollouts_wait(call: ChrisCall): Promise<void> {
   const base: string = `/apis/apps/v1/namespaces/${call.release.namespace}`;
   const pending: string[] = [
-    ...DEPLOYMENTS.map((name: string): string => `deployments/${call.release.release}-${name}`),
+    ...[...DEPLOYMENTS, ...(profilePacs_is(call.profile) ? PACS_DEPLOYMENTS : [])].map((name: string): string => `deployments/${call.release.release}-${name}`),
     ...STATEFULSETS.map((name: string): string => `statefulsets/${call.release.release}-${name}`),
   ];
   const deadline: number = Date.now() + call.waits.rolloutWaitMs;
@@ -711,6 +716,7 @@ export const chrisWork_cluster: ChrisWork = {
     }
     const node: string | null = storage.shared ? null : await pinNode_choose(call);
     if (node === null) call.log('no pin: the storebase claim is ReadWriteMany, so its pods and plugin jobs run on any node');
+    if (profilePacs_is(call.profile)) await pacs_prepare(call);
     await host_need(call, 'helm', ['repo', 'add', CHART_REPO.name, CHART_REPO.url, '--force-update']);
     await host_need(call, 'helm', helmInstall_args(call, node, storage.args), { line: (text: string): void => call.log(`helm: ${text}`) });
     call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion}; waiting for the rollouts (the first pulls images and migrates the database)`);
@@ -761,7 +767,8 @@ export const chrisWork_cluster: ChrisWork = {
     const last: string = smokeVerdict_words(result.stdout.trim().split('\n').pop() ?? '');
     if (result.code === 1) throw new Error(`the smoke journey found ChRIS broken: ${last}`);
     if (result.code !== 0) throw new Error(`the smoke journey could not start (exit ${result.code}): ${(result.stderr.trim().split('\n').pop() ?? last)}`);
-    return `the smoke journey passes as ${call.release.testUser}${last !== '' ? ` · ${last}` : ''}`;
+    const pacs: string = profilePacs_is(call.profile) ? ` · ${await pacsJourney_run(call, (program: string): Promise<HostResult> => chrisWork_cluster.cubePython_run(call, program))}` : '';
+    return `the smoke journey passes as ${call.release.testUser}${last !== '' ? ` · ${last}` : ''}${pacs}`;
   },
 
   async adminPassword_read(call: ChrisCall): Promise<string> {

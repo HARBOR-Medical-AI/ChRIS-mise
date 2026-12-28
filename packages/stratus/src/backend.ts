@@ -19,7 +19,7 @@ import { ansi_strip, type PromptContext } from '@fnndsc/menu';
 import { AnswerCache } from './cache.js';
 import { httpGet_default } from './chris/live.js';
 import { publicAddresses_resolve, publicNameservers_get, urlStatus_get } from './chris/outside.js';
-import { CHRIS_PROFILES } from './chris/profiles.js';
+import { CHRIS_PROFILES, CLUSTER_PROFILES } from './chris/profiles.js';
 import { goDaddy_make } from './chris/registrar.js';
 import { chrisStore_beside, type ChrisRecord, type ChrisStore } from './chris/store.js';
 import type { CloudBuilder } from './cloud/builder.js';
@@ -432,7 +432,7 @@ export function stratusBackend_make(options: StratusBackendOptions): StratusBack
       clusters: (): string[] => clusters.clusters_read().map((cluster): string => cluster.name),
       vms: (): string[] => vms.names_list(),
       nets: (): string[] => nets.names_list(),
-      profiles: (): string[] => Object.keys(CHRIS_PROFILES),
+      profiles: (): string[] => [...new Set([...Object.keys(CHRIS_PROFILES), ...CLUSTER_PROFILES])],
       hostNames_list: (): string[] => hosts.names_list(),
     }),
     vfs: {
