@@ -115,6 +115,8 @@ export function chrisRefusal_derive(settings: ChrisSettings): string | null {
 export class TdChris {
   /** What the operator set, by cluster; a cluster not touched takes the defaults. */
   private readonly settings: Map<string, ChrisSettings> = new Map();
+  /** The profile chosen for a ChRIS that is up, by cluster, until its deploy puts it there. */
+  private readonly wanted: Map<string, string> = new Map();
 
   /**
    * Makes the owner over its screen.
@@ -184,7 +186,7 @@ export class TdChris {
    */
   public chris_make(cluster: ClusterSummary, storage: HTMLElement): HTMLElement[] {
     const chris: FoundationChris | null = chrisOn_get(cluster);
-    const what: HTMLElement = chris === null ? this.settingsSection_make(cluster) : this.standing_make(chris);
+    const what: HTMLElement = chris === null ? this.settingsSection_make(cluster) : this.standing_make(cluster.name, chris);
     const disks: HTMLElement = section_make('STORAGE · CHRIS', 'tdc-col-glance');
     disks.append(storage, el('p', 'tdc-prose tdc-bill', 'DATA can grow with a new spec and a plan, but never shrinks. DATABASE and QUEUE are fixed at the first deploy.'));
     // Once it is up, its deploy's steps are on the map: its users take their place.
@@ -203,7 +205,7 @@ export class TdChris {
     const own: string = cluster.cluster === null ? 'the cluster\'s own' : `cube.apps.${cluster.cluster}`;
     section.append(
       this.field_make('NAME', 'name', settings, cluster.name, 'What this ChRIS is called here. It cannot be changed after the first deploy.'),
-      this.profiles_make(settings),
+      this.profiles_make(settings.profile, (profile: string): void => { settings.profile = profile; }),
       this.field_make('CUBE ADDRESS', 'cubeHost', settings, own, 'Where people reach CUBE. Leave it empty for the cluster\'s own address.'),
       this.field_make('CERTIFICATE EMAIL', 'email', settings, 'you@example.org', 'Your address for Let\'s Encrypt, which then issues a certificate browsers trust. Leave it empty for the cluster\'s own certificate, which browsers warn about.'),
     );
@@ -238,39 +240,66 @@ export class TdChris {
   /**
    * PROFILE: what goes up, a pill each; one the engine does not deploy yet is drawn and is not a choice.
    *
-   * @param settings - The settings it writes.
+   * @param chosen - The profile chosen.
+   * @param choose - Takes another choice, before the screen is drawn again.
    * @returns The row.
    */
-  private profiles_make(settings: ChrisSettings): HTMLElement {
+  private profiles_make(chosen: string, choose: (profile: string) => void): HTMLElement {
     const row: HTMLElement = el('div', 'tdc-setting');
     const pills: HTMLElement = el('div', 'tdc-families');
     for (const offer of CHRIS_PROFILE_OFFERS) {
-      const pill: HTMLButtonElement = el('button', `tdc-family${offer.name === settings.profile ? ' tdc-family-on' : ''}`, offer.onCluster ? offer.name.toUpperCase() : `${offer.name.toUpperCase()} · NOT YET`);
+      const pill: HTMLButtonElement = el('button', `tdc-family${offer.name === chosen ? ' tdc-family-on' : ''}`, offer.onCluster ? offer.name.toUpperCase() : `${offer.name.toUpperCase()} · NOT YET`);
       pill.type = 'button';
       pill.disabled = !offer.onCluster;
-      pill.setAttribute('aria-pressed', offer.name === settings.profile ? 'true' : 'false');
-      pill.addEventListener('click', (): void => { this.face.hooks.voice.pill(offer.name); settings.profile = offer.name; this.face.screen_draw(); });
+      pill.setAttribute('aria-pressed', offer.name === chosen ? 'true' : 'false');
+      pill.addEventListener('click', (): void => { this.face.hooks.voice.pill(offer.name); choose(offer.name); this.face.screen_draw(); });
       pills.append(pill);
     }
-    row.append(el('span', 'tdc-pair-label', 'PROFILE'), pills, el('span', 'tdc-prose tdc-quiet', CHRIS_PROFILE_OFFERS.find((offer: ChrisProfileOffer): boolean => offer.name === settings.profile)?.summary ?? ''));
+    row.append(el('span', 'tdc-pair-label', 'PROFILE'), pills, el('span', 'tdc-prose tdc-quiet', CHRIS_PROFILE_OFFERS.find((offer: ChrisProfileOffer): boolean => offer.name === chosen)?.summary ?? ''));
     return row;
+  }
+
+  /**
+   * PROFILE of a ChRIS that is up: what it runs, and once another is chosen, the pill that deploys it.
+   *
+   * @param cluster - The cluster.
+   * @param chris - The ChRIS.
+   * @returns The row, and the pill with what it does under it.
+   */
+  private profileChange_make(cluster: string, chris: FoundationChris): HTMLElement[] {
+    const now: string = chris.profile ?? PROFILE_DEFAULT;
+    const wanted: string = this.wanted.get(cluster) ?? now;
+    const row: HTMLElement = this.profiles_make(wanted, (profile: string): void => { this.wanted.set(cluster, profile); });
+    row.classList.add('tdc-setting-stacked');
+    if (wanted === now) { this.wanted.delete(cluster); return [row]; }
+    const send: HTMLElement = el('div', 'tdc-user-send');
+    // loop: td-chris-profile
+    send.append(
+      this.face.linePill_make(`CHANGE TO ${wanted.toUpperCase()}`, chrisLine_build(cluster, { name: chris.name, profile: wanted, cubeHost: '', email: '' }), 'bill'),
+      el('span', 'tdc-prose tdc-quiet', `It runs ${now.toUpperCase()} now. stratus first says what changes, what restarts and what bills, and asks. Its users and data stay.`),
+    );
+    return [row, send];
   }
 
   /**
    * The ChRIS on the cluster, as its deploy recorded it.
    *
+   * @param cluster - The cluster.
    * @param chris - The ChRIS.
    * @returns The section.
    */
-  private standing_make(chris: FoundationChris): HTMLElement {
+  private standing_make(cluster: string, chris: FoundationChris): HTMLElement {
     const section: HTMLElement = section_make('CHRIS · AS DEPLOYED', 'tdc-col-spec');
     const deployed: string | null | undefined = chris.phases.find((phase): boolean => phase.name === 'deploy')?.ended;
+    const up: boolean = chris.condition === 'SERVING';
+    // First: what can be done stands above the facts, which a short screen scrolls to.
+    if (up) section.append(...this.profileChange_make(cluster, chris));
     section.append(pairs_make([
-      ['NAME', chris.name], ['PROFILE', (chris.profile ?? 'NOT SAID').toUpperCase()], ['CONDITION', chris.condition],
+      ['NAME', chris.name], ...(up ? [] : [['PROFILE', (chris.profile ?? 'NOT SAID').toUpperCase()]] as Array<[string, string]>), ['CONDITION', chris.condition],
       ['ADDRESS', chris.url ?? 'NONE YET'], ['DEPLOYED', deployed == null ? 'NOT YET' : `${deployed.slice(0, 16).replace('T', ' ')} UTC`],
       ['ADMIN', 'chris · PASSWORD ON THE HOST, NEVER SHOWN HERE'],
     ]));
-    if (chris.condition === 'SERVING' && chris.url !== null && /^https?:\/\//.test(chris.url)) {
+    if (up && chris.url !== null && /^https?:\/\//.test(chris.url)) {
       const open: HTMLAnchorElement = el('a', 'tdc-pill tdc-pill-plain', 'OPEN CHRIS');
       open.href = chris.url;
       open.target = '_blank';

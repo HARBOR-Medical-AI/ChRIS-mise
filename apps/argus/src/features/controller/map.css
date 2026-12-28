@@ -97,6 +97,8 @@
 /* CHRIS: a setting is its label, its field, and what it does under them. */
 .tdc-setting { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 0.25rem 0.7rem; align-items: center; }
 .tdc-setting > .tdc-prose { grid-column: 2; font-size: 0.78rem; }
+.tdc-setting-stacked { grid-template-columns: minmax(0, 1fr); }
+.tdc-setting-stacked > .tdc-prose { grid-column: 1; }
 .tdc-chris-step > .alive-row { border: 0; }
 
 /* CHRIS's users: one row an account, its acts beside it, and the form that adds one under them. */
