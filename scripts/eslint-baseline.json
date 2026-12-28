@@ -4,7 +4,7 @@
     "@typescript-eslint/explicit-function-return-type": 4,
     "@typescript-eslint/naming-convention": 1402,
     "@typescript-eslint/no-base-to-string": 5,
-    "@typescript-eslint/no-confusing-void-expression": 339,
+    "@typescript-eslint/no-confusing-void-expression": 338,
     "@typescript-eslint/no-deprecated": 1,
     "@typescript-eslint/no-invalid-void-type": 3,
     "@typescript-eslint/no-meaningless-void-operator": 1,
@@ -35,7 +35,7 @@
     "jsdoc/require-param": 464,
     "jsdoc/require-returns": 326,
     "jsdoc/require-throws": 8,
-    "local/file-overview-sections": 451
+    "local/file-overview-sections": 448
   },
   "apps/porter": {
     "@typescript-eslint/naming-convention": 142,

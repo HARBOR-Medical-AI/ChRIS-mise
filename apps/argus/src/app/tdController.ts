@@ -55,6 +55,8 @@ export interface TdControllerModule {
   output_take: (chunk: string) => void;
   /** The door's answer changed (the session was raised): the controller, when up, draws it. */
   mode_refresh: () => void;
+  /** Reads the clusters again, when the controller is up. */
+  clusters_reread: () => void;
   /** A typed event from the session. */
   event_take: (kind: string, data: unknown) => void;
   /** The clusters last read, for the console's `cluster <name>`. */
@@ -224,6 +226,7 @@ export function tdController_wire(context: TdHostContext, names_seen: (names: st
     ask: (request: SurfaceAsk): Promise<string | null> => host.controller === null ? Promise.resolve(null) : host.controller.ask_take(request.message, request.kind, askAbout_read(request, null)),
     output_take: (chunk: string): void => { host.controller?.output_take(chunk); },
     mode_refresh: (): void => { host.controller?.mode_refresh(); },
+    clusters_reread: (): void => { if (host.controller !== null) void host.status_read(); },
     event_take: (kind: string, data: unknown): void => {
       const controller: TdController | null = host.controller;
       if (kind !== STRATUS_CLUSTER_STATE_EVENT || controller === null) return;

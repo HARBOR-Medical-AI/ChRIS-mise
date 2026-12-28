@@ -22,6 +22,7 @@ import type { Browser } from './browser.js';
 import type { BuildWatch } from './buildMatch.js';
 import type { CapacityPaneModule } from './capacityPane.js';
 import type { CohortModule } from './cohort.js';
+import type { ConnectionWatch } from './connection.js';
 import type { ConsoleModeControl } from './consoleMode.js';
 import { PipelineCycler } from './cycler.js';
 import type { CatalogueBinding, Desktop } from './desktop.js';
@@ -345,6 +346,8 @@ export interface SurfaceState {
   progress: ArgusProgress;
   /** The surface's restart. */
   restart: RestartControl;
+  /** The watch over the page's connection: says when it goes, and attaches again. */
+  connection: ConnectionWatch;
   /** The surface's buildWatch. */
   buildWatch: BuildWatch;
   /** The console as a terminal (#1125): built once the daemon says it offers */

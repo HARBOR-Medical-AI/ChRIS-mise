@@ -32,6 +32,9 @@ import { type LaneTelemetry, type CubeTelemetry, type JobsStateTelemetry,
 } from '@fnndsc/menu';
 
 
+/** What a request is told when the connection goes before its answer comes: the daemon runs on, so the line may have run. */
+export const CONNECTION_LOST: string = 'the connection to the session was lost before it answered; the command may still be running';
+
 /**
  * A question on its way to whatever will answer it.
  *
@@ -306,7 +309,10 @@ interface PendingComplete {
  * ```
  */
 export class ArgusClient {
-  private readonly socket: WebSocket;
+  /** The socket to the daemon; another one after a restore. */
+  private socket: WebSocket;
+  /** The daemon's address, for a restore. */
+  private readonly url: string;
   private handlers: ClientHandlers;
   /** The attach token, reused to authorise byte-route fetches. */
   private readonly token: string;
@@ -319,25 +325,157 @@ export class ArgusClient {
   private nextId: number = 0;
   /** Whether what this surface runs is mirrored into a terminal console (mirror_set). */
   private mirroring: boolean = false;
+  /** Whether the socket is gone: nothing can be asked until a restore. */
+  private lost: boolean = false;
+  /** When anything last came from the daemon, epoch milliseconds. */
+  private heardAt: number = Date.now();
+  /** Gives up the attach a restore has in flight; null when none is. */
+  private restoreAbandon: (() => void) | null = null;
+  /** Whether what arrives is the session's past, sent again to a restored socket and already shown here. */
+  private replaying: boolean = false;
+  /** The claims last declared: a restored socket declares them again. */
+  private claims: Parameters<ArgusClient['claims_send']>[0] | null = null;
+  /** The subjects watched: a restored socket watches them again. */
+  private readonly watches: Set<string> = new Set();
+  /** How many of the session's questions stand on this page. */
+  private questions: number = 0;
 
-  private constructor(socket: WebSocket, handlers: ClientHandlers, token: string, held: boolean = false) {
+  private constructor(socket: WebSocket, handlers: ClientHandlers, token: string, held: boolean = false, url: string = '') {
+    this.url = url;
     this.socket = socket;
     this.handlers = handlers;
     this.token = token;
     this.held = held ? [] : null;
-    this.socket.onmessage = (event: MessageEvent): void => {
+    this.socket_listen(socket);
+  }
+
+  /**
+   * Takes a socket's messages and its close for this client's.
+   *
+   * @param socket - The attached socket.
+   */
+  private socket_listen(socket: WebSocket): void {
+    socket.onmessage = (event: MessageEvent): void => {
+      this.heardAt = Date.now();
       // Held: what the session says before the page's handlers exist waits for them, in order.
       if (this.held !== null) { this.held.push(String(event.data)); return; }
       this.message_handle(String(event.data));
     };
-    this.socket.onclose = (): void => {
+    socket.onclose = (): void => {
       if (this.held !== null) {
         this.heldClosed = true;
         for (const told of this.closeWaiters.splice(0)) told();
         return;
       }
-      this.handlers.close_handle?.();
+      this.connection_end();
     };
+  }
+
+  /**
+   * The connection gone, once: whatever waited on an answer is told it will
+   * not come, and the page is told.
+   */
+  private connection_end(): void {
+    if (this.lost) return;
+    this.lost = true;
+    const waiting: Array<PendingExecute | PendingComplete> = [...this.pending.values(), ...this.pendingCompletions.values()];
+    this.pending.clear();
+    this.pendingCompletions.clear();
+    this.silentIds.clear();
+    for (const request of waiting) request.reject(new Error(CONNECTION_LOST));
+    this.elevated_handle({ granted: false, reason: CONNECTION_LOST });
+    this.handlers.close_handle?.();
+  }
+
+  /**
+   * Gives up a connection that has gone quiet: a socket whose far end is gone
+   * may never say so itself.
+   *
+   * @example
+   * ```ts
+   * client.connection_drop();
+   * ```
+   */
+  public connection_drop(): void {
+    if (this.lost) return;
+    this.socket.onmessage = null;
+    this.socket.onclose = null;
+    this.socket.close();
+    this.connection_end();
+  }
+
+  /**
+   * When anything last came from the daemon.
+   *
+   * @returns Epoch milliseconds.
+   *
+   * @example
+   * ```ts
+   * const quietMs: number = Date.now() - client.heardAt_get();
+   * ```
+   */
+  public heardAt_get(): number {
+    return this.heardAt;
+  }
+
+  /**
+   * Whether a question of the session's stands on this page. A lost
+   * connection ends it at the daemon, so it can no longer be answered here.
+   *
+   * @returns True while one stands.
+   *
+   * @example
+   * ```ts
+   * if (client.questions_stand()) window.location.reload();
+   * ```
+   */
+  public questions_stand(): boolean {
+    return this.questions > 0;
+  }
+
+  /**
+   * Attaches again after the connection was lost, in place: the same client,
+   * its handlers kept, its claims and watches declared again. The session
+   * sends its past to every surface that attaches; this page has shown it,
+   * so it is passed over. The daemon knows the page as a new surface: a raise
+   * to MANAGE is gone, and the attach facts say what it may do now.
+   *
+   * @returns The attach facts.
+   * @throws {Error} When the daemon cannot be reached, refuses, or the attempt is given up.
+   *
+   * @example
+   * ```ts
+   * const attach: AttachInfo = await client.connection_restore();
+   * ```
+   */
+  public connection_restore(): Promise<AttachInfo> {
+    this.restore_abandon();
+    return new Promise((resolve, reject): void => {
+      const failure_take = (error: Error): void => { this.restoreAbandon = null; reject(error); };
+      this.restoreAbandon = ArgusClient.socket_attach(this.url, this.token, (socket: WebSocket, attach: AttachInfo): void => {
+        this.restoreAbandon = null;
+        this.socket = socket;
+        this.lost = false;
+        this.heardAt = Date.now();
+        this.replaying = true;
+        this.socket_listen(socket);
+        if (this.claims !== null) this.claims_send(this.claims);
+        for (const subject of this.watches) this.watch_send(subject);
+        resolve(attach);
+      }, failure_take);
+    });
+  }
+
+  /**
+   * Gives up the restore in flight, if one is: it rejects.
+   *
+   * @example
+   * ```ts
+   * client.restore_abandon();
+   * ```
+   */
+  public restore_abandon(): void {
+    this.restoreAbandon?.();
   }
 
   /** Told when the socket closes while the client is held. */
@@ -489,78 +627,98 @@ export class ArgusClient {
    * @returns The attached client and the attach facts.
    */
   private static attach_open(url: string, token: string, handlers: ClientHandlers, held: boolean): Promise<AttachedSession> {
-    return new Promise((resolve, reject) => {
-      const socket: WebSocket = new WebSocket(url);
-      socket.onerror = (): void => reject(new Error(`cannot reach the daemon at ${url}`));
-      // A socket that closes before the attach is answered settles the attach: nothing else would, and
-      // whoever waits on it (the page's one start in flight) would wait for ever. Once attached, the
-      // client takes the close for its own.
-      socket.onclose = (event: CloseEvent): void => {
-        // What the close says is said: its reason, or failing that its code.
-        // 1005 is the browser's own "no status was given", which is no reason at all.
-        const said: string = event.reason !== '' ? event.reason : `code ${String(event.code)}`;
-        const why: string = event.reason === '' && (event.code === 0 || event.code === 1005) ? 'and gave no reason' : `(${said})`;
-        reject(new Error(`the daemon at ${url} closed the connection before it answered the attach ${why}`));
-      };
-      socket.onopen = (): void => {
-        socket.send(
-          JSON.stringify({
-            type: 'attach',
-            protocolVersion: CONTRACT_VERSION,
-            token,
-            capabilities: {
-              shellCommands: false,
-              // The DOM console renders ANSI, so a thumbnail can arrive as
-              // colour half-blocks rather than an ASCII ramp.
-              color: true,
-              // A masked field in a browser is as private as a terminal's
-              // no-echo line: the console asks, nothing is echoed, and the
-              // answer never enters the transcript. Declaring false here is
-              // what made `sudo` dead-end in this surface.
-              hiddenInput: true,
-              // A browser can save a file but has no directory to fill, so a
-              // folder must be archived into one file before it can arrive.
-              fileDelivery: true,
-              localFilesystem: false,
-            },
-          }),
-        );
-      };
-      socket.onmessage = (event: MessageEvent): void => {
-        const message: ServerMessage | null = message_parse(String(event.data));
-        if (!message) {
-          reject(new Error('invalid attach response'));
-          socket.close();
-          return;
-        }
-        if (message.type === 'error') {
-          reject(new Error(message.reason));
-          socket.close();
-          return;
-        }
-        if (message.type !== 'attached') {
-          reject(new Error(`unexpected attach response: ${message.type}`));
-          socket.close();
-          return;
-        }
-        const client: ArgusClient = new ArgusClient(socket, handlers, token, held);
-        resolve({
-          client,
-          attach: {
-            session: message.session,
-            protocolVersion: message.protocolVersion,
-            ...(message.stack !== undefined ? { stack: message.stack } : {}),
-            ...(message.hostControl !== undefined ? { hostControl: message.hostControl } : {}),
-            ...(message.elevation !== undefined ? { elevation: message.elevation } : {}),
-            ...(message.elevationBy !== undefined ? { elevationBy: message.elevationBy } : {}),
-            ...(message.stale !== undefined ? { stale: message.stale } : {}),
-            ...(message.terminals !== undefined ? { terminals: message.terminals } : {}),
-            ...(message.surface !== undefined ? { surface: message.surface } : {}),
-            ...(message.backend !== undefined ? { backend: message.backend } : {}),
-          },
-        });
-      };
+    return new Promise((resolve, reject): void => {
+      ArgusClient.socket_attach(url, token, (socket: WebSocket, attach: AttachInfo): void => {
+        resolve({ client: new ArgusClient(socket, handlers, token, held, url), attach });
+      }, reject);
     });
+  }
+
+  /**
+   * Opens a socket and performs the attach handshake on it.
+   *
+   * @param url - The daemon's WebSocket URL.
+   * @param token - The attach token.
+   * @param attached - Handed the socket and the attach facts, before anything else arrives on it.
+   * @param refused - Told why, when the attach fails.
+   * @returns What gives the attempt up.
+   */
+  private static socket_attach(url: string, token: string, attached: (socket: WebSocket, attach: AttachInfo) => void, refused: (error: Error) => void): () => void {
+    const socket: WebSocket = new WebSocket(url);
+    let settled: boolean = false;
+    const refusal_take = (error: Error): void => { if (!settled) { settled = true; refused(error); } };
+    socket.onerror = (): void => refusal_take(new Error(`cannot reach the daemon at ${url}`));
+    // A socket that closes before the attach is answered settles the attach: nothing else would, and
+    // whoever waits on it (the page's one start in flight) would wait for ever. Once attached, the
+    // client takes the close for its own.
+    socket.onclose = (event: CloseEvent): void => {
+      // What the close says is said: its reason, or failing that its code.
+      // 1005 is the browser's own "no status was given", which is no reason at all.
+      const said: string = event.reason !== '' ? event.reason : `code ${String(event.code)}`;
+      const why: string = event.reason === '' && (event.code === 0 || event.code === 1005) ? 'and gave no reason' : `(${said})`;
+      refusal_take(new Error(`the daemon at ${url} closed the connection before it answered the attach ${why}`));
+    };
+    socket.onopen = (): void => {
+      socket.send(
+        JSON.stringify({
+          type: 'attach',
+          protocolVersion: CONTRACT_VERSION,
+          token,
+          capabilities: {
+            shellCommands: false,
+            // The DOM console renders ANSI, so a thumbnail can arrive as
+            // colour half-blocks rather than an ASCII ramp.
+            color: true,
+            // A masked field in a browser is as private as a terminal's
+            // no-echo line: the console asks, nothing is echoed, and the
+            // answer never enters the transcript. Declaring false here is
+            // what made `sudo` dead-end in this surface.
+            hiddenInput: true,
+            // A browser can save a file but has no directory to fill, so a
+            // folder must be archived into one file before it can arrive.
+            fileDelivery: true,
+            localFilesystem: false,
+          },
+        }),
+      );
+    };
+    socket.onmessage = (event: MessageEvent): void => {
+      const message: ServerMessage | null = message_parse(String(event.data));
+      if (!message) {
+        refusal_take(new Error('invalid attach response'));
+        socket.close();
+        return;
+      }
+      if (message.type === 'error') {
+        refusal_take(new Error(message.reason));
+        socket.close();
+        return;
+      }
+      if (message.type !== 'attached') {
+        refusal_take(new Error(`unexpected attach response: ${message.type}`));
+        socket.close();
+        return;
+      }
+      if (settled) return;
+      settled = true;
+      attached(socket, {
+        session: message.session,
+        protocolVersion: message.protocolVersion,
+        ...(message.stack !== undefined ? { stack: message.stack } : {}),
+        ...(message.hostControl !== undefined ? { hostControl: message.hostControl } : {}),
+        ...(message.elevation !== undefined ? { elevation: message.elevation } : {}),
+        ...(message.elevationBy !== undefined ? { elevationBy: message.elevationBy } : {}),
+        ...(message.stale !== undefined ? { stale: message.stale } : {}),
+        ...(message.terminals !== undefined ? { terminals: message.terminals } : {}),
+        ...(message.surface !== undefined ? { surface: message.surface } : {}),
+        ...(message.backend !== undefined ? { backend: message.backend } : {}),
+      });
+    };
+    return (): void => {
+      if (settled) return;
+      refusal_take(new Error('the attempt was given up'));
+      socket.close();
+    };
   }
 
   /**
@@ -584,6 +742,7 @@ export class ArgusClient {
     line: string,
     options?: ExecuteOptions,
   ): Promise<ExecuteOutcome> {
+    if (this.lost) return Promise.reject(new Error(CONNECTION_LOST));
     const id: string = `argus-${this.nextId++}`;
     options?.line_sent?.(id);
     options?.signal?.addEventListener('abort', (): void => this.line_cancel(id), { once: true });
@@ -677,6 +836,7 @@ export class ArgusClient {
    * @throws {Error} When the daemon reports an error for the request.
    */
   public line_complete(prefix: string): Promise<CompleteOutcome> {
+    if (this.lost) return Promise.reject(new Error(CONNECTION_LOST));
     const id: string = `argus-c-${this.nextId++}`;
     return new Promise((resolve, reject) => {
       this.pendingCompletions.set(id, { resolve, reject });
@@ -722,6 +882,7 @@ export class ArgusClient {
    * @param claims - The subjects, with the verbs claimed from a shared one.
    */
   public claims_send(claims: ReadonlyArray<{ subject: string; verbs?: string[] }>): void {
+    this.claims = claims;
     this.socket.send(JSON.stringify({ type: 'surfaceClaims', claims }));
   }
 
@@ -764,6 +925,7 @@ export class ArgusClient {
   }
 
   public elevate(password: string): Promise<{ granted: boolean; reason?: string }> {
+    if (this.lost) return Promise.resolve({ granted: false, reason: CONNECTION_LOST });
     return new Promise((resolve: (answer: { granted: boolean; reason?: string }) => void): void => {
       this.elevatePending = resolve;
       this.socket.send(JSON.stringify({ type: 'elevate', password }));
@@ -787,6 +949,7 @@ export class ArgusClient {
    * @param subject - The subject address (`/proc/jobs/feed_N`).
    */
   public watch_send(subject: string): void {
+    this.watches.add(subject);
     this.socket.send(JSON.stringify({ type: 'watch', subject }));
   }
 
@@ -796,6 +959,7 @@ export class ArgusClient {
    * @param subject - The subject address.
    */
   public unwatch_send(subject: string): void {
+    this.watches.delete(subject);
     this.socket.send(JSON.stringify({ type: 'unwatch', subject }));
   }
 
@@ -870,6 +1034,7 @@ export class ArgusClient {
       return;
     }
     const promptId: string = message.promptId;
+    this.questions++;
     void ask(surfaceAsk_read(message)).then((answer: string | null): void => {
       if (answer === null) {
         // Abandoning is an answer: the command is told, and says what
@@ -881,7 +1046,7 @@ export class ArgusClient {
     }).catch((error: unknown): void => {
       const reason: string = error instanceof Error ? error.message : 'the question could not be answered';
       this.reply_send({ type: 'promptError', promptId, reason });
-    });
+    }).finally((): void => { this.questions--; });
   }
 
   /**
@@ -904,6 +1069,7 @@ export class ArgusClient {
    * @param message - The message.
    */
   private session_take(message: Extract<ServerMessage, Record<'type', 'session'>>): void {
+    if (this.replaying) return;
     if (message.surface === DAEMON_SURFACE) {
       this.handlers.ambient_receive?.(message.envelope);
       return;
@@ -1005,6 +1171,8 @@ export class ArgusClient {
     if (!message) {
       return;
     }
+    // The session's past comes first after an attach, all of it `session` messages: the first other word ends it.
+    if (message.type !== 'session') this.replaying = false;
     if (this.commandMessage_route(message) || this.sessionMessage_route(message)) return;
     this.capabilityMessage_route(message);
   }

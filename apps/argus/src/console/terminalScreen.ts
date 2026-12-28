@@ -202,6 +202,21 @@ export class TerminalScreen {
   }
 
   /**
+   * Opens this screen's terminal again over a restored connection: the
+   * screen is cleared, for the terminal answers with its recent output.
+   *
+   * @example
+   * ```ts
+   * screen.terminal_reopen();
+   * ```
+   */
+  public terminal_reopen(): void {
+    if (this.ended) return;
+    this.term.reset();
+    this.wire.open(this.term.cols, this.term.rows, this.terminalId ?? terminalId_read());
+  }
+
+  /**
    * Draws a terminal's output.
    *
    * @param terminalId - The terminal it came from.
