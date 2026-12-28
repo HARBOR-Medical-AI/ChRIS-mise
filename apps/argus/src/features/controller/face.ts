@@ -26,6 +26,7 @@ import type { ControllerHooks, TdReceipt, TdParts } from './hooks.js';
 import type { TdRouteMap } from './map.js';
 import type { ClusterHeard, ControllerView } from './model.js';
 import { TdTeardown } from './teardown.js';
+import type { TdUsers } from './users.js';
 import type { ReadHold } from '../takeover/tier.js';
 
 /**
@@ -89,6 +90,8 @@ export interface TdFace {
   readonly stepLogLine: string | null;
   /** The screen's TdTeardown. */
   readonly teardown: TdTeardown;
+  /** The screen's TdUsers: the accounts of the ChRIS on a cluster. */
+  readonly users: TdUsers;
   /** The screen's view. */
   view: ControllerView;
   /** The screen's view_show. */

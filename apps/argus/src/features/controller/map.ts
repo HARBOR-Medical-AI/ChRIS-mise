@@ -260,19 +260,33 @@ export class TdRouteMap {
     if (cluster === null || !VIEWS_OPEN.has(this.face.view)) return null;
     const refusal: string | null = this.face.chris.refusal_get(cluster);
     const next: RouteNext | null = routeNext_derive(cluster, this.face.chris.line_get(cluster));
-    if (next === null) return null;
+    // CHRIS lists the users itself once ChRIS is up: the card would take their room to point at them.
+    if (next === null || (next.users && this.face.view === 'chris')) return null;
     const card: HTMLElement = el('div', `tdc-next tdc-next-${next.word.toLowerCase()}`);
     const words: HTMLElement = el('div', 'tdc-next-words');
     const held: boolean = next.settings && refusal !== null;
     words.append(el('span', 'tdc-next-said', held ? refusal ?? next.said : next.said));
     if (next.line !== null && !held) words.append(el('code', 'tdc-next-line', next.line));
+    card.append(el('span', 'tdc-next-word', next.word), words, this.acts_make(cluster, next, held));
+    return card;
+  }
+
+  /**
+   * The card's buttons: CHRIS's own view where it has something to set or to add, then the act.
+   *
+   * @param cluster - The cluster.
+   * @param next - The act.
+   * @param held - Whether the settings hold the act back.
+   * @returns The buttons, in one row.
+   */
+  private acts_make(cluster: ClusterSummary, next: RouteNext, held: boolean): HTMLElement {
     const acts: HTMLElement = el('div', 'tdc-next-acts');
     if (next.settings && this.face.view !== 'chris') acts.append(this.viewPill_make('CHANGE SETTINGS', 'chris', 'quiet', 'opens CHRIS, where its name, address and certificate are set'));
+    if (next.users) acts.append(this.viewPill_make('ADD USERS', 'chris', 'quiet', 'opens CHRIS, where its users are listed and added'));
     const act: HTMLElement | null = this.act_make(cluster, next);
     if (act instanceof HTMLButtonElement && held) act.disabled = true;
     if (act !== null) acts.append(act);
-    card.append(el('span', 'tdc-next-word', next.word), words, acts);
-    return card;
+    return acts;
   }
 
   /**

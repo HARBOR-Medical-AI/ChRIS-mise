@@ -18,7 +18,7 @@ import { activity_derive, ACTIVITY_IDLE, TORN_DOWN_WORD, type ActivityLook, type
 
 import type { TdFace } from './face.js';
 import { classBadge_render, LINES, stepLooks_build, verifyWords_render, type StepLook } from './model.js';
-import { routeNext_derive, type RouteNext, type RouteStop } from './route.js';
+import { routeNext_derive, runningSaid_render, type RouteNext, type RouteStop } from './route.js';
 import { alivePill_make, aliveTile_make, aliveValue_make } from '../../lcars/alive.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, section_make } from '../takeover/sections.js';
@@ -242,7 +242,7 @@ export class TdSections {
     const verify: string = cluster.verify == null
       ? this.verifyUnkept_render(cluster)
       : `${cluster.condition === 'GONE' ? 'BEFORE TEARDOWN: ' : ''}${verifyWords_render(cluster.verify.checks)} · ${(cluster.verify.at ?? '').slice(0, 19).replace('T', ' ')}`;
-    const running: string = cluster.running == null ? 'nothing' : cluster.running.step ?? 'between steps';
+    const running: string = runningSaid_render(cluster);
     const costs: Array<[string, string]> = this.face.costRows_get(cluster);
     // Before anything bills, what it will cost leads, right under BUILD: it is what the press commits to.
     const leading: Array<[string, string]> = unbilled_is(cluster) ? costs : [];

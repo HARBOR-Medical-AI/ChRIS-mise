@@ -75,6 +75,8 @@ export interface RouteNext {
   readonly href: string | null;
   /** Whether it is the first deploy of ChRIS, whose settings can still be changed. */
   readonly settings: boolean;
+  /** Whether ChRIS is up, so its users can be added. */
+  readonly users: boolean;
 }
 
 /** The stops' names, in the order they are reached. */
@@ -321,7 +323,7 @@ export function routeOpen_pick(cluster: ClusterSummary | null, stops: ReadonlyAr
 }
 
 /** A card with nothing to press. */
-const NEXT_IDLE: RouteNext = Object.freeze({ word: 'DONE', said: '', label: null, line: null, view: null, href: null, settings: false });
+const NEXT_IDLE: RouteNext = Object.freeze({ word: 'DONE', said: '', label: null, line: null, view: null, href: null, settings: false, users: false });
 
 /**
  * What comes next while the build is not finished: BUILD, or RESUME BUILD where it stopped.
@@ -355,7 +357,7 @@ function chrisNext_derive(cluster: ClusterSummary, deployLine: string): RouteNex
   if (chris.condition === 'DEPLOYING') return null;
   if (chris.condition === 'SERVING') {
     const href: string | null = chris.url !== null && /^https?:\/\//.test(chris.url) ? chris.url : null;
-    return { ...NEXT_IDLE, word: 'DONE', said: `ChRIS is up${href === null ? '' : ` at ${new URL(href).host}`}. There is nothing left to do here.`, label: href === null ? null : 'OPEN CHRIS', href };
+    return { ...NEXT_IDLE, word: 'DONE', said: `ChRIS is up${href === null ? '' : ` at ${new URL(href).host}`}. ADD USERS opens CHRIS, where the people who use it are added.`, label: href === null ? null : 'OPEN CHRIS', href, users: true };
   }
   const failed = chris.phases.find((phase): boolean => phase.state === 'failed');
   const at: string = (failed ?? chris.phases.find((phase): boolean => phase.state !== 'done'))?.name ?? 'deploy';
@@ -386,4 +388,22 @@ export function routeNext_derive(cluster: ClusterSummary, deployLine: string): R
   const failing: string[] = checksFailed_list(cluster);
   if (failing.length > 0) return { ...NEXT_IDLE, word: 'STOPPED', said: `The last checks found a fault: ${failing.join(', ')}. CLUSTER says what each one found. VERIFY AGAIN runs them all again.`, label: 'VERIFY AGAIN', line: LINES.verify(cluster.name) };
   return chrisNext_derive(cluster, deployLine);
+}
+
+/**
+ * What runs on a cluster now, for its readout: the build's step, or the ChRIS deploy's phase.
+ *
+ * @param cluster - The cluster.
+ * @returns The words, `nothing` when no task of it runs.
+ *
+ * @example
+ * ```ts
+ * runningSaid_render(cluster); // 'chris deploy · smoke'
+ * ```
+ */
+export function runningSaid_render(cluster: ClusterSummary): string {
+  if (cluster.running != null) return cluster.running.step ?? 'between steps';
+  const chris: FoundationChris | null = chrisOn_get(cluster);
+  if (chris?.condition !== 'DEPLOYING') return 'nothing';
+  return `chris deploy · ${chris.phases.find((phase): boolean => phase.state === 'running')?.name ?? 'between steps'}`;
 }

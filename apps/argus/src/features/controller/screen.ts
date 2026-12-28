@@ -27,10 +27,11 @@ import type { TdFace } from './face.js';
 import { type ControllerHooks, NEW_KEY, type TdReceipt, type TdParts } from './hooks.js';
 import { TdRouteMap } from './map.js';
 import { classBadge_render, conditionWhy_derive, CONTROLLER_VIEWS, duration_text, HOURS_PER_MONTH, LINES, money_text, planWords_render, readingSaid_derive, since_build, sizeCost_compute, sizeFit_compute, stepsDone_count, summary_merge, zoneShort_format, type ClusterHeard, type ControllerView, type ReadingSaid, type SinceRow, type ZoneFitLook } from './model.js';
-import { chrisOn_get } from './route.js';
+import { chrisOn_get, runningSaid_render } from './route.js';
 import { TdSections, unbilled_is, unbuilt_is } from './sections.js';
 import { TdSizing } from './size.js';
 import { TdTeardown } from './teardown.js';
+import { TdUsers } from './users.js';
 import { aliveClock_subscribe, aliveHeard_get, aliveHeard_mark } from '../../lcars/alive.js';
 import type { LineRefusal } from '../script/hooks.js';
 import { ASK_UNNAMED, askEffect_derive, askForm_derive, type AskAbout, type AskEffect } from '../script/model.js';
@@ -75,6 +76,7 @@ export class TdController {
   private readonly buildRun: TdBuildRun = new TdBuildRun(this.face);
   /** CHRIS: the settings of a first deploy, and the ChRIS once there is one. */
   private readonly chris: TdChris = new TdChris(this.face);
+  private readonly users: TdUsers = new TdUsers(this.face);
   /** The route map at the head of every view, and what comes next. */
   private readonly map: TdRouteMap = new TdRouteMap(this.face);
 
@@ -114,6 +116,7 @@ export class TdController {
       get stepLog(): TdFace['stepLog'] { return screen.stepLog; },
       get stepLogLine(): TdFace['stepLogLine'] { return screen.stepLogLine; },
       get teardown(): TdFace['teardown'] { return screen.teardown; },
+      get users(): TdFace['users'] { return screen.users; },
       get view(): TdFace['view'] { return screen.view; },
       set view(value: TdFace['view']) { screen.view = value; },
       view_show: (view: ControllerView): void => { screen.view_show(view); },
@@ -473,6 +476,7 @@ export class TdController {
       if (this.partial !== '') { this.log_add(this.partial, 'out'); this.partial = ''; }
       this.busy = null;
       this.reading = null;
+      this.users.line_ended(line);
       const now: ClusterSummary | null = this.cluster_get();
       if (now !== null) this.since = since_build(this.before, now);
       this.draw();
@@ -779,7 +783,7 @@ export class TdController {
 
   private build_rows(cluster: ClusterSummary): Array<[string, string]> {
     const last: string = cluster.lastDone === null ? 'nothing' : `${cluster.lastDone.replace(/^\d+-/, '')}${cluster.condition === 'GONE' ? ' · BEFORE TEARDOWN' : ''}`;
-    const running: string = cluster.running === null || cluster.running === undefined ? 'nothing'
+    const running: string = cluster.running === null || cluster.running === undefined ? runningSaid_render(cluster)
       : `${cluster.running.step ?? 'between steps'}${cluster.running.since !== null ? ` · ${duration_text(Date.now() - Date.parse(cluster.running.since))}` : ''}`;
     const plan: string = cluster.plan === null || cluster.plan === undefined ? 'none saved' : planWords_render(cluster.plan);
     return [['LAST DONE', last], ['RUNNING', running], ['LAST PLAN', plan]];

@@ -187,7 +187,8 @@ export class TdChris {
     const what: HTMLElement = chris === null ? this.settingsSection_make(cluster) : this.standing_make(chris);
     const disks: HTMLElement = section_make('STORAGE · CHRIS', 'tdc-col-glance');
     disks.append(storage, el('p', 'tdc-prose tdc-bill', 'DATA can grow with a new spec and a plan, but never shrinks. DATABASE and QUEUE are fixed at the first deploy.'));
-    return [what, this.phases_make(cluster, chris), disks];
+    // Once it is up, its deploy's steps are on the map: its users take their place.
+    return [what, chris?.condition === 'SERVING' ? this.face.users.users_make(cluster.name, chris) : this.phases_make(cluster, chris), disks];
   }
 
   /**
@@ -269,6 +270,14 @@ export class TdChris {
       ['ADDRESS', chris.url ?? 'NONE YET'], ['DEPLOYED', deployed == null ? 'NOT YET' : `${deployed.slice(0, 16).replace('T', ' ')} UTC`],
       ['ADMIN', 'chris · PASSWORD ON THE HOST, NEVER SHOWN HERE'],
     ]));
+    if (chris.condition === 'SERVING' && chris.url !== null && /^https?:\/\//.test(chris.url)) {
+      const open: HTMLAnchorElement = el('a', 'tdc-pill tdc-pill-plain', 'OPEN CHRIS');
+      open.href = chris.url;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      open.addEventListener('click', (): void => { this.face.hooks.voice.pill('OPEN CHRIS'); });
+      section.append(open);
+    }
     return section;
   }
 

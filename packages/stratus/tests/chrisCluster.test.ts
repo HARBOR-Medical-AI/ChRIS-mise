@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BufferSink, HeadlessSurface, JobRunner, runner_install, sink_set, surface_set, type PromptRequest } from '@fnndsc/brasa/core';
+import { BufferSink, HeadlessSurface, JobRunner, runner_get, runner_install, sink_set, surface_set, type PromptRequest } from '@fnndsc/brasa/core';
 import { ansi_strip, STRATUS_CHRIS_PLAN_MODEL_KIND, type ChrisPlanModel } from '@fnndsc/menu';
 import { FakeBuildWorld, FakeCloudBuilder, FakeInstaller } from '../src/cloud/fake/builder.js';
 import { cubeDns_ensure } from '../src/chris/address.js';
@@ -143,6 +143,16 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(seen).toContain('harbor DEPLOYING');
     expect(seen.at(-1)).toBe('harbor SERVING');
     expect(read()?.profile).toBe('minimal');
+    // Between two phases the task saves the last one's secrets and no phase runs: the deploy goes on, it did not stop.
+    chris.record_update('blt', (record: ChrisRecord): void => { record.phases['smoke'] = { state: 'not done' }; });
+    const runner = runner_get() as JobRunner;
+    let end: () => void = (): void => undefined;
+    runner.job_start(STEPS_SOURCE, 'chris-blt-deploy', 'deploy', (): Promise<void> => new Promise<void>((done): void => { end = done; }));
+    expect(read()).toMatchObject({ condition: 'DEPLOYING', phases: [{ state: 'done' }, { state: 'done' }, { name: 'smoke', state: 'running', waiting: 'it is about to start' }] });
+    end();
+    await new Promise((done): void => { setTimeout(done, 20); });
+    expect(read()?.condition).toBe('PARTLY DEPLOYED');
+    chris.record_update('blt', (record: ChrisRecord): void => { record.phases['smoke'] = { state: 'done' }; });
     // The session ended mid-phase: the record says seed runs, and no task does.
     chris.record_update('blt', (record: ChrisRecord): void => { record.phases['seed'] = { state: 'running' }; });
     expect(read()).toMatchObject({ condition: 'FAILED', phases: [{ state: 'done' }, { name: 'seed', state: 'failed', note: expect.stringContaining('nothing is running it now') }, { state: 'done' }] });

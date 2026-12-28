@@ -7,12 +7,13 @@
  * ChRIS, and the map and card drawn from them.
  */
 import { describe, it, expect } from '@jest/globals';
-import type { ClusterSpecModel, ClusterSummary, FoundationChris } from '@fnndsc/menu';
+import type { ChrisStatusRow, ClusterSpecModel, ClusterSummary, FoundationChris } from '@fnndsc/menu';
 
 import { chrisLine_build, chrisRefusal_derive } from '../../src/features/controller/chris.js';
 import type { ControllerHooks } from '../../src/features/controller/hooks.js';
-import { route_build, routeNext_derive, routeOpen_pick, type RouteStop } from '../../src/features/controller/route.js';
+import { route_build, routeNext_derive, routeOpen_pick, runningSaid_render, type RouteStop } from '../../src/features/controller/route.js';
 import { TdController } from '../../src/features/controller/screen.js';
+import { userLine_build, userRefusal_derive } from '../../src/features/controller/users.js';
 
 const NAMES: readonly string[] = ['compartment', 'preflight', 'cluster', 'iso', 'infra-plan', 'infra-apply', 'files', 'dns', 'manifests', 'hosts', 'run', 'postinstall', 'workers', 'verify'];
 const SPEC: ClusterSpecModel = {
@@ -40,10 +41,11 @@ const chris_make = (condition: FoundationChris['condition'], states: readonly st
 
 const stands = (stops: ReadonlyArray<RouteStop>): string[] => stops.map((stop: RouteStop): string => stop.state);
 
-const controller_make = (cluster: ClusterSummary): { controller: TdController; sent: string[] } => {
+const controller_make = (cluster: ClusterSummary, row: ChrisStatusRow | null = null): { controller: TdController; sent: string[]; reads: string[] } => {
   const sent: string[] = [];
+  const reads: string[] = [];
   const hooks: ControllerHooks = {
-    run: async (line: string): Promise<void> => { sent.push(line); }, refresh: async (): Promise<void> => undefined, size_read: async () => null as never,
+    run: async (line: string): Promise<void> => { sent.push(line); }, refresh: async (): Promise<void> => undefined, size_read: async () => null as never, chris_read: async (name: string): Promise<ChrisStatusRow | null> => { reads.push(name); return row; },
     stop: (): void => undefined, leave: (): void => undefined, manage_is: (): boolean => true, elevate_ask: null, voice: { pill: (): void => undefined, cue: (): void => undefined },
   };
   const controller: TdController = new TdController(hooks);
@@ -51,7 +53,7 @@ const controller_make = (cluster: ClusterSummary): { controller: TdController; s
   controller.clusters_take([cluster]);
   controller.cluster_choose('quay');
   controller.view_show('overview');
-  return { controller, sent };
+  return { controller, sent, reads };
 };
 
 describe('the route', () => {
@@ -142,5 +144,66 @@ describe('the map', () => {
     field().dispatchEvent(new Event('input'));
     expect(controller.root.querySelector<HTMLButtonElement>('.tdc-next-act')?.disabled).toBe(true);
     controller.dispose(); controller.root.remove();
+  });
+});
+
+describe('the users of a ChRIS on a cluster', () => {
+  const serving: ClusterSummary = cluster_make(14, 'not done', { chris: [chris_make('SERVING', ['done', 'done', 'done'])] });
+  const row: ChrisStatusRow = {
+    vm: 'quay', cluster: 'quay', profile: 'minimal', compute: 'quay', url: 'https://cube.apps.quay.example.org/api/v1/', host: null, porter: null, deployed: '2026-12-28T16:35:24Z', image: null, porterVersion: null,
+    live: { at: '2026-12-28T16:40:00Z', cube: { url: 'https://cube.apps.quay.example.org/api/v1/', status: 200, admin: null }, porter: null, accountsWhy: null, groups: ['all_users', 'pacs_users'],
+      accounts: [{ username: 'chris', email: 'dev@example.org', id: 1, groups: ['all_users'] }, { username: 'jorge', email: 'jorge@example.org', id: 2, groups: ['all_users', 'pacs_users'] }] },
+  };
+  const settle = async (): Promise<void> => { for (let at: number = 0; at < 10; at += 1) await Promise.resolve(); };
+  const button_find = (controller: TdController, label: string): HTMLButtonElement | undefined => [...controller.root.querySelectorAll<HTMLButtonElement>('button')].find((one): boolean => one.textContent === label);
+
+  it('writes the line that adds one, and says what holds it back', () => {
+    expect(userLine_build('quay', { name: 'jorge', email: 'j@example.org', groups: ' pacs_users, radiology ' })).toBe('chris user add jorge --email j@example.org --groups pacs_users,radiology --on quay');
+    expect(userRefusal_derive({ name: 'jo', email: '', groups: '' }, [])).toContain('Change USER NAME');
+    expect(userRefusal_derive({ name: 'jorge', email: 'j@example.org', groups: '' }, row.live?.accounts ?? [])).toContain('jorge already exists');
+    expect(userRefusal_derive({ name: 'anabela', email: '', groups: '' }, [])).toContain('Change EMAIL');
+    expect(userRefusal_derive({ name: 'anabela', email: 'jorge@example.org', groups: '' }, row.live?.accounts ?? [])).toContain('belongs to jorge');
+    expect(userRefusal_derive({ name: 'anabela', email: 'a@example.org', groups: 'bad group' }, [])).toContain('Change GROUPS');
+    expect(userRefusal_derive({ name: 'anabela', email: 'a@example.org', groups: 'pacs_users' }, [])).toBeNull();
+  });
+
+  it('lists them once CHRIS is opened, adds one by its line, and reads them again after', async () => {
+    const { controller, sent, reads } = controller_make(serving, row);
+    expect(reads).toEqual([]);
+    button_find(controller, 'ADD USERS')?.click();
+    expect(controller.root.textContent).toContain('READING ITS USERS');
+    await settle();
+    expect(controller.root.textContent).toContain('jorge@example.org · pacs_users');
+    // The admin is listed and never deleted from here: one account, one DELETE.
+    expect([...controller.root.querySelectorAll('button')].filter((one): boolean => one.textContent === 'DELETE')).toHaveLength(1);
+    expect(button_find(controller, 'ADD USER')?.disabled).toBe(true);
+    for (const [id, value] of [['name', 'anabela'], ['email', 'ana@example.org']]) {
+      const input = controller.root.querySelector<HTMLInputElement>(`#tdc-user-${id}`) as HTMLInputElement;
+      input.value = value as string;
+      input.dispatchEvent(new Event('input'));
+    }
+    button_find(controller, 'ADD USER')?.click();
+    await settle();
+    expect(sent).toEqual(['chris user add anabela --email ana@example.org --on quay']);
+    expect(reads.length).toBeGreaterThan(1);
+    controller.dispose();
+  });
+
+  it('says why they were not read, once, and reads again only when asked', async () => {
+    const { controller, reads } = controller_make(serving, null);
+    controller.view_show('chris');
+    await settle();
+    expect(controller.root.textContent).toContain('Its users could not be read');
+    controller.view_show('overview');
+    controller.view_show('chris');
+    expect(reads).toHaveLength(1);
+    button_find(controller, 'READ AGAIN')?.click();
+    expect(reads).toHaveLength(2);
+    controller.dispose();
+  });
+
+  it('says the deploy runs while it does, never nothing', () => {
+    expect(runningSaid_render(cluster_make(14, 'not done', { chris: [chris_make('DEPLOYING', ['done', 'done', 'running'])] }))).toBe('chris deploy · smoke');
+    expect(runningSaid_render(serving)).toBe('nothing');
   });
 });

@@ -99,6 +99,18 @@
 .tdc-setting > .tdc-prose { grid-column: 2; font-size: 0.78rem; }
 .tdc-chris-step > .alive-row { border: 0; }
 
+/* CHRIS's users: one row an account, its acts beside it, and the form that adds one under them. */
+.tdc-user { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; border-left: 0.5rem solid var(--harvestgold); padding: 0.2rem 0 0.2rem 0.9rem; }
+.tdc-user-who { display: flex; flex-direction: column; min-width: 0; }
+.tdc-user-name { font-size: 1.1rem; letter-spacing: 0.06em; color: var(--butter); }
+.tdc-user-acts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.tdc-user-form { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.6rem; }
+.tdc-user-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem 0.7rem; }
+.tdc-user-field { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.tdc-user-field > .tdc-name-input { width: 100%; box-sizing: border-box; }
+.tdc-user-send { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; }
+.tdc-user-send > .tdc-prose { flex: 1 1 14rem; font-size: 0.78rem; overflow-wrap: anywhere; }
+
 /* The map heads the body and keeps its height; the view's columns take the rest, and on a short screen the body scrolls. */
 .tdc-body { grid-template-rows: max-content minmax(12rem, 1fr); overflow-y: auto; }
 /* The log leaves the map its room on a short screen, until the operator sets the log's height. */
@@ -176,4 +188,10 @@
   .td-controller .takeover-brand-name { font-size: 0.85rem; letter-spacing: 0.04em; }
   .td-controller .takeover-brand-sub { display: none; }
   .td-controller .takeover-seat-pill, .td-controller .tdc-cluster { padding-inline: 0.3rem; font-size: 0.65rem; letter-spacing: 0; }
+}
+
+/* One column: each section keeps its own height and the body scrolls, so none is drawn over the next. */
+@media (max-width: 900px) {
+  .td-controller .tdc-body { grid-template-rows: none; grid-auto-rows: max-content; }
+  .tdc-user-fields { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
 }

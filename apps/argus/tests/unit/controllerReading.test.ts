@@ -102,6 +102,7 @@ describe('the TD controller while it reads', () => {
     const hooks: ControllerHooks = {
       run: (): Promise<boolean> => { const one: Gate<boolean> = gate_make<boolean>(); run.push(one); return one.promise; },
       refresh: (): Promise<void> => { const one: Gate<void> = gate_make<void>(); refresh.push(one); return one.promise; },
+      chris_read: async (): Promise<null> => null,
       size_read: size,
       stop: (): void => undefined,
       leave: (): void => undefined,
@@ -214,6 +215,7 @@ describe('a followed teardown that ends', () => {
   const hooks_make = (run: Gate<boolean>[], counts: { stops: number; reads: number }): ControllerHooks => ({
     run: (): Promise<boolean> => { const one: Gate<boolean> = gate_make<boolean>(); run.push(one); return one.promise; },
     refresh: async (): Promise<void> => { counts.reads++; },
+    chris_read: async (): Promise<null> => null,
     size_read: async (): Promise<null> => null,
     stop: (): void => { counts.stops++; run.at(-1)?.open(true); },
     leave: (): void => undefined,

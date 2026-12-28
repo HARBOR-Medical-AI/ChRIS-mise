@@ -27,7 +27,7 @@
  *
  * @module
  */
-import { clusterSizeModelSchema, clustersModelSchema, clusterSummarySchema, STRATUS_CLUSTER_SIZE_MODEL_KIND, STRATUS_CLUSTER_STATE_EVENT, STRATUS_CLUSTERS_MODEL_KIND,
+import { chrisStatusModelSchema, clusterSizeModelSchema, STRATUS_CHRIS_STATUS_MODEL_KIND, type ChrisStatusRow, clustersModelSchema, clusterSummarySchema, STRATUS_CLUSTER_SIZE_MODEL_KIND, STRATUS_CLUSTER_STATE_EVENT, STRATUS_CLUSTERS_MODEL_KIND,
   type ClusterSizeModel, type ClusterSummary, word_write } from '@fnndsc/menu';
 
 import type { HostContext } from './hostContext.js';
@@ -121,6 +121,25 @@ class TdHost {
     }
   }
 
+  /**
+   * Reads one ChRIS's status quietly, its accounts among it.
+   *
+   * @param name - The ChRIS.
+   * @returns Its row; null when the session did not answer one.
+   *
+   * @example
+   * (await this.chris_read('blt'))?.live?.accounts?.length; // 2
+   */
+  public async chris_read(name: string): Promise<ChrisStatusRow | null> {
+    try {
+      const answer: ExecuteOutcome = await this.context.client.line_execute(`chris status ${word_write(name)}`, { silent: true, observe: false });
+      const model = answerModel_extract(answer, STRATUS_CHRIS_STATUS_MODEL_KIND, (data: unknown) => chrisStatusModelSchema.safeParse(data));
+      return model?.chris.find((row: ChrisStatusRow): boolean => row.vm === name) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Gives the screen back. */
   public controller_close(): void {
     const controller: TdController | null = this.controller;
@@ -161,6 +180,7 @@ class TdHost {
         }
       },
       refresh: status_read,
+      chris_read: (name: string): Promise<ChrisStatusRow | null> => this.chris_read(name),
       size_read: (family?: string): Promise<ClusterSizeModel | null> => this.size_read(family),
       stop: (): void => context.client.stop_send(),
       leave: controller_leave,

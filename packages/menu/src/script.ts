@@ -554,7 +554,10 @@ export const chrisLiveSchema = z.object({
 
 /** One VM's ChRIS as `chris status` answers it: what was deployed, and what runs. */
 export const chrisStatusRowSchema = z.object({
+  /** The VM's name, or the ChRIS's own on a cluster. */
   vm: z.string(),
+  /** The cluster it stands on; null on a VM; absent from an older daemon. */
+  cluster: z.string().nullable().optional(),
   profile: z.string(),
   compute: z.string(),
   url: z.string(),

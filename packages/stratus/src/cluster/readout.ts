@@ -457,26 +457,35 @@ export function clusterReadout_build(cluster: ShownCluster, store: ClusterStore 
  */
 export function clusterChris_read(store: ClusterStore | null, name: string): FoundationChris[] {
   if (store === null) return [];
-  return chrisOn_list(chrisStore_beside(store.root), { kind: 'cluster', name }).map((record): FoundationChris => chrisOrphan_mark(foundationChris_model(record)));
+  return chrisOn_list(chrisStore_beside(store.root), { kind: 'cluster', name }).map((record): FoundationChris => chrisTask_mark(foundationChris_model(record)));
 }
 
 /**
- * A ChRIS as its status carries it, a phase its record says runs and no task
- * does said as failed: the session ended while it ran, and a deploy sent
- * again resumes there.
+ * A ChRIS as its status carries it, its record read with its task. A phase
+ * the record says runs and no task does is failed: the session ended while
+ * it ran, and a deploy sent again resumes there. A task that runs while no
+ * phase does is between two of them (the vault keeps the last one's
+ * secrets): the phase it goes on to is running, never stopped before.
  *
  * @param chris - The ChRIS, from its record.
- * @returns It, never DEPLOYING while nothing deploys it.
+ * @returns It, DEPLOYING exactly while its task runs and a phase is left.
  */
-function chrisOrphan_mark(chris: FoundationChris): FoundationChris {
+function chrisTask_mark(chris: FoundationChris): FoundationChris {
   const runner = runner_get();
-  if (chris.condition !== 'DEPLOYING' || runner === null) return chris;
+  if (runner === null) return chris;
   const job: JobRecord | undefined = runner.job_get(STEPS_SOURCE, CHRIS_JOBS.deploy(chris.name));
-  if (job !== undefined && !taskState_isOver(job.state)) return chris;
-  return {
-    ...chris, condition: 'FAILED',
-    phases: chris.phases.map((phase) => phase.state === 'running' ? { ...phase, state: 'failed', note: 'the session ended while it ran, and nothing is running it now' } : phase),
-  };
+  const runs: boolean = job !== undefined && !taskState_isOver(job.state);
+  const deploying: boolean = chris.condition === 'DEPLOYING';
+  if (runs === deploying) return chris;
+  if (deploying) {
+    return {
+      ...chris, condition: 'FAILED',
+      phases: chris.phases.map((phase) => phase.state === 'running' ? { ...phase, state: 'failed', note: 'the session ended while it ran, and nothing is running it now' } : phase),
+    };
+  }
+  const next: number = chris.phases.findIndex((phase): boolean => phase.state !== 'done');
+  if (next === -1) return chris;
+  return { ...chris, condition: 'DEPLOYING', phases: chris.phases.map((phase, index: number) => index === next ? { ...phase, state: 'running', started: null, ended: null, note: null, waiting: 'it is about to start' } : phase) };
 }
 
 /**
