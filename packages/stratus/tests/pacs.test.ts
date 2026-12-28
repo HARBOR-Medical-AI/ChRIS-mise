@@ -50,9 +50,24 @@ describe('the PACS side on a cluster', () => {
   it('is the complete profile\'s, offered on a cluster, and minimal goes up without it', () => {
     expect(CLUSTER_PROFILES).toEqual(['minimal', 'complete']);
     expect(CLUSTER_PROFILES.filter(profilePacs_is)).toEqual(['complete']);
-    const base = { kubeconfigPath: '/k', release: CHRIS_RELEASE, cubeHost: 'cube.x', spec: SPEC_DEFAULT };
+    const base = { kubeconfigPath: '/k', release: CHRIS_RELEASE, cubeHost: 'cube.x', spec: SPEC_DEFAULT, studies: 'shared' as const };
     expect(helmInstall_args({ ...base, profile: 'minimal' }, null).join(' ')).not.toMatch(/orthanc|pacs/);
-    expect(helmInstall_args({ ...base, profile: 'complete' }, null)).toEqual(expect.arrayContaining(pacsHelm_args()));
+    expect(helmInstall_args({ ...base, profile: 'complete' }, null)).toEqual(expect.arrayContaining(pacsHelm_args('shared', 'chris', null)));
+  });
+
+  it('gives Orthanc its own folder of ChRIS\'s file store and nothing else of it, or a disk of the size asked for', () => {
+    const shared: string = pacsHelm_args('shared', 'chris', null).join(' ');
+    expect(shared).toContain('orthanc.persistence.storage.enabled=false');
+    expect(shared).toContain('persistentVolumeClaim.claimName=chris-storebase');
+    expect(shared).toContain('mountPath=/var/lib/orthanc/storage');
+    expect(shared).toContain('subPath=orthanc');
+    expect(shared).toContain('orthanc.persistence.index.size=50Gi');
+    expect(shared).not.toContain('nodeSelector');
+    // A store one node mounts takes Orthanc to that node.
+    expect(pacsHelm_args('shared', 'chris', 'quay-cp-c')).toContain('orthanc.nodeSelector.kubernetes\\.io/hostname=quay-cp-c');
+    const own: string = pacsHelm_args(200, 'chris', 'quay-cp-c').join(' ');
+    expect(own).toContain('orthanc.persistence.storage.size=200Gi');
+    expect(own).not.toMatch(/storebase|nodeSelector/);
   });
 
   it('keeps Orthanc behind a login and its studies on volumes that outlast the release, and sends to oxidicom', () => {

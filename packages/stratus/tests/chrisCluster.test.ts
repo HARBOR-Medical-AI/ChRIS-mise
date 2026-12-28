@@ -210,12 +210,35 @@ describe('chris deploy <name> --on <cluster>', () => {
     surface.answers = ['y', 'n', 'y'];
     await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal']);
     await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'complete']);
-    expect(surface.asked.at(-1)).toContain('profile minimal → complete, the PACS side: Orthanc on two block volumes of its own (50 and 100 GiB, billed as long as they stand), PFDCM and oxidicom, reached from inside the cluster only');
+    expect(surface.asked.at(-1)).toContain('profile minimal → complete, the PACS side: Orthanc, PFDCM and oxidicom, reached from inside the cluster only; Orthanc keeps its studies with CUBE\'s files and its index on a 50 GiB disk (the disk is billed as long as it stands)');
     await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'complete']);
     expect(work.seen.at(-1)?.profile).toBe('complete');
     surface.answers = ['n'];
     await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal']);
-    expect(surface.asked.at(-1)).toContain('Orthanc, PFDCM and oxidicom stop; Orthanc\'s studies stay on its volumes');
+    expect(surface.asked.at(-1)).toContain('Orthanc, PFDCM and oxidicom stop; Orthanc\'s studies stay where they are');
+  });
+
+  it('places Orthanc\'s studies where the line says, grows their disk when asked, and never moves or shrinks them', async () => {
+    verified();
+    const line = (profile: string, ...rest: string[]): string[] => ['deploy', 'blt', '--on', 'harbor', '--profile', profile, ...rest];
+    expect((await chris_run(context, line('minimal', '--studies', '200'))).renderedErr).toContain('the profile minimal has no Orthanc');
+    for (const word of ['49', '1e3', 'mine', '40000']) expect((await chris_run(context, line('complete', '--studies', word))).renderedErr).toContain('a disk of its own of 50 to 32768 GiB');
+    surface.answers = ['y', 'y', 'y', 'y'];
+    await chris_run(context, line('complete', '--studies', '200'));
+    expect(surface.asked.at(-1)).toContain('its studies on a 200 GiB disk');
+    expect([chris.record_read('blt')?.studies, work.seen.at(-1)?.studies]).toEqual([200, 200]);
+    // A replay without the option keeps them, and asks nothing.
+    expect(plain((await chris_run(context, line('complete'))).rendered)).toContain('nothing changed');
+    expect((await chris_run(context, line('complete', '--studies', '100'))).renderedErr).toContain('a disk never shrinks');
+    expect((await chris_run(context, line('complete', '--studies', 'shared'))).renderedErr).toContain('does not move them');
+    await chris_run(context, line('complete', '--studies', '300'));
+    expect(surface.asked.at(-1)).toContain('the disk of Orthanc\'s studies 200 → 300 GiB');
+    expect(work.seen.at(-1)?.studies).toBe(300);
+    // A profile without Orthanc leaves them there for the next one with it.
+    await chris_run(context, line('minimal'));
+    expect(chris.record_read('blt')?.studies).toBe(300);
+    await chris_run(context, line('complete'));
+    expect(work.seen.at(-1)?.studies).toBe(300);
   });
 
   it('says with --plan what a first deploy would do, asking and making nothing', async () => {

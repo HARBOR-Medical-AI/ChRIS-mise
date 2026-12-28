@@ -24,7 +24,7 @@
  * questions, and the run in `chris/clusterRun.ts`.
  */
 import { repl_confirm } from '@fnndsc/brasa/core';
-import { EMAIL, envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, STRATUS_CHRIS_PLAN_MODEL_KIND, STRATUS_PROMPT_PURPOSES, VM_NAME, type CommandEnvelope } from '@fnndsc/menu';
+import { EMAIL, envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, STRATUS_CHRIS_PLAN_MODEL_KIND, STRATUS_PROMPT_PURPOSES, STUDIES_GIB, VM_NAME, type CommandEnvelope, type StudiesPlace } from '@fnndsc/menu';
 import chalk from 'chalk';
 
 import { job_runFollowed } from './build.js';
@@ -33,7 +33,7 @@ import { clusterAppsDomain_derive, clusterCubeHost_derive, cubeHostWord_resolve 
 import { chrisClusterRun_make, chrisCubeHost_resolve, chrisPhases_reset, clusterChrisPlan_derive, type ClusterChrisDeps } from '../chris/clusterRun.js';
 import { CHRIS_JOBS } from '../chris/deploy.js';
 import { chrisPlan_words, type ChrisPlan } from '../chris/plan.js';
-import { CLUSTER_PROFILES } from '../chris/profiles.js';
+import { CLUSTER_PROFILES, profilePacs_is } from '../chris/profiles.js';
 import { CHRIS_PHASES, chrisOn_list, chrisPhaseNext_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from '../chris/store.js';
 import type { CloudBuilder } from '../cloud/builder.js';
 import type { ClusterRecord, ClusterStore } from '../cluster/state.js';
@@ -82,7 +82,7 @@ export interface ChrisClusterCommandContext {
 const VM_ONLY_FLAGS: ReadonlyArray<string> = ['--compute', '--host', '--porter', '--berths', '--berth-cpus', '--berth-memory', '--admin-password-file'];
 
 /** The options a cluster's deploy has and a VM's does not: on a VM, `--host` names CUBE and Caddy obtains its certificate. */
-export const CLUSTER_ONLY_FLAGS: ReadonlyArray<string> = ['--cube-host', '--acme-email', '--issuer'];
+export const CLUSTER_ONLY_FLAGS: ReadonlyArray<string> = ['--cube-host', '--acme-email', '--issuer', '--studies'];
 
 /** A checked cluster deploy: what it runs over, and what it puts up. */
 interface ClusterDeployChecked {
@@ -96,6 +96,8 @@ interface ClusterDeployChecked {
   readonly cubeHost: string;
   /** The trusted certificate asked for, or null: the router's own. */
   readonly acme: AcmeAsk | null;
+  /** Where Orthanc keeps its studies, when the profile has one. */
+  readonly studies: StudiesPlace;
 }
 
 /** CUBE's address as a line asks for it, checked. */
@@ -231,6 +233,30 @@ function clusterAddress_check(options: ReadonlyMap<string, string>, kept: ChrisR
 }
 
 /**
+ * Where Orthanc keeps its studies, as the line asks for it: `--studies`
+ * (`shared`, or a disk of its own by its GiB), else where the ChRIS's record
+ * has them, else with CUBE's files. Studies once placed are not moved and
+ * their disk only grows: Orthanc's index names each file where it is.
+ *
+ * @param options - The options given, by flag.
+ * @param profile - The profile asked for.
+ * @param held - Where the ChRIS's record has them, or undefined.
+ * @returns The place, or the refusal.
+ */
+function clusterStudies_check(options: ReadonlyMap<string, string>, profile: string, held: StudiesPlace | undefined): { /** The place. */ readonly studies: StudiesPlace } | Refused {
+  const word: string | undefined = options.get('--studies');
+  if (word === undefined) return { studies: held ?? 'shared' };
+  if (!profilePacs_is(profile)) return refusal_make(`--studies ${word}: the profile ${profile} has no Orthanc to keep studies`);
+  const gib: number = /^\d+$/.test(word) ? Number(word) : 0;
+  if (word !== 'shared' && (gib < STUDIES_GIB.least || gib > STUDIES_GIB.most)) return refusal_make(`--studies ${word}: shared (with CUBE's files), or a disk of its own of ${String(STUDIES_GIB.least)} to ${String(STUDIES_GIB.most)} GiB`);
+  const asked: StudiesPlace = word === 'shared' ? 'shared' : gib;
+  if (held === undefined || held === asked) return { studies: asked };
+  if (held === 'shared') return refusal_make(`--studies ${word}: Orthanc's studies are with CUBE's files, and a deploy does not move them`);
+  if (asked === 'shared') return refusal_make(`--studies shared: Orthanc's studies are on a ${String(held)} GiB disk of its own, and a deploy does not move them`);
+  return asked < held ? refusal_make(`--studies ${word}: the disk of Orthanc's studies has ${String(held)} GiB, and a disk never shrinks`) : { studies: asked };
+}
+
+/**
  * Checks a cluster deploy before its plan: the session reaches clusters, the
  * line fits a cluster, the cluster is built and verified.
  *
@@ -250,13 +276,15 @@ function clusterDeploy_check(context: ChrisClusterCommandContext, name: string, 
   if ('envelope' in target) return target;
   const address = clusterAddress_check(options, held.chris.record_read(name), target.record);
   if ('envelope' in address) return address;
+  const studies = clusterStudies_check(options, line.profile, held.chris.record_read(name)?.studies);
+  if ('envelope' in studies) return studies;
   const deps: ClusterChrisDeps = {
     clusters: held.clusters, chris: held.chris, builder: context.builder, reach,
     ...(held.deps.chris !== undefined ? { work: held.deps.chris } : {}),
     ...(held.deps.host !== undefined ? { host: held.deps.host } : {}),
     ...(held.deps.chrisWaits !== undefined ? { waits: held.deps.chrisWaits } : {}),
   };
-  return { deps, profile: line.profile, record: target.record, ...address };
+  return { deps, profile: line.profile, record: target.record, ...address, ...studies };
 }
 
 /**
@@ -287,6 +315,7 @@ function clusterPlan_words(line: string, plan: ChrisPlan, next: ChrisPhase | nul
 function chrisRecord_prepare(store: ChrisStore, name: string, checked: ClusterDeployChecked, plan: ChrisPlan): void {
   const asked_write = (record: ChrisRecord): void => {
     record.profile = checked.profile;
+    if (profilePacs_is(checked.profile)) record.studies = checked.studies;
     if (checked.cubeHost === clusterCubeHost_derive(checked.record)) delete record.cubeHost;
     else record.cubeHost = checked.cubeHost;
     if (checked.acme === null) delete record.acme;
@@ -343,7 +372,7 @@ export async function chrisClusterDeploy_try(context: ChrisClusterCommandContext
   if ('envelope' in checked) return checked.envelope;
   const line: string = `chris deploy ${name} --on ${cluster}`;
   const kept: ChrisRecord | null = checked.deps.chris.record_read(name);
-  const plan: ChrisPlan = clusterChrisPlan_derive(kept, checked.record, { profile: checked.profile, cluster, cubeHost: checked.cubeHost, acme: checked.acme });
+  const plan: ChrisPlan = clusterChrisPlan_derive(kept, checked.record, { profile: checked.profile, cluster, cubeHost: checked.cubeHost, acme: checked.acme, studies: checked.studies });
   const next: ChrisPhase | null = kept === null ? CHRIS_PHASES[0] : chrisPhaseNext_find(kept);
   const words: string = clusterPlan_words(line, plan, next);
   if (planOnly) return envelope_ok(`${words}\n`, { kind: STRATUS_CHRIS_PLAN_MODEL_KIND, data: { vm: name, target: { kind: 'cluster', name: cluster }, ...plan } });

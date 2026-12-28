@@ -81,6 +81,9 @@ export const teardownStepSchema = z.object({
  */
 export const CHRIS_CONDITIONS = ['NOT DEPLOYED', 'DEPLOYING', 'PARTLY DEPLOYED', 'FAILED', 'SERVING'] as const;
 
+/** Where Orthanc keeps its studies on a cluster: beside CUBE's files (`shared`), or on a disk of its own, by its GiB. */
+export const studiesPlaceSchema = z.union([z.literal('shared'), z.number()]);
+
 /** One ChRIS that stands on a foundation, by its own name, with its deploy's phases (`deploy`, `seed`, `smoke`) in the order they run. */
 export const foundationChrisSchema = z.object({
   name: z.string(),
@@ -89,6 +92,8 @@ export const foundationChrisSchema = z.object({
   condition: z.enum(CHRIS_CONDITIONS),
   /** What was put on it (`minimal`): the profile its deploy goes on with; absent from an older daemon. */
   profile: z.string().optional(),
+  /** Where its Orthanc keeps the studies; absent before a deploy placed them, and from an older daemon. */
+  studies: studiesPlaceSchema.optional(),
   phases: z.array(teardownStepSchema),
 });
 
@@ -248,6 +253,8 @@ export const clusterSummarySchema = z.object({
   chris: z.array(foundationChrisSchema).optional(),
   /** CUBE's public host when it was given one beyond the cluster's own (D20), from the records its deploy pointed there; null when none; absent from an older daemon. */
   cubeHost: z.string().nullable().optional(),
+  /** Whether ChRIS's files go on a file store, which grows as they come and bills by the GB they fill; absent from an older daemon. */
+  fileStore: z.boolean().optional(),
   /** The file system a teardown kept, which still bills per GB it holds, or null when none is kept; absent from an older daemon. */
   filesKept: z.string().nullable().optional(),
 });
@@ -391,6 +398,8 @@ export type ClusterSummary = z.infer<typeof clusterSummarySchema>;
 export type ChrisCondition = typeof CHRIS_CONDITIONS[number];
 /** One ChRIS on a foundation, as a foundation's status carries it. */
 export type FoundationChris = z.infer<typeof foundationChrisSchema>;
+/** Where Orthanc keeps its studies on a cluster. */
+export type StudiesPlace = z.infer<typeof studiesPlaceSchema>;
 export type ClustersModel = z.infer<typeof clustersModelSchema>;
 export type CapacityRow = z.infer<typeof capacityRowSchema>;
 /** What `capacity` answers. */

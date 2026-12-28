@@ -97,12 +97,17 @@ export interface ChrisProfileOffer {
   readonly built: boolean;
   /** Whether the engine deploys it on a cluster. */
   readonly onCluster: boolean;
+  /** Whether it puts up the PACS side, whose Orthanc keeps studies. */
+  readonly pacs: boolean;
 }
+
+/** A disk of Orthanc's own for its studies, in GiB: the least and the most a block volume has on the cloud, and what a screen starts at. */
+export const STUDIES_GIB = { least: 50, start: 100, most: 32_768 } as const;
 
 /** The profiles, one source for the engine that deploys them and the screens that list them. */
 export const CHRIS_PROFILE_OFFERS: ReadonlyArray<ChrisProfileOffer> = [
-  { name: 'minimal', summary: 'CUBE, workers, Postgres, Dragonfly, NATS, pfcon, Caddy', floor: { vcpu: 2, memory: 4, data: 50 }, built: true, onCluster: true },
-  { name: 'complete', summary: 'minimal + Orthanc, pfdcm, oxidicom (the PACS side)', floor: null, built: false, onCluster: true },
+  { name: 'minimal', summary: 'CUBE, workers, Postgres, Dragonfly, NATS, pfcon, Caddy', floor: { vcpu: 2, memory: 4, data: 50 }, built: true, onCluster: true, pacs: false },
+  { name: 'complete', summary: 'minimal + Orthanc, pfdcm, oxidicom (the PACS side)', floor: null, built: false, onCluster: true, pacs: true },
 ];
 
 /** What one berth may use: CPUs and GiB of memory. */
@@ -347,7 +352,7 @@ export const STRATUS_READ_FORMS: Readonly<Partial<Record<StratusActingVerb, Read
  * the declared grammars by stratus's tests.
  */
 export const STRATUS_VALUE_OPTIONS: Readonly<Partial<Record<StratusActingVerb, ReadonlyArray<string>>>> = {
-  'chris deploy': ['--on', '--profile', '--compute', '--host', '--porter', '--berths', '--berth-cpus', '--berth-memory', '--admin-password-file', '--cube-host', '--acme-email', '--issuer'],
+  'chris deploy': ['--on', '--profile', '--compute', '--host', '--porter', '--berths', '--berth-cpus', '--berth-memory', '--admin-password-file', '--cube-host', '--acme-email', '--issuer', '--studies'],
   'play': ['--param', '--pace', '--text'],
 };
 

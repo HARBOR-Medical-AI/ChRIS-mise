@@ -108,7 +108,7 @@ export class TdSections {
   public overview_make(cluster: ClusterSummary): HTMLElement[] {
     const spec: HTMLElement = section_make('SPEC · THE CLUSTER', 'tdc-col-spec');
     // What the cluster is comes first; for one found in the tenancy, that is what the cloud said of it.
-    spec.append(this.classNote_make(cluster), ...this.spec_make(cluster.spec, cluster.origin === 'found'), el('span', 'tdc-section-title tdc-gap', 'SPEC · CHRIS ON IT'), this.chrisSpec_make(cluster.spec));
+    spec.append(this.classNote_make(cluster), ...this.spec_make(cluster.spec, cluster.origin === 'found'), el('span', 'tdc-section-title tdc-gap', 'SPEC · CHRIS ON IT'), this.chrisSpec_make(cluster.spec, cluster.fileStore === true));
     return [spec, this.overviewSteps_make(cluster), this.overviewGlance_make(cluster)];
   }
 
@@ -284,16 +284,17 @@ export class TdSections {
    * What the spec gives the ChRIS on the cluster: its disks.
    *
    * @param spec - The spec, or none.
+   * @param fileStore - Whether ChRIS's files go on a file store, which has no size to run out of.
    * @returns The rows.
    *
    * @example
    * ```ts
-   * this.sections.chrisSpec_make(cluster.spec);
+   * this.sections.chrisSpec_make(cluster.spec, cluster.fileStore === true);
    * ```
    */
-  public chrisSpec_make(spec: ClusterSpecModel | null | undefined): HTMLElement {
+  public chrisSpec_make(spec: ClusterSpecModel | null | undefined, fileStore: boolean): HTMLElement {
     if (spec === null || spec === undefined) return el('p', 'tdc-prose', '—');
-    return pairs_make([['DATA', `${spec.chris.dataGib} GiB · GROWS, NEVER SHRINKS`], ['DATABASE · QUEUE', `${spec.chris.databaseGib} GiB · ${spec.chris.queueGib} GiB · FIXED`]]);
+    return pairs_make([['DATA', fileStore ? 'FILE STORE · GROWS AS FILES ARRIVE, BILLED BY WHAT IT HOLDS' : `${spec.chris.dataGib} GiB · GROWS, NEVER SHRINKS`], ['DATABASE · QUEUE', `${spec.chris.databaseGib} GiB · ${spec.chris.queueGib} GiB · FIXED`]]);
   }
 
   private classNote_make(cluster: ClusterSummary): HTMLElement {

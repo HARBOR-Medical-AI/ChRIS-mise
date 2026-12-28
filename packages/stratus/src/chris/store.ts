@@ -27,7 +27,7 @@
 import * as path from 'path';
 
 import { xdgDir_resolve } from '@fnndsc/fond';
-import type { ChrisCondition, FoundationChris } from '@fnndsc/menu';
+import { studiesPlaceSchema, type ChrisCondition, type FoundationChris, type StudiesPlace } from '@fnndsc/menu';
 import { z } from 'zod';
 
 import { ACME_ISSUERS, type AcmeAsk } from './acme.js';
@@ -81,6 +81,8 @@ export interface ChrisRecord {
   cubeHost?: string;
   /** The trusted certificate CUBE's host carries on a cluster, when `--acme-email` asked for one; absent, the router's own. */
   acme?: AcmeAsk;
+  /** Where Orthanc keeps its studies on a cluster, once a deploy placed them; it outlives a profile without Orthanc. */
+  studies?: StudiesPlace;
   /** Each phase's history, by name. */
   phases: Partial<Record<ChrisPhase, StepRecord>>;
 }
@@ -99,6 +101,7 @@ export const chrisStoreRecordSchema = z.looseObject({
   chart: z.string().optional(),
   cubeHost: z.string().optional(),
   acme: z.looseObject({ email: z.string(), issuer: z.enum(ACME_ISSUERS) }).optional(),
+  studies: studiesPlaceSchema.optional(),
   phases: z.record(z.string(), phaseSchema),
 });
 
@@ -262,6 +265,7 @@ export function foundationChris_model(record: ChrisRecord): FoundationChris {
     url: record.url,
     condition: chrisCondition_derive(record),
     profile: record.profile,
+    ...(record.studies !== undefined ? { studies: record.studies } : {}),
     phases: CHRIS_PHASES.map((phase: ChrisPhase) => {
       const kept: StepRecord | undefined = record.phases[phase];
       return { name: phase, state: kept?.state ?? 'not done', started: kept?.started ?? null, ended: kept?.ended ?? null, note: kept?.note ?? null };

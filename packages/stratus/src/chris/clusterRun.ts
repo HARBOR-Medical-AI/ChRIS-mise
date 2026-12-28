@@ -29,6 +29,7 @@
 import { join } from 'node:path';
 
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
+import type { StudiesPlace } from '@fnndsc/menu';
 
 import type { AcmeAsk } from './acme.js';
 import { clusterAppsDomain_derive, clusterCubeHost_derive, tlsIssuer_read, type CubeAddress } from './address.js';
@@ -42,7 +43,7 @@ import type { ClusterSpec } from '../cluster/spec.js';
 import type { ClusterRecord, ClusterStore, CubeRecordKept, StepRecord } from '../cluster/state.js';
 import type { VerifyReach } from '../commands/verify.js';
 import { CHRIS_RELEASE, CHRIS_WAITS, chrisWork_cluster, hostRun_spawn, type ChrisCall, type ChrisWaits, type ChrisWork, type HostRun } from '../kube/chris.js';
-import { ORTHANC_GIB } from '../kube/pacs.js';
+import { ORTHANC_INDEX_GIB } from '../kube/pacs.js';
 
 /** The admin's password the chart made, under the ChRIS's `auth/`. */
 export const CHRIS_ADMIN_FILE: string = 'admin-password';
@@ -172,6 +173,7 @@ export function clusterChrisCall_make(deps: ClusterChrisDeps, name: string, clus
     address: cubeAddress_make(deps, record, chris, call),
     spec,
     profile: chris?.profile ?? 'minimal',
+    studies: chris?.studies ?? 'shared',
     release: CHRIS_RELEASE,
     ...(files !== undefined ? { files } : {}),
     waits: deps.waits ?? CHRIS_WAITS,
@@ -218,6 +220,8 @@ export interface ClusterChrisAsk {
   readonly cubeHost: string;
   /** The trusted certificate asked for, or null: the router's own. */
   readonly acme: AcmeAsk | null;
+  /** Where Orthanc keeps its studies, when the profile has one. */
+  readonly studies: StudiesPlace;
 }
 
 /**
@@ -246,19 +250,35 @@ function addressChanges_derive(deployed: ChrisRecord, cluster: Pick<ClusterRecor
   return same ? [] : [`CUBE at ${cubeAddress_words(host, acme)} → ${cubeAddress_words(ask.cubeHost, ask.acme)}`];
 }
 
-/** What the PACS side is, in the plan's words. */
-const PACS_WORDS: string = `the PACS side: Orthanc on two block volumes of its own (${String(ORTHANC_GIB.index)} and ${String(ORTHANC_GIB.storage)} GiB, billed as long as they stand), PFDCM and oxidicom, reached from inside the cluster only`;
+/**
+ * What the PACS side is and what of it bills, in the plan's words.
+ *
+ * @param studies - Where Orthanc keeps its studies.
+ * @returns The words.
+ */
+function pacs_words(studies: StudiesPlace): string {
+  const index: string = `its index on a ${String(ORTHANC_INDEX_GIB)} GiB disk`;
+  const kept: string = studies === 'shared'
+    ? `its studies with CUBE's files and ${index} (the disk is billed as long as it stands)`
+    : `its studies on a ${String(studies)} GiB disk and ${index} (both billed as long as they stand)`;
+  return `the PACS side: Orthanc, PFDCM and oxidicom, reached from inside the cluster only; Orthanc keeps ${kept}`;
+}
 
 /**
- * What changes with the profile, with what it does to the PACS side.
+ * What changes with the profile, with what it does to the PACS side, and with the size of the studies' disk.
  *
- * @param from - The profile deployed.
- * @param to - The profile asked for.
- * @returns The changes, none when it stays.
+ * @param deployed - The ChRIS's record.
+ * @param ask - What this deploy is asked to put up.
+ * @returns The changes, none when both stay.
  */
-function profileChange_derive(from: string, to: string): string[] {
-  if (from === to) return [];
-  const pacs: string[] = profilePacs_is(to) ? [PACS_WORDS] : profilePacs_is(from) ? ['Orthanc, PFDCM and oxidicom stop; Orthanc\'s studies stay on its volumes'] : [];
+function profileChange_derive(deployed: ChrisRecord, ask: ClusterChrisAsk): string[] {
+  const from: string = deployed.profile;
+  const to: string = ask.profile;
+  if (from === to) {
+    if (!profilePacs_is(to) || deployed.studies === undefined || deployed.studies === ask.studies) return [];
+    return [`the disk of Orthanc's studies ${String(deployed.studies)} → ${String(ask.studies)} GiB (it never shrinks)`];
+  }
+  const pacs: string[] = profilePacs_is(to) ? [pacs_words(ask.studies)] : profilePacs_is(from) ? ['Orthanc, PFDCM and oxidicom stop; Orthanc\'s studies stay where they are'] : [];
   return [`profile ${from} → ${to}`, ...pacs];
 }
 
@@ -275,7 +295,7 @@ function profileChange_derive(from: string, to: string): string[] {
  *
  * @example
  * ```ts
- * const plan: ChrisPlan = clusterChrisPlan_derive(store.record_read('blt'), record, { profile: 'minimal', cluster: 'harbor', cubeHost, acme: null });
+ * const plan: ChrisPlan = clusterChrisPlan_derive(store.record_read('blt'), record, { profile: 'minimal', cluster: 'harbor', cubeHost, acme: null, studies: 'shared' });
  * ```
  */
 export function clusterChrisPlan_derive(deployed: ChrisRecord | null, cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>, ask: ClusterChrisAsk): ChrisPlan {
@@ -283,12 +303,12 @@ export function clusterChrisPlan_derive(deployed: ChrisRecord | null, cluster: P
   if (deployed?.deployed === undefined) {
     const changes: string[] = [
       `a first deploy on ${ask.cluster}: the fnndsc/chris chart ${chart} (CUBE with its workers and its cache, Postgres, RabbitMQ, NATS and pfcon in project ${CHRIS_RELEASE.namespace}), seeded with the test user ${CHRIS_RELEASE.testUser} and the smoke plugins, then the smoke journey`,
-      ...(profilePacs_is(ask.profile) ? [`${PACS_WORDS}, and one test image sent through them`] : []),
+      ...(profilePacs_is(ask.profile) ? [`${pacs_words(ask.studies)}; one test image is sent through them`] : []),
       `CUBE at ${cubeAddress_words(ask.cubeHost, ask.acme)}`,
     ];
     return { changes, restarts: [], sessions: null, asks: true, first: true };
   }
-  const changes: string[] = [...profileChange_derive(deployed.profile, ask.profile), ...addressChanges_derive(deployed, cluster, ask)];
+  const changes: string[] = [...profileChange_derive(deployed, ask), ...addressChanges_derive(deployed, cluster, ask)];
   const restarts: string[] = deployed.chart !== undefined && deployed.chart !== chart ? [`CUBE and its workers (fnndsc/chris ${deployed.chart} → ${chart})`] : [];
   return { changes, restarts, sessions: null, asks: changes.length > 0 || restarts.length > 0, first: false };
 }

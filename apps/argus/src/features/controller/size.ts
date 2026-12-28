@@ -628,7 +628,7 @@ export class TdSizing {
         lever_make({ id: 'wr', name: 'GiB EACH', min: worker.ramGib, max: maxGib, step: 8, value_read: (): number => spec.workers.ramGib, value_write: (value: number): void => { spec.workers.ramGib = value; }, least: worker.ramGib, suggested: suggested.workers.ramGib }),
       ]),
       group_make('CHRIS', LEVER_WHAT.chris, [
-        lever_make({ id: 'cd', name: 'DATA GiB', min: 20, max: 2000, step: 10, value_read: (): number => spec.chris.dataGib, value_write: (value: number): void => { spec.chris.dataGib = value; }, note: 'CAN GROW LATER · NEVER SHRINKS', suggested: size.start.chris.dataGib }),
+        lever_make({ id: 'cd', name: 'DATA GiB', min: 20, max: 2000, step: 10, value_read: (): number => spec.chris.dataGib, value_write: (value: number): void => { spec.chris.dataGib = value; }, note: size.services?.fileGbMonth === undefined ? 'CAN GROW LATER · NEVER SHRINKS' : 'A NOTE, NOT A LIMIT · BILLED BY WHAT IT HOLDS', suggested: size.start.chris.dataGib }),
         lever_make({ id: 'cb', name: 'DATABASE GiB', min: 5, max: 200, step: 5, value_read: (): number => spec.chris.databaseGib, value_write: (value: number): void => { spec.chris.databaseGib = value; }, note: 'FIXED AFTER THE FIRST DEPLOY', suggested: size.start.chris.databaseGib }),
       ]),
     ];

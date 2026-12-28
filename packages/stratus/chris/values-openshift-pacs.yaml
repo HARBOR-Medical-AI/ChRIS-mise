@@ -28,7 +28,7 @@ orthanc:
         secretKeyRef:
           name: chris-orthanc-auth
           key: password
-  # A block volume each. They outlast the release, and a profile without Orthanc.
+  # The deploy says whether the studies have a volume of their own (`storage`). What is here outlasts the release, and a profile without Orthanc.
   persistence:
     index:
       enabled: true

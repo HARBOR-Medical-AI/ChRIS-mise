@@ -83,7 +83,7 @@ export const CLUSTER_PROFILES: ReadonlyArray<string> = CHRIS_PROFILE_OFFERS.filt
  * profilePacs_is('complete'); // true
  */
 export function profilePacs_is(profile: string): boolean {
-  return profile === 'complete';
+  return CHRIS_PROFILE_OFFERS.some((offer: ChrisProfileOffer): boolean => offer.name === profile && offer.pacs);
 }
 
 /**

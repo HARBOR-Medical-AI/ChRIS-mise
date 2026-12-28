@@ -1,5 +1,5 @@
 /**
- * @file ITS USERS on the TD controller's CHRIS: the accounts of the ChRIS on
+ * @file USERS on the TD controller's CHRIS: the accounts of the ChRIS on
  * a cluster, read from it by a quiet `chris status`, each with the lines that
  * change its password or delete it, and the form that adds one. Every change
  * is a line the engine asks about; a password is asked by the engine, hidden,
@@ -98,7 +98,7 @@ export function userRefusal_derive(draft: UserDraft, held: ReadonlyArray<Account
 }
 
 /**
- * The TD controller's ITS USERS.
+ * The TD controller's USERS.
  *
  * @example
  * private readonly users: TdUsers = new TdUsers(this.face);
@@ -162,7 +162,7 @@ export class TdUsers {
   }
 
   /**
-   * ITS USERS: the accounts, and the form that adds one.
+   * USERS: the accounts, and the form that adds one.
    *
    * @param cluster - The cluster the ChRIS stands on.
    * @param chris - The ChRIS.
@@ -172,10 +172,10 @@ export class TdUsers {
    * body.append(this.face.users.users_make(cluster.name, chris));
    */
   public users_make(cluster: string, chris: FoundationChris): HTMLElement {
-    const section: HTMLElement = section_make('CHRIS · ITS USERS', 'tdc-col-steps');
+    const section: HTMLElement = section_make('CHRIS · USERS', 'tdc-col-steps');
     const live: LiveRead | null | undefined = this.reads.get(chris.name);
     if (live === undefined) {
-      section.append(readingNote_make('READING ITS USERS', `chris status ${chris.name}: the accounts CUBE holds.`));
+      section.append(readingNote_make('READING USERS', `chris status ${chris.name}: the accounts CUBE holds.`));
       if (!this.reading.has(chris.name)) void this.accounts_read(chris.name);
       return section;
     }

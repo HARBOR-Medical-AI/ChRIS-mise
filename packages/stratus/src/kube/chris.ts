@@ -42,6 +42,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import type { StudiesPlace } from '@fnndsc/menu';
 import { z } from 'zod';
 
 import { CUBE_TLS_SECRET } from './certManager.js';
@@ -157,6 +158,8 @@ export interface ChrisCall {
   readonly spec: ClusterSpec;
   /** What goes up: a profile of `CLUSTER_PROFILES`. */
   readonly profile: string;
+  /** Where Orthanc keeps its studies, when the profile has one. */
+  readonly studies: StudiesPlace;
   readonly release: ChrisRelease;
   /** The cluster's kept file system, when its build mounted one: the storebase claim goes on it. */
   readonly files?: FilesHandle;
@@ -309,7 +312,7 @@ export function placement_args(node: string | null): string[] {
  * @param storage - The storebase claim's class and access, when it goes on the file store.
  * @returns The arguments after `helm`.
  */
-export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release' | 'cubeHost' | 'spec' | 'profile'> & { /** The certificate asked for, when there is an address. */ readonly address?: Pick<CubeAddress, 'acme'> }, node: string | null, storage: ReadonlyArray<string> = []): string[] {
+export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'release' | 'cubeHost' | 'spec' | 'profile' | 'studies'> & { /** The certificate asked for, when there is an address. */ readonly address?: Pick<CubeAddress, 'acme'> }, node: string | null, storage: ReadonlyArray<string> = []): string[] {
   const sizes: Array<[string, number]> = [
     ['pfcon.storage.size', call.spec.chris.dataGib],
     ['postgresql.primary.persistence.size', call.spec.chris.databaseGib],
@@ -322,7 +325,7 @@ export function helmInstall_args(call: Pick<ChrisCall, 'kubeconfigPath' | 'relea
     ...(call.address?.acme != null ? ['--set-string', `route.tls.externalCertificate.name=${CUBE_TLS_SECRET}`] : []),
     ...placement_args(node),
     ...sizes.flatMap(([key, gib]): string[] => ['--set-string', `${key}=${gib}Gi`]),
-    ...(profilePacs_is(call.profile) ? pacsHelm_args() : []),
+    ...(profilePacs_is(call.profile) ? pacsHelm_args(call.studies, call.release.release, node) : []),
     ...storage,
   ];
 }
