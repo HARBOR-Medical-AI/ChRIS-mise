@@ -47,6 +47,7 @@ import { z } from 'zod';
 import { CUBE_TLS_SECRET } from './certManager.js';
 import { KubeError, type KubeApi } from './kube.js';
 import { object_find, pause_wait, project_ensure } from './objects.js';
+import { storebase_prepare } from './storebase.js';
 import { cubeAddress_check, cubeAddress_ensure, type CubeAddress, type CubeAddressCheck } from '../chris/address.js';
 import { CUBE_PYTHON_PROGRAM, userAddProgram_render, userAnswer_parse, type UserAnswer } from '../chris/users.js';
 import { storebaseStorage_ensure, type FilesHandle, type StorebaseStorage } from '../cluster/files.js';
@@ -702,6 +703,12 @@ export const chrisWork_cluster: ChrisWork = {
       kube: call.kube, namespace: call.release.namespace, claim: `${call.release.release}-storebase`, gib: call.spec.chris.dataGib, log: call.log,
       ...(call.files !== undefined ? { files: call.files } : {}),
     });
+    if (storage.shared && call.files !== undefined) {
+      await storebase_prepare({
+        kube: call.kube, namespace: call.release.namespace, claim: `${call.release.release}-storebase`, files: call.files,
+        waits: { pollMs: call.waits.pollMs, prepareWaitMs: call.waits.rolloutWaitMs }, signal: call.signal, log: call.log,
+      });
+    }
     const node: string | null = storage.shared ? null : await pinNode_choose(call);
     if (node === null) call.log('no pin: the storebase claim is ReadWriteMany, so its pods and plugin jobs run on any node');
     await host_need(call, 'helm', ['repo', 'add', CHART_REPO.name, CHART_REPO.url, '--force-update']);

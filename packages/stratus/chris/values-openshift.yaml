@@ -46,6 +46,13 @@ route:
     insecureEdgeTerminationPolicy: Redirect
 
 cube:
+  # The plugins CUBE itself runs (its folder feeds, copies and joins). Chart
+  # 1.2.0 names them by the numbers 1, 2 and 3 on cube.chrisproject.org, which
+  # are other plugins there now (HARBOR-Medical-AI/charts#49).
+  plugins:
+    - https://cube.chrisproject.org/api/v1/plugins/45/   # pl-dircopy 3.0.0
+    - https://cube.chrisproject.org/api/v1/plugins/169/  # pl-tsdircopy 2.0.0
+    - https://cube.chrisproject.org/api/v1/plugins/168/  # pl-topologicalcopy 2.0.0
   config:
     # CUBE sits behind the router's TLS: trust the forwarded headers so the
     # absolute URLs it makes come out https://.

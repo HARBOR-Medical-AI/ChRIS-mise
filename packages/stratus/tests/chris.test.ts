@@ -121,7 +121,8 @@ describe('ChRIS on a cluster', () => {
   const filesCluster_make = (claimClass: string | null): ScriptedKube => {
     const apps: string = '/apis/apps/v1/namespaces/chris';
     return new ScriptedKube({
-      '/api/v1/namespaces/chris': () => ({}),
+      '/api/v1/namespaces/chris': () => ({ metadata: { annotations: { 'openshift.io/sa.scc.uid-range': '1000650000/10000' } } }),
+      '/apis/batch/v1/namespaces/stratus-storebase/jobs/stratus-storebase': () => ({ status: { conditions: [{ type: 'Complete', status: 'True' }] } }),
       ...(claimClass !== null ? { '/api/v1/namespaces/chris/persistentvolumeclaims/chris-storebase': () => ({ spec: { storageClassName: claimClass } }) } : {}),
       [`${apps}/deployments/chris-pfcon`]: () => ({ ...(ROLLED() as object), spec: { replicas: 1, template: { spec: { nodeSelector: { 'kubernetes.io/hostname': 'quay-cp-a' } } } } }),
       ...Object.fromEntries(['heart', 'server', 'cache', 'worker-mains', 'worker-register', 'worker-heavy', 'worker-background', 'worker-periodic'].map((name: string) => [`${apps}/deployments/chris-${name}`, ROLLED])),
@@ -138,6 +139,9 @@ describe('ChRIS on a cluster', () => {
     expect(helm).toEqual(expect.arrayContaining(['cube.enablePodAffinityWorkaround=false', 'pfcon.storage.storageClass=oci-fss', 'pfcon.storage.accessModes={ReadWriteMany}']));
     expect(helm.some((arg: string): boolean => arg.includes('nodeSelector') || arg.includes('NODE_SELECTOR'))).toBe(false);
     expect(log.some((line: string): boolean => line.startsWith('pin'))).toBe(false);
+    // The store is ChRIS's to write before the chart mounts it.
+    expect(kube.made.some((entry): boolean => entry.path === '/apis/batch/v1/namespaces/stratus-storebase/jobs')).toBe(true);
+    expect(log).toContain('giving the file store to ChRIS\'s user (1000650000): a new one belongs to root');
   });
 
   it('keeps the pin and the pod affinity for a storebase claim kept on a ReadWriteOnce block volume', async () => {
@@ -150,6 +154,7 @@ describe('ChRIS on a cluster', () => {
     ]));
     expect(helm.some((arg: string): boolean => arg.includes('oci-fss'))).toBe(false);
     expect(log).toContain('kept ChRIS on quay-cp-a (its volume cannot move)');
+    expect(kube.made.some((entry): boolean => entry.path.includes('stratus-storebase'))).toBe(false);
   });
 
   it('keeps a pin a deploy already made, and builds helm\'s arguments from the spec', async () => {
