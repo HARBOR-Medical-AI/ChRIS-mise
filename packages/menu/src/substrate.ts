@@ -87,6 +87,8 @@ export const foundationChrisSchema = z.object({
   /** CUBE's API, once its deploy put it up. */
   url: z.string().nullable(),
   condition: z.enum(CHRIS_CONDITIONS),
+  /** What was put on it (`minimal`): the profile its deploy goes on with; absent from an older daemon. */
+  profile: z.string().optional(),
   phases: z.array(teardownStepSchema),
 });
 

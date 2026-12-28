@@ -62,3 +62,11 @@ body[data-connection='lost'] > :not(.connection-lost) .alive[data-alive] * { ani
   .alive-tile:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying']),
   .alive-row:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying']) { background: color-mix(in srgb, var(--alive-hue) 20%, #000); }
 }
+
+/* A thing drawn small beside its words (a stop on a route, a step on its loop) breathes at its dot: `alive-dot`
+ * inside the mark, or beside it under one parent. */
+:is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying']) > .alive-dot,
+:has(> * > :is([data-alive='running'], [data-alive='waiting'], [data-alive='retrying'])) > .alive-dot {
+  animation: alive-breathe-glow var(--alive-period) ease-in-out infinite alternate;
+  box-shadow: 0 0 0 0.3rem color-mix(in srgb, var(--orange) 32%, transparent);
+}

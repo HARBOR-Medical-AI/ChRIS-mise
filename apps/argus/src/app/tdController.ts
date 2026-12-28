@@ -8,7 +8,7 @@
  * `stratus.cluster.state` events a build shows between; while it is up, the
  * lines it runs print to its log and the session's questions stand on its
  * strip. A build is not a game: leaving never stops one, and opening again
- * finds it by its task. Under about 1250 px the controller does not take the
+ * finds it by its task. Under 340 px the controller does not take the
  * screen and says so; the line runs as text.
  *
  * A module of the host, shaped as the trek bridge's.
@@ -27,7 +27,7 @@
  *
  * @module
  */
-import { clusterSizeModelSchema, clustersModelSchema, clusterSummarySchema, STRATUS_CLUSTER_SIZE_MODEL_KIND, STRATUS_CLUSTER_STATE_EVENT, STRATUS_CLUSTERS_MODEL_KIND,
+import { chrisStatusModelSchema, clusterSizeModelSchema, STRATUS_CHRIS_STATUS_MODEL_KIND, type ChrisStatusRow, clustersModelSchema, clusterSummarySchema, STRATUS_CLUSTER_SIZE_MODEL_KIND, STRATUS_CLUSTER_STATE_EVENT, STRATUS_CLUSTERS_MODEL_KIND,
   type ClusterSizeModel, type ClusterSummary, word_write } from '@fnndsc/menu';
 
 import type { HostContext } from './hostContext.js';
@@ -38,8 +38,11 @@ import type { ExecuteOutcome, SurfaceAsk } from '../calypso/client.js';
 import { TdController } from '../features/controller/screen.js';
 import { synthVoice } from '../lcars/synth.js';
 
-/** The narrowest screen the controller takes. */
+/** The narrowest screen the VM controller and the script screen take. */
 export const CONTROLLER_MIN_WIDTH: number = 1250;
+
+/** The narrowest screen the TD controller takes: a phone held upright. Its map runs down the screen there. */
+export const TD_CONTROLLER_MIN_WIDTH: number = 340;
 
 /** The controller verbs a wired host has. */
 export interface TdControllerModule {
@@ -118,6 +121,25 @@ class TdHost {
     }
   }
 
+  /**
+   * Reads one ChRIS's status quietly, its accounts among it.
+   *
+   * @param name - The ChRIS.
+   * @returns Its row; null when the session did not answer one.
+   *
+   * @example
+   * (await this.chris_read('blt'))?.live?.accounts?.length; // 2
+   */
+  public async chris_read(name: string): Promise<ChrisStatusRow | null> {
+    try {
+      const answer: ExecuteOutcome = await this.context.client.line_execute(`chris status ${word_write(name)}`, { silent: true, observe: false });
+      const model = answerModel_extract(answer, STRATUS_CHRIS_STATUS_MODEL_KIND, (data: unknown) => chrisStatusModelSchema.safeParse(data));
+      return model?.chris.find((row: ChrisStatusRow): boolean => row.vm === name) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Gives the screen back. */
   public controller_close(): void {
     const controller: TdController | null = this.controller;
@@ -158,6 +180,7 @@ class TdHost {
         }
       },
       refresh: status_read,
+      chris_read: (name: string): Promise<ChrisStatusRow | null> => this.chris_read(name),
       size_read: (family?: string): Promise<ClusterSizeModel | null> => this.size_read(family),
       stop: (): void => context.client.stop_send(),
       leave: controller_leave,
@@ -193,9 +216,9 @@ export function tdController_wire(context: TdHostContext, names_seen: (names: st
   host.escape_install();
 
   const open = async (name: string, onNew: boolean = false): Promise<string> => {
-    if (window.innerWidth < CONTROLLER_MIN_WIDTH) {
+    if (window.innerWidth < TD_CONTROLLER_MIN_WIDTH) {
       // The controller does not take a narrow screen; the line runs as text, as in chell.
-      const said: string = narrowSaid_compose('cluster', 'the controller', 'screen', CONTROLLER_MIN_WIDTH, window.innerWidth);
+      const said: string = narrowSaid_compose('cluster', 'the controller', 'screen', TD_CONTROLLER_MIN_WIDTH, window.innerWidth);
       try {
         const answer: ExecuteOutcome = await context.client.line_execute(name === '' ? 'cluster status' : `cluster ${word_write(name)}`, { silent: true, observe: false });
         return narrowAnswer_join(said, answer);

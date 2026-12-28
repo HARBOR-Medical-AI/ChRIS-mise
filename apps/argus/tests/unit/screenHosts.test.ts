@@ -55,7 +55,7 @@ jest.unstable_mockModule('../../src/lcars/synth.js', () => ({ synthVoice: { prel
 const { vmController_wire } = await import('../../src/app/vmController.js');
 const { ARGUS_RAISE_PURPOSE, raiseAsk_make } = await import('../../src/app/lineRun.js');
 const { scriptScreen_wire } = await import('../../src/app/scriptScreen.js');
-const { tdController_wire, CONTROLLER_MIN_WIDTH } = await import('../../src/app/tdController.js');
+const { tdController_wire, CONTROLLER_MIN_WIDTH, TD_CONTROLLER_MIN_WIDTH } = await import('../../src/app/tdController.js');
 
 /** The lines the client was asked, and the notes the terminal was given. */
 const executed: string[] = [];
@@ -103,8 +103,11 @@ describe('the screens\' hosts', () => {
     expect(await vm.open('')).toContain('so the line runs as text');
     expect(await script.open('/scripts/mine/a b.mise')).toBe(`scripts: the screen needs a display at least ${CONTROLLER_MIN_WIDTH} px wide; this one is ${CONTROLLER_MIN_WIDTH - 1}, so the line runs as text\none\ntwo`);
     expect(await script.open('')).toContain('scripts: the screen needs');
-    expect(await td.open('east')).toBe(`cluster: the controller needs a screen at least ${CONTROLLER_MIN_WIDTH} px wide; this one is ${CONTROLLER_MIN_WIDTH - 1}, so the line runs as text\none\ntwo`);
+    // The TD controller takes a phone: only a narrower screen than one is refused.
+    width_set(TD_CONTROLLER_MIN_WIDTH - 1);
+    expect(await td.open('east')).toBe(`cluster: the controller needs a screen at least ${TD_CONTROLLER_MIN_WIDTH} px wide; this one is ${TD_CONTROLLER_MIN_WIDTH - 1}, so the line runs as text\none\ntwo`);
     expect(executed).toEqual(["vm status 'my vm'", 'vm status', "play '/scripts/mine/a b.mise' --status", 'scripts', 'cluster east']);
+    width_set(CONTROLLER_MIN_WIDTH - 1);
     const failing = vmController_wire(context_make(new Error('no session')), () => undefined);
     expect(await failing.open('store')).toBe(`vm: the controller needs a display at least ${CONTROLLER_MIN_WIDTH} px wide; this one is ${CONTROLLER_MIN_WIDTH - 1}, so the line runs as text\nno session`);
     width_set(CONTROLLER_MIN_WIDTH);

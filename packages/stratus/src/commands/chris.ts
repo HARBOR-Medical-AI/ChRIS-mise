@@ -36,24 +36,27 @@
  */
 import * as fs from 'fs';
 
-import { command_declare, hostDisk_refusal, repl_confirm, repl_questionHidden, type CommandArguments, type CommandDeclaration, type CommandGrammar } from '@fnndsc/brasa/core';
+import { command_declare, hostDisk_refusal, repl_confirm, repl_questionHidden, type CommandArguments, type CommandDeclaration, type CommandGrammar, type JobRun } from '@fnndsc/brasa/core';
 import { BERTH_CPUS, BERTH_MEMORY, berthCapacity_derive, CHRIS_PROFILE_OFFERS, EMAIL, envelope_error, GROUP_NAME, HOST_NAME, USER_NAME, envelope_ok, LINE_DECLINED_MODEL_KIND, STRATUS_CHRIS_PLAN_MODEL_KIND, STRATUS_CHRIS_STATUS_MODEL_KIND, type ChrisProfileOffer, type ChrisStatusRow, type CommandEnvelope, type FoundCube, STRATUS_PROMPT_PURPOSES } from '@fnndsc/menu';
 import chalk from 'chalk';
 
 import { job_runFollowed } from './build.js';
 import { chrisClusterDeploy_try, CLUSTER_ONLY_FLAGS, type ClusterChrisContext } from './chrisCluster.js';
 import { chrisUserRm_run } from './chrisUserRm.js';
+import { userTarget_resolve, type UserTarget } from './chrisUserTarget.js';
 import { flags_map } from './declared.js';
 import { foundCube_line } from './host.js';
+import { cubeAccounts_read, type AccountsHeld } from '../chris/accounts.js';
 import { CHRIS_JOBS, chrisDeployRun_make, type DeployDeps } from '../chris/deploy.js';
 import { chrisLive_read, type ChrisLive, type HttpGet } from '../chris/live.js';
-import { CHRIS_ADMIN, chrisPasswdRun_make, PASSWD_JOBS, type PasswdResult } from '../chris/passwd.js';
+import { CHRIS_ADMIN, chrisPasswdRun_make, PASSWD_JOBS, type PasswdAsk, type PasswdResult } from '../chris/passwd.js';
 import { berthLimits_words, chrisPlan_derive, chrisPlan_words, type ChrisPlan } from '../chris/plan.js';
 import { chrisPluginApplyRun_make, chrisPluginPlanRun_make, PLUGIN_JOBS, PLUGIN_REF, PLUGIN_SOURCE, PLUGIN_SYNC_CHELL_MIN, pluginPlanAdds_count, pluginPlanStanding_words, pluginSyncQuestion_words, type PluginApplyResult, type PluginPlanRead, type PluginPlanResult, type PluginSyncAsk } from '../chris/plugins.js';
 import { BERTH_LIMITS_DEFAULT, CHRIS_PROFILES, floor_short, type ChrisProfile } from '../chris/profiles.js';
 import { host_split, point_plan, pointPlan_words, POINT_TTL, type Registrar } from '../chris/registrar.js';
 import { launcherSecret_ensure, porterSecret_ensure, secret_make, secrets_ensure, secrets_read } from '../chris/secrets.js';
-import { ALL_USERS, chrisUserAddRun_make, chrisUserModRun_make, USER_JOBS, type UserAddResult, type UserAnswer, type UserModAsk } from '../chris/users.js';
+import type { ChrisRecord } from '../chris/store.js';
+import { ALL_USERS, chrisUserAddRun_make, chrisUserModRun_make, chrisUserPasswdRun_make, USER_JOBS, type UserAddResult, type UserAnswer, type UserModAsk } from '../chris/users.js';
 import type { BuildCall } from '../cloud/builder.js';
 import type { CloudBuilder } from '../cloud/builder.js';
 import type { NetStore } from '../net/state.js';
@@ -145,6 +148,42 @@ function chrisStatus_format(name: string, chris: NonNullable<VmRecord['chris']>,
   return { lines, row };
 }
 
+/** One ChRIS on a cluster as `chris status` answers it. */
+interface ClusterStatus {
+  /** Output lines. */
+  readonly lines: string[];
+  /** Model row. */
+  readonly row: ChrisStatusRow;
+}
+
+/**
+ * Each ChRIS on a cluster that a status names, by its name or its cluster's
+ * (every one when none is named), its accounts read in CUBE's container.
+ *
+ * @param context - The session.
+ * @param names - The names asked about.
+ * @returns The ChRIS, one after the other.
+ */
+async function clusterStatuses_read(context: ChrisCommandContext, names: ReadonlyArray<string>): Promise<ClusterStatus[]> {
+  const store = context.clusters?.chris;
+  if (store === undefined) return [];
+  const asked_is = (record: ChrisRecord): boolean => names.length === 0 || names.includes(record.name) || (names.includes(record.target.name) && context.vms.record_read(record.target.name) === null);
+  const kept: ChrisRecord[] = store.names_list().map((name: string): ChrisRecord | null => store.record_read(name))
+    .filter((record): record is ChrisRecord => record !== null && record.target.kind === 'cluster' && record.deployed !== undefined && asked_is(record));
+  return await Promise.all(kept.map(async (record: ChrisRecord): Promise<ClusterStatus> => {
+    const target = userTarget_resolve(context, 'chris status', record.name);
+    const url: string = record.url ?? '';
+    const held: AccountsHeld = 'envelope' in target ? { at: new Date().toISOString(), accounts: null, accountsWhy: `this session does not reach the cluster ${record.target.name}`, groups: null } : await cubeAccounts_read(target.runner);
+    const status: number | null = url === '' ? null : await context.status_get(url).catch((): null => null);
+    const live: ChrisLive = { ...held, cube: { url, status, admin: null }, porter: null, berths: null, berthsWhy: null, berthsOff: false };
+    const row: ChrisStatusRow = {
+      vm: record.name, cluster: record.target.name, profile: record.profile, compute: record.target.name, url, host: record.cubeHost ?? null, porter: null, deployed: record.deployed ?? '',
+      image: null, porterVersion: null, live: chrisLiveRow_make(live),
+    };
+    return { lines: [`${chalk.bold(record.name)}  ${chalk.cyan(record.profile)}  ${url}  on the cluster ${record.target.name}${chalk.gray(`  deployed ${row.deployed}`)}`, ...chrisLive_lines(live)], row };
+  }));
+}
+
 /**
  * `chris status [<vm>…]`: each ChRIS this stratus deployed and, when no VM
  * is named, each CUBE found running on a declared host, marked found.
@@ -155,11 +194,12 @@ function chrisStatus_format(name: string, chris: NonNullable<VmRecord['chris']>,
  */
 async function chrisStatus_run(context: ChrisCommandContext, names: ReadonlyArray<string>): Promise<CommandEnvelope> {
   const chosen: ReadonlyArray<string> = names.length > 0 ? names : context.vms.names_list();
+  const onClusters: ClusterStatus[] = await clusterStatuses_read(context, names);
   const records: VmRecord[] = chosen.map((name: string): VmRecord | null => context.vms.record_read(name)).filter((record): record is VmRecord => record !== null && (names.length > 0 || record.chris !== undefined));
   // Every status names the CUBEs found on declared hosts too, read-only; a status of named VMs names those VMs alone.
   const found: FoundCube[] = names.length === 0 && context.hostCubes_read !== undefined ? await context.hostCubes_read() : [];
   const foundLines: string[] = found.map((cube: FoundCube): string => `${chalk.bold(cube.host)}  ${foundCube_line(cube)}`);
-  if (records.length === 0 && found.length === 0) return envelope_ok('no ChRIS deployed: chris deploy <vm> --profile minimal puts one on a built VM\n', { kind: STRATUS_CHRIS_STATUS_MODEL_KIND, data: { chris: [], found } });
+  if (records.length === 0 && found.length === 0 && onClusters.length === 0) return envelope_ok('no ChRIS deployed: chris deploy <vm> --profile minimal puts one on a built VM\n', { kind: STRATUS_CHRIS_STATUS_MODEL_KIND, data: { chris: [], found } });
   const lines: string[] = [];
   const rows: ChrisStatusRow[] = [];
   for (const record of records) {
@@ -171,6 +211,7 @@ async function chrisStatus_run(context: ChrisCommandContext, names: ReadonlyArra
     lines.push(...entry.lines);
     rows.push(entry.row);
   }
+  for (const one of onClusters) { lines.push(...one.lines); rows.push(one.row); }
   return envelope_ok(`${[...lines, ...foundLines].join('\n')}\n`, { kind: STRATUS_CHRIS_STATUS_MODEL_KIND, data: { chris: rows, found } });
 }
 
@@ -329,6 +370,20 @@ interface ResolvedPassword {
 }
 
 /**
+ * The accounts CUBE holds, read before a question: over HTTPS on a VM, in
+ * CUBE's container on a cluster.
+ *
+ * @param context - The session.
+ * @param target - The ChRIS.
+ * @returns What it holds, or null when this session reads none.
+ */
+async function accountsHeld_read(context: ChrisCommandContext, target: UserTarget): Promise<AccountsHeld | null> {
+  if (target.kind === 'cluster') return await cubeAccounts_read(target.runner);
+  const chris = context.vms.record_read(target.name)?.chris;
+  return context.http_get === undefined || chris === undefined ? null : await chrisLive_read(chris, secrets_read(context.vms, target.name), context.http_get);
+}
+
+/**
  * Validates the options and session tier for `chris user add`.
  *
  * @param context - The session.
@@ -340,18 +395,17 @@ function userAddOptions_read(
   context: ChrisCommandContext,
   username: string,
   options: ReadonlyMap<string, string>,
-): { /** The account email. */ email: string; /** Additional groups. */ groups: string[]; /** Target ChRIS. */ target: ChrisTarget } | { /** The refusal envelope. */ envelope: CommandEnvelope } {
+): { /** The account email. */ email: string; /** Additional groups. */ groups: string[]; /** Target ChRIS. */ target: UserTarget } | { /** The refusal envelope. */ envelope: CommandEnvelope } {
   if (!USER_NAME.test(username)) return { envelope: envelope_error('', undefined, `chris user add: ${username}: a user name is 4 to 32 letters, digits or . @ + - _, not beginning with - or @\n`) };
   const email: string | undefined = options.get('--email');
   if (email === undefined) return { envelope: envelope_error('', undefined, `chris user add: ${username}: --email <address> is needed (CUBE makes no account without one)\n`) };
   if (!EMAIL.test(email)) return { envelope: envelope_error('', undefined, `chris user add: --email ${email}: not an email address\n`) };
   const groups = groups_read(options.get('--groups'));
   if ('error' in groups) return { envelope: envelope_error('', undefined, `chris user add: ${groups.error}\n`) };
-  const target = chrisTarget_pick(context, options.get('--on'));
-  if ('error' in target) return { envelope: envelope_error('', undefined, `chris user add: ${target.error}\n`) };
+  const target = userTarget_resolve(context, 'chris user add', options.get('--on'));
+  if ('envelope' in target) return target;
   const refused: CommandEnvelope | null = tierRefusal_get('chris user add');
   if (refused !== null) return { envelope: refused };
-  if (context.builder === null) return { envelope: envelope_error('', undefined, 'chris user add: this cloud builds nothing yet\n') };
   return { email, groups: groups.groups, target };
 }
 
@@ -385,7 +439,7 @@ export function deployDeps_make(context: Pick<ChrisCommandContext, 'vms' | 'nets
  * @returns Null when the account can be made, or the envelope to answer.
  */
 function userAddLive_check(
-  live: ChrisLive | null,
+  live: AccountsHeld | null,
   vm: string,
   username: string,
   email: string,
@@ -423,8 +477,8 @@ function userAddQuestion_compose(
   username: string,
   email: string,
   groups: ReadonlyArray<string>,
-  target: ChrisTarget,
-  live: ChrisLive | null,
+  target: UserTarget,
+  live: AccountsHeld | null,
   file: string | undefined,
 ): { /** The confirmation question. */ question: string; /** The group-join clause. */ joins: string } {
   const counted: string = live?.accounts === null || live === null
@@ -432,7 +486,7 @@ function userAddQuestion_compose(
     : `${live.accounts.length} account${live.accounts.length === 1 ? '' : 's'} there now, read ${live.at.slice(11, 16)} UTC`;
   const joins: string = groups.length === 0 ? '' : `, in ${['all_users', ...groups].join(', ')}`;
   const passwordFrom: string = file !== undefined ? `read from ${file}` : 'asked next (hidden)';
-  const question: string = `chris user add ${username}: makes the account ${username} (${email}${joins}) on the ChRIS at ${target.url}, on ${target.vm} (${counted}); its password ${passwordFrom}. A NO makes nothing. Continue? [y/N]`;
+  const question: string = `chris user add ${username}: makes the account ${username} (${email}${joins}) on the ChRIS at ${target.url}, on ${target.where} (${counted}); its password ${passwordFrom}. A NO makes nothing. Continue? [y/N]`;
   return { question, joins };
 }
 
@@ -448,7 +502,7 @@ function userAddQuestion_compose(
  * @returns The envelope.
  */
 function userAddAnswer_envelope(
-  target: ChrisTarget,
+  target: UserTarget,
   username: string,
   email: string,
   joins: string,
@@ -457,13 +511,13 @@ function userAddAnswer_envelope(
 ): CommandEnvelope {
   if (answer?.kind === 'exists') {
     return answer.email === email
-      ? envelope_ok(`${target.vm}: ${username} already exists (${email}); left unchanged\n`)
-      : envelope_error('', undefined, `chris user add: ${target.vm}: ${username} already exists, with ${answer.email}; left unchanged\n`);
+      ? envelope_ok(`${target.where}: ${username} already exists (${email}); left unchanged\n`)
+      : envelope_error('', undefined, `chris user add: ${target.where}: ${username} already exists, with ${answer.email}; left unchanged\n`);
   }
-  if (answer?.kind === 'emailTaken') return envelope_error('', undefined, `chris user add: ${target.vm}: ${email} already belongs to ${answer.username}\n`);
-  if (answer?.kind === 'noGroup') return envelope_error('', undefined, `chris user add: ${target.vm}: CUBE has no group ${answer.groups.join(', ')}; nothing made\n`);
+  if (answer?.kind === 'emailTaken') return envelope_error('', undefined, `chris user add: ${target.where}: ${email} already belongs to ${answer.username}\n`);
+  if (answer?.kind === 'noGroup') return envelope_error('', undefined, `chris user add: ${target.where}: CUBE has no group ${answer.groups.join(', ')}; nothing made\n`);
   const shown: string = password.generated ? `${chalk.yellow(`generated password for ${username} (shown only this once): ${password.password}`)}\n` : '';
-  return envelope_ok(`${shown}${target.vm}: ${username} added at ${target.url} (${email}${joins})\n`);
+  return envelope_ok(`${shown}${target.where}: ${username} added at ${target.url} (${email}${joins})\n`);
 }
 
 /**
@@ -479,9 +533,8 @@ async function chrisUserAdd_run(context: ChrisCommandContext, username: string, 
   if ('envelope' in parsed) return parsed.envelope;
   const { email, groups, target } = parsed;
   // What CUBE holds, read before the question (AEGIS a-change-is-a-loop, clauses 1 and 4): an account already there is left as it is, unasked.
-  const record: VmRecord | null = context.vms.record_read(target.vm);
-  const live: ChrisLive | null = context.http_get === undefined || record?.chris === undefined ? null : await chrisLive_read(record.chris, secrets_read(context.vms, target.vm), context.http_get);
-  const liveCheck: CommandEnvelope | null = userAddLive_check(live, target.vm, username, email, groups);
+  const live: AccountsHeld | null = await accountsHeld_read(context, target);
+  const liveCheck: CommandEnvelope | null = userAddLive_check(live, target.where, username, email, groups);
   if (liveCheck !== null) return liveCheck;
   const file: string | undefined = options.get('--password-file');
   // A file's password is read before the question, so a bad file refuses without asking.
@@ -489,13 +542,12 @@ async function chrisUserAdd_run(context: ChrisCommandContext, username: string, 
   if (filed !== null && 'error' in filed) return envelope_error('', undefined, `chris user add: ${filed.error}\n`);
   const { question, joins } = userAddQuestion_compose(username, email, groups, target, live, file);
   if (!await repl_confirm(question)) {
-    return envelope_ok(`${chalk.gray(`stopped before ${username} was made; nothing changed on ${target.vm} (chris user add ${username} asks again)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: `chris user add ${username}`, kept: 'nothing made' } });
+    return envelope_ok(`${chalk.gray(`stopped before ${username} was made; nothing changed on ${target.where} (chris user add ${username} asks again)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: `chris user add ${username}`, kept: 'nothing made' } });
   }
   const password = filed ?? await userPassword_get(username, undefined);
   if ('error' in password) return envelope_error('', undefined, `chris user add: ${password.error}\n`);
-  const deps: DeployDeps = deployDeps_make(context, context.builder as CloudBuilder);
   const result: UserAddResult = {};
-  const ran = await job_runFollowed(USER_JOBS.add(target.vm), `add ${username} to the ChRIS on ${target.vm}`, chrisUserAddRun_make(target.vm, { username, email, password: password.password, ...(groups.length > 0 ? { groups } : {}) }, deps, result));
+  const ran = await job_runFollowed(USER_JOBS.add(target.name), `add ${username} to the ChRIS on ${target.where}`, chrisUserAddRun_make(target.where, { username, email, password: password.password, ...(groups.length > 0 ? { groups } : {}) }, target.runner, result));
   if ('error' in ran) return envelope_error('', undefined, `chris user add: ${ran.error}\n`);
   return userAddAnswer_envelope(target, username, email, joins, password, result.answer);
 }
@@ -527,7 +579,7 @@ function userModOptions_read(
   context: ChrisCommandContext,
   username: string,
   options: ReadonlyMap<string, string>,
-): { /** New email. */ email: string | undefined; /** Raw groups flag. */ named: string | undefined; /** Parsed groups. */ groups: string[]; /** Target ChRIS. */ target: ChrisTarget; /** VM record. */ record: VmRecord | null } | { /** Refusal envelope. */ envelope: CommandEnvelope } {
+): { /** New email. */ email: string | undefined; /** Raw groups flag. */ named: string | undefined; /** Parsed groups. */ groups: string[]; /** Target ChRIS. */ target: UserTarget } | { /** Refusal envelope. */ envelope: CommandEnvelope } {
   if (options.has('--password-file')) return { envelope: envelope_error('', undefined, 'chris user mod: --password-file: unknown option (--email, --groups, --on): chris passwd changes a password\n') };
   if (!USER_NAME.test(username)) return { envelope: envelope_error('', undefined, `chris user mod: ${username}: a user name is 4 to 32 letters, digits or . @ + - _, not beginning with - or @\n`) };
   const email: string | undefined = options.get('--email');
@@ -536,14 +588,11 @@ function userModOptions_read(
   const groups = groups_read(named);
   if ('error' in groups) return { envelope: envelope_error('', undefined, `chris user mod: ${groups.error}\n`) };
   if (email === undefined && named === undefined) return { envelope: envelope_error('', undefined, `chris user mod: ${username}: nothing to change: --email or --groups\n`) };
-  const target = chrisTarget_pick(context, options.get('--on'));
-  if ('error' in target) return { envelope: envelope_error('', undefined, `chris user mod: ${target.error}\n`) };
-  const record: VmRecord | null = context.vms.record_read(target.vm);
-  if (record !== null && vmKeyless_is(context.vms, record)) return { envelope: envelope_error('', undefined, `chris user mod: ${target.vm}: ${VM_KEYLESS}\n`) };
+  const target = userTarget_resolve(context, 'chris user mod', options.get('--on'));
+  if ('envelope' in target) return target;
   const refused: CommandEnvelope | null = tierRefusal_get('chris user mod');
   if (refused !== null) return { envelope: refused };
-  if (context.builder === null) return { envelope: envelope_error('', undefined, 'chris user mod: this cloud builds nothing yet\n') };
-  return { email, named, groups: groups.groups, target, record };
+  return { email, named, groups: groups.groups, target };
 }
 
 /**
@@ -557,12 +606,12 @@ function userModOptions_read(
  * @returns The account held in CUBE, or the refusal envelope.
  */
 function userModLive_check(
-  live: ChrisLive | null,
+  live: AccountsHeld | null,
   vm: string,
   username: string,
   email: string | undefined,
   groups: ReadonlyArray<string>,
-): { /** Account held in CUBE. */ held: NonNullable<ChrisLive['accounts']>[number] | null } | { /** Refusal envelope. */ envelope: CommandEnvelope } {
+): { /** Account held in CUBE. */ held: NonNullable<AccountsHeld['accounts']>[number] | null } | { /** Refusal envelope. */ envelope: CommandEnvelope } {
   if (live === null) return { held: null };
   const accounts = live.accounts ?? [];
   const held = accounts.find((one): boolean => one.username === username) ?? null;
@@ -585,7 +634,7 @@ function userModLive_check(
  * @returns The change clauses.
  */
 function userModDiff_words(
-  held: NonNullable<ChrisLive['accounts']>[number] | null,
+  held: NonNullable<AccountsHeld['accounts']>[number] | null,
   email: string | undefined,
   named: string | undefined,
   groups: ReadonlyArray<string>,
@@ -613,16 +662,16 @@ function userModDiff_words(
  * @returns The envelope.
  */
 function userModAnswer_envelope(
-  target: ChrisTarget,
+  target: UserTarget,
   username: string,
   email: string | undefined,
   said: ReadonlyArray<string>,
   answer: UserAnswer | undefined,
 ): CommandEnvelope {
-  if (answer?.kind === 'absent') return envelope_error('', undefined, `chris user mod: ${target.vm}: no account ${username}\n`);
-  if (answer?.kind === 'emailTaken') return envelope_error('', undefined, `chris user mod: ${target.vm}: ${email ?? ''} already belongs to ${answer.username}\n`);
-  if (answer?.kind === 'noGroup') return envelope_error('', undefined, `chris user mod: ${target.vm}: CUBE has no group ${answer.groups.join(', ')}; nothing changed\n`);
-  return envelope_ok(`${target.vm}: ${username} changed at ${target.url}: ${said.join('; ')}\n`);
+  if (answer?.kind === 'absent') return envelope_error('', undefined, `chris user mod: ${target.where}: no account ${username}\n`);
+  if (answer?.kind === 'emailTaken') return envelope_error('', undefined, `chris user mod: ${target.where}: ${email ?? ''} already belongs to ${answer.username}\n`);
+  if (answer?.kind === 'noGroup') return envelope_error('', undefined, `chris user mod: ${target.where}: CUBE has no group ${answer.groups.join(', ')}; nothing changed\n`);
+  return envelope_ok(`${target.where}: ${username} changed at ${target.url}: ${said.join('; ')}\n`);
 }
 
 /**
@@ -640,22 +689,21 @@ function userModAnswer_envelope(
 async function chrisUserMod_run(context: ChrisCommandContext, username: string, options: ReadonlyMap<string, string>): Promise<CommandEnvelope> {
   const parsed = userModOptions_read(context, username, options);
   if ('envelope' in parsed) return parsed.envelope;
-  const { email, named, groups, target, record } = parsed;
+  const { email, named, groups, target } = parsed;
   // What CUBE holds, read before the question (AEGIS a-change-is-a-loop, clauses 1 and 4).
-  const live: ChrisLive | null = context.http_get === undefined || record?.chris === undefined ? null : await chrisLive_read(record.chris, secrets_read(context.vms, target.vm), context.http_get);
-  const checked = userModLive_check(live, target.vm, username, email, groups);
+  const live: AccountsHeld | null = await accountsHeld_read(context, target);
+  const checked = userModLive_check(live, target.where, username, email, groups);
   if ('envelope' in checked) return checked.envelope;
   // The change in words, against what CUBE holds when it was read.
   const said: string[] = userModDiff_words(checked.held, email, named, groups);
-  if (said.length === 0) return envelope_ok(`${target.vm}: ${username} already has those settings (read ${live?.at.slice(11, 16) ?? '?'} UTC); nothing changed\n`);
-  const question: string = `chris user mod ${username}: on the ChRIS at ${target.url}, on ${target.vm}: ${said.join('; ')}. A NO changes nothing. Continue? [y/N]`;
+  if (said.length === 0) return envelope_ok(`${target.where}: ${username} already has those settings (read ${live?.at.slice(11, 16) ?? '?'} UTC); nothing changed\n`);
+  const question: string = `chris user mod ${username}: on the ChRIS at ${target.url}, on ${target.where}: ${said.join('; ')}. A NO changes nothing. Continue? [y/N]`;
   if (!await repl_confirm(question)) {
-    return envelope_ok(`${chalk.gray(`stopped before ${username} was changed; nothing changed on ${target.vm}`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: `chris user mod ${username}`, kept: 'nothing changed' } });
+    return envelope_ok(`${chalk.gray(`stopped before ${username} was changed; nothing changed on ${target.where}`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: `chris user mod ${username}`, kept: 'nothing changed' } });
   }
-  const deps: DeployDeps = deployDeps_make(context, context.builder as CloudBuilder);
   const result: UserAddResult = {};
   const ask: UserModAsk = { username, ...(email !== undefined ? { email } : {}), ...(named !== undefined ? { groups } : {}) };
-  const ran = await job_runFollowed(USER_JOBS.mod(target.vm), `change ${username} on the ChRIS on ${target.vm}`, chrisUserModRun_make(target.vm, ask, deps, result));
+  const ran = await job_runFollowed(USER_JOBS.mod(target.name), `change ${username} on the ChRIS on ${target.where}`, chrisUserModRun_make(target.where, ask, target.runner, result));
   if ('error' in ran) return envelope_error('', undefined, `chris user mod: ${ran.error}\n`);
   return userModAnswer_envelope(target, username, email, said, result.answer);
 }
@@ -760,17 +808,15 @@ function passwdTarget_prepare(
   context: ChrisCommandContext,
   username: string,
   options: ReadonlyMap<string, string>,
-): { /** Target ChRIS. */ target: ChrisTarget; /** Whether admin. */ admin: boolean } | { /** Refusal envelope. */ envelope: CommandEnvelope } {
+): { /** Target ChRIS. */ target: UserTarget; /** Whether admin. */ admin: boolean } | { /** Refusal envelope. */ envelope: CommandEnvelope } {
   if (!USER_NAME.test(username)) return { envelope: envelope_error('', undefined, `chris passwd: ${username}: a user name is 4 to 32 letters, digits or . @ + - _, not beginning with - or @\n`) };
-  const target = chrisTarget_pick(context, options.get('--on'));
-  if ('error' in target) return { envelope: envelope_error('', undefined, `chris passwd: ${target.error}\n`) };
-  const record: VmRecord | null = context.vms.record_read(target.vm);
-  if (record !== null && vmKeyless_is(context.vms, record)) return { envelope: envelope_error('', undefined, `chris passwd: ${target.vm}: ${VM_KEYLESS}\n`) };
+  const target = userTarget_resolve(context, 'chris passwd', options.get('--on'));
+  if ('envelope' in target) return target;
   const admin: boolean = username === CHRIS_ADMIN;
-  if (admin && secrets_read(context.vms, target.vm) === null) return { envelope: envelope_error('', undefined, `chris passwd: ${target.vm}: this host has no ChRIS secrets for it (run chris deploy ${target.vm})\n`) };
+  if (admin && target.kind === 'cluster') return { envelope: envelope_error('', undefined, `chris passwd: ${target.where}: the admin's password there is the chart's, and stratus does not change it yet; name another account\n`) };
+  if (admin && secrets_read(context.vms, target.name) === null) return { envelope: envelope_error('', undefined, `chris passwd: ${target.where}: this host has no ChRIS secrets for it (run chris deploy ${target.where})\n`) };
   const refused: CommandEnvelope | null = tierRefusal_get('chris passwd');
   if (refused !== null) return { envelope: refused };
-  if (context.builder === null) return { envelope: envelope_error('', undefined, 'chris passwd: this cloud builds nothing yet\n') };
   return { target, admin };
 }
 
@@ -802,21 +848,22 @@ async function chrisPasswd_run(context: ChrisCommandContext, user: string | unde
   const prepared = passwdTarget_prepare(context, username, options);
   if ('envelope' in prepared) return prepared.envelope;
   const { target, admin } = prepared;
-  if (admin && !await repl_confirm(`chris passwd: ${CHRIS_ADMIN} on ${target.vm}: CUBE at ${target.url} restarts to use the new password and is down for about a minute. Continue? [y/N]`, { purpose: STRATUS_PROMPT_PURPOSES.chrisPasswordRestart, subject: { vm: target.vm, account: username } })) {
-    return envelope_ok(`${target.vm}: ${CHRIS_ADMIN}'s password not changed\n`);
+  if (admin && !await repl_confirm(`chris passwd: ${CHRIS_ADMIN} on ${target.where}: CUBE at ${target.url} restarts to use the new password and is down for about a minute. Continue? [y/N]`, { purpose: STRATUS_PROMPT_PURPOSES.chrisPasswordRestart, subject: { vm: target.name, account: username } })) {
+    return envelope_ok(`${target.where}: ${CHRIS_ADMIN}'s password not changed\n`);
   }
-  const password = await newPassword_get(username, options.get('--password-file'), target.vm);
+  const password = await newPassword_get(username, options.get('--password-file'), target.name);
   if ('error' in password) return envelope_error('', undefined, `chris passwd: ${password.error}\n`);
-  const deps: DeployDeps = deployDeps_make(context, context.builder as CloudBuilder);
   const result: PasswdResult = {};
   const shown: string = password.generated ? `${chalk.yellow(`generated new password for ${username} (shown only this once): ${password.password}`)}\n` : '';
-  const ran = await job_runFollowed(PASSWD_JOBS.passwd(target.vm), `change ${username}'s password on the ChRIS on ${target.vm}`, chrisPasswdRun_make(target.vm, { username, password: password.password }, deps, result));
+  const ask: PasswdAsk = { username, password: password.password };
+  const passwd_run: JobRun = admin ? chrisPasswdRun_make(target.name, ask, deployDeps_make(context, context.builder as CloudBuilder), result) : chrisUserPasswdRun_make(target.where, ask, target.runner, result);
+  const ran = await job_runFollowed(PASSWD_JOBS.passwd(target.name), `change ${username}'s password on the ChRIS on ${target.where}`, passwd_run);
   if ('error' in ran) {
-    const again: string = admin ? ` (this host already saved the new password: run chris passwd${options.has('--on') ? ` --on ${target.vm}` : ''} again with the same password to finish)` : '';
+    const again: string = admin ? ` (this host already saved the new password: run chris passwd${options.has('--on') ? ` --on ${target.where}` : ''} again with the same password to finish)` : '';
     return envelope_error('', undefined, `${shown}chris passwd: ${ran.error}${again}\n`);
   }
-  if (result.answer?.kind === 'absent') return envelope_error('', undefined, `chris passwd: ${target.vm}: no account ${username} (chris user add ${username} --email <address>)\n`);
-  return envelope_ok(`${shown}${target.vm}: ${username}'s password changed at ${target.url}${passwdWhere_words(target.vm, admin, result.kept)}\n`);
+  if (result.answer?.kind === 'absent') return envelope_error('', undefined, `chris passwd: ${target.where}: no account ${username} (chris user add ${username} --email <address>)\n`);
+  return envelope_ok(`${shown}${target.where}: ${username}'s password changed at ${target.url}${passwdWhere_words(target.where, admin, result.kept)}\n`);
 }
 
 /**
@@ -1123,7 +1170,7 @@ const DEPLOY_FLAGS: Readonly<Record<string, string>> = {
 };
 
 /** The ChRIS a line acts on: the one this stratus deployed, or the VM named. */
-const ON_OPTION = { long: 'on', summary: 'The VM running the ChRIS; with none, the only one deployed', value: { name: 'vm', kind: 'vm' } } as const;
+const ON_OPTION = { long: 'on', summary: 'The VM running the ChRIS, or for one on a cluster, its name or its cluster\'s; with none, the only one deployed', value: { name: 'vm', kind: 'vm' } } as const;
 
 /** A password read from a file on this host, given on stdin, never kept. */
 const PASSWORD_FILE_OPTION = { long: 'password-file', summary: 'Read the password from this file on this host; without it, you are asked', value: { name: 'file', kind: 'hostPath' } } as const;
@@ -1162,7 +1209,7 @@ const CHRIS_GRAMMAR = {
         email: { long: 'email', summary: 'Its email address (add needs one)', value: { name: 'address', kind: 'word' } },
         groups: { long: 'groups', summary: 'Its groups, comma-separated', value: { name: 'group,…', kind: 'word' } },
         passwordFile: { ...PASSWORD_FILE_OPTION, summary: 'With add, read the password from this file on this host; without it, you are asked' },
-        on: { ...ON_OPTION, summary: 'The VM running the ChRIS (with rm, or for a ChRIS on a cluster, its name or its cluster\'s); with none, the only one deployed' },
+        on: ON_OPTION,
         force: { long: 'force', summary: 'With rm, delete without asking; every refusal still holds' },
       },
     },
@@ -1179,7 +1226,7 @@ const CHRIS_GRAMMAR = {
       ],
       options: {
         ref: { long: 'ref', summary: 'Pin the index at a branch, a tag or a commit', value: { name: 'ref', kind: 'word' } },
-        on: ON_OPTION,
+        on: { ...ON_OPTION, summary: 'The VM running the ChRIS; with none, the only one deployed' },
         plan: { long: 'plan', summary: 'Read the plan and stop' },
       },
     },

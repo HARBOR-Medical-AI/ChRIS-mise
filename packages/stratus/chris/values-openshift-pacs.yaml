@@ -1,0 +1,57 @@
+# What the `complete` profile adds to values-openshift.yaml: the PACS side,
+# Orthanc, PFDCM and oxidicom (docs/stratus.adoc, D16), on fnndsc/chris 1.3.0.
+#
+# Set by the deploy at install time: the storage sizes.
+#
+# Nothing here has a Route. The deploy puts a network policy on each of the
+# three (src/kube/pacs.ts), since DICOM and PFDCM's API ask for no login and
+# plugins run in the same namespace.
+
+pfdcm:
+  enabled: true
+
+orthanc:
+  enabled: true
+  config:
+    Name: ChRIS Orthanc
+    DicomAet: ORTHANC
+    # Orthanc sends a study to ChRIS at oxidicom: AE title, Service, port.
+    DicomModalities:
+      ChRIS: [ChRIS, chris-oxidicom, 11111]
+    AuthenticationEnabled: true
+    RegisteredUsers:
+      # Orthanc reads the variable as it starts; the config map holds its name alone.
+      chris: "${ORTHANC_PASSWORD}"
+  extraEnv:
+    - name: ORTHANC_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: chris-orthanc-auth
+          key: password
+  # A block volume each. They outlast the release, and a profile without Orthanc.
+  persistence:
+    index:
+      enabled: true
+      accessModes: [ReadWriteOnce]
+      annotations:
+        helm.sh/resource-policy: keep
+    storage:
+      enabled: true
+      accessModes: [ReadWriteOnce]
+      annotations:
+        helm.sh/resource-policy: keep
+  # Every page asks for a login, so the port is what is probed.
+  livenessProbe:
+    httpGet: null
+    tcpSocket:
+      port: http
+  readinessProbe:
+    httpGet: null
+    tcpSocket:
+      port: http
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 2Gi

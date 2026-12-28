@@ -752,18 +752,6 @@ describe('the VM controller', () => {
     }
   });
 
-  it('the VM LOG is shut to its newest line until its strip is pressed', async () => {
-    const { screen } = screen_make();
-    await screen.vm_open('store');
-    await settle(12);
-    const stage = screen.root.querySelector('.takeover-stage') as HTMLElement;
-    expect(stage.dataset['vmLog']).toBe('shut');
-    (screen.root.querySelector('.vm-log-strip') as HTMLElement).click();
-    expect(stage.dataset['vmLog']).toBe('open');
-    screen.dispose();
-    screen.root.remove();
-  });
-
   it('services read off a line, and what they change against what runs', () => {
     const key: string = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOnlyForTests op@pangea';
     expect(vmServices_read('vm new store --open 443,80', null)).toEqual({ open: [80, 443], ssh: null });

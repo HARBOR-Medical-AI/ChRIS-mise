@@ -10,7 +10,8 @@
  * @module
  */
 
-import { CHRIS_PROFILE_OFFERS, type ChrisProfileFloor } from '@fnndsc/menu';
+import { CHRIS_PROFILE_OFFERS, type ChrisProfileFloor, type ChrisProfileOffer } from '@fnndsc/menu';
+
 import type { BerthLimits } from '../vm/state.js';
 
 /** The images a profile runs, pinned. */
@@ -68,6 +69,22 @@ function profiles_build(): Record<string, ChrisProfile> {
 
 /** The profiles, by name. */
 export const CHRIS_PROFILES: Readonly<Record<string, ChrisProfile>> = profiles_build();
+
+/** The profiles a cluster's deploy takes, by name: the menu's offers for a cluster. */
+export const CLUSTER_PROFILES: ReadonlyArray<string> = CHRIS_PROFILE_OFFERS.filter((offer: ChrisProfileOffer): boolean => offer.onCluster).map((offer: ChrisProfileOffer): string => offer.name);
+
+/**
+ * Whether a profile puts up the PACS side: Orthanc, PFDCM and oxidicom.
+ *
+ * @param profile - The profile's name.
+ * @returns True when it does.
+ *
+ * @example
+ * profilePacs_is('complete'); // true
+ */
+export function profilePacs_is(profile: string): boolean {
+  return profile === 'complete';
+}
 
 /**
  * Why a target is below a profile's floor, a line each.

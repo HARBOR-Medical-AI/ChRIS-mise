@@ -13,11 +13,11 @@
  * Key components:
  * - CUBE_PYTHON_PROGRAM, CUBE_PYTHON_LINE: the shared Django runner, on a VM and in a cluster's pod.
  * - userAddProgram_render, userModProgram_render, userPasswdProgram_render, userAnswer_parse: the programs and their answers.
- * - chrisUserAddRun_make, chrisUserModRun_make, USER_JOBS: the jobs, and their ids (`chris user rm`'s among them).
+ * - chrisUserAddRun_make, chrisUserModRun_make, chrisUserPasswdRun_make, USER_JOBS: the jobs, and their ids (`chris user rm`'s among them).
  *
  * Typical usage:
  * ```ts
- * const answer: RemoteAnswer = await remote.run(CUBE_PYTHON_LINE, userAddProgram_render(ask));
+ * const answer: HostResult = await program_run(userAddProgram_render(ask));
  * ```
  *
  * Dependencies: a VM's remote (`vm/remote.ts`) and the deploy's stores.
@@ -28,10 +28,10 @@ import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 import { z } from 'zod';
 
 import { CHRIS_DIR } from './compose.js';
-import type { DeployDeps } from './deploy.js';
+import type { CubeProgramRun, CubeRunnerMaker } from './userRm.js';
 import type { BuildCall } from '../cloud/builder.js';
+import type { HostResult } from '../kube/chris.js';
 import { json_read } from '../read.js';
-import { vmRemote_open, type RemoteAnswer, type VmRemote } from '../vm/remote.js';
 
 
 
@@ -235,45 +235,79 @@ export interface UserAddResult {
 }
 
 /**
- * The job that makes an account on a VM's ChRIS.
+ * What a job hands the runner that reaches CUBE's container: its log and its stop.
  *
- * @param vm - The VM.
+ * @param context - The job.
+ * @returns The call.
+ */
+function jobCall_make(context: JobContext): BuildCall {
+  return { log: (line: string): void => { context.log_write(line); }, signal: context.signal };
+}
+
+/**
+ * The job that makes an account in CUBE's container.
+ *
+ * @param where - Where the ChRIS stands, in words for the log.
  * @param ask - The account.
- * @param deps - What it runs over (the deploy's).
+ * @param runner - How CUBE's container is reached.
  * @param result - Given CUBE's answer.
  * @returns The job's work.
  */
-export function chrisUserAddRun_make(vm: string, ask: UserAsk, deps: DeployDeps, result: UserAddResult): JobRun {
+export function chrisUserAddRun_make(where: string, ask: UserAsk, runner: CubeRunnerMaker, result: UserAddResult): JobRun {
   return async (context: JobContext): Promise<void> => {
-    const call: BuildCall = { log: (line: string): void => context.log_write(line), signal: context.signal };
-    const remote: VmRemote = await (deps.remote_open ?? ((name: string, inner: BuildCall): Promise<VmRemote> => vmRemote_open(name, { store: deps.store, nets: deps.nets, builder: deps.builder }, inner)))(vm, call);
-    context.log_write(`asking CUBE on ${vm} to create ${ask.username}`);
-    const answer: RemoteAnswer = await remote.run(CUBE_PYTHON_LINE, userAddProgram_render(ask));
+    const program_run: CubeProgramRun = await runner(jobCall_make(context));
+    context.log_write(`asking CUBE on ${where} to create ${ask.username}`);
+    const answer: HostResult = await program_run(userAddProgram_render(ask));
     const parsed: UserAnswer | null = userAnswer_parse(answer.stdout);
-    if (answer.code !== 0 || parsed === null) throw new Error(`CUBE on ${vm} did not create ${ask.username}: exit ${answer.code}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' / ')}`);
+    if (answer.code !== 0 || parsed === null) throw new Error(`CUBE on ${where} did not create ${ask.username}: exit ${answer.code}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' / ')}`);
     result.answer = parsed;
     context.log_write(parsed.kind === 'added' ? `${ask.username} created` : `${ask.username} not created (${parsed.kind === 'exists' ? 'it already exists' : parsed.kind === 'emailTaken' ? `the email belongs to ${parsed.username}` : parsed.kind === 'noGroup' ? `CUBE has no group ${parsed.groups.join(', ')}` : parsed.kind})`);
   };
 }
 
 /**
- * The job that changes an account's email or groups on a VM's ChRIS.
+ * The job that changes an account's email or groups in CUBE's container.
  *
- * @param vm - The VM.
+ * @param where - Where the ChRIS stands, in words for the log.
  * @param ask - The account and its change.
- * @param deps - What it runs over (the deploy's).
+ * @param runner - How CUBE's container is reached.
  * @param result - Given CUBE's answer.
  * @returns The job's work.
  */
-export function chrisUserModRun_make(vm: string, ask: UserModAsk, deps: DeployDeps, result: UserAddResult): JobRun {
+export function chrisUserModRun_make(where: string, ask: UserModAsk, runner: CubeRunnerMaker, result: UserAddResult): JobRun {
   return async (context: JobContext): Promise<void> => {
-    const call: BuildCall = { log: (line: string): void => context.log_write(line), signal: context.signal };
-    const remote: VmRemote = await (deps.remote_open ?? ((name: string, inner: BuildCall): Promise<VmRemote> => vmRemote_open(name, { store: deps.store, nets: deps.nets, builder: deps.builder }, inner)))(vm, call);
-    context.log_write(`asking CUBE on ${vm} to change ${ask.username}`);
-    const answer: RemoteAnswer = await remote.run(CUBE_PYTHON_LINE, userModProgram_render(ask));
+    const program_run: CubeProgramRun = await runner(jobCall_make(context));
+    context.log_write(`asking CUBE on ${where} to change ${ask.username}`);
+    const answer: HostResult = await program_run(userModProgram_render(ask));
     const parsed: UserAnswer | null = userAnswer_parse(answer.stdout);
-    if (answer.code !== 0 || parsed === null) throw new Error(`CUBE on ${vm} did not change ${ask.username}: exit ${answer.code}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' / ')}`);
+    if (answer.code !== 0 || parsed === null) throw new Error(`CUBE on ${where} did not change ${ask.username}: exit ${answer.code}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' / ')}`);
     result.answer = parsed;
     context.log_write(parsed.kind === 'changed' ? `${ask.username} changed` : `${ask.username} not changed (${parsed.kind === 'absent' ? 'no such account' : parsed.kind === 'emailTaken' ? `the email belongs to ${parsed.username}` : parsed.kind === 'noGroup' ? `CUBE has no group ${parsed.groups.join(', ')}` : parsed.kind})`);
+  };
+}
+
+/**
+ * The job that sets an account's password in CUBE's container; it is not saved.
+ *
+ * @param where - Where the ChRIS stands, in words for the log.
+ * @param ask - The account and its new password.
+ * @param ask.username - The account.
+ * @param ask.password - Its new password.
+ * @param runner - How CUBE's container is reached.
+ * @param result - Given CUBE's answer.
+ * @returns The job's work.
+ *
+ * @example
+ * await job_runFollowed(id, label, chrisUserPasswdRun_make(target.where, { username, password }, target.runner, result));
+ */
+export function chrisUserPasswdRun_make(where: string, ask: { /** The account. */ readonly username: string; /** Its new password. */ readonly password: string }, runner: CubeRunnerMaker, result: UserAddResult): JobRun {
+  return async (context: JobContext): Promise<void> => {
+    const program_run: CubeProgramRun = await runner(jobCall_make(context));
+    context.log_write(`asking CUBE on ${where} to set ${ask.username}'s password`);
+    const answer: HostResult = await program_run(userPasswdProgram_render(ask));
+    const parsed: UserAnswer | null = userAnswer_parse(answer.stdout);
+    if (answer.code !== 0 || parsed === null) throw new Error(`CUBE on ${where} did not set ${ask.username}'s password: exit ${String(answer.code)}: ${(answer.stderr || answer.stdout).trim().split('\n').slice(-3).join(' / ')}`);
+    result.answer = parsed;
+    context.log_write(parsed.kind === 'changed' ? `${ask.username}'s password set` : `${ask.username}: no such account`);
   };
 }

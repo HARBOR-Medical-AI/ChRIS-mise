@@ -1,0 +1,309 @@
+/**
+ * @file CHRIS on the TD controller: the ChRIS on a cluster. Before a first
+ * deploy, its settings (name, profile, CUBE's address, a trusted certificate)
+ * and the line they make, which the NEXT card sends; after one, what was put
+ * up, each phase of its deploy, and where it answers.
+ *
+ * Key components:
+ * - `TdChris`: the settings, the line, and the CHRIS view.
+ * - `chrisLine_build`, `chrisRefusal_derive`: the line and why it is held, pure of DOM.
+ *
+ * Typical usage:
+ * ```ts
+ * body.append(...this.chris.chris_make(cluster));
+ * ```
+ *
+ * Dependencies: `@fnndsc/menu` (the names' grammar, the profiles), the controller's face.
+ *
+ * @module
+ */
+
+import { ACTIVITY_WORDS, CHRIS_PROFILE_OFFERS, EMAIL, HOST_NAME, VM_NAME, word_write, type ChrisProfileOffer, type ClusterSummary, type FoundationChris } from '@fnndsc/menu';
+
+import type { TdFace } from './face.js';
+import { LINES, type StepLook } from './model.js';
+import { chrisLooks_build, chrisOn_get } from './route.js';
+import { stepLook_derive, stepTone_classes } from './sections.js';
+import { aliveRow_make } from '../../lcars/alive.js';
+import { el } from '../takeover/el.js';
+import { pairs_make, section_make } from '../takeover/sections.js';
+
+/**
+ * What a first deploy is told: each empty one leaves its option off the line.
+ *
+ * @example
+ * ```ts
+ * const settings: ChrisSettings = { name: 'blt', profile: 'minimal', cubeHost: '', email: '' };
+ * ```
+ */
+export interface ChrisSettings {
+  /** The ChRIS's own name. */
+  name: string;
+  /** What goes up. */
+  profile: string;
+  /** CUBE's public host; empty for the cluster's own. */
+  cubeHost: string;
+  /** The Let's Encrypt account a trusted certificate is asked with; empty for the router's own certificate. */
+  email: string;
+}
+
+/** The profile a deploy takes when none was chosen: the first the engine deploys. */
+const PROFILE_DEFAULT: string = CHRIS_PROFILE_OFFERS.find((offer: ChrisProfileOffer): boolean => offer.onCluster)?.name ?? 'minimal';
+
+/** One label of a host name, which stands under the cluster's apps domain. */
+const HOST_LABEL: RegExp = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * The line that deploys a ChRIS on a cluster.
+ *
+ * @param cluster - The cluster.
+ * @param settings - What it is told.
+ * @returns The line.
+ *
+ * @example
+ * ```ts
+ * chrisLine_build('blt', { name: 'blt', profile: 'minimal', cubeHost: '', email: '' }); // 'chris deploy blt --on blt --profile minimal'
+ * ```
+ */
+export function chrisLine_build(cluster: string, settings: ChrisSettings): string {
+  const host: string = settings.cubeHost === '' ? '' : ` --cube-host ${word_write(settings.cubeHost)}`;
+  const email: string = settings.email === '' ? '' : ` --acme-email ${word_write(settings.email)}`;
+  return `chris deploy ${word_write(settings.name)} --on ${cluster} --profile ${word_write(settings.profile)}${host}${email}`;
+}
+
+/**
+ * The task a ChRIS's deploy runs as.
+ *
+ * @param name - The ChRIS.
+ * @returns The task's id.
+ *
+ * @example
+ * ```ts
+ * chrisJob_id('blt'); // 'chris-blt-deploy'
+ * ```
+ */
+export function chrisJob_id(name: string): string {
+  return `chris-${name}-deploy`;
+}
+
+/**
+ * Why a first deploy's settings hold it back, as an instruction, or null.
+ *
+ * @param settings - What it is told.
+ * @returns What to correct.
+ *
+ * @example
+ * ```ts
+ * chrisRefusal_derive({ name: 'BLT', profile: 'minimal', cubeHost: '', email: '' }); // 'Change NAME to deploy: …'
+ * ```
+ */
+export function chrisRefusal_derive(settings: ChrisSettings): string | null {
+  if (!VM_NAME.test(settings.name)) return 'Change NAME to deploy: use 1 to 32 lowercase letters, digits or hyphens, beginning with a letter.';
+  if (settings.cubeHost !== '' && !HOST_NAME.test(settings.cubeHost) && !HOST_LABEL.test(settings.cubeHost)) return 'Change CUBE ADDRESS to deploy: use a host name such as chris.example.org, or leave it empty.';
+  if (settings.email !== '' && !EMAIL.test(settings.email)) return 'Change CERTIFICATE EMAIL to deploy: use an email address, or leave it empty.';
+  return null;
+}
+
+/**
+ * The TD controller's CHRIS: the settings of a first deploy, and the ChRIS once there is one.
+ *
+ * @example
+ * ```ts
+ * private readonly chris: TdChris = new TdChris(this.face);
+ * ```
+ */
+export class TdChris {
+  /** What the operator set, by cluster; a cluster not touched takes the defaults. */
+  private readonly settings: Map<string, ChrisSettings> = new Map();
+
+  /**
+   * Makes the owner over its screen.
+   *
+   * @param face - What it reads of the screen and does on it.
+   */
+  constructor(private readonly face: TdFace) {}
+
+  /**
+   * The settings a deploy on a cluster goes with: a ChRIS already there keeps its own name and profile.
+   *
+   * @param cluster - The cluster.
+   * @returns The settings.
+   */
+  private settings_get(cluster: ClusterSummary): ChrisSettings {
+    const chris: FoundationChris | null = chrisOn_get(cluster);
+    // What its record keeps (CUBE's host, the certificate) is not said again: a deploy sent again goes on with it.
+    if (chris !== null) return { name: chris.name, profile: chris.profile ?? PROFILE_DEFAULT, cubeHost: '', email: '' };
+    const kept: ChrisSettings | undefined = this.settings.get(cluster.name);
+    if (kept !== undefined) return kept;
+    const made: ChrisSettings = { name: cluster.name, profile: PROFILE_DEFAULT, cubeHost: '', email: '' };
+    this.settings.set(cluster.name, made);
+    return made;
+  }
+
+  /**
+   * The line that deploys ChRIS on a cluster, or goes on with its deploy, as the settings stand.
+   *
+   * @param cluster - The cluster.
+   * @returns The line.
+   *
+   * @example
+   * ```ts
+   * this.face.chris.line_get(cluster); // 'chris deploy blt --on blt --profile minimal'
+   * ```
+   */
+  public line_get(cluster: ClusterSummary): string {
+    return chrisLine_build(cluster.name, this.settings_get(cluster));
+  }
+
+  /**
+   * Why the settings hold a first deploy back, or null.
+   *
+   * @param cluster - The cluster.
+   * @returns What to correct.
+   *
+   * @example
+   * ```ts
+   * this.face.chris.refusal_get(cluster); // null
+   * ```
+   */
+  public refusal_get(cluster: ClusterSummary): string | null {
+    return chrisOn_get(cluster) === null ? chrisRefusal_derive(this.settings_get(cluster)) : null;
+  }
+
+  /**
+   * CHRIS: its settings or what was put up, its deploy's phases, and its storage.
+   *
+   * @param cluster - The cluster.
+   * @param storage - What the spec gives it, as drawn on OVERVIEW.
+   * @returns The view's sections.
+   *
+   * @example
+   * ```ts
+   * body.append(...this.chris.chris_make(cluster, storage));
+   * ```
+   */
+  public chris_make(cluster: ClusterSummary, storage: HTMLElement): HTMLElement[] {
+    const chris: FoundationChris | null = chrisOn_get(cluster);
+    const what: HTMLElement = chris === null ? this.settingsSection_make(cluster) : this.standing_make(chris);
+    const disks: HTMLElement = section_make('STORAGE · CHRIS', 'tdc-col-glance');
+    disks.append(storage, el('p', 'tdc-prose tdc-bill', 'DATA can grow with a new spec and a plan, but never shrinks. DATABASE and QUEUE are fixed at the first deploy.'));
+    // Once it is up, its deploy's steps are on the map: its users take their place.
+    return [what, chris?.condition === 'SERVING' ? this.face.users.users_make(cluster.name, chris) : this.phases_make(cluster, chris), disks];
+  }
+
+  /**
+   * The settings of a first deploy, each with what it does.
+   *
+   * @param cluster - The cluster.
+   * @returns The section.
+   */
+  private settingsSection_make(cluster: ClusterSummary): HTMLElement {
+    const settings: ChrisSettings = this.settings_get(cluster);
+    const section: HTMLElement = section_make('CHRIS · ITS SETTINGS', 'tdc-col-spec');
+    const own: string = cluster.cluster === null ? 'the cluster\'s own' : `cube.apps.${cluster.cluster}`;
+    section.append(
+      this.field_make('NAME', 'name', settings, cluster.name, 'What this ChRIS is called here. It cannot be changed after the first deploy.'),
+      this.profiles_make(settings),
+      this.field_make('CUBE ADDRESS', 'cubeHost', settings, own, 'Where people reach CUBE. Leave it empty for the cluster\'s own address.'),
+      this.field_make('CERTIFICATE EMAIL', 'email', settings, 'you@example.org', 'Your address for Let\'s Encrypt, which then issues a certificate browsers trust. Leave it empty for the cluster\'s own certificate, which browsers warn about.'),
+    );
+    return section;
+  }
+
+  /**
+   * One setting: its label, its field, and what it does.
+   *
+   * @param label - Its label.
+   * @param key - Which setting.
+   * @param settings - The settings it writes.
+   * @param placeholder - What an empty field stands for.
+   * @param what - What it does.
+   * @returns The row.
+   */
+  private field_make(label: string, key: Exclude<keyof ChrisSettings, 'profile'>, settings: ChrisSettings, placeholder: string, what: string): HTMLElement {
+    const row: HTMLElement = el('div', 'tdc-setting');
+    const input: HTMLInputElement = el('input', 'tdc-name-input');
+    input.id = `tdc-chris-${key}`;
+    input.value = settings[key];
+    input.placeholder = placeholder;
+    input.spellcheck = false;
+    input.autocomplete = 'off';
+    input.addEventListener('input', (): void => { settings[key] = input.value.trim(); this.face.map.next_refresh(); });
+    const name: HTMLElement = el('label', 'tdc-pair-label', label);
+    name.setAttribute('for', input.id);
+    row.append(name, input, el('span', 'tdc-prose tdc-quiet', what));
+    return row;
+  }
+
+  /**
+   * PROFILE: what goes up, a pill each; one the engine does not deploy yet is drawn and is not a choice.
+   *
+   * @param settings - The settings it writes.
+   * @returns The row.
+   */
+  private profiles_make(settings: ChrisSettings): HTMLElement {
+    const row: HTMLElement = el('div', 'tdc-setting');
+    const pills: HTMLElement = el('div', 'tdc-families');
+    for (const offer of CHRIS_PROFILE_OFFERS) {
+      const pill: HTMLButtonElement = el('button', `tdc-family${offer.name === settings.profile ? ' tdc-family-on' : ''}`, offer.onCluster ? offer.name.toUpperCase() : `${offer.name.toUpperCase()} · NOT YET`);
+      pill.type = 'button';
+      pill.disabled = !offer.onCluster;
+      pill.setAttribute('aria-pressed', offer.name === settings.profile ? 'true' : 'false');
+      pill.addEventListener('click', (): void => { this.face.hooks.voice.pill(offer.name); settings.profile = offer.name; this.face.screen_draw(); });
+      pills.append(pill);
+    }
+    row.append(el('span', 'tdc-pair-label', 'PROFILE'), pills, el('span', 'tdc-prose tdc-quiet', CHRIS_PROFILE_OFFERS.find((offer: ChrisProfileOffer): boolean => offer.name === settings.profile)?.summary ?? ''));
+    return row;
+  }
+
+  /**
+   * The ChRIS on the cluster, as its deploy recorded it.
+   *
+   * @param chris - The ChRIS.
+   * @returns The section.
+   */
+  private standing_make(chris: FoundationChris): HTMLElement {
+    const section: HTMLElement = section_make('CHRIS · AS DEPLOYED', 'tdc-col-spec');
+    const deployed: string | null | undefined = chris.phases.find((phase): boolean => phase.name === 'deploy')?.ended;
+    section.append(pairs_make([
+      ['NAME', chris.name], ['PROFILE', (chris.profile ?? 'NOT SAID').toUpperCase()], ['CONDITION', chris.condition],
+      ['ADDRESS', chris.url ?? 'NONE YET'], ['DEPLOYED', deployed == null ? 'NOT YET' : `${deployed.slice(0, 16).replace('T', ' ')} UTC`],
+      ['ADMIN', 'chris · PASSWORD ON THE HOST, NEVER SHOWN HERE'],
+    ]));
+    if (chris.condition === 'SERVING' && chris.url !== null && /^https?:\/\//.test(chris.url)) {
+      const open: HTMLAnchorElement = el('a', 'tdc-pill tdc-pill-plain', 'OPEN CHRIS');
+      open.href = chris.url;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      open.addEventListener('click', (): void => { this.face.hooks.voice.pill('OPEN CHRIS'); });
+      section.append(open);
+    }
+    return section;
+  }
+
+  /**
+   * DEPLOY · ITS STEPS: each phase, where it stands and what it said, with FOLLOW while one runs that is not followed from here.
+   *
+   * @param cluster - The cluster.
+   * @param chris - The ChRIS on it, or null.
+   * @returns The section.
+   */
+  private phases_make(cluster: ClusterSummary, chris: FoundationChris | null): HTMLElement {
+    const section: HTMLElement = section_make('DEPLOY · ITS STEPS', 'tdc-col-steps');
+    const looks: StepLook[] = chrisLooks_build(cluster, this.face.heard_get(cluster));
+    for (const look of looks) {
+      const row: HTMLElement = el('div', `tdc-chris-step ${stepTone_classes('', look).trim()}`);
+      row.append(aliveRow_make(stepLook_derive(look), look.name.toUpperCase(), { className: 'tdc-chris-step-head', key: cluster.name, parts: { name: 'tdc-chris-step-name', line: 'tdc-chris-step-word' } }));
+      const why: string = chris?.phases.find((phase): boolean => phase.name === look.name)?.note ?? look.note;
+      if (why !== '') row.append(el('span', 'tdc-prose', why));
+      section.append(row);
+    }
+    if (chris?.condition === 'DEPLOYING' && !this.face.following_is(cluster.name)) {
+      const commands: HTMLElement = el('div', 'tdc-commands');
+      // loop: td-follow
+      commands.append(el('span', 'tdc-commands-label', `${ACTIVITY_WORDS.running} · IT GOES ON IF YOU LEAVE`), el('span', 'tdc-flex'), this.face.linePill_make('FOLLOW', LINES.wait(chrisJob_id(chris.name)), 'quiet'));
+      section.append(commands);
+    }
+    return section;
+  }
+}

@@ -16,7 +16,7 @@
  *
  * @module
  */
-import type { ClusterSizeModel } from '@fnndsc/menu';
+import type { ChrisStatusRow, ClusterSizeModel } from '@fnndsc/menu';
 
 import type { ControllerView } from './model.js';
 
@@ -39,6 +39,8 @@ export interface ControllerHooks {
   refresh: () => Promise<void>;
   /** Reads `cluster size` quietly; null when it did not answer the model. */
   size_read: (family?: string) => Promise<ClusterSizeModel | null>;
+  /** Reads `chris status` of one ChRIS quietly; null when it did not answer the model. */
+  chris_read: (name: string) => Promise<ChrisStatusRow | null>;
   /** Stops following the running line (the build goes on as its task). */
   stop: () => void;
   /** Gives the screen back. */
@@ -85,6 +87,8 @@ export interface TdParts {
   views: Map<ControllerView, HTMLButtonElement>;
   /** The view's body. */
   body: HTMLElement;
+  /** Under the body and over the log: the card with what comes next. */
+  dock: HTMLElement;
   /** Where the engine's question stands. */
   strip: HTMLElement;
   /** The log. */

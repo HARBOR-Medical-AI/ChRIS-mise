@@ -114,7 +114,7 @@ export interface ScreenLook {
   brand: { name: string; sub: string; mark: boolean };
   banner: string;
   stage: { title: string; note: string };
-  log: { title: string; note: string };
+  log: { title: string; note: string; drawer: boolean };
   labels: { views: string; log: string };
   /** The `aria-label` of the seat under the brand. */
   seatLabel: string;

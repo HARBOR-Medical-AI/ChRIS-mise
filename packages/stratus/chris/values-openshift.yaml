@@ -13,7 +13,7 @@
 #                                     ReadWriteOnce, with the pin below
 #   pfcon.nodeSelector                kubernetes.io/hostname=<the pinned node>
 #   pfcon.jobs.nodeSelector           the same node, for plugin jobs: in
-#                                     fnndsc/chris 1.2.0 pfcon 6.0.7 is one
+#                                     fnndsc/chris 1.3.0 pfcon 7.0.0 is one
 #                                     container that makes the plugin Jobs
 #                                     and each job's copy, upload and delete
 #                                     Jobs itself, under a Role in the

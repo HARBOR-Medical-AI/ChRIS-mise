@@ -21,9 +21,12 @@
 import type { ClusterSummary } from '@fnndsc/menu';
 
 import { TdBuildRun } from './build.js';
+import type { TdChris } from './chris.js';
 import type { ControllerHooks, TdReceipt, TdParts } from './hooks.js';
+import type { TdRouteMap } from './map.js';
 import type { ClusterHeard, ControllerView } from './model.js';
 import { TdTeardown } from './teardown.js';
+import type { TdUsers } from './users.js';
 import type { ReadHold } from '../takeover/tier.js';
 
 /**
@@ -39,6 +42,8 @@ export interface TdFace {
   readonly buildRun: TdBuildRun;
   /** The screen's busy. */
   readonly busy: string | null;
+  /** The screen's TdChris: the settings of a ChRIS on a cluster, and the line they make. */
+  readonly chris: TdChris;
   /** The cluster on the screen, or null on NEW. */
   readonly cluster_get: () => ClusterSummary | null;
   /** The screen's clusters. */
@@ -63,6 +68,8 @@ export interface TdFace {
   readonly linePill_make: (label: string, line: string, tone?: 'plain' | 'bill' | 'destroy' | 'quiet', refusedFor?: string) => HTMLButtonElement;
   /** The screen's line_send. */
   readonly line_send: (line: string) => Promise<void>;
+  /** The screen's TdRouteMap. */
+  readonly map: TdRouteMap;
   /** Writes a note into the domain log. */
   readonly note_add: (text: string) => void;
   /** The names of the clusters drawn. */
@@ -83,6 +90,8 @@ export interface TdFace {
   readonly stepLogLine: string | null;
   /** The screen's TdTeardown. */
   readonly teardown: TdTeardown;
+  /** The screen's TdUsers: the accounts of the ChRIS on a cluster. */
+  readonly users: TdUsers;
   /** The screen's view. */
   view: ControllerView;
   /** The screen's view_show. */

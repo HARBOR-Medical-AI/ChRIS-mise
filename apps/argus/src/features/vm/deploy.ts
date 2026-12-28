@@ -377,7 +377,6 @@ export class ChrisDeploy {
       ask: this.chrisRun.ask === 'going' ? (declined ? 'no' : 'yes') : this.chrisRun.ask,
       outcome: { tone, words: this.chrisOutcome_words(label, tone), at: new Date().toISOString() },
     };
-    if (!ok && !this.face.logOpen) this.face.logOpen_set(true);
     this.face.screen_draw();
   }
 

@@ -131,6 +131,8 @@ export function conditionWhy_derive(cluster: ClusterSummary): { text: string; bi
     why = 'ADOPTED';
   } else {
     const condition: string = cluster.condition ?? '';
+    const chris: string | undefined = condition === 'UP' ? cluster.chris?.[0]?.condition : undefined;
+    if (chris === 'DEPLOYING' || chris === 'FAILED') return { text: `${billing ? 'BILLING · ' : ''}${chris === 'DEPLOYING' ? 'DEPLOYING CHRIS' : 'THE CHRIS DEPLOY FAILED'}`, billing };
     why = Object.hasOwn(CONDITION_WHY_WORDS, condition) ? (CONDITION_WHY_WORDS[condition] as string) : condition;
   }
   return billing ? { text: `BILLING · ${why}`, billing } : { text: `${why} · NOTHING BILLED`, billing };

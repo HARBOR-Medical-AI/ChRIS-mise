@@ -1,0 +1,197 @@
+/* The route map (features/controller/map.ts): the stops across the head of
+ * the controller's body, the steps inside one of them as a loop that leaves
+ * the line and comes back, and the card with what comes next. Lit is what
+ * has been reached; the ring standing open is the stop that comes next. */
+.td-controller {
+  --route-lit: var(--harvestgold);
+  --route-dim: color-mix(in srgb, var(--october-sunset) 38%, #000);
+}
+.tdc-route {
+  --route-mark: 1.35rem;
+  --route-rail: 0.45rem;
+  --loop-rail: 6px;
+  --loop-mark: 20px;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.tdc-route-line { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+/* A stop: its name over its mark, the line running through the mark. */
+.takeover .tdc-stop { grid-row: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; min-width: 0; padding: 0; border: 0; background: none; color: var(--butter); }
+.tdc-stop-words { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 2.5rem; max-width: 100%; }
+.tdc-stop-name { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.08em; line-height: 1.25; white-space: nowrap; }
+.tdc-stop-said { font-size: 0.72rem; letter-spacing: 0.06em; line-height: 1.3; min-height: 1.3em; color: var(--orange); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tdc-stop-mark { position: relative; z-index: 1; flex: none; box-sizing: border-box; width: var(--route-mark); height: var(--route-mark); border-radius: 50%; border: 0.28rem solid var(--route-dim); background: #000; }
+.tdc-stop::before, .tdc-stop::after { content: ''; position: absolute; bottom: calc((var(--route-mark) - var(--route-rail)) / 2); height: var(--route-rail); width: 50%; background: var(--route-dim); }
+.tdc-stop::before { left: 0; }
+.tdc-stop::after { right: 0; }
+.tdc-stop[data-stop='size']::before, .tdc-stop[data-stop='open']::after { display: none; }
+.tdc-stop.tdc-lit-in::before, .tdc-stop.tdc-lit-out::after { background: var(--route-lit); }
+.tdc-stop-later .tdc-stop-name { color: color-mix(in srgb, var(--orange) 70%, #000); }
+.tdc-stop-done > .tdc-stop-mark { border-color: var(--route-lit); background: var(--butter); }
+.tdc-stop-here > .tdc-stop-mark, .tdc-stop-asking > .tdc-stop-mark { border-color: var(--butter); background: var(--tdc-bill); box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--tdc-bill) 32%, transparent); }
+.tdc-stop-failed > .tdc-stop-mark { border-color: var(--butter); background: var(--tdc-destroy); }
+.tdc-stop-next > .tdc-stop-mark { border-color: var(--butter); }
+.tdc-stop:is(.tdc-stop-here, .tdc-stop-asking, .tdc-stop-next, .tdc-stop-failed) .tdc-stop-name { font-size: 1.25rem; }
+.tdc-stop:is(.tdc-stop-here, .tdc-stop-asking, .tdc-stop-next) .tdc-stop-said { color: var(--tdc-bill); font-weight: 700; }
+.tdc-stop-failed .tdc-stop-said { color: var(--tdc-destroy); font-weight: 700; }
+.tdc-stop:not(:disabled):hover .tdc-stop-name { color: #fff; }
+
+/* The words of a stop under way are the activity mark's: its count and its clock on one line, the mark below them breathing. */
+.takeover .tdc-stop-alive { padding: 0; border: 0; background: none; animation: none; }
+.tdc-stop-alive .alive-detail, .tdc-stop-alive .alive-word { display: none; }
+
+/* The loop. Its six rails are borders of boxes placed from the stop's own place on the line (--stop-at). */
+.tdc-loop { --rail-top: 26px; --rail-drop: 40px; --bend: 32px; grid-row: 2; grid-column: 1 / -1; position: relative; padding-top: calc(var(--rail-top) + var(--rail-drop) - var(--loop-mark) / 2 - var(--loop-rail) / 2); }
+.tdc-rail { position: absolute; box-sizing: border-box; border: 0 solid var(--route-dim); pointer-events: none; }
+.tdc-rail-out-bend, .tdc-rail-back-bend { top: -0.35rem; width: var(--bend); height: calc(var(--rail-top) + 0.35rem); border-bottom-width: var(--loop-rail); }
+.tdc-rail-out-bend { right: calc(100% - var(--stop-at) + 0.1rem); border-right-width: var(--loop-rail); border-bottom-right-radius: 1.2rem; }
+.tdc-rail-back-bend { left: calc(var(--stop-at) + 0.1rem); border-left-width: var(--loop-rail); border-bottom-left-radius: 1.2rem; }
+.tdc-rail-out-rail, .tdc-rail-back-rail { top: calc(var(--rail-top) - var(--loop-rail)); border-top-width: var(--loop-rail); }
+.tdc-rail-out-rail { left: 1.2rem; right: calc(100% - var(--stop-at) + var(--bend)); }
+.tdc-rail-back-rail { right: 1.2rem; left: calc(var(--stop-at) + var(--bend)); }
+.tdc-rail-out-end, .tdc-rail-back-end { top: calc(var(--rail-top) - var(--loop-rail)); width: 1.3rem; height: calc(var(--rail-drop) + var(--loop-rail)); border-width: var(--loop-rail); }
+.tdc-rail-out-end { left: 0; border-right-width: 0; border-radius: 1.1rem 0 0 1.1rem; }
+.tdc-rail-back-end { right: 0; border-left-width: 0; border-radius: 0 1.1rem 1.1rem 0; }
+.tdc-loop-out > :is(.tdc-rail-out-bend, .tdc-rail-out-rail, .tdc-rail-out-end), .tdc-loop-back > :is(.tdc-rail-back-bend, .tdc-rail-back-rail, .tdc-rail-back-end) { border-color: var(--route-lit); }
+.tdc-bends { display: none; }
+
+.tdc-loop-steps { list-style: none; margin: 0 1.2rem; padding: 0; display: flex; }
+.tdc-loop-step { position: relative; flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
+.tdc-loop-step::before, .tdc-loop-step::after { content: ''; position: absolute; top: calc((var(--loop-mark) - var(--loop-rail)) / 2); height: var(--loop-rail); width: 50%; background: var(--route-dim); }
+.tdc-loop-step::before { left: 0; }
+.tdc-loop-step::after { right: 0; }
+.tdc-loop-step.tdc-lit-in::before, .tdc-loop-step.tdc-lit-out::after { background: var(--route-lit); }
+.takeover .tdc-loop-press { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; padding: 0 0.3rem 0.1rem; border: 0; border-radius: 0.6rem; background: none; color: var(--butter); animation: none; }
+.tdc-loop-press > .tdc-stop-mark { width: var(--loop-mark); height: var(--loop-mark); border-width: 0.2rem; margin-bottom: 0.2rem; }
+.tdc-loop-name { font-size: 0.95rem; line-height: 1.3; letter-spacing: 0.04em; white-space: nowrap; }
+.tdc-loop-word, .tdc-loop-what, .tdc-loop-bill { font-size: 0.68rem; letter-spacing: 0.06em; line-height: 1.3; color: var(--orange); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tdc-loop-what:empty { display: none; }
+.tdc-loop-bill { color: var(--tdc-bill); }
+.tdc-loop-later .tdc-loop-name { color: color-mix(in srgb, var(--orange) 70%, #000); }
+.tdc-loop-later .tdc-loop-word { display: none; }
+.tdc-loop-done .tdc-stop-mark { border-color: var(--route-lit); background: var(--butter); }
+.tdc-loop-next .tdc-stop-mark { border-color: var(--butter); }
+.tdc-loop-asking .tdc-stop-mark, .tdc-loop-here .tdc-stop-mark { border-color: var(--butter); background: var(--tdc-bill); }
+.tdc-loop-failed .tdc-stop-mark, .tdc-loop-press[data-alive='failed'] .tdc-stop-mark { border-color: var(--butter); background: var(--tdc-destroy); }
+.tdc-loop-here .tdc-loop-name { font-weight: 700; }
+.tdc-loop-here .tdc-loop-word { color: var(--tdc-bill); font-weight: 700; }
+/* A step under way breathes at its mark (`alive-dot`, alive.css), not over its words. */
+.tdc-loop-here .tdc-loop-what { display: none; }
+
+/* What comes next: one act, in one place, with the line it sends. */
+.tdc-next { display: flex; align-items: center; gap: 1rem; border: 2px solid var(--route-lit); border-radius: 1.4rem; padding: 0.5rem 1rem 0.5rem 0; background: #000; }
+.tdc-next-word { align-self: stretch; display: flex; align-items: center; margin: calc(-0.5rem - 2px) 0 calc(-0.5rem - 2px) -2px; padding: 0 1rem 0 1.2rem; border-radius: 1.4rem 0 0 1.4rem; background: var(--route-lit); color: #000; font-weight: 700; letter-spacing: 0.1em; }
+.tdc-next-stopped { border-color: var(--tdc-destroy); }
+.tdc-next-stopped > .tdc-next-word { background: var(--tdc-destroy); }
+.tdc-next-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.tdc-next-said { font-size: 1.05rem; letter-spacing: 0.03em; line-height: 1.35; color: var(--butter); overflow-wrap: anywhere; }
+.tdc-next-line { font-family: var(--face-data); font-size: 0.78rem; color: var(--honey); overflow-wrap: anywhere; user-select: all; }
+.tdc-next-acts { display: flex; align-items: center; justify-content: flex-end; gap: 0.6rem; flex-wrap: wrap; }
+.takeover a.tdc-next-act { text-decoration: none; }
+.tdc-next-act { font-size: 1rem; padding-block: 0.6rem; }
+
+/* CHRIS: a setting is its label, its field, and what it does under them. */
+.tdc-setting { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 0.25rem 0.7rem; align-items: center; }
+.tdc-setting > .tdc-prose { grid-column: 2; font-size: 0.78rem; }
+.tdc-chris-step > .alive-row { border: 0; }
+
+/* CHRIS's users: one row an account, its acts beside it, and the form that adds one under them. */
+.tdc-user { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; border-left: 0.5rem solid var(--harvestgold); padding: 0.2rem 0 0.2rem 0.9rem; }
+.tdc-user-who { display: flex; flex-direction: column; min-width: 0; }
+.tdc-user-name { font-size: 1.1rem; letter-spacing: 0.06em; color: var(--butter); }
+.tdc-user-acts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.tdc-user-form { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.6rem; }
+.tdc-user-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem 0.7rem; }
+.tdc-user-field { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.tdc-user-field > .tdc-name-input { width: 100%; box-sizing: border-box; }
+.tdc-user-send { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; }
+.tdc-user-send > .tdc-prose { flex: 1 1 14rem; font-size: 0.78rem; overflow-wrap: anywhere; }
+
+/* The map heads the body and keeps its height; the view's columns take the rest, and on a short screen the body scrolls. */
+.tdc-body { grid-template-rows: max-content minmax(12rem, 1fr); overflow-y: auto; }
+/* The log leaves the map its room on a short screen, until the operator sets the log's height. */
+.td-controller .takeover-stage { --takeover-log: clamp(5.5rem, 13vh, 9.5rem); }
+/* What comes next has its own place, under the body and over the log: it covers nothing and is never scrolled away. */
+.tdc-dock { padding: 0.5rem 0.6rem 0.5rem 1.6rem; }
+.tdc-dock:empty { display: none; }
+.tdc-loop-step { scroll-margin-bottom: 2rem; }
+
+/* A narrow screen: the line runs down, each stop's words beside its mark, and the loop stands beside the line. */
+@media (max-width: 1100px) {
+  .tdc-route { --route-mark: 1.6rem; --line-x: 1.4rem; }
+  .tdc-route-line { grid-template-columns: minmax(0, 1fr); }
+  .takeover .tdc-stop { grid-row: auto; grid-column: 1 !important; flex-direction: row-reverse; justify-content: flex-end; gap: 1rem; min-height: 3.4rem; padding-left: calc(var(--line-x) - var(--route-mark) / 2); text-align: left; }
+  .tdc-stop-words { align-items: flex-start; height: auto; min-width: 0; }
+  .tdc-stop-said { font-size: 0.82rem; }
+  .tdc-stop-alive { padding-left: 0; }
+  .tdc-stop::before, .tdc-stop::after { left: calc(var(--line-x) - var(--route-rail) / 2); right: auto; bottom: auto; width: var(--route-rail); height: 50%; }
+  .tdc-stop::before { top: 0; }
+  .tdc-stop::after { top: 50%; }
+  .tdc-rail { display: none; }
+  .tdc-loop { grid-row: auto; margin-top: -0.9rem; padding: 0 0 0.9rem 0; }
+  /* The line itself goes on down past the loop. */
+  .tdc-loop::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--line-x) - var(--route-rail) / 2); width: var(--route-rail); background: var(--route-dim); }
+  .tdc-loop-back::before { background: var(--route-lit); }
+  .tdc-bends { display: block; position: relative; margin-left: var(--line-x); width: 92px; height: 52px; fill: none; stroke: var(--route-dim); stroke-width: 5; }
+  .tdc-loop-out .tdc-bend-out, .tdc-loop-back .tdc-bend-back { stroke: var(--route-lit); }
+  /* Back up from the last step: down out of it, under, and up the inner side. */
+  .tdc-rail.tdc-rail-back-end { display: block; top: 52px; bottom: 0.9rem; left: calc(var(--line-x) + 44px - 2.5px); right: auto; width: 49px; height: auto; border-width: 0 5px 5px 5px; border-radius: 0 0 1rem 1rem; }
+  .tdc-loop-steps { flex-direction: column; margin: 0 0 1.5rem calc(var(--line-x) + 88px - var(--loop-mark) / 2); }
+  .tdc-loop-step { min-height: 2.35rem; justify-content: flex-start; align-items: center; }
+  .tdc-loop-step::before, .tdc-loop-step::after { left: calc((var(--loop-mark) - 5px) / 2); right: auto; width: 5px; height: 50%; }
+  .tdc-loop-step::before { top: 0; }
+  .tdc-loop-step::after { top: 50%; }
+  .takeover .tdc-loop-press { flex: 1 1 auto; flex-direction: row; gap: 0.6rem; padding: 0; }
+  .tdc-loop-press > .tdc-stop-mark { margin-bottom: 0; }
+  .tdc-loop-name { flex: 1 1 auto; text-align: left; font-size: 1.05rem; }
+  .tdc-loop-word, .tdc-loop-what, .tdc-loop-bill { font-size: 0.8rem; }
+  .tdc-loop-bills .tdc-loop-word { display: none; }
+  .tdc-loop-here.tdc-loop-step .tdc-loop-word { display: inline; }
+  .tdc-next { flex-direction: column; align-items: stretch; gap: 0.5rem; padding: 0 0.9rem 0.8rem; }
+  .tdc-next-word { margin: -2px calc(-0.9rem - 2px) 0; padding: 0.2rem 1rem; border-radius: 1.4rem 1.4rem 0 0; }
+  .tdc-next-words { flex: none; }
+  .tdc-next-acts { flex-direction: column-reverse; align-items: stretch; }
+  .tdc-next-acts > .tdc-pill { text-align: center; }
+  /* The head says the condition and the cost; the rest of it is the wide screen's, and the views say it again. */
+  .td-controller .tdc-header > .tdc-head-section:not([aria-label^='COST']) { display: none; }
+  .td-controller .takeover-actions .tdc-pill { font-size: 0.8rem; padding: 0.35rem 0.8rem; }
+  .td-controller .takeover-log-strip .lcars-terminal-status { display: none; }
+  .tdc-setting { grid-template-columns: minmax(0, 1fr); }
+  .tdc-setting > .tdc-prose { grid-column: 1; }
+}
+
+/* Under 1400 px the head keeps what the map does not say: the build's own column goes, and the values keep their room. */
+@media (max-width: 1400px) {
+  .td-controller .tdc-header { grid-template-columns: 14rem repeat(3, minmax(0, 1fr)); gap: 1rem; }
+  .td-controller .tdc-header > .tdc-head-section[aria-label='BUILD'] { display: none; }
+  .td-controller .tdc-head-grid { grid-template-columns: 4.4rem minmax(0, 1fr); }
+}
+@media (max-width: 1100px) {
+  .td-controller .tdc-header { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* A short screen: the log is its prompt alone until it is dragged taller, and the card is drawn small, so the map keeps its room. */
+@media (max-height: 940px) {
+  .td-controller .takeover-stage { --takeover-log: 3rem; }
+  .td-controller .takeover-stage[data-log='open'] > .takeover-log { min-height: 3rem; }
+  .tdc-dock { padding-block: 0.3rem; }
+  .tdc-next-said { font-size: 0.9rem; }
+  .tdc-next-act { padding-block: 0.4rem; }
+  .td-controller .tdc-body { padding-top: 0.4rem; }
+}
+/* A phone: the brand and the pills are cut to the narrow gutter. */
+@media (max-width: 760px) {
+  .td-controller .takeover-brand-name { font-size: 0.85rem; letter-spacing: 0.04em; }
+  .td-controller .takeover-brand-sub { display: none; }
+  .td-controller .takeover-seat-pill, .td-controller .tdc-cluster { padding-inline: 0.3rem; font-size: 0.65rem; letter-spacing: 0; }
+}
+
+/* One column: each section keeps its own height and the body scrolls, so none is drawn over the next. */
+@media (max-width: 900px) {
+  .td-controller .tdc-body { grid-template-rows: none; grid-auto-rows: max-content; }
+  .tdc-user-fields { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
+}

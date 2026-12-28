@@ -33,7 +33,7 @@ import { clusterAppsDomain_derive, clusterCubeHost_derive, cubeHostWord_resolve 
 import { chrisClusterRun_make, chrisCubeHost_resolve, chrisPhases_reset, clusterChrisPlan_derive, type ClusterChrisDeps } from '../chris/clusterRun.js';
 import { CHRIS_JOBS } from '../chris/deploy.js';
 import { chrisPlan_words, type ChrisPlan } from '../chris/plan.js';
-import { CHRIS_PROFILES } from '../chris/profiles.js';
+import { CLUSTER_PROFILES } from '../chris/profiles.js';
 import { CHRIS_PHASES, chrisOn_list, chrisPhaseNext_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from '../chris/store.js';
 import type { CloudBuilder } from '../cloud/builder.js';
 import type { ClusterRecord, ClusterStore } from '../cluster/state.js';
@@ -57,6 +57,8 @@ export interface ClusterChrisContext {
   readonly chris: ChrisStore;
   /** The cluster build's deps: how a cluster is reached and ChRIS put on it; null when this cloud builds none. */
   readonly deps: BuildDeps | null;
+  /** Shows a cluster again as the host knows it, so a surface watching draws each phase of the ChRIS put on it; absent, nothing is shown. */
+  readonly cluster_show?: (cluster: string) => void;
 }
 
 /**
@@ -162,7 +164,7 @@ function clusterOptions_check(name: string, options: ReadonlyMap<string, string>
   const flag: string | undefined = VM_ONLY_FLAGS.find((one: string): boolean => options.has(one));
   if (flag !== undefined) return refusal_make(`${flag}: this option is for VMs; on a cluster the chart sets CUBE's compute and admin, and --cube-host sets its address`);
   const profile: string | undefined = options.get('--profile');
-  if (profile === undefined || !Object.hasOwn(CHRIS_PROFILES, profile)) return refusal_make(`--profile ${profile ?? '<profile>'}: one of ${Object.keys(CHRIS_PROFILES).join(', ')}`);
+  if (profile === undefined || !CLUSTER_PROFILES.includes(profile)) return refusal_make(`--profile ${profile ?? '<profile>'}: one of ${CLUSTER_PROFILES.join(', ')}`);
   return { profile };
 }
 
@@ -307,10 +309,11 @@ function chrisRecord_prepare(store: ChrisStore, name: string, checked: ClusterDe
  * @param name - The ChRIS.
  * @param cluster - The cluster.
  * @param line - The line, for a resume.
+ * @param shown - Shows the cluster again, as each phase moves.
  * @returns The envelope.
  */
-async function clusterDeploy_follow(checked: ClusterDeployChecked, name: string, cluster: string, line: string): Promise<CommandEnvelope> {
-  const ran = await job_runFollowed(CHRIS_JOBS.deploy(name), `deploy ChRIS ${name} on ${cluster}`, chrisClusterRun_make(name, checked.deps));
+async function clusterDeploy_follow(checked: ClusterDeployChecked, name: string, cluster: string, line: string, shown: () => void): Promise<CommandEnvelope> {
+  const ran = await job_runFollowed(CHRIS_JOBS.deploy(name), `deploy ChRIS ${name} on ${cluster}`, chrisClusterRun_make(name, checked.deps), shown, shown);
   const done: ChrisRecord | null = checked.deps.chris.record_read(name);
   if ('error' in ran) {
     const at: ChrisPhase | null = done === null ? null : chrisPhaseNext_find(done);
@@ -351,7 +354,7 @@ export async function chrisClusterDeploy_try(context: ChrisClusterCommandContext
     return envelope_ok(`${chalk.gray(`stopped before the deploy; nothing changed (${line} plans and asks again)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line, kept: 'nothing made or changed' } });
   }
   chrisRecord_prepare(checked.deps.chris, name, checked, plan);
-  return await clusterDeploy_follow(checked, name, cluster, line);
+  return await clusterDeploy_follow(checked, name, cluster, line, (): void => { context.clusters?.cluster_show?.(cluster); });
 }
 
 /**

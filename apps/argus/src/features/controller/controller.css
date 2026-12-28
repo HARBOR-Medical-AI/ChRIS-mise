@@ -59,7 +59,7 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 
 /* the body: three columns on most views, two on CLUSTER and TEARDOWN */
 .tdc-body { min-height: 0; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(0, 0.8fr); gap: 1.6rem; padding: 1rem 0.6rem 0.6rem 1.6rem; overflow: hidden; }
-.tdc-body[data-view='build'] { grid-template-columns: 10rem minmax(0, 1.2fr) minmax(0, 1fr); }
+.tdc-body[data-view='build'] { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 .tdc-body[data-view='cluster'], .tdc-body[data-view='teardown'] { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
 .tdc-body[data-view='size'] { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.9fr); }
 /* opened and not read yet: the read's note across the body */
@@ -238,7 +238,7 @@ body[data-takeover='controller'] > *:not(#td-controller) { visibility: hidden; }
 
 /* A phone: one column, the body scrolling as one (never three columns each
  * a finger wide), the header two abreast, a lever's label and value over its track. */
-@media (max-width: 760px) {
+@media (max-width: 1100px) {
   .td-controller .tdc-header { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
   .td-controller .tdc-body, .td-controller .tdc-body[data-view] { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-y: auto; padding-left: 0.6rem; gap: 1rem; }
   .tdc-body > .tdc-section, .tdc-body > .tdc-col-middle { overflow: visible; padding-right: 0; }

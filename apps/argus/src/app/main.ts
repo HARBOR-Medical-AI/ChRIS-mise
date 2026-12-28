@@ -33,6 +33,7 @@ import '../lcars/takeover.css';
 import '../lcars/alive.css';
 import '../features/trek/trek.css';
 import '../features/controller/controller.css';
+import '../features/controller/map.css';
 import '../features/script/script.css';
 import { headMenuPill_wire, cascade_build, cascade_set, headerBand_wire, headerFaces_wire } from './headerChrome.js';
 import { audioPill_wire } from './sounds.js';

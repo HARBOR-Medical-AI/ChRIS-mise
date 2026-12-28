@@ -83,10 +83,6 @@ export interface VmFace {
   readonly line_send: (line: string, step: string | null, keepLog?: boolean) => Promise<boolean>;
   /** The screen's lines. */
   readonly lines: ScriptLine[];
-  /** Whether the VM LOG is open: shut by default to its newest line (the operator, 2026-11-07). */
-  readonly logOpen: boolean;
-  /** The screen's logOpen_set. */
-  readonly logOpen_set: (open: boolean) => void;
   /** The screen's new_build. */
   readonly new_build: () => Promise<void>;
   /** The screen's parts. */

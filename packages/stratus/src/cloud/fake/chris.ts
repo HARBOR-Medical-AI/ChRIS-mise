@@ -206,6 +206,10 @@ export class FakeChrisVm implements VmRemote {
       return { code: 0, stdout: `stratus-home ${made ? 'home/chris/uploads, home/chris/feeds, home/chris/public, home/chris/shared' : 'there'}\n`, stderr: '' };
     }
     if (input.includes('stratus-user-rm')) return this.accountRm_answer(input);
+    if (input.includes('stratus-accounts')) {
+      const accounts = [...this.users.entries()].sort(([a], [b]): number => a.localeCompare(b)).map(([username, email], index: number) => ({ username, email, id: index + 1, groups: [...this.groups].filter(([, members]): boolean => members.has(username)).map(([group]): string => group).sort() }));
+      return { code: 0, stdout: `stratus-accounts ${JSON.stringify({ accounts, groups: [...this.groups.keys()].sort() })}\n`, stderr: '' };
+    }
     if (input.includes('stratus-compute')) return this.computeName_answer(input);
     const ask = JSON.parse(Buffer.from((/b64decode\('([^']+)'\)/.exec(input) as RegExpMatchArray)[1] as string, 'base64').toString('utf-8')) as {
       /** Account username. */

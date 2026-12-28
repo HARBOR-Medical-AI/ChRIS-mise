@@ -43,6 +43,7 @@ function controller_make(size: ClusterSizeModel = SIZE, manage: boolean | null =
   const hooks: ControllerHooks = {
     run: async (line: string): Promise<void> => { sent.push(line); },
     refresh: async (): Promise<void> => undefined,
+    chris_read: async (): Promise<null> => null,
     size_read: async (): Promise<ClusterSizeModel> => size,
     stop: (): void => { sent.push('<stop>'); },
     leave: (): void => { sent.push('<leave>'); },

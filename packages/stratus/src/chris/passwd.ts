@@ -2,8 +2,8 @@
  * @file `chris passwd` as a job (docs/stratus.adoc, D16): an account's
  * password changed on a ChRIS this stratus deployed.
  *
- * Any account's is set on the VM, in the CUBE container, with CUBE's own user
- * model, the password on stdin, and never kept. The admin's, `chris`, is kept
+ * Any account's is set in the CUBE container, with CUBE's own user model, the
+ * password on stdin, and never kept (`chris/users.ts`). The admin's, `chris`, is kept
  * in three places that change together: the host's `auth/chris.json` (which
  * every replay renders `cube.env` from and every admin call signs in with),
  * `cube.env` on the VM (CUBE sets `chris`'s password from it each time its
@@ -61,10 +61,10 @@ async function password_set(remote: VmRemote, vm: string, ask: PasswdAsk): Promi
 }
 
 /**
- * The job that changes an account's password on a VM's ChRIS.
+ * The job that changes the admin's password on a VM's ChRIS; any other account's is `chrisUserPasswdRun_make`.
  *
  * @param vm - The VM.
- * @param ask - The account and its new password.
+ * @param ask - The admin and its new password.
  * @param deps - What it runs over (the deploy's).
  * @param result - Given CUBE's answer.
  * @returns The job's work.
@@ -73,13 +73,6 @@ export function chrisPasswdRun_make(vm: string, ask: PasswdAsk, deps: DeployDeps
   return async (context: JobContext): Promise<void> => {
     const call: BuildCall = { log: (line: string): void => context.log_write(line), signal: context.signal };
     const remote: VmRemote = await (deps.remote_open ?? ((name: string, inner: BuildCall): Promise<VmRemote> => vmRemote_open(name, { store: deps.store, nets: deps.nets, builder: deps.builder }, inner)))(vm, call);
-    if (ask.username !== CHRIS_ADMIN) {
-      context.log_write(`asking CUBE on ${vm} to set ${ask.username}'s password`);
-      result.answer = await password_set(remote, vm, ask);
-      context.log_write(result.answer.kind === 'changed' ? `${ask.username}'s password set` : `${ask.username}: no such account`);
-      return;
-    }
-
     const { record } = vm_read(deps.store, vm);
     const kept: ChrisSecrets | null = secrets_read(deps.store, vm);
     const address: string | undefined = record.dataOutputs?.['public_ip'];

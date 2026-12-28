@@ -5,7 +5,7 @@
     "packages/cumin": 2
   },
   "code": {
-    "apps/argus": 38610,
+    "apps/argus": 39331,
     "apps/porter": 6230,
     "apps/tug": 2,
     "packages/brasa": 31413,
@@ -14,18 +14,18 @@
     "packages/chili": 6121,
     "packages/cumin": 11150,
     "packages/fond": 2459,
-    "packages/menu": 4537,
+    "packages/menu": 4540,
     "packages/orrery": 5806,
     "packages/salsa": 10658,
-    "packages/stratus": 19684,
+    "packages/stratus": 20121,
     "packages/trek": 4373
   },
   "coverage": {
     "apps/argus": {
-      "lines": 80.9,
-      "statements": 78.9,
+      "lines": 81.5,
+      "statements": 79.4,
       "branches": 74.1,
-      "functions": 73.9,
+      "functions": 74.4,
       "allowance": {
         "below": 0.3,
         "above": 0.7
