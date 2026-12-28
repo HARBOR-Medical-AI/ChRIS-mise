@@ -133,6 +133,21 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(summary.steps.map((step) => step.name)).not.toContain('smoke');
   });
 
+  it('shows the cluster again as each phase moves, and never says DEPLOYING while nothing deploys', async () => {
+    verified();
+    surface.answers = ['y'];
+    const read = () => clusterSummary_read(clusters, '/net/oci/fnndsc/clusters', builtCluster_read(clusters, 'harbor') as ShownCluster).chris?.[0];
+    const seen: string[] = [];
+    context = { ...context, clusters: { ...(context.clusters as NonNullable<ChrisCommandContext['clusters']>), cluster_show: (name: string): void => { seen.push(`${name} ${read()?.condition ?? 'none'}`); } } };
+    await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal']);
+    expect(seen).toContain('harbor DEPLOYING');
+    expect(seen.at(-1)).toBe('harbor SERVING');
+    expect(read()?.profile).toBe('minimal');
+    // The session ended mid-phase: the record says seed runs, and no task does.
+    chris.record_update('blt', (record: ChrisRecord): void => { record.phases['seed'] = { state: 'running' }; });
+    expect(read()).toMatchObject({ condition: 'FAILED', phases: [{ state: 'done' }, { name: 'seed', state: 'failed', note: expect.stringContaining('nothing is running it now') }, { state: 'done' }] });
+  });
+
   it('says a replay with nothing changed and asks nothing, runs nothing', async () => {
     verified();
     surface.answers = ['y'];

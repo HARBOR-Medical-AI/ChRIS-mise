@@ -32,6 +32,7 @@ import type { ClusterRecord, ClusterStore, TeardownStepRecord } from './state.js
 import { BUILD_STEPS, buildJob_id, FIRST_BILLING_STEP, stepNext_find, STEPS_SOURCE, teardownJob_id } from './steps.js';
 import { VERIFY_FILE, verifyKept_read, verifyUnread_check, type VerifyKept } from './verify.js';
 import { lastDone_find, type ShownCluster, type StepState } from './view.js';
+import { CHRIS_JOBS } from '../chris/deploy.js';
 import { chrisOn_list, chrisStore_beside, foundationChris_model } from '../chris/store.js';
 import { infraPlan_read, plan_count, TEARDOWN_STEPS, type InfraPlan, type PlanRow, type TeardownStep } from '../cloud/builder.js';
 import { lock_read, lockKept_is } from '../kept/lock.js';
@@ -456,7 +457,26 @@ export function clusterReadout_build(cluster: ShownCluster, store: ClusterStore 
  */
 export function clusterChris_read(store: ClusterStore | null, name: string): FoundationChris[] {
   if (store === null) return [];
-  return chrisOn_list(chrisStore_beside(store.root), { kind: 'cluster', name }).map(foundationChris_model);
+  return chrisOn_list(chrisStore_beside(store.root), { kind: 'cluster', name }).map((record): FoundationChris => chrisOrphan_mark(foundationChris_model(record)));
+}
+
+/**
+ * A ChRIS as its status carries it, a phase its record says runs and no task
+ * does said as failed: the session ended while it ran, and a deploy sent
+ * again resumes there.
+ *
+ * @param chris - The ChRIS, from its record.
+ * @returns It, never DEPLOYING while nothing deploys it.
+ */
+function chrisOrphan_mark(chris: FoundationChris): FoundationChris {
+  const runner = runner_get();
+  if (chris.condition !== 'DEPLOYING' || runner === null) return chris;
+  const job: JobRecord | undefined = runner.job_get(STEPS_SOURCE, CHRIS_JOBS.deploy(chris.name));
+  if (job !== undefined && !taskState_isOver(job.state)) return chris;
+  return {
+    ...chris, condition: 'FAILED',
+    phases: chris.phases.map((phase) => phase.state === 'running' ? { ...phase, state: 'failed', note: 'the session ended while it ran, and nothing is running it now' } : phase),
+  };
 }
 
 /**

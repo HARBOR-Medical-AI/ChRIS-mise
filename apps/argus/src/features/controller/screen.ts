@@ -7,7 +7,8 @@
  * block and a pill per cluster with NEW; the header the cluster's condition,
  * where it is, what it costs, where its build stands and what changed since
  * the last command; the lower gutter the views, OVERVIEW, SIZE, BUILD,
- * CLUSTER, CHRIS and TEARDOWN, and LEAVE. A view changes the body; a control
+ * CLUSTER, CHRIS and TEARDOWN, and LEAVE. The route map heads every view:
+ * where the domain stands from its sizes to an open ChRIS, and what comes next. A view changes the body; a control
  * sends a session line, which the log shows as typed, and a prompt at the
  * foot takes any line. The engine's questions stand on a strip over the
  * log, answered by a pill or a typed word, never skipped. Orange means money
@@ -21,9 +22,12 @@
 import { ACTIVITY_REREAD_MS, AnsiPlainStream, clusterConditionWord_render, wallClock_text, type ClusterSpecModel, type ClusterSummary, type PromptKind } from '@fnndsc/menu';
 
 import { TdBuildRun } from './build.js';
+import { chrisJob_id, TdChris } from './chris.js';
 import type { TdFace } from './face.js';
 import { type ControllerHooks, NEW_KEY, type TdReceipt, type TdParts } from './hooks.js';
+import { TdRouteMap } from './map.js';
 import { classBadge_render, conditionWhy_derive, CONTROLLER_VIEWS, duration_text, HOURS_PER_MONTH, LINES, money_text, planWords_render, readingSaid_derive, since_build, sizeCost_compute, sizeFit_compute, stepsDone_count, summary_merge, zoneShort_format, type ClusterHeard, type ControllerView, type ReadingSaid, type SinceRow, type ZoneFitLook } from './model.js';
+import { chrisOn_get } from './route.js';
 import { TdSections, unbilled_is, unbuilt_is } from './sections.js';
 import { TdSizing } from './size.js';
 import { TdTeardown } from './teardown.js';
@@ -69,6 +73,10 @@ export class TdController {
   private readonly sections: TdSections = new TdSections(this.face);
   /** BUILD: its steps, the task running and KILL, its log. */
   private readonly buildRun: TdBuildRun = new TdBuildRun(this.face);
+  /** CHRIS: the settings of a first deploy, and the ChRIS once there is one. */
+  private readonly chris: TdChris = new TdChris(this.face);
+  /** The route map at the head of every view, and what comes next. */
+  private readonly map: TdRouteMap = new TdRouteMap(this.face);
 
   /**
    * The face the controller's owners reach it through: each read a getter
@@ -81,6 +89,7 @@ export class TdController {
     return {
       get buildRun(): TdFace['buildRun'] { return screen.buildRun; },
       get busy(): TdFace['busy'] { return screen.busy; },
+      get chris(): TdFace['chris'] { return screen.chris; },
       cluster_get: (): ClusterSummary | null => screen.cluster_get(),
       get clusters(): TdFace['clusters'] { return screen.clusters; },
       get current(): TdFace['current'] { return screen.current; },
@@ -93,6 +102,7 @@ export class TdController {
       get hooks(): TdFace['hooks'] { return screen.hooks; },
       linePill_make: (...args: Parameters<TdFace['linePill_make']>): HTMLButtonElement => screen.linePill_make(...args),
       costRows_get: (cluster: ClusterSummary): Array<[string, string]> => screen.costRows_get(cluster),
+      get map(): TdFace['map'] { return screen.map; },
       note_add: (text: string): void => { screen.note_add(text); },
       line_send: (line: string): Promise<void> => screen.line_send(line),
       names_get: (): string[] => screen.names_get(),
@@ -202,7 +212,8 @@ export class TdController {
     const strip: HTMLElement = el('section', 'tdc-strip');
     strip.setAttribute('aria-label', 'Stratus asks');
     strip.hidden = true;
-    this.frame.aside.append(strip);
+    const dock: HTMLElement = el('div', 'tdc-dock');
+    this.frame.aside.append(dock, strip);
 
     const foot: HTMLElement = el('section', 'tdc-foot');
     const log: HTMLElement = el('div', 'tdc-log');
@@ -227,7 +238,7 @@ export class TdController {
     logColumn.append(log, line);
     foot.append(logColumn);
     this.frame.log.append(foot);
-    this.parts = { pills, header, views, body, strip, log, input, promptLabel };
+    this.parts = { pills, header, views, body, dock, strip, log, input, promptLabel };
     // The page's one clock moves every mark (the step in flight's clock, its stale turn); the controller only
     // redraws its header's figures on it, and reads its running cluster again.
     this.clockStop = aliveClock_subscribe((now: number): void => { this.inFlight_tick(now); });
@@ -244,7 +255,8 @@ export class TdController {
     const cluster: ClusterSummary | null = this.cluster_get();
     if (cluster === null) return;
     this.followEnd_check(cluster, now);
-    if (cluster.running === null || cluster.running === undefined) return;
+    // A ChRIS being deployed is a task of its own, which the cluster's `running` does not name.
+    if (cluster.running == null && chrisOn_get(cluster)?.condition !== 'DEPLOYING') return;
     if (now - this.headerDrawnAt >= HEADER_REDRAW_MS) { this.headerDrawnAt = now; this.header_draw(); }
     // Followed or not: a task not heard for a minute is read again, so a follow that has gone quiet is checked, not trusted.
     const quiet: boolean = this.reading === null && !this.inFlightReading;
@@ -439,7 +451,7 @@ export class TdController {
     const seat: string = this.view;
     if (this.refusal?.view === seat) this.refusal = null;
     this.log_add(`stratus> ${line}`, 'sent');
-    if (/^(cluster (build|plan|teardown)|play|wait) /.test(line)) { this.stepLog = []; this.stepLogLine = line; }
+    if (/^(cluster (build|plan|teardown)|play|wait|chris deploy) /.test(line)) { this.stepLog = []; this.stepLogLine = line; }
     this.draw();
     try {
       const taken: boolean | void = await this.hooks.run(line);
@@ -800,8 +812,27 @@ export class TdController {
     return [['ZONES', zones], ['TIGHTEST', tight === undefined ? '—' : zoneShort_format(tight.zone)], ['FAMILY', this.sizing.levers.family]];
   }
 
+  /** Draws the body, a field being typed in keeping its focus and its caret, and the step under way kept in sight. */
   private body_draw(): void {
     const body: HTMLElement = this.parts.body;
+    const field: Element | null = document.activeElement;
+    const typed: { id: string; at: number | null } | null = field instanceof HTMLInputElement && field.id !== '' && body.contains(field) && this.view === 'chris' ? { id: field.id, at: field.selectionStart } : null;
+    this.parts.dock.replaceChildren();
+    this.body_fill(body);
+    if (typed !== null) {
+      const again: HTMLInputElement | null = body.querySelector<HTMLInputElement>(`#${typed.id}`);
+      again?.focus({ preventScroll: true });
+      if (typed.at !== null) again?.setSelectionRange(typed.at, typed.at);
+    }
+    this.map.step_reveal();
+  }
+
+  /**
+   * Fills the body with the view.
+   *
+   * @param body - The body.
+   */
+  private body_fill(body: HTMLElement): void {
     body.replaceChildren();
     // Opened and not read yet: what any view would draw is not known, so the seat is the read, never NO CLUSTER CHOSEN.
     const opening: ReadingSaid | null = this.opening ? this.readingSaid_get() : null;
@@ -814,6 +845,7 @@ export class TdController {
     }
     body.dataset['view'] = this.view;
     const cluster: ClusterSummary | null = this.cluster_get();
+    body.append(this.map.map_make(cluster));
     if (this.view === 'size') { body.append(...this.sizing.size_make(cluster)); this.readingNote_place(); return; }
     if (cluster === null) {
       body.append(empty_make('NO CLUSTER CHOSEN', 'Press + NEW to size a new one, or pick a cluster above.'));
@@ -823,7 +855,7 @@ export class TdController {
       overview: (): HTMLElement[] => this.sections.overview_make(cluster),
       build: (): HTMLElement[] => this.buildRun.build_make(cluster),
       cluster: (): HTMLElement[] => this.sections.cluster_make(cluster),
-      chris: (): HTMLElement[] => this.sections.chris_make(cluster),
+      chris: (): HTMLElement[] => this.chris.chris_make(cluster, this.sections.chrisSpec_make(cluster.spec)),
       teardown: (): HTMLElement[] => this.teardown.teardown_make(cluster),
     };
     body.append(...views[this.view as Exclude<ControllerView, 'size'>]());
@@ -955,6 +987,10 @@ export class TdController {
   /** Whether the line on the lane follows this cluster's task (its build, its teardown, or a wait on either). */
   private following_is(name: string): boolean {
     if (this.busy === null) return false;
+    const cluster: ClusterSummary | undefined = this.clusters.get(name);
+    const chris: string | undefined = cluster === undefined ? undefined : chrisOn_get(cluster)?.name;
+    if (/^chris deploy /.test(this.busy) && this.busy.includes(` --on ${name} `)) return true;
+    if (chris !== undefined && this.busy === LINES.wait(chrisJob_id(chris))) return true;
     return this.busy.startsWith(LINES.build(name)) || this.busy.startsWith(LINES.teardown(name)) || this.busy === LINES.wait(`${name}-teardown`) || this.busy === LINES.wait(`${name}-build`);
   }
 

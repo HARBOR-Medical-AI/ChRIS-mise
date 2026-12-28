@@ -1,8 +1,8 @@
 /**
- * @file BUILD on the TD controller (docs/stratus.adoc, D13): the build's steps as a strip, the task running with its time and KILL (armed by one press, sent by the second, disarmed by KEEP IT RUNNING; `killArmed`), the receipt of the last KILL (`killed`), and the build's log. Built and held by the controller; reached through its face.
+ * @file BUILD on the TD controller (docs/stratus.adoc, D13): the task running with its time and KILL (armed by one press, sent by the second, disarmed by KEEP IT RUNNING; `killArmed`), the receipt of the last KILL (`killed`), and the build's log. Built and held by the controller; reached through its face.
  *
  * Key components:
- * `TdBuildRun`: BUILD's strip, the task running and KILL, its log.
+ * `TdBuildRun`: the task running and KILL, the plan, the log.
  *
  * Typical usage:
  * ```ts
@@ -16,14 +16,14 @@
 import { activity_derive, ACTIVITY_IDLE, ACTIVITY_WORDS, type ActivityLook, type ClusterSummary } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
-import { LINES, stepLooks_build } from './model.js';
-import { stepLook_derive, stepTone_classes } from './sections.js';
-import { aliveRow_make, aliveValue_make } from '../../lcars/alive.js';
+import { LINES } from './model.js';
+import { routeNext_derive } from './route.js';
+import { aliveValue_make } from '../../lcars/alive.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, section_make } from '../takeover/sections.js';
 
 /**
- * The TD controller's BUILD: the build's steps as a strip, the task running with KILL, and the build's log.
+ * The TD controller's BUILD: the task running with KILL, and the build's log.
  *
  * @example
  * ```ts
@@ -62,11 +62,11 @@ export class TdBuildRun {
     if (running !== null && running !== undefined) middle.append(this.running_make(cluster, running));
     else { const killed: HTMLElement | null = this.killed_make(cluster); if (killed !== null) middle.append(killed); }
     middle.append(this.planSection_make(cluster));
-    return [this.strip_make(cluster), middle, this.stepLog_make(running ?? null)];
+    return [middle, this.stepLog_make(running ?? null)];
   }
 
   /**
-   * THE PLAN on BUILD: the kept plan's counts and resource groups, or why none is kept, with PLAN and BUILD · THROUGH RUN.
+   * THE PLAN on BUILD: the kept plan's counts and resource groups, or why none is kept, with PLAN, and BUILD where the map's card does not offer it.
    *
    * @param cluster - The cluster.
    * @returns The section.
@@ -83,7 +83,9 @@ export class TdBuildRun {
     }
     const commands: HTMLElement = el('div', 'tdc-commands');
     // loop: td-plan, td-build
-    commands.append(this.face.linePill_make('PLAN', LINES.plan(cluster.name), 'plain', cluster.refused?.['plan']), el('span', 'tdc-flex'), this.face.linePill_make('BUILD · THROUGH RUN', LINES.build(cluster.name), 'bill', cluster.refused?.['build']));
+    commands.append(this.face.linePill_make('PLAN', LINES.plan(cluster.name), 'plain', cluster.refused?.['plan']));
+    // BUILD is offered once: on the map's card while it is what comes next.
+    if (routeNext_derive(cluster, '')?.line !== LINES.build(cluster.name)) commands.append(el('span', 'tdc-flex'), this.face.linePill_make('BUILD', LINES.build(cluster.name), 'quiet', cluster.refused?.['build']));
     plan.append(commands);
     return plan;
   }
@@ -181,7 +183,7 @@ export class TdBuildRun {
       const stop: HTMLElement = el('div', 'tdc-note tdc-note-refused');
       stop.append(el('span', 'tdc-note-title', 'KILL STOPS IT PART WAY'), el('span', 'tdc-prose', teardown
         ? 'What it removed stays removed; what is left stays and still bills. TEAR DOWN continues from the first step not done.'
-        : `${running.step ?? 'The step'} stops where it is. What it created stays, and keeps billing if it bills. BUILD · THROUGH RUN asks first, then continues from the first step not done.`));
+        : `${running.step ?? 'The step'} stops where it is. What it created stays, and keeps billing if it bills. The build, sent again, asks first, then continues from the first step not done.`));
       const back: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', 'KEEP IT RUNNING');
       back.type = 'button';
       back.addEventListener('click', (): void => { this.face.hooks.voice.pill('KEEP IT RUNNING'); this.killArmed = null; this.face.screen_draw(); });
@@ -230,7 +232,7 @@ export class TdBuildRun {
     const at = cluster.steps.find((step): boolean => (step.name ?? '') === killed.step);
     const note: HTMLElement = el('div', 'tdc-note tdc-note-refused tdc-note-killed');
     const where: string = killed.step === null ? 'the task' : `${killed.step} (now ${(at?.state ?? 'not read').toUpperCase()})`;
-    note.append(el('span', 'tdc-note-title', `KILLED · ${killed.at.slice(11, 16)}`), el('span', 'tdc-prose', `${killed.job} was stopped in ${where}. What it created stays${cluster.billing === true ? ' and keeps billing' : ''}. BUILD · THROUGH RUN asks first, then continues from the first step not done.`));
+    note.append(el('span', 'tdc-note-title', `KILLED · ${killed.at.slice(11, 16)}`), el('span', 'tdc-prose', `${killed.job} was stopped in ${where}. What it created stays${cluster.billing === true ? ' and keeps billing' : ''}. The build, sent again, asks first, then continues from the first step not done.`));
     return note;
   }
 
@@ -275,15 +277,5 @@ export class TdBuildRun {
     for (const one of shown) lines.append(el('span', 'tdc-steplog-line', one));
     logBox.append(lines);
     return logBox;
-  }
-
-  private strip_make(cluster: ClusterSummary): HTMLElement {
-    const strip: HTMLElement = section_make('STEPS', 'tdc-col-strip');
-    for (const look of stepLooks_build(cluster, this.face.heard_get(cluster))) {
-      if (look.billFrom) strip.append(el('div', 'tdc-billing-from', 'BILLING FROM HERE'));
-      // The activity mark draws the row; the strip has room for the name and the word only, the wait in its title.
-      strip.append(aliveRow_make(stepLook_derive(look), look.name, { className: stepTone_classes('tdc-strip-step', look), how: look.note, key: cluster.name, parts: { name: 'tdc-strip-name', line: 'tdc-strip-word' } }));
-    }
-    return strip;
   }
 }

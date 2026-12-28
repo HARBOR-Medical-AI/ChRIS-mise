@@ -635,9 +635,10 @@ async function run_follow(runner: JobRunner, id: string, shown?: () => void): Pr
  * @param label - What it is called.
  * @param run - Its work.
  * @param started - Called once the job has started, before it is followed (a state shown with the task in it).
+ * @param shown - Called after each line it logs, and once it has ended or is no longer followed.
  * @returns Its record at the end, or why it did not start or end.
  */
-export async function job_runFollowed(id: string, label: string, run: Parameters<JobRunner['job_start']>[3], started?: () => void): Promise<{ record: JobRecord } | { error: string }> {
+export async function job_runFollowed(id: string, label: string, run: Parameters<JobRunner['job_start']>[3], started?: () => void, shown?: () => void): Promise<{ record: JobRecord } | { error: string }> {
   const runner: JobRunner | null = runner_get();
   if (runner === null) return { error: 'this session runs no tasks' };
   try {
@@ -647,7 +648,8 @@ export async function job_runFollowed(id: string, label: string, run: Parameters
   }
   started?.();
   sink_dataLine(chalk.gray(`following /proc/${STEPS_SOURCE}/${id}; Ctrl-C stops following, not the task (wait ${id} follows it again)`));
-  const ended: JobRecord | undefined = await run_follow(runner, id);
+  const ended: JobRecord | undefined = await run_follow(runner, id, shown);
+  shown?.();
   if (ended === undefined) return { error: `/proc/${STEPS_SOURCE}/${id}: gone` };
   if (!taskState_isOver(ended.state)) return { error: `stopped following; /proc/${STEPS_SOURCE}/${id} keeps running` };
   if (ended.state !== 'done') return { error: `${id}: ${ended.state}${ended.outcome !== undefined ? `: ${ended.outcome}` : ''}` };

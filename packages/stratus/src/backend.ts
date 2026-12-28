@@ -30,6 +30,7 @@ import { familyShape_find } from './cluster/sizing.js';
 import { ClusterStore, clustersRoot_derive, clustersRoot_settle } from './cluster/state.js';
 import { BUILD_WAITS, buildRun_make, STEPS_SOURCE, type BuildDeps } from './cluster/steps.js';
 import type { ShownCluster } from './cluster/view.js';
+import { clusterState_show } from './commands/build.js';
 import { CAPACITY_CACHE_LIFE_MS } from './commands/capacity.js';
 import { chrisHeader_line } from './commands/chris.js';
 import type { ChrisCommandContext } from './commands/chris.js';
@@ -361,6 +362,11 @@ function commandContext_make(
   const region = (): string | null => session.region;
   const clustersPath = (): string => `${session.tenancyPath}/clusters`;
   const builder = options.builder ?? null;
+  const build: NonNullable<Parameters<typeof stratusCommands_make>[0]['build']> = {
+    clusters, store, driver: options.driver, region, deps, clustersPath, builder, baseDomain: options.baseDomain ?? null,
+    ...(options.account !== undefined ? { account: options.account } : {}),
+    ...(options.verifyReach !== undefined ? { verifyReach: options.verifyReach } : {}),
+  };
   return {
     clusters, driver: options.driver, region, clustersPath,
     cache: new AnswerCache(CAPACITY_CACHE_LIFE_MS),
@@ -369,17 +375,13 @@ function commandContext_make(
     chris: {
       vms, nets, builder,
       // The ChRIS kept by name stand beside the clusters (`stratus/chris` by `stratus/clusters`).
-      clusters: { clusters: store, chris: chrisStore_beside(store.root), deps },
+      clusters: { clusters: store, chris: chrisStore_beside(store.root), deps, cluster_show: (name: string): void => { clusterState_show(build, name); } },
       hostCubes_read: (): ReturnType<typeof hostCubes_read> => hostCubes_read(host),
       ...(options.chrisReach ?? { resolve: publicAddresses_resolve, nameservers_get: publicNameservers_get, registrar: goDaddy_make(), status_get: urlStatus_get, http_get: httpGet_default }),
     },
     scripts: { library },
     host,
-    build: {
-      clusters, store, driver: options.driver, region, deps, clustersPath, builder, baseDomain: options.baseDomain ?? null,
-      ...(options.account !== undefined ? { account: options.account } : {}),
-      ...(options.verifyReach !== undefined ? { verifyReach: options.verifyReach } : {}),
-    },
+    build,
   };
 }
 

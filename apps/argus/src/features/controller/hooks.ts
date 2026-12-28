@@ -85,6 +85,8 @@ export interface TdParts {
   views: Map<ControllerView, HTMLButtonElement>;
   /** The view's body. */
   body: HTMLElement;
+  /** Under the body and over the log: the card with what comes next. */
+  dock: HTMLElement;
   /** Where the engine's question stands. */
   strip: HTMLElement;
   /** The log. */

@@ -57,6 +57,8 @@ export interface ClusterChrisContext {
   readonly chris: ChrisStore;
   /** The cluster build's deps: how a cluster is reached and ChRIS put on it; null when this cloud builds none. */
   readonly deps: BuildDeps | null;
+  /** Shows a cluster again as the host knows it, so a surface watching draws each phase of the ChRIS put on it; absent, nothing is shown. */
+  readonly cluster_show?: (cluster: string) => void;
 }
 
 /**
@@ -307,10 +309,11 @@ function chrisRecord_prepare(store: ChrisStore, name: string, checked: ClusterDe
  * @param name - The ChRIS.
  * @param cluster - The cluster.
  * @param line - The line, for a resume.
+ * @param shown - Shows the cluster again, as each phase moves.
  * @returns The envelope.
  */
-async function clusterDeploy_follow(checked: ClusterDeployChecked, name: string, cluster: string, line: string): Promise<CommandEnvelope> {
-  const ran = await job_runFollowed(CHRIS_JOBS.deploy(name), `deploy ChRIS ${name} on ${cluster}`, chrisClusterRun_make(name, checked.deps));
+async function clusterDeploy_follow(checked: ClusterDeployChecked, name: string, cluster: string, line: string, shown: () => void): Promise<CommandEnvelope> {
+  const ran = await job_runFollowed(CHRIS_JOBS.deploy(name), `deploy ChRIS ${name} on ${cluster}`, chrisClusterRun_make(name, checked.deps), shown, shown);
   const done: ChrisRecord | null = checked.deps.chris.record_read(name);
   if ('error' in ran) {
     const at: ChrisPhase | null = done === null ? null : chrisPhaseNext_find(done);
@@ -351,7 +354,7 @@ export async function chrisClusterDeploy_try(context: ChrisClusterCommandContext
     return envelope_ok(`${chalk.gray(`stopped before the deploy; nothing changed (${line} plans and asks again)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line, kept: 'nothing made or changed' } });
   }
   chrisRecord_prepare(checked.deps.chris, name, checked, plan);
-  return await clusterDeploy_follow(checked, name, cluster, line);
+  return await clusterDeploy_follow(checked, name, cluster, line, (): void => { context.clusters?.cluster_show?.(cluster); });
 }
 
 /**

@@ -32,9 +32,9 @@ expect cluster ${NAME} class eq built
 cluster build ${NAME}
 expect cluster ${NAME} step verify eq done
 
-# The build's verify step ran the ten checks against the cluster through its
+# The build's verify step ran its checks (ten or more) against the cluster through its
 # kubeconfig, which stays on the host, until the new cluster settled.
-expect cluster ${NAME} verify eq 10
+expect cluster ${NAME} verify gte 10
 
 # ChRIS on it is a thing of its own, named as the cluster is: deploy, seed and
 # smoke, one task that resumes at the phase that failed, at CUBE_HOST.

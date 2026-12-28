@@ -3693,7 +3693,7 @@ try {
     const opened = document.body.dataset.takeover === 'controller';
     if (!opened) {
       for (let i = 0; i < 40 && !/no clusters|cluster status prints|built here|adopted/.test(console_text()); i++) await sleep(250);
-      return { composition: 'stratus', opened, narrow: innerWidth < 1250, said: (console_text().match(/cluster: the controller needs[^\\n]*/) ?? [''])[0], text: /no clusters|built here|adopted/.test(console_text()) };
+      return { composition: 'stratus', opened, narrow: innerWidth < 340, said: (console_text().match(/cluster: the controller needs[^\\n]*/) ?? [''])[0], text: /no clusters|built here|adopted/.test(console_text()) };
     }
     for (let i = 0; i < 60 && (window.__argusController?.heard().reads ?? 0) === 0; i++) await sleep(250);
     const views = [];
@@ -3709,7 +3709,7 @@ try {
   if (td.composition !== 'stratus') {
     check('under any other composition cluster opens no controller', true, JSON.stringify(td));
   } else if (!td.opened) {
-    check('a screen narrower than the controller\'s least refuses by name, and the line runs as text', td.narrow && /needs a screen at least 1250 px wide/.test(td.said) && td.text, JSON.stringify(td));
+    check('a screen narrower than the controller\'s least refuses by name, and the line runs as text', td.narrow && /needs a screen at least 340 px wide/.test(td.said) && td.text, JSON.stringify(td));
   } else {
     check('cluster takes the screen as the controller: six views, a pill per cluster and NEW, the condition in the title, the page hidden behind it',
       JSON.stringify(td.views.map((v) => v.view)) === JSON.stringify(['overview', 'size', 'build', 'cluster', 'chris', 'teardown']) && td.views.every((v) => v.sections > 0)

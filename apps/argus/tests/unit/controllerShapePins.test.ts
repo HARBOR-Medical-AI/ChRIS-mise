@@ -134,7 +134,7 @@ describe('TD controller views and screen branch pins', () => {
     controller.view_show('build');
     expect(body().textContent).toContain('No plan yet. BUILD makes one at infra-plan');
     const snapNoPlan = html_normalize(body());
-    expect(snapNoPlan).toContain('tdc-col-strip');
+    expect(snapNoPlan).toContain('tdc-loop-steps');
 
     // 2. Adopted cluster with no plan
     controller.clusters_take([cluster_make('quay', { origin: 'adopted', plan: null })]);

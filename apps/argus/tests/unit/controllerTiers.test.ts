@@ -241,7 +241,7 @@ describe('SIZE with tiers', () => {
     controller.clusters_take([cluster]);
     controller.cluster_choose('blt');
     controller.view_show('overview');
-    ([...controller.root.querySelectorAll<HTMLButtonElement>('.takeover-actions .tdc-pill')].find((one: HTMLButtonElement): boolean => one.textContent === 'BUILD AGAIN'))?.click();
+    ([...controller.root.querySelectorAll<HTMLButtonElement>('.tdc-next .tdc-pill')].find((one: HTMLButtonElement): boolean => one.textContent === 'BUILD AGAIN'))?.click();
     // The region answers only now, after SIZE opened.
     answer(SIZE);
     await flush();
@@ -262,7 +262,7 @@ describe('SIZE with tiers', () => {
     controller.clusters_take([cluster]);
     controller.cluster_choose('blt');
     controller.view_show('overview');
-    const again: HTMLButtonElement | undefined = [...body.ownerDocument.querySelectorAll<HTMLButtonElement>('.takeover-actions .tdc-pill')].find((one: HTMLButtonElement): boolean => one.textContent === 'BUILD AGAIN');
+    const again: HTMLButtonElement | undefined = [...body.ownerDocument.querySelectorAll<HTMLButtonElement>('.tdc-next .tdc-pill')].find((one: HTMLButtonElement): boolean => one.textContent === 'BUILD AGAIN');
     expect(again).toBeDefined();
     expect([...body.querySelectorAll('.tdc-commands .tdc-pill')].map((one: Element): string => one.textContent ?? '')).toEqual([]);
     again?.click();

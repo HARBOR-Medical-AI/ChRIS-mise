@@ -415,7 +415,7 @@ Settled on the mockup, 2026-10-22:
 * *A re-plan* shows drift apart from real change in its count (<<writes>>).
 * *Heard and titled:* a step ending, the engine asking and a failure are cues in ARGUS's synthesized voice, and the tab title carries the condition (`ASKING · trial`). Nothing leaves the browser.
 * *Entry:* `domain [<name>]` in ARGUS's console, or the DOMAINS tile: the tile pressed sends `domain`, a row on it `domain <name>`.
-* *Desktop only, for now:* under about 1250 px the controller does not take the screen and says so; the line runs as text. A narrow design is its own round.
+* *A phone too:* the controller takes any screen from 340 px. At 1100 px and under its route map runs down the screen and its views are one column. The VM controller and the script screen need 1250 px, and say so; there the line runs as text.
 * *CHRIS* carries SMOKE AGAIN only; a chart upgrade and seeding users are their own grills.
 
 Built 2026-10-23 (the readouts #1224, the screen after it): `domain` and `domain <name>` are claimed by ARGUS under stratus (every other `domain` line stays the session's); the controller reads `domain status` on opening and after each line, and the build's `stratus.domain.state` events between; SIZE reads `domain size` once and redraws fit and cost as presentation; CLUSTER shows verify's checks and the compartment's counts, and its nodes and projects wait on the cluster in the tree, as CHRIS's SMOKE AGAIN and ATTACH do.

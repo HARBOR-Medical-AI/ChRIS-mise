@@ -261,6 +261,7 @@ export function foundationChris_model(record: ChrisRecord): FoundationChris {
     name: record.name,
     url: record.url,
     condition: chrisCondition_derive(record),
+    profile: record.profile,
     phases: CHRIS_PHASES.map((phase: ChrisPhase) => {
       const kept: StepRecord | undefined = record.phases[phase];
       return { name: phase, state: kept?.state ?? 'not done', started: kept?.started ?? null, ended: kept?.ended ?? null, note: kept?.note ?? null };
