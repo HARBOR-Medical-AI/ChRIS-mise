@@ -16,6 +16,7 @@
  * @module
  */
 import { el } from './el.js';
+import { logDrawer_wire, type LogDrawer } from './logDrawer.js';
 import { modeReadout_make } from './tier.js';
 
 /** One view on the gutter. */
@@ -52,7 +53,14 @@ export interface TakeoverSpec {
   /** Whether the stage carries an action row under its strip (a screen with actions of its own); absent, none. */
   actions?: boolean;
   /** The strip over the log. */
-  log: { title: string; note: string };
+  log: {
+    /** Its title. */
+    title: string;
+    /** Its note. */
+    note: string;
+    /** Whether the log is a drawer: opened and shut by its strip's end, sized by dragging the strip. */
+    drawer?: boolean;
+  };
   /** `aria-label`s for the gutter's views and the log. */
   labels: { views: string; log: string };
 }
@@ -81,6 +89,8 @@ export interface TakeoverFrame {
   logNote: HTMLElement;
   /** Where the log goes. */
   log: HTMLElement;
+  /** The log's drawer, or null where the log always stands. */
+  logDrawer: LogDrawer | null;
   /** Lights one view's seat; the elbow follows the first seat's colour. */
   view_mark: (key: string) => void;
   /** Replaces the views, for a screen whose views come from data (a script's lines); LEAVE stays. */
@@ -245,6 +255,25 @@ interface FrameStage {
   logStrip: FrameStrip;
   /** Where the log goes. */
   log: HTMLElement;
+  /** The log's drawer, or null. */
+  logDrawer: LogDrawer | null;
+}
+
+/**
+ * The log's drawer: its strip's end becomes the control that opens and shuts it, the strip's bar its handle.
+ *
+ * @param stage - The stage.
+ * @param body - The body, which takes what the log leaves.
+ * @param log - The log.
+ * @param logStrip - The log's strip.
+ * @returns The drawer.
+ */
+function logDrawer_make(stage: HTMLElement, body: HTMLElement, log: HTMLElement, logStrip: FrameStrip): LogDrawer {
+  logStrip.strip.classList.add('takeover-log-strip');
+  const end: HTMLButtonElement = el('button', 'lcars-bar-end takeover-log-end');
+  end.type = 'button';
+  logStrip.strip.lastElementChild?.replaceWith(end);
+  return logDrawer_wire({ stage, body, log, bar: logStrip.title.parentElement ?? logStrip.strip, note: logStrip.note, end });
 }
 
 /**
@@ -266,7 +295,7 @@ function frameStage_make(spec: TakeoverSpec): FrameStage {
   log.setAttribute('aria-label', spec.labels.log);
   stage.append(over.strip, ...(spec.actions === true ? [actions] : []), body, aside, logStrip.strip, log);
   main.append(band_make(6, ''), stage);
-  return { main, over, actions, body, aside, logStrip, log };
+  return { main, over, actions, body, aside, logStrip, log, logDrawer: spec.log.drawer === true ? logDrawer_make(stage, body, log, logStrip) : null };
 }
 
 /**
@@ -336,7 +365,7 @@ export function takeoverFrame_build(spec: TakeoverSpec, onView: (key: string) =>
   // fillet under the band's left end, and the page's own <main> below it
   // (its padding is what keeps the fillet clear), holding the screen's
   // fields as panes, each under its strip.
-  const { main, over, actions, body, aside, logStrip, log } = frameStage_make(spec);
+  const { main, over, actions, body, aside, logStrip, log, logDrawer } = frameStage_make(spec);
   const wrap: HTMLElement = el('div', 'takeover-wrap');
   wrap.append(gutter, main);
   root.append(top, wrap, restore, headRestore);
@@ -369,5 +398,5 @@ export function takeoverFrame_build(spec: TakeoverSpec, onView: (key: string) =>
     return true;
   };
 
-  return { root, seat, face, views, leave, stageTitle: over.title, stageNote: over.note, actions, body, aside, logTitle: logStrip.title, logNote: logStrip.note, log, view_mark, views_set, gutterAway_is, gutter_restore, headerAway_is, header_restore };
+  return { root, seat, face, views, leave, stageTitle: over.title, stageNote: over.note, actions, body, aside, logTitle: logStrip.title, logNote: logStrip.note, log, logDrawer, view_mark, views_set, gutterAway_is, gutter_restore, headerAway_is, header_restore };
 }

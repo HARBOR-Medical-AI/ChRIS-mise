@@ -176,11 +176,6 @@ body[data-takeover='vm'] > *:not(#vm-controller) { visibility: hidden; }
 .vm-row-unoffered { opacity: 0.55; cursor: default; }
 .vm-profile-chosen .vm-cell-name, .vm-profile-chosen .vm-cell-state { color: var(--butter); }
 
-/* The VM LOG folds (the operator, 2026-11-07): shut, it keeps its newest line; its strip opens it. */
-.vm-controller .vm-log-strip { cursor: pointer; }
-.vm-controller [data-vm-log='shut'] > .takeover-log { flex-basis: 2.4rem; }
-.vm-controller [data-vm-log='shut'] > .takeover-log .tdc-log > :not(:last-child) { display: none; }
-.vm-controller [data-vm-log='shut'] > .takeover-log .tdc-log { overflow: hidden; }
 /* SPEC's levers take the whole width while a run speaks. */
 /* SERVICES: a row a service, ADD SERVICE, the change and BUILD. */
 .vm-services { display: flex; flex-direction: column; gap: 0.9rem; }

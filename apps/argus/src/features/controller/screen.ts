@@ -172,7 +172,7 @@ export class TdController {
       leave: { label: 'LEAVE' },
       actions: true,
       stage: { title: 'NEW TRUSTED DOMAIN', note: VIEW_LABELS['size'] },
-      log: { title: 'TRUSTED DOMAIN LOG', note: 'THE SESSION\'S LINES · TYPE BELOW' },
+      log: { title: 'TRUSTED DOMAIN LOG', note: 'THE SESSION\'S LINES · TYPE BELOW', drawer: true },
       labels: { views: 'Views', log: 'Cluster log' },
     }, (key: string): void => {
       const view: ControllerView | undefined = CONTROLLER_VIEWS.find((each: ControllerView): boolean => each === key);
@@ -450,7 +450,7 @@ export class TdController {
       this.partial += this.plain.stream_end().replace(/\r/g, '');
       if (this.partial !== '') { this.log_add(this.partial, 'out'); this.partial = ''; }
       // A refusal is said in the view its control stands in, with why, until that view sends again (a-change-is-a-loop, clauses 5 and 6).
-      if (taken === false || this.busyDeclined) this.refusal = { view: seat, line, at: new Date().toISOString(), declined: this.busyDeclined, why: this.busyOut.filter((one: string): boolean => one.trim() !== '').slice(-2).join(' ') || 'the session refused it' };
+      this.refusal_take(line, seat, taken === false);
       // The line is answered; the clusters are read again before the seat changes, and the wait is said, not hidden.
       this.reading = line;
       this.log_add('reading the clusters again (searching the tenancy takes a few seconds)', 'note');
@@ -465,6 +465,19 @@ export class TdController {
       if (now !== null) this.since = since_build(this.before, now);
       this.draw();
     }
+  }
+
+  /**
+   * Keeps why a line was refused, for the view it was sent from; one that failed is said on a shut log's strip too.
+   *
+   * @param line - The line.
+   * @param seat - The view it was sent from.
+   * @param failed - Whether it failed.
+   */
+  private refusal_take(line: string, seat: string, failed: boolean): void {
+    if (failed) this.frame.logDrawer?.failure_mark();
+    if (!failed && !this.busyDeclined) return;
+    this.refusal = { view: seat, line, at: new Date().toISOString(), declined: this.busyDeclined, why: this.busyOut.filter((one: string): boolean => one.trim() !== '').slice(-2).join(' ') || 'the session refused it' };
   }
 
   /** Whether the clusters are being read again after a line. */
@@ -1071,7 +1084,7 @@ export class TdController {
 
   private cues_play(was: ClusterSummary | null, now: ClusterSummary | null): void {
     if (was === null || now === null || was.name !== now.name) return;
-    if (was.condition !== 'FAILED' && now.condition === 'FAILED') { this.hooks.voice.cue('redalert'); return; }
+    if (was.condition !== 'FAILED' && now.condition === 'FAILED') { this.hooks.voice.cue('redalert'); this.frame.logDrawer?.failure_mark(); return; }
     // The teardown ended: said in the log, not only by the word changing.
     if (was.condition !== 'GONE' && now.condition === 'GONE') { this.hooks.voice.cue('ack'); this.log_add(`${now.name}: torn down; nothing of it bills`, 'note'); return; }
     const doneBefore: number = stepsDone_count(was).done;

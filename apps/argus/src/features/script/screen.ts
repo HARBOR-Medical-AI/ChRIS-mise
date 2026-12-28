@@ -50,7 +50,7 @@ const SCRIPT_LOOK: ScreenLook = {
   brand: { name: 'STRATUS', sub: 'SCRIPT · OCI', mark: true },
   banner: 'STRATUS • SCRIPT',
   stage: { title: 'THE LIBRARY', note: 'SCRIPTS' },
-  log: { title: 'SCRIPT LOG', note: 'COMMANDS AND OUTPUT · TYPE BELOW' },
+  log: { title: 'SCRIPT LOG', note: 'COMMANDS AND OUTPUT · TYPE BELOW', drawer: true },
   labels: { views: 'Steps', log: 'Script log' },
   seatLabel: 'The script',
 };
@@ -814,6 +814,7 @@ export class ScriptScreen {
     if (line === 'scripts pull') this.library.pulled_note(new Date().toISOString(), this.busyOut.filter((one: string): boolean => one.trim() !== '').slice(-6));
     if (failed || this.busyDeclined) this.refusal = { view: step ?? this.view, line, at: new Date().toISOString(), declined: this.busyDeclined, why: refusalWhy_derive(endWhy, typedEnd, this.busyOut) };
     this.hooks.voice.cue(failed ? 'redalert' : 'ack');
+    if (failed) this.frame.logDrawer?.failure_mark();
   }
 
   /**

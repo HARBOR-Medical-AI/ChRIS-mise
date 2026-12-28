@@ -955,7 +955,6 @@ describe('VM owners and screen branch pins', () => {
     expect(await screen.line_send('vm build store', 'line-1')).toBe(false);
 
     internal.unsaved = false;
-    (screen as unknown as { logOpen: boolean }).logOpen = false;
     (screen as unknown as { build: { run: unknown } }).build.run = buildRun_start('store', 'vCPU 2 → 4', 1000);
     (screen as unknown as { hooks: ScriptHooks }).hooks.run = async (): Promise<boolean> => {
       screen.output_take('vm build: shape unavailable\n');

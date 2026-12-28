@@ -120,8 +120,6 @@ export class VmScreen extends ScriptScreen {
       get left(): VmFace['left'] { return screen.left; },
       line_send: (...args: Parameters<VmFace['line_send']>): Promise<boolean> => screen.line_send(...args),
       get lines(): VmFace['lines'] { return screen.lines; },
-      get logOpen(): VmFace['logOpen'] { return screen.logOpen; },
-      logOpen_set: (open: boolean): void => { screen.logOpen_set(open); },
       new_build: (): Promise<void> => screen.new_build(),
       get parts(): VmFace['parts'] { return screen.parts; },
       get passwords(): VmFace['passwords'] { return screen.passwords; },
@@ -178,45 +176,14 @@ export class VmScreen extends ScriptScreen {
       brand: { name: 'STRATUS', sub: 'VM · OCI', mark: true },
       banner: 'STRATUS • VM',
       stage: { title: 'THE MACHINE', note: 'VM' },
-      log: { title: 'VM LOG', note: 'THE SESSION\'S LINES · TYPE BELOW' },
+      log: { title: 'VM LOG', note: 'THE SESSION\'S LINES · TYPE BELOW', drawer: true },
       labels: { views: 'The machine', log: 'VM log' },
       seatLabel: 'The machines',
     });
-    this.logFold_install();
   }
 
   /** The label of the seat shown, so the view follows it when its key changes (a template seat gaining its line). */
   private viewLabel: string = '';
-
-  /** Whether the VM LOG is open: shut by default to its newest line (the operator, 2026-11-07). */
-  private logOpen: boolean = false;
-
-  /** The VM LOG folds: its strip opens and shuts it; shut, it shows its newest line. */
-  private logFold_install(): void {
-    const strip: HTMLElement | null = this.frame.logTitle.parentElement;
-    if (strip === null) return;
-    strip.classList.add('vm-log-strip');
-    strip.setAttribute('role', 'button');
-    strip.tabIndex = 0;
-    const toggle = (): void => { this.hooks.voice.pill(this.logOpen ? 'SHUT' : 'OPEN'); this.logOpen_set(!this.logOpen); };
-    strip.addEventListener('click', toggle);
-    strip.addEventListener('keydown', (event: KeyboardEvent): void => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); } });
-    this.logOpen_set(false);
-  }
-
-  /**
-   * Opens or shuts the VM LOG.
-   *
-   * @param open - Whether it is open.
-   */
-  private logOpen_set(open: boolean): void {
-    this.logOpen = open;
-    const stage: HTMLElement | null = this.frame.log.parentElement;
-    if (stage !== null) stage.dataset['vmLog'] = open ? 'open' : 'shut';
-    this.frame.logNote.textContent = open ? 'THE SESSION\'S LINES · TYPE BELOW · PRESS TO SHUT' : 'THE NEWEST LINE · PRESS TO OPEN';
-    this.frame.logTitle.parentElement?.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) this.parts.log.scrollTop = this.parts.log.scrollHeight;
-  }
 
   /** Draws the screen: the seat shown, kept where the operator was in it. */
   protected override draw(): void {
@@ -696,7 +663,7 @@ export class VmScreen extends ScriptScreen {
   }
 
   /**
-   * Settles the active build run when a `vm build <vm>` line finishes, opening the log on failure and redrawing.
+   * Settles the active build run when a `vm build <vm>` line finishes, and redraws.
    *
    * @param line - The `vm build` command line that ran.
    * @param ok - Whether the command succeeded.
@@ -705,7 +672,6 @@ export class VmScreen extends ScriptScreen {
     const declined: boolean = this.refusal?.declined === true && this.refusal.line === line;
     const why: string = (this.refusal?.why ?? '').split(/(?=vm build: )/).at(-1)?.replace(/^vm build: /, '').trim() ?? '';
     this.build.run_end(!ok ? { tone: 'failed', why } : declined ? { tone: 'declined', why: '' } : { tone: 'done', why: '' }, new Date().toISOString());
-    if (!ok && !this.logOpen) this.logOpen_set(true);
     this.build.runTick_set(false);
     this.draw();
   }
@@ -1269,8 +1235,6 @@ export class VmScreen extends ScriptScreen {
     // SERVICES and SPEC are one line: a question asked for it stands where it was offered, never moved to SPEC.
     if (before === SERVICES_KEY && this.view !== SERVICES_KEY) { this.view = SERVICES_KEY; this.frame.view_mark(SERVICES_KEY); this.draw(); }
     this.runAsk_follow(about, asked);
-    // A question opens the log: what led to it is there.
-    if (!this.logOpen) this.logOpen_set(true);
     return asked;
   }
 

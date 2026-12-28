@@ -121,6 +121,22 @@
 .takeover-body > * { flex: 1 1 0; min-height: 0; }
 .takeover-aside { flex: none; }
 .takeover-log { flex: 0 0 var(--takeover-log); min-height: 0; display: flex; flex-direction: column; padding: 0.4rem 0.6rem 0 1.6rem; }
+/* The log as a drawer (features/takeover/logDrawer.ts): the strip drags its height, the strip's end opens and shuts
+ * it. Shut, the log is gone and its strip is the screen's lower edge. The body keeps its room whatever height was
+ * kept on a taller screen, and the log its prompt. */
+.takeover-stage[data-log] > .takeover-body { min-height: min(8rem, 25%); }
+.takeover-stage[data-log] > .takeover-log { flex-shrink: 1; min-height: 5.5rem; overflow: hidden; transition: flex-basis 0.45s cubic-bezier(0.22, 1, 0.36, 1), min-height 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.takeover-stage[data-log='shut'] > .takeover-log { flex-basis: 0; min-height: 0; padding-block: 0; }
+.takeover-stage[data-log-drag] > .takeover-log { transition: none; }
+.takeover-log-strip > .lcars-bar-horizontal { cursor: row-resize; touch-action: none; user-select: none; }
+.takeover-log-strip > .takeover-log-end { border: 0; padding: 0; }
+.takeover-log-strip > .takeover-log-end:hover { filter: brightness(1.2); }
+.takeover-stage[data-log='shut'] > .takeover-log-strip > .takeover-log-end { animation: lid-beckon 3.5s ease-in-out infinite; }
+.takeover-stage[data-log-failed] > .takeover-log-strip > .takeover-log-end { background-color: var(--state-error); animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .takeover-stage[data-log] > .takeover-log { transition: none; }
+  .takeover-stage[data-log='shut'] > .takeover-log-strip > .takeover-log-end { animation: none; }
+}
 /* The gutter glides off stage left under the operator's own dismissal, as the
  * page's does (argus.css, body[data-gutter='away'] .left-frame): a press on
  * the view already shown sends it away, the negative margin hands its width
