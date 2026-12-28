@@ -17,10 +17,10 @@ import { ClusterStore, type ClusterRecord } from '../src/cluster/state.js';
 import { FIPS_REFUSAL, SPEC_DEFAULT, type ClusterSpec } from '../src/cluster/spec.js';
 import { buildRun_make, STEPS_SOURCE, teardownJob_id, type BuildDeps } from '../src/cluster/steps.js';
 import { teardownRun_make } from '../src/cluster/teardown.js';
-import { CLIENT_SIGNER, csrCommonName_read, csrNode_read, csrs_approve, NODE_BOOTSTRAPPER, SERVING_SIGNER, workersState_read } from '../src/cluster/workers.js';
+import { CLIENT_SIGNER, csrCommonName_read, csrNode_read, csrs_approve, hostNodes_read, NODE_BOOTSTRAPPER, SERVING_SIGNER, workersState_read, workersStep_run } from '../src/cluster/workers.js';
 import { workersCost_compute } from '../src/cluster/sizing.js';
 import { ClusterTree } from '../src/vfs/clusters.js';
-import { fakeChrisWork, worldReach_make, FakeKube } from '../src/kube/fakeKube.js';
+import { fakeChrisWork, worldReach_make, FakeKube, type FakeNode } from '../src/kube/fakeKube.js';
 import type { ClusterCommandContext } from '../src/commands/cluster.js';
 import type { BuildCommandContext } from '../src/commands/build.js';
 import { growAsk_check, growWorkers_read } from '../src/commands/grow.js';
@@ -288,6 +288,46 @@ describe('the day-2 nodes\' certificate requests', () => {
     expect(approved).toEqual(['mine']);
     expect(kube.made).toEqual(['/apis/certificates.k8s.io/v1/certificatesigningrequests/mine/approval']);
     await expect(csrs_approve({ json_get: async () => ({ items: [] }), text_get: async () => '', json_post: async () => ({}), delete: async () => undefined }, new Set(['w1']))).rejects.toThrow('this session cannot approve a certificate signing request');
+  });
+});
+
+describe('the names day-2 hosts join under', () => {
+  const DOMAIN: string = '.privateocp.openshiftvcn.oraclevcn.com';
+  const node = (name: string): FakeNode => ({ name, zone: 'AD-1', shape: 'VM.Standard.E5.Flex' });
+
+  it('takes a host by its own name and in the cluster\'s nodes\' domain, and in no other', async () => {
+    const kube: FakeKube = new FakeKube({ nodes: [node(`solo-cp-1${DOMAIN}`)] });
+    expect([...await hostNodes_read(kube, ['solo-compute-1'])]).toEqual(['solo-compute-1', `solo-compute-1${DOMAIN}`]);
+    expect([...await hostNodes_read(new FakeKube({ nodes: [node('solo-cp-1')] }), ['solo-compute-1'])]).toEqual(['solo-compute-1']);
+  });
+
+  it('joins hosts first seen under their network address, whose nodes carry whole names (as on OCI, 2026-12-28)', async () => {
+    const spec: ClusterSpec = { ...SPEC_DEFAULT, workers: { ...SPEC_DEFAULT.workers, count: 1 } };
+    const files: Map<string, string> = new Map();
+    const store = {
+      record_read: () => ({ name: 'solo', ids: { installWorkers: '0' }, steps: {} }),
+      file_read: (_name: string, file: string): string | null => files.get(file) ?? null,
+      file_write: (_name: string, file: string, text: string): void => { files.set(file, text); },
+    } as unknown as ClusterStore;
+    // The run before stopped here: the machine is made, its host installing, recorded under its network address.
+    store.file_write('solo', 'workers.json', JSON.stringify({ clusterId: 'day2', infraEnvId: 'env', version: '4.22', batches: [{ count: 1, hosts: { h1: '02-00-17-27-8b-83' }, installing: ['h1'], approved: [], appliedAt: '2026-12-28T14:21:56Z' }] }));
+    const nodes: FakeNode[] = [node(`solo-cp-1${DOMAIN}`)];
+    const asks = (name: string, commonName: string) => ({ metadata: { name }, spec: { signerName: CLIENT_SIGNER, username: NODE_BOOTSTRAPPER, request: csrRequest_make(commonName) }, status: {} });
+    const approved: string[] = [];
+    const kube = new FakeKube({ nodes, signing: {
+      csrs_list: (): unknown[] => approved.length > 0 ? [] : [asks('mine', `system:node:solo-compute-1${DOMAIN}`), asks('foreign', 'system:node:solo-compute-1.elsewhere.example')],
+      csr_approve: (name: string): void => { approved.push(name); nodes.push(node(`solo-compute-1${DOMAIN}`)); },
+    } });
+    const installer = { id: 'stub', hosts_list: async () => [{ id: 'h1', name: 'solo-compute-1', zone: '', role: 'worker', registered: '', ready: false }] };
+    const said: string[] = [];
+    const note: string = await workersStep_run({
+      name: 'solo', spec, store, builder: {}, installer, kube_make: () => kube, log: (line: string): void => { said.push(line); },
+      signal: new AbortController().signal, pollMs: 0, hostsWaitMs: 500, installWaitMs: 500, progress_set: (): void => undefined,
+    } as unknown as Parameters<typeof workersStep_run>[0]);
+    expect(note).toBe('1 workers: solo-compute-1 joined');
+    expect(approved).toEqual(['mine']);
+    expect(said).toEqual([`solo-compute-1${DOMAIN}: certificate request mine approved`]);
+    expect(workersState_read(store, 'solo').batches[0]).toMatchObject({ hosts: { h1: 'solo-compute-1' }, approved: ['mine'], joinedAt: expect.any(String) });
   });
 });
 

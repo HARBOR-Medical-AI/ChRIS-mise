@@ -37,6 +37,7 @@
  * Key components:
  * - workersStep_run: the step.
  * - workersUnaccepted_count: the workers a run would bill for unasked, which stop it.
+ * - hostNodes_read: the names a batch's hosts may join under.
  * - csrs_approve: the batch's nodes' certificate signing requests, approved by name.
  *
  * Typical usage:
@@ -429,6 +430,29 @@ export async function csrs_approve(kube: KubeApi, nodes: ReadonlySet<string>): P
 }
 
 /**
+ * The names a batch's hosts may join under. A node is named as its host
+ * says, which on a cloud network is the whole name
+ * (`solo-compute-1.privateocp.openshiftvcn.oraclevcn.com`), while the
+ * installer's host is known by its first label. The domains taken are those
+ * the cluster's own nodes stand in, so no other name is let in.
+ *
+ * @param kube - The installed cluster.
+ * @param hosts - The batch's hosts' names.
+ * @returns Each host's name, alone and in each of the nodes' domains.
+ *
+ * @example
+ * ```ts
+ * await hostNodes_read(kube, ['solo-compute-1']); // Set { 'solo-compute-1', 'solo-compute-1.sub.vcn.oraclevcn.com' }
+ * ```
+ */
+export async function hostNodes_read(kube: KubeApi, hosts: ReadonlyArray<string>): Promise<Set<string>> {
+  const listed = z.looseObject({ items: z.array(nodeSchema).optional() }).safeParse(await kube.json_get('/api/v1/nodes'));
+  const standing: string[] = (listed.success ? listed.data.items ?? [] : []).map((node): string => node.metadata?.name ?? '');
+  const domains: Set<string> = new Set(standing.filter((name: string): boolean => name.includes('.')).map((name: string): string => name.slice(name.indexOf('.'))));
+  return new Set(hosts.flatMap((host: string): string[] => [host, ...[...domains].map((domain: string): string => `${host}${domain}`)]));
+}
+
+/**
  * How many of the named nodes are Ready.
  *
  * @param kube - The installed cluster.
@@ -662,6 +686,8 @@ function batchHosts_claim(state: WorkersState, batch: WorkersBatch, hosts: Reado
  */
 async function batchHosts_advance(call: WorkersCall, state: WorkersState, batch: WorkersBatch, ids: InstallerIds): Promise<void> {
   const hosts: InstallerHost[] = await call.installer.hosts_list(ids);
+  // A host registers under its network address and takes its own name after: the name kept is the one it has now.
+  for (const host of hosts) if (host.id in batch.hosts) batch.hosts[host.id] = host.name;
   for (const host of batchHosts_claim(state, batch, hosts)) call.log(`${host.name} registered for the day-2 workers`);
   for (const host of hosts.filter((entry: InstallerHost): boolean => entry.id in batch.hosts && !batch.installing.includes(entry.id))) {
     if (host.failed !== undefined) throw new Error(`${host.name}: its install ended in status ${host.failed}`);
@@ -709,17 +735,18 @@ async function batchJoin_wait(call: WorkersCall, state: WorkersState, batch: Wor
   let seen: number = -1;
   while (!call.signal.aborted) {
     await batchHosts_advance(call, state, batch, ids);
-    const nodes: Set<string> = new Set(Object.values(batch.hosts));
+    const hosts: string[] = Object.values(batch.hosts);
+    const nodes: Set<string> = await hostNodes_read(kube, hosts);
     await batchCsrs_approve(call, kube, batch, nodes);
     workersState_write(call.store, call.name, state);
     const ready: number = await nodesReady_count(kube, nodes);
     if (ready !== seen) { call.progress_set(ready, batch.count); seen = ready; }
-    if (nodes.size >= batch.count && ready >= batch.count) {
+    if (hosts.length >= batch.count && ready >= batch.count) {
       batch.joinedAt = new Date().toISOString();
       workersState_write(call.store, call.name, state);
-      return [...nodes].sort();
+      return hosts.sort();
     }
-    if (Date.now() >= deadline) throw new Error(`${String(nodes.size)} of ${String(batch.count)} day-2 hosts registered, ${String(ready)} Ready, after ${String(Math.round(waitMs / 60_000))} minutes`);
+    if (Date.now() >= deadline) throw new Error(`${String(hosts.length)} of ${String(batch.count)} day-2 hosts registered, ${String(ready)} Ready, after ${String(Math.round(waitMs / 60_000))} minutes`);
     await poll_wait(call.pollMs, call.signal);
   }
   return null;
