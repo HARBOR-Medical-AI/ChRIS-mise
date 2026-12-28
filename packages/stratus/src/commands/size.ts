@@ -63,7 +63,7 @@ export async function clusterSize_run(context: BuildCommandContext, named: strin
     memoryGib: shape.flexible ? { ...shape.memoryGib } : null,
     zones: zones.map((zone: CloudZone) => ({ zone: zone.name, coresFree: free_find(rows, zone.name, 'core'), memoryFree: free_find(rows, zone.name, 'memory') })),
     price: price === undefined ? null : { vcpuHour: price.vcpuHour, gibHour: price.gibHour, currency: price.currency },
-    services: services === null ? null : { volumeGibMonth: services.volumeGibMonth, vpuGibMonth: services.vpuGibMonth, balancerHour: services.balancerHour, balancerMbpsHour: services.balancerMbpsHour },
+    services: services === null ? null : { volumeGibMonth: services.volumeGibMonth, vpuGibMonth: services.vpuGibMonth, balancerHour: services.balancerHour, balancerMbpsHour: services.balancerMbpsHour, ...(services.fileGbMonth !== undefined ? { fileGbMonth: services.fileGbMonth } : {}) },
     start: { ...SPEC_DEFAULT, family: shape.family },
     fipsRefused: FIPS_REFUSAL,
     baseDomain: baseDomain_default(context, dnsZones),

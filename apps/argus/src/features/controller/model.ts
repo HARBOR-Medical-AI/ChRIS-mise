@@ -561,7 +561,7 @@ export interface CostRow {
  * @param spec - The spec as the levers stand.
  * @returns The rows, the total (null when nothing is priced), the currency.
  */
-export function sizeCost_compute(size: ClusterSizeModel, spec: ClusterSpecModel): { rows: CostRow[]; hourly: number | null; currency: string } {
+export function sizeCost_compute(size: ClusterSizeModel, spec: ClusterSpecModel): { rows: CostRow[]; hourly: number | null; currency: string; filesGbMonth: number | null } {
   const vcpu: number = spec.controlPlane.count * spec.controlPlane.vcpu + spec.workers.count * spec.workers.vcpu;
   const gib: number = spec.controlPlane.count * spec.controlPlane.ramGib + spec.workers.count * spec.workers.ramGib;
   const volumeHour = (sizeGib: number, tier: string): number | null => size.services === null ? null
@@ -569,7 +569,8 @@ export function sizeCost_compute(size: ClusterSizeModel, spec: ClusterSpecModel)
   const bootGib: number = spec.controlPlane.count * spec.controlPlane.bootGib + spec.workers.count * spec.workers.bootGib;
   const bootHour: number | null = size.services === null ? null
     : (volumeHour(spec.controlPlane.count * spec.controlPlane.bootGib, spec.controlPlane.bootTier) as number) + (volumeHour(spec.workers.count * spec.workers.bootGib, spec.workers.bootTier) as number);
-  const chrisGib: number = spec.chris.dataGib + spec.chris.databaseGib + spec.chris.queueGib;
+  // ChRIS's files go on the file store when the list prices one: billed by the GB they fill, so no sum counts them (stratus's `specCostWhole_compute`).
+  const chrisGib: number = (size.services?.fileGbMonth === undefined ? spec.chris.dataGib : 0) + spec.chris.databaseGib + spec.chris.queueGib;
   const rows: CostRow[] = [
     { what: `COMPUTE · ${vcpu} vCPU`, hourly: size.price === null ? null : vcpu * size.price.vcpuHour },
     { what: `MEMORY · ${gib} GiB`, hourly: size.price === null ? null : gib * size.price.gibHour },
@@ -578,7 +579,7 @@ export function sizeCost_compute(size: ClusterSizeModel, spec: ClusterSpecModel)
     { what: `LOAD BALANCERS · ${BALANCERS}`, hourly: size.services === null ? null : BALANCERS * (size.services.balancerHour + BALANCER_MBPS * size.services.balancerMbpsHour) },
   ];
   const priced: CostRow[] = rows.filter((row: CostRow): boolean => row.hourly !== null);
-  return { rows, hourly: priced.length === 0 ? null : priced.reduce((sum: number, row: CostRow): number => sum + (row.hourly as number), 0), currency: size.price?.currency ?? 'USD' };
+  return { rows, hourly: priced.length === 0 ? null : priced.reduce((sum: number, row: CostRow): number => sum + (row.hourly as number), 0), currency: size.price?.currency ?? 'USD', filesGbMonth: size.services?.fileGbMonth ?? null };
 }
 
 /**

@@ -58,13 +58,6 @@ export function stepTone_classes(base: string, look: StepLook): string {
  */
 
 /**
- * The title over a cluster's class note: where it came from when that is not the usual case, else TORN DOWN, or its lock.
- *
- * @param cluster - The cluster.
- * @returns The title.
- */
-
-/**
  * Whether a cluster is a spec written with nothing built: no step done, nothing billing, not torn down or found.
  *
  * @param cluster - The cluster.
@@ -76,6 +69,27 @@ export function stepTone_classes(base: string, look: StepLook): string {
 export function unbuilt_is(cluster: ClusterSummary): boolean {
   return cluster.origin !== 'found' && cluster.origin !== 'adopted' && cluster.condition !== 'GONE' && cluster.billing !== true && cluster.running == null && !cluster.steps.some((step): boolean => step.state === 'done');
 }
+
+/**
+ * Whether a cluster stratus builds here has nothing billing yet: never built, or its build is still in the free
+ * steps (running or stopped). What it will cost is then the figure that matters, and its spec what decides it.
+ *
+ * @param cluster - The cluster.
+ * @returns True until its first billing step starts.
+ *
+ * @example
+ * unbilled_is(cluster); // true for a build stopped at iso
+ */
+export function unbilled_is(cluster: ClusterSummary): boolean {
+  return cluster.origin !== 'found' && cluster.origin !== 'adopted' && cluster.condition !== 'GONE' && cluster.billing !== true;
+}
+
+/**
+ * The title over a cluster's class note: where it came from when that is not the usual case, else TORN DOWN, or its lock.
+ *
+ * @param cluster - The cluster.
+ * @returns The title.
+ */
 function classNoteTitle_derive(cluster: ClusterSummary): string {
   const badge: string | null = classBadge_render(cluster);
   if (badge !== null) return badge;
@@ -119,6 +133,8 @@ export class TdSections {
       steps.append(el('p', 'tdc-prose tdc-quiet', `BUILD AGAIN, at the top of the screen, opens SIZE with ${cluster.name}'s sizes, FIPS and CUBE address as they were. Change anything there. Nothing is made until BUILD there, which asks first.`));
     } else if (unbuilt_is(cluster)) {
       steps.append(el('p', 'tdc-prose tdc-quiet', 'Its spec is written and nothing is built. BUILD, at the top of the screen, first asks you to approve what it creates, then asks again before anything bills.'));
+    } else if (unbilled_is(cluster) && cluster.next != null) {
+      steps.append(el('p', 'tdc-prose tdc-quiet', `BUILD, at the top of the screen, goes on from ${cluster.next}. Nothing bills before ${cluster.billingStep ?? 'infra-apply'}: the build stops there and asks, with the cost.`));
     } else {
       // PLAN writes a plan job in the tenancy's Resource Manager and nothing else: said here, and its answer after.
       steps.append(el('p', 'tdc-prose tdc-quiet', 'PLAN, at the top of the screen, creates a plan job in Resource Manager. Nothing is built, changed or billed. VERIFY only reads.'));
@@ -242,8 +258,11 @@ export class TdSections {
       ? this.verifyUnkept_render(cluster)
       : `${cluster.condition === 'GONE' ? 'BEFORE TEARDOWN: ' : ''}${verifyWords_render(cluster.verify.checks)} · ${(cluster.verify.at ?? '').slice(0, 19).replace('T', ' ')}`;
     const running: string = cluster.running == null ? 'nothing' : cluster.running.step ?? 'between steps';
-    const pairs: HTMLElement = pairs_make([['ADDRESS', cluster.cluster ?? '?'], ['VERIFY', verify], ['RUNNING', running], ...this.face.costRows_get(cluster)]);
-    const runningValue: Element | undefined = pairs.querySelectorAll('.tdc-pair-value')[2];
+    const costs: Array<[string, string]> = this.face.costRows_get(cluster);
+    // Before anything bills, what it will cost leads, right under BUILD: it is what the press commits to.
+    const leading: Array<[string, string]> = unbilled_is(cluster) ? costs : [];
+    const pairs: HTMLElement = pairs_make([...leading, ['ADDRESS', cluster.cluster ?? '?'], ['VERIFY', verify], ['RUNNING', running], ...(leading.length === 0 ? costs : [])]);
+    const runningValue: Element | undefined = pairs.querySelectorAll('.tdc-pair-value')[leading.length + 2];
     if (runningValue !== undefined) this.glanceRunning_fill(runningValue, cluster);
     glance.append(pairs);
     glance.append(el('span', 'tdc-section-title tdc-gap', 'RESOURCES IN ITS COMPARTMENT'));

@@ -283,7 +283,7 @@ export const clusterSizeModelSchema = z.object({
   /** The family's price, or null when not in the price list. */
   price: z.object({ vcpuHour: z.number(), gibHour: z.number(), currency: z.string() }).nullable(),
   /** Storage and load balancing, or null when not priced. */
-  services: z.object({ volumeGibMonth: z.number(), vpuGibMonth: z.number(), balancerHour: z.number(), balancerMbpsHour: z.number() }).nullable(),
+  services: z.object({ volumeGibMonth: z.number(), vpuGibMonth: z.number(), balancerHour: z.number(), balancerMbpsHour: z.number(), /** A GB of file storage a month, when the list prices it: ChRIS's files then bill as they fill. */ fileGbMonth: z.number().optional() }).nullable(),
   /** The spec a new cluster starts from. */
   start: clusterSpecSchema,
   /** Why a new cluster cannot have FIPS on, when it cannot: a surface draws FIPS off with this reason and offers nothing to press. */

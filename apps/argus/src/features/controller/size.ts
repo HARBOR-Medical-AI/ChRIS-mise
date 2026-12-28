@@ -745,6 +745,8 @@ export class TdSizing {
       const rows: HTMLElement = el('div', 'tdc-cost-rows');
       for (const row of cost.rows) rows.append(el('span', 'tdc-pair-label', row.what), el('span', 'tdc-cost-rate', row.hourly === null ? 'NOT PRICED' : money_text(row.hourly, cost.currency, 3)));
       rows.append(el('span', 'tdc-pair-label tdc-bill', 'TOTAL · EST'), el('span', 'tdc-cost-rate tdc-bill', cost.hourly === null ? '—' : `${money_text(cost.hourly, cost.currency)} · ${money_text(cost.hourly * HOURS_PER_MONTH, cost.currency, 0)} A MONTH`));
+      // Billed by what they hold, so beside the total and never in it.
+      if (cost.filesGbMonth !== null) rows.append(el('span', 'tdc-pair-label', 'CHRIS FILES · AS THEY FILL'), el('span', 'tdc-cost-rate', `+ ${money_text(cost.filesGbMonth, cost.currency)} A GB-MONTH`));
       section.append(rows);
     }
     if (committing) {

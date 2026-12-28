@@ -24,7 +24,7 @@ import { TdBuildRun } from './build.js';
 import type { TdFace } from './face.js';
 import { type ControllerHooks, NEW_KEY, type TdReceipt, type TdParts } from './hooks.js';
 import { classBadge_render, conditionWhy_derive, CONTROLLER_VIEWS, duration_text, HOURS_PER_MONTH, LINES, money_text, planWords_render, readingSaid_derive, since_build, sizeCost_compute, sizeFit_compute, stepsDone_count, summary_merge, zoneShort_format, type ClusterHeard, type ControllerView, type ReadingSaid, type SinceRow, type ZoneFitLook } from './model.js';
-import { TdSections, unbuilt_is } from './sections.js';
+import { TdSections, unbilled_is, unbuilt_is } from './sections.js';
 import { TdSizing } from './size.js';
 import { TdTeardown } from './teardown.js';
 import { aliveClock_subscribe, aliveHeard_get, aliveHeard_mark } from '../../lcars/alive.js';
@@ -621,7 +621,7 @@ export class TdController {
       // Only what bills has a bill to read again; a spec torn down or not yet built is priced by the region's list.
       // loop: td-spend
       : cluster.billing === true ? [this.linePill_make('REFRESH COST', LINES.spend(cluster.name), 'quiet')]
-        : cluster.spec != null && (cluster.condition === 'GONE' || unbuilt_is(cluster)) ? [this.sizing.pricesPill_make()] : [];
+        : cluster.spec != null && (cluster.condition === 'GONE' || unbilled_is(cluster)) ? [this.sizing.pricesPill_make()] : [];
     this.frame.actions.replaceChildren(...reads, ...this.actions_make(cluster));
   }
 
@@ -716,7 +716,7 @@ export class TdController {
     }
     const sized = sizeCost_compute(this.sizing.size, cluster.spec);
     if (sized.hourly === null) return [[label, 'NOT PRICED']];
-    return [[label, `${money_text(sized.hourly, sized.currency)} AN HOUR · EST`], ['A MONTH', `${money_text(sized.hourly * HOURS_PER_MONTH, sized.currency, 0)} · EST`], ['PRICED', this.sizing.reading !== null ? 'READING…' : `${this.sizing.sizeReadAt === null ? '…' : wallClock_text(this.sizing.sizeReadAt)}, LIST PRICES`]];
+    return [[label, `${money_text(sized.hourly, sized.currency)} AN HOUR · EST`], ['A MONTH', `${money_text(sized.hourly * HOURS_PER_MONTH, sized.currency, 0)} · EST`], ...(sized.filesGbMonth === null ? [] : [['CHRIS FILES', `+ ${money_text(sized.filesGbMonth, sized.currency)} A GB-MONTH AS THEY FILL`] as [string, string]]), ['PRICED', this.sizing.reading !== null ? 'READING…' : `${this.sizing.sizeReadAt === null ? '…' : wallClock_text(this.sizing.sizeReadAt)}, LIST PRICES`]];
   }
 
   /**
@@ -730,8 +730,8 @@ export class TdController {
     const read: Array<[string, string]> = this.spent !== null && this.spent.cluster === cluster.name ? [['READ', wallClock_text(this.spent.at)]] : [];
     // Torn down, the machines bill nothing; a file system its teardown kept still bills by what it holds.
     if (cluster.condition === 'GONE') return [...this.againCost_rows(cluster, 'BUILT AGAIN'), ['NOW', '0 AN HOUR · TORN DOWN'], ...(cluster.filesKept != null ? [['STILL BILLS', 'ITS KEPT FILE SYSTEM, PER GB IT HOLDS'] as [string, string]] : [])];
-    // Nothing built: what it will cost once built, as SIZE prices it; there is no bill yet.
-    if (unbuilt_is(cluster)) return [...this.againCost_rows(cluster, 'WHEN BUILT'), ['NOW', '0 AN HOUR · NOTHING BUILT']];
+    // Nothing bills yet, built in part or not at all: what it will cost once built, as SIZE prices it, before what it costs now.
+    if (unbilled_is(cluster) && cluster.spec != null) return [...this.againCost_rows(cluster, 'WHEN BUILT'), ['NOW', unbuilt_is(cluster) ? '0 AN HOUR · NOTHING BUILT' : '0 AN HOUR · NOTHING BILLS YET'], ...read];
     return [...this.costFigures_rows(cluster), ...read];
   }
 

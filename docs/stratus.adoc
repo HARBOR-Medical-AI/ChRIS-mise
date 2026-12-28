@@ -197,8 +197,26 @@ Decided 2026-10-22, replacing "wrap the build, port it step by step". Under that
 * *The build steps are the driver's own code from the first.* The Red Hat Assisted Installer and the OCM token over `fetch`; Object Storage, DNS and the rest through the SDK clients. What `harbor-oci` proved transfers as the specification: the order of the steps, the refusal of a plan that alters existing resources, `Oracle-Tags` drift, one node per availability domain, the ISO and its link, the custom manifests, the waits (45 minutes for hosts, 120 for the install).
 * *Terraform runs in OCI Resource Manager, not on the bastion.* The `oci-openshift` stack is a Resource Manager stack (its `schema.yaml` is the Resource Manager form). The driver creates the stack from the pinned release, runs a plan job, reads the plan as JSON (`getJobTfPlan`, format `JSON`) for the alteration check, runs an apply job, and reads the job's log and outputs. Terraform's state stays in Resource Manager. There is no `terraform` binary on the bastion.
 * *`verify` without host tools:* `oc`'s checks become Kubernetes API calls through the cluster driver (<<tree>>); `dig` becomes `node:dns` against the zone's own name servers and a public resolver.
-* *Helm is the one host program the build may still need,* for the ChRIS half (step 5); decided when that step is reached (<<open>>).
+* *The cluster build runs no program of its own on the host.* ChRIS on a cluster needs three, `helm`, `kubectl` and `uv` (<<host-programs>>).
 * *Three driver kinds, the steps written once over them* (decided 2026-10-22). The cloud driver (`cloud/`, OCI first): limits, storage and its links, the infrastructure plan and apply, DNS, and the platform manifests (`manifests_of`, which returns the files and pushes nothing). The installer driver (`installer/`, the Assisted Installer first): the cluster and infra-env, manifest upload, the host wait and roles, the install, the kubeconfig; one implementation on every cloud, as `cluster/` is, and a hub's Hive or a Cluster API provider would be a second installer. The cluster driver (`cluster/`): verify's checks. `domain/steps.ts` names the steps and their order and calls the drivers; a second cloud adds a cloud driver, not steps.
+
+[[host-programs]]
+==== Programs the stratus host must have
+
+`cluster build` and `cluster verify` need none of these: they reach the cloud, Red Hat and the cluster over their APIs. `chris deploy <name> --on <cluster>`, a separate act after the build, does. All three must be on the `PATH` of the *stratus daemon*, on the host where it runs:
+
+[cols="1,3,2",options="header"]
+|===
+| Program | What it does | Without it
+
+| `helm` | Adds the chart's repository and installs or upgrades the ChRIS chart. | The chart is not installed.
+| `kubectl` | Runs a program inside CUBE's server pod, to make users and set passwords (`kubectl exec`). | No user is made, the smoke test's included.
+| `uv` | Makes a Python environment and installs the smoke tests (`chris_smoke`) in it; it needs `git`, because the tests are installed from a repository, and a Python it can use. | The smoke tests do not run.
+|===
+
+* *The daemon's `PATH` is what counts, not the operator's.* A daemon started by a service has the `PATH` its unit gives it, so a program in `~/.local/bin` that works in the operator's shell may not be found. Put the three in a directory the unit names. A program added to a directory already on that `PATH` is found at once, with no restart; a changed `PATH` needs the service and the session restarted.
+* *Versions.* `kubectl` stays within one minor version of the cluster's Kubernetes. `helm` is version 3; version 4 is not tried. On 2026-12-27 a host was set up with `helm` 3.21.3, `kubectl` 1.35.12 and `uv` 0.14.0.
+* *ChRIS on a virtual machine* (`chris deploy` with a VM) does not use the three.
 
 [[tree]]
 === D4. The tree: a tenancy is a mount under `/net`
@@ -777,7 +795,6 @@ Sources: https://www.redhat.com/en/technologies/management/advanced-cluster-mana
 [[open]]
 == Open, decided later
 
-* Whether ChRIS's chart goes on with `helm` as a host program under the `tasks` tier, or through the Kubernetes API from the driver.
 * The controller at narrow widths.
 * Whether one session may mount two tenancies from one key file.
 * Domains spanning regions, and a second cloud.
