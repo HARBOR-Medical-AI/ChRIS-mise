@@ -189,6 +189,22 @@ describe('the users of a ChRIS on a cluster', () => {
     controller.dispose();
   });
 
+  it('changes what a ChRIS that is up is made of: another profile brings the pill that sends its deploy, the one it runs takes it away', async () => {
+    const { controller, sent } = controller_make(serving, row);
+    controller.view_show('chris');
+    await settle();
+    expect(button_find(controller, 'MINIMAL')?.getAttribute('aria-pressed')).toBe('true');
+    button_find(controller, 'COMPLETE')?.click();
+    expect(controller.root.textContent).toContain('It runs MINIMAL now.');
+    button_find(controller, 'MINIMAL')?.click();
+    expect(button_find(controller, 'CHANGE TO COMPLETE')).toBeUndefined();
+    button_find(controller, 'COMPLETE')?.click();
+    button_find(controller, 'CHANGE TO COMPLETE')?.click();
+    await settle();
+    expect(sent).toEqual(['chris deploy quay --on quay --profile complete']);
+    controller.dispose();
+  });
+
   it('says why they were not read, once, and reads again only when asked', async () => {
     const { controller, reads } = controller_make(serving, null);
     controller.view_show('chris');
