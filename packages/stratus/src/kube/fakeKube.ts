@@ -7,8 +7,8 @@
  */
 import { TEST_PASSWORD_FILE, type ChrisCall, type ChrisWork, type HostResult } from './chris.js';
 import type { KubeApi } from './kube.js';
-import { parts_derive } from './parts.js';
 import { KubeError } from './kube.js';
+import { parts_derive } from './parts.js';
 import { CUBE_PYTHON_LINE } from '../chris/users.js';
 import type { FakeBuildWorld } from '../cloud/fake/builder.js';
 import { FakeChrisVm } from '../cloud/fake/chris.js';
