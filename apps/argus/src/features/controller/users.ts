@@ -22,6 +22,7 @@
 import { EMAIL, GROUP_NAME, USER_NAME, word_write, type ChrisStatusRow, type FoundationChris } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
+import { pacsProfile_is } from './route.js';
 import { el } from '../takeover/el.js';
 import { readingNote_make, section_make } from '../takeover/sections.js';
 
@@ -51,6 +52,9 @@ export interface UserDraft {
   /** Its groups beside `all_users`, comma-separated. */
   groups: string;
 }
+
+/** The group whose members may search the PACS. */
+const PACS_GROUP: string = 'pacs_users';
 
 /**
  * The groups named in the form.
@@ -180,7 +184,7 @@ export class TdUsers {
       return section;
     }
     const accounts: ReadonlyArray<Account> | null = live?.accounts ?? null;
-    section.append(this.form_make(cluster, chris.name, accounts ?? []));
+    section.append(this.form_make(cluster, chris, accounts ?? [], live?.groups ?? null));
     if (accounts === null) section.append(el('p', 'tdc-prose', `Its users could not be read: ${live?.accountsWhy ?? 'the session did not answer'}. ADD USER still works.`), this.readAgain_make(chris.name));
     else section.append(...accounts.map((one: Account): HTMLElement => this.account_make(chris.name, one)));
     return section;
@@ -225,11 +229,13 @@ export class TdUsers {
    * The form that adds an account: its fields, the line they make, and ADD USER, held until they can be sent.
    *
    * @param cluster - The cluster, which the session's lines are held by.
-   * @param chris - The ChRIS.
+   * @param on - The ChRIS.
    * @param held - The accounts CUBE holds.
+   * @param groups - The groups CUBE holds, or null when they were not read: then the field is typed.
    * @returns The form.
    */
-  private form_make(cluster: string, chris: string, held: ReadonlyArray<Account>): HTMLElement {
+  private form_make(cluster: string, on: FoundationChris, held: ReadonlyArray<Account>, groups: ReadonlyArray<string> | null): HTMLElement {
+    const chris: string = on.name;
     const draft: UserDraft = this.drafts.get(chris) ?? { name: '', email: '', groups: '' };
     this.drafts.set(chris, draft);
     const form: HTMLElement = el('div', 'tdc-user-form');
@@ -240,11 +246,53 @@ export class TdUsers {
     fields.append(
       this.field_make('USER NAME', 'name', draft, 'username', (): void => { this.send_draw(send, chris, draft, held); }),
       this.field_make('EMAIL', 'email', draft, 'name@example.org', (): void => { this.send_draw(send, chris, draft, held); }),
-      this.field_make('GROUPS', 'groups', draft, 'none beside all_users', (): void => { this.send_draw(send, chris, draft, held); }),
     );
-    form.append(fields, send);
+    const send_refresh = (): void => { this.send_draw(send, chris, draft, held); };
+    if (groups === null) fields.append(this.field_make('GROUPS', 'groups', draft, 'optional', send_refresh));
+    form.append(fields);
+    if (groups !== null) form.append(this.groups_make(groups, draft, pacsProfile_is(on.profile), send_refresh));
+    form.append(send);
     this.send_draw(send, chris, draft, held);
     return form;
+  }
+
+  /**
+   * GROUPS: a button for each group CUBE holds. `all_users` is every account's, so it is shown and not offered.
+   *
+   * @param held - The groups CUBE holds.
+   * @param draft - The account being written.
+   * @param hasPacs - Whether this ChRIS has a PACS, which `pacs_users` opens.
+   * @param changed - Called after each press.
+   * @returns The row.
+   */
+  private groups_make(held: ReadonlyArray<string>, draft: UserDraft, hasPacs: boolean, changed: () => void): HTMLElement {
+    const row: HTMLElement = el('div', 'tdc-families');
+    row.append(el('span', 'tdc-pair-label', 'GROUPS'));
+    if (held.includes(EVERYONE)) {
+      const fixed: HTMLElement = el('span', 'tdc-family tdc-family-on', EVERYONE);
+      fixed.title = 'Every account is in all_users';
+      row.append(fixed);
+    }
+    for (const name of held.filter((one: string): boolean => one !== EVERYONE)) {
+      const pill: HTMLButtonElement = el('button', 'tdc-family', name);
+      pill.type = 'button';
+      const state_draw = (): void => {
+        const isOn: boolean = groups_split(draft.groups).includes(name);
+        pill.classList.toggle('tdc-family-on', isOn);
+        pill.setAttribute('aria-pressed', String(isOn));
+      };
+      pill.addEventListener('click', (): void => {
+        this.face.hooks.voice.pill(name);
+        const had: string[] = groups_split(draft.groups);
+        draft.groups = (had.includes(name) ? had.filter((one: string): boolean => one !== name) : [...had, name]).join(',');
+        state_draw();
+        changed();
+      });
+      state_draw();
+      row.append(pill);
+    }
+    if (hasPacs && held.includes(PACS_GROUP)) row.append(el('span', 'tdc-prose tdc-quiet', `Members of ${PACS_GROUP} can search the PACS.`));
+    return row;
   }
 
   /**
@@ -258,7 +306,7 @@ export class TdUsers {
   private send_draw(send: HTMLElement, chris: string, draft: UserDraft, held: ReadonlyArray<Account>): void {
     const refusal: string | null = userRefusal_derive(draft, held);
     const empty: boolean = draft.name === '' && draft.email === '';
-    const said: string = empty ? 'stratus asks for the password next; leave it empty there and it makes one, shown once.' : refusal ?? userLine_build(chris, draft);
+    const said: string = empty ? 'You are asked for a password next. Leave it empty to generate one, which is shown once.' : refusal ?? userLine_build(chris, draft);
     // loop: td-chris-users
     const add: HTMLButtonElement = this.face.linePill_make('ADD USER', userLine_build(chris, draft));
     if (refusal !== null) add.disabled = true;

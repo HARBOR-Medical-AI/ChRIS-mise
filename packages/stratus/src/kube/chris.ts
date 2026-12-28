@@ -53,7 +53,7 @@ import { oxidicom_restart, parts_derive } from './parts.js';
 import { storebase_prepare } from './storebase.js';
 import { cubeAddress_check, cubeAddress_ensure, type CubeAddress, type CubeAddressCheck } from '../chris/address.js';
 import { profilePacs_is } from '../chris/profiles.js';
-import { CUBE_PYTHON_PROGRAM, userAddProgram_render, userAnswer_parse, type UserAnswer } from '../chris/users.js';
+import { adminHome_say, adminHomeProgram_render, CUBE_PYTHON_PROGRAM, userAddProgram_render, userAnswer_parse, type UserAnswer } from '../chris/users.js';
 import { storebaseStorage_ensure, type FilesHandle, type StorebaseStorage } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
 import { cpuFree_read } from '../cluster/verify.js';
@@ -740,6 +740,8 @@ export const chrisWork_cluster: ChrisWork = {
   async seed(call: ChrisCall): Promise<string> {
     const { namespace, release } = call.release;
     await testUser_ensure(call, testPassword_ensure(call));
+    // CUBE makes its admin with no groups and no home folder.
+    call.log(adminHome_say(await call.host('kubectl', cubePython_args(call), { signal: call.signal, stdin: adminHomeProgram_render() })));
     const config: string = chrisomaticConfig_render({
       cubeUrl: `http://${release}-server.${namespace}.svc:8000/api/v1/`,
       superuserPassword: await secretValue_read(call.kube, namespace, `${release}-chris-backend`, 'CHRIS_SUPERUSER_PASSWORD'),

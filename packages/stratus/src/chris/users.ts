@@ -207,6 +207,23 @@ export function adminHomeProgram_render(): string {
 }
 
 /**
+ * What the admin-home program did, from its run.
+ *
+ * @param ran - Its exit code and output.
+ * @returns What happened, as a log line.
+ * @throws {Error} When the program fails or says nothing of the home.
+ *
+ * @example
+ * adminHome_say({ code: 0, stdout: 'stratus-home there\n', stderr: '' }); // "chris's home and groups are already set up"
+ */
+export function adminHome_say(ran: Pick<HostResult, 'code' | 'stdout' | 'stderr'>): string {
+  const line: string | undefined = ran.stdout.split('\n').find((each: string): boolean => each.startsWith(`${HOME_MARK} `));
+  if (ran.code !== 0 || line === undefined) throw new Error(`setting up chris's home in CUBE: exit ${String(ran.code)}: ${(ran.stderr || ran.stdout).trim().split('\n').slice(-3).join(' / ')}`);
+  const made: string = line.slice(HOME_MARK.length + 1);
+  return made === 'there' ? 'chris\'s home and groups are already set up' : `set up chris's account: ${made}`;
+}
+
+/**
  * The program's answer, from its output.
  *
  * @param stdout - What the line printed.

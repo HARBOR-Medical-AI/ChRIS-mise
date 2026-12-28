@@ -329,7 +329,7 @@
     "@typescript-eslint/no-unsafe-enum-comparison": 9,
     "@typescript-eslint/no-unused-vars": 11,
     "@typescript-eslint/require-await": 84,
-    "@typescript-eslint/restrict-template-expressions": 293,
+    "@typescript-eslint/restrict-template-expressions": 292,
     "@typescript-eslint/typedef": 69,
     "@typescript-eslint/unbound-method": 10,
     "import/first": 2,

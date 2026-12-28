@@ -38,7 +38,7 @@ interface PartMade {
 /** What every ChRIS on a cluster is made of. */
 const PARTS_CORE: ReadonlyArray<PartMade> = [
   { name: 'CUBE', what: 'the ChRIS server', workloads: ['heart', 'server', 'cache'] },
-  { name: 'Workers', what: 'do CUBE\'s jobs', workloads: ['worker-mains', 'worker-register', 'worker-heavy', 'worker-background', 'worker-periodic'] },
+  { name: 'Workers', what: 'run CUBE\'s background jobs', workloads: ['worker-mains', 'worker-register', 'worker-heavy', 'worker-background', 'worker-periodic'] },
   { name: 'pfcon', what: 'runs plugins', workloads: ['pfcon'] },
   { name: 'Postgres', what: 'the database', workloads: ['postgresql'] },
   { name: 'RabbitMQ', what: 'the job queue', workloads: ['rabbitmq'] },
@@ -48,7 +48,7 @@ const PARTS_CORE: ReadonlyArray<PartMade> = [
 /** What a profile with a PACS adds. */
 const PARTS_PACS: ReadonlyArray<PartMade> = [
   { name: 'Orthanc', what: 'the PACS', workloads: ['orthanc'] },
-  { name: 'PFDCM', what: 'asks the PACS for studies', workloads: ['chris-pfdcm'] },
+  { name: 'PFDCM', what: 'queries the PACS', workloads: ['chris-pfdcm'] },
   { name: 'oxidicom', what: 'receives studies for CUBE', workloads: ['oxidicom'] },
 ];
 

@@ -11,7 +11,7 @@ import type { ChrisStatusRow, ClusterSpecModel, ClusterSummary, FoundationChris 
 
 import { chrisLine_build, chrisRefusal_derive } from '../../src/features/controller/chris.js';
 import type { ControllerHooks } from '../../src/features/controller/hooks.js';
-import { route_build, routeNext_derive, routeOpen_pick, runningSaid_render, type RouteStop } from '../../src/features/controller/route.js';
+import { chrisLooks_build, route_build, routeNext_derive, routeOpen_pick, runningSaid_render, type RouteStop } from '../../src/features/controller/route.js';
 import { TdController } from '../../src/features/controller/screen.js';
 import { userLine_build, userRefusal_derive } from '../../src/features/controller/users.js';
 
@@ -78,12 +78,12 @@ describe('the route', () => {
     expect(routeNext_derive(cluster_make(0), LINE)).toMatchObject({ word: 'NEXT', label: 'BUILD', line: 'cluster build quay' });
     const failed = routeNext_derive(cluster_make(7, 'failed'), LINE);
     expect(failed).toMatchObject({ word: 'STOPPED', label: 'RESUME BUILD', line: 'cluster build quay' });
-    expect(failed?.said).toBe('The build stopped at dns: no quota. What it made stays and keeps billing. RESUME BUILD goes on from dns.');
+    expect(failed?.said).toBe('The build stopped at dns: no quota. Everything created so far is kept and still billed. RESUME BUILD continues from dns.');
     expect(routeNext_derive(cluster_make(14), LINE)).toMatchObject({ word: 'NEXT', label: 'DEPLOY CHRIS ON QUAY', line: LINE, settings: true });
     expect(routeNext_derive(cluster_make(9, 'running', { running: { job: 'quay-build', step: 'hosts', since: null } }), LINE)).toBeNull();
     expect(routeNext_derive(cluster_make(14, 'not done', { chris: [chris_make('DEPLOYING', ['done', 'running'])] }), LINE)).toBeNull();
     expect(routeNext_derive(cluster_make(14, 'not done', { chris: [chris_make('FAILED', ['done', 'failed'], 'the store did not answer')] }), LINE)).toMatchObject({
-      word: 'STOPPED', label: 'RESUME DEPLOY', line: LINE, settings: false, said: 'The ChRIS deploy stopped at seed: the store did not answer. What it installed stays. RESUME DEPLOY goes on from seed.',
+      word: 'STOPPED', label: 'RESUME DEPLOY', line: LINE, settings: false, said: 'The ChRIS deploy stopped at seed: the store did not answer. Everything installed so far is kept. RESUME DEPLOY continues from seed.',
     });
     expect(routeNext_derive(cluster_make(14, 'not done', { chris: [chris_make('SERVING', ['done', 'done', 'done'])] }), LINE)).toMatchObject({ word: 'DONE', label: 'OPEN CHRIS', line: null, href: 'https://cube.apps.quay.example.org/api/v1/' });
   });
@@ -185,9 +185,13 @@ describe('the users of a ChRIS on a cluster', () => {
       input.value = value as string;
       input.dispatchEvent(new Event('input'));
     }
+    // The groups are CUBE's own, offered by name; all_users is every account's, so no button.
+    expect(button_find(controller, 'all_users')).toBeUndefined();
+    button_find(controller, 'pacs_users')?.click();
+    expect(button_find(controller, 'pacs_users')?.getAttribute('aria-pressed')).toBe('true');
     button_find(controller, 'ADD USER')?.click();
     await settle();
-    expect(sent).toEqual(['chris user add anabela --email ana@example.org --on quay']);
+    expect(sent).toEqual(['chris user add anabela --email ana@example.org --groups pacs_users --on quay']);
     expect(reads.length).toBeGreaterThan(1);
     controller.dispose();
   });
@@ -198,7 +202,7 @@ describe('the users of a ChRIS on a cluster', () => {
     await settle();
     expect(button_find(controller, 'MINIMAL')?.getAttribute('aria-pressed')).toBe('true');
     button_find(controller, 'COMPLETE')?.click();
-    expect(controller.root.textContent).toContain('It runs MINIMAL now.');
+    expect(controller.root.textContent).toContain('Currently MINIMAL.');
     button_find(controller, 'MINIMAL')?.click();
     expect(button_find(controller, 'SWITCH TO COMPLETE')).toBeUndefined();
     button_find(controller, 'COMPLETE')?.click();
@@ -236,6 +240,12 @@ describe('the users of a ChRIS on a cluster', () => {
     expect([...controller.root.querySelectorAll('.tdc-part')].map((one): string | null => one.textContent)).toEqual(['Orthancthe PACSUP', 'oxidicomreceives studies for CUBESTARTING']);
     expect(controller.root.textContent).toContain('sends an image from Orthanc to CUBE');
     controller.dispose();
+  });
+
+  it('says PENDING for a phase the deploy has yet to start, never RUNNING', () => {
+    const between: ClusterSummary = cluster_make(14, 'not done', { chris: [chris_make('DEPLOYING', ['done', 'done', 'pending'])] });
+    const smoke = chrisLooks_build(between).at(-1);
+    expect([smoke?.word, smoke?.activity.state, smoke?.activity.waiting]).toEqual(['PENDING', 'waiting', null]);
   });
 
   it('grows the studies\' own disk once it is there, and offers no move', async () => {

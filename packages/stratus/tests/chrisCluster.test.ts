@@ -148,14 +148,14 @@ describe('chris deploy <name> --on <cluster>', () => {
     const runner = runner_get() as JobRunner;
     let end: () => void = (): void => undefined;
     runner.job_start(STEPS_SOURCE, 'chris-blt-deploy', 'deploy', (): Promise<void> => new Promise<void>((done): void => { end = done; }));
-    expect(read()).toMatchObject({ condition: 'DEPLOYING', phases: [{ state: 'done' }, { state: 'done' }, { name: 'smoke', state: 'running', waiting: 'it is about to start' }] });
+    expect(read()).toMatchObject({ condition: 'DEPLOYING', phases: [{ state: 'done' }, { state: 'done' }, { name: 'smoke', state: 'pending' }] });
     end();
     await new Promise((done): void => { setTimeout(done, 20); });
     expect(read()?.condition).toBe('PARTLY DEPLOYED');
     chris.record_update('blt', (record: ChrisRecord): void => { record.phases['smoke'] = { state: 'done' }; });
     // The session ended mid-phase: the record says seed runs, and no task does.
     chris.record_update('blt', (record: ChrisRecord): void => { record.phases['seed'] = { state: 'running' }; });
-    expect(read()).toMatchObject({ condition: 'FAILED', phases: [{ state: 'done' }, { name: 'seed', state: 'failed', note: expect.stringContaining('nothing is running it now') }, { state: 'done' }] });
+    expect(read()).toMatchObject({ condition: 'FAILED', phases: [{ state: 'done' }, { name: 'seed', state: 'failed', note: expect.stringContaining('interrupted when the session ended') }, { state: 'done' }] });
   });
 
   it('says a replay with nothing changed and asks nothing, runs nothing', async () => {

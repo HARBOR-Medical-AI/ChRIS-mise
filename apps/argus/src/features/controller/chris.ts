@@ -451,7 +451,7 @@ export class TdChris {
     // loop: td-chris-profile
     const pill: HTMLButtonElement = this.face.linePill_make(wanted === now ? 'GROW THE DISK' : `SWITCH TO ${wanted.toUpperCase()}`, line, 'bill');
     if (refusal !== null) pill.disabled = true;
-    const said: string = `It ${wanted === now ? `has ${String(chris.studies)} GiB` : `runs ${now.toUpperCase()}`} now. stratus shows the plan and asks first. Its users and data stay.`;
+    const said: string = `Currently ${wanted === now ? `${String(chris.studies)} GiB` : now.toUpperCase()}. You approve the plan before anything changes. Users and data are kept.`;
     send.replaceChildren(pill, el('span', 'tdc-prose tdc-quiet', refusal ?? said));
   }
 

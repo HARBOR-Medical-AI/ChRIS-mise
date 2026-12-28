@@ -87,7 +87,7 @@ describe('ChRIS on a cluster', () => {
     ran = [];
     answers = new Map();
     // CUBE's server pod makes the test user (kubectl exec); its answer line, as users.ts's program prints it.
-    answers.set('kubectl', { code: 0, stdout: 'stratus-user added\n', stderr: '' });
+    answers.set('kubectl', { code: 0, stdout: 'stratus-user added\nstratus-home group all_users\n', stderr: '' });
     log = [];
   });
   afterEach(() => { rmSync(root, { recursive: true, force: true }); });
@@ -211,10 +211,12 @@ describe('ChRIS on a cluster', () => {
     expect(JSON.parse(Buffer.from(carried, 'base64').toString('utf-8'))).toMatchObject({ username: 'smoke', password });
     expect(secret.stringData['chrisomatic.yml']).not.toContain('users:');
     expect(log).toContain('created the test user smoke in CUBE\'s server pod');
+    // CUBE makes its admin with no groups and no home.
+    expect(log).toContain('set up chris\'s account: group all_users');
     // CUBE refusing the account stops the seed before chrisomatic runs.
     answers.set('kubectl', { code: 0, stdout: 'stratus-user email-taken "other"\n', stderr: '' });
     await expect(chrisWork_cluster.seed(call_make(kube))).rejects.toThrow('CUBE did not create the test user smoke: emailTaken');
-    answers.set('kubectl', { code: 0, stdout: 'stratus-user exists "smoke@chris.chris.svc"\n', stderr: '' });
+    answers.set('kubectl', { code: 0, stdout: 'stratus-user exists "smoke@chris.chris.svc"\nstratus-home group all_users\n', stderr: '' });
     // A second seed keeps the password it made.
     const kept: string | undefined = secrets.get(TEST_PASSWORD_FILE);
     jobReads = 0;

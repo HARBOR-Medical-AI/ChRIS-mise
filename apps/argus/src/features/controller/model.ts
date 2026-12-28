@@ -734,7 +734,7 @@ export function readingSaid_derive(state: ReadingState): ReadingSaid | null {
   }
   if (state.busy === null || LINE_FOLLOWED.test(state.busy)) return null;
   const word: string = LINE_READS.test(state.busy) ? 'READING' : 'WAITING';
-  return { title: `${word} · ${state.busy}`, what: 'The answer appears here when it comes. The log shows its output meanwhile.', word, line: state.busy };
+  return { title: `${word} · ${state.busy}`, what: 'The result will appear here. Live output is in the log.', word, line: state.busy };
 }
 
 /**
