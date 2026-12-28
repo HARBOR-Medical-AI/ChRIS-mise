@@ -99,7 +99,7 @@ function studiesDraft_make(held: StudiesPlace | undefined): StudiesDraft {
  *
  * @example
  * ```ts
- * studiesRefusal_derive({ own: true, gib: '20' }, undefined); // 'Change STUDIES to deploy: …'
+ * studiesRefusal_derive({ own: true, gib: '20' }, undefined); // 'Change ORTHANC STORAGE to deploy: …'
  * ```
  */
 export function studiesRefusal_derive(draft: StudiesDraft, held: StudiesPlace | undefined): string | null {
@@ -107,7 +107,7 @@ export function studiesRefusal_derive(draft: StudiesDraft, held: StudiesPlace | 
   const least: number = typeof held === 'number' ? held : STUDIES_GIB.least;
   const gib: number = /^\d+$/.test(draft.gib) ? Number(draft.gib) : 0;
   if (gib >= least && gib <= STUDIES_GIB.most) return null;
-  return `Change STUDIES to deploy: the disk takes ${String(least)} to ${String(STUDIES_GIB.most)} GiB${typeof held === 'number' ? ', and never shrinks' : ''}.`;
+  return `Change ORTHANC STORAGE to deploy: the disk takes ${String(least)} to ${String(STUDIES_GIB.most)} GiB${typeof held === 'number' ? ', and never shrinks' : ''}.`;
 }
 
 /**
@@ -263,7 +263,7 @@ export class TdChris {
    */
   private settingsSection_make(cluster: ClusterSummary): HTMLElement {
     const settings: ChrisSettings = this.settings_get(cluster);
-    const section: HTMLElement = section_make('CHRIS · ITS SETTINGS', 'tdc-col-spec');
+    const section: HTMLElement = section_make('CHRIS · SETTINGS', 'tdc-col-spec');
     const own: string = cluster.cluster === null ? 'the cluster\'s own' : `cube.apps.${cluster.cluster}`;
     section.append(
       this.field_make('NAME', 'name', settings, cluster.name, 'What this ChRIS is called here. It cannot be changed after the first deploy.'),
@@ -323,7 +323,7 @@ export class TdChris {
   }
 
   /**
-   * STUDIES: with CUBE's files, or on a disk of Orthanc's own with its size. Studies once placed stay, so only their disk's size is then a choice.
+   * ORTHANC STORAGE: with CUBE's files, or on a disk of Orthanc's own with its size. Studies once placed stay, so only their disk's size is then a choice.
    *
    * @param draft - Where they go, which it writes.
    * @param held - Where the ChRIS has them, or undefined before a deploy placed them.
@@ -343,9 +343,9 @@ export class TdChris {
     }
     if (draft.own) pills.append(...this.studiesSize_make(draft, changed));
     const what: string = draft.own
-      ? 'A disk for the studies alone, billed as long as it stands. It can grow later and never shrinks.'
-      : 'No size to choose: the studies share CUBE\'s storage.';
-    row.append(el('span', 'tdc-pair-label', 'STUDIES'), pills, el('span', 'tdc-prose tdc-quiet', what));
+      ? 'A separate disk, billed for its full size. It can be made bigger later, not smaller.'
+      : 'Orthanc shares CUBE\'s storage. You pay only for the space its images use.';
+    row.append(el('span', 'tdc-pair-label', 'ORTHANC STORAGE'), pills, el('span', 'tdc-prose tdc-quiet', what));
     return row;
   }
 
@@ -406,13 +406,13 @@ export class TdChris {
   private change_make(cluster: string, chris: FoundationChris): HTMLElement | null {
     const wanted: string = this.wanted_get(cluster, chris);
     if (wanted === (chris.profile ?? PROFILE_DEFAULT)) return null;
-    const section: HTMLElement = section_make(`CHRIS · ITS CHANGE TO ${wanted.toUpperCase()}`, 'tdc-col-steps');
+    const section: HTMLElement = section_make(`SWITCH TO ${wanted.toUpperCase()}`, 'tdc-col-steps');
     section.append(...this.changeRows_make(cluster, chris, wanted));
     return section;
   }
 
   /**
-   * STUDIES, for a profile with Orthanc, and the pill that sends the deploy.
+   * ORTHANC STORAGE, for a profile with Orthanc, and the pill that sends the deploy.
    *
    * @param cluster - The cluster.
    * @param chris - The ChRIS.
@@ -449,7 +449,7 @@ export class TdChris {
     const refusal: string | null = studies === null ? null : studiesRefusal_derive(studies, chris.studies);
     const line: string = chrisLine_build(cluster, { name: chris.name, profile: wanted, cubeHost: '', email: '', ...(studies === null ? {} : { studies }) });
     // loop: td-chris-profile
-    const pill: HTMLButtonElement = this.face.linePill_make(wanted === now ? 'GROW THE DISK' : `CHANGE TO ${wanted.toUpperCase()}`, line, 'bill');
+    const pill: HTMLButtonElement = this.face.linePill_make(wanted === now ? 'GROW THE DISK' : `SWITCH TO ${wanted.toUpperCase()}`, line, 'bill');
     if (refusal !== null) pill.disabled = true;
     const said: string = `It ${wanted === now ? `has ${String(chris.studies)} GiB` : `runs ${now.toUpperCase()}`} now. stratus shows the plan and asks first. Its users and data stay.`;
     send.replaceChildren(pill, el('span', 'tdc-prose tdc-quiet', refusal ?? said));
@@ -485,14 +485,14 @@ export class TdChris {
   }
 
   /**
-   * DEPLOY · ITS STEPS: each phase, where it stands and what it said, with FOLLOW while one runs that is not followed from here.
+   * DEPLOY · STEPS: each phase, where it stands and what it said, with FOLLOW while one runs that is not followed from here.
    *
    * @param cluster - The cluster.
    * @param chris - The ChRIS on it, or null.
    * @returns The section.
    */
   private phases_make(cluster: ClusterSummary, chris: FoundationChris | null): HTMLElement {
-    const section: HTMLElement = section_make('DEPLOY · ITS STEPS', 'tdc-col-steps');
+    const section: HTMLElement = section_make('DEPLOY · STEPS', 'tdc-col-steps');
     const looks: StepLook[] = chrisLooks_build(cluster, this.face.heard_get(cluster));
     for (const look of looks) {
       const row: HTMLElement = el('div', `tdc-chris-step ${stepTone_classes('', look).trim()}`);

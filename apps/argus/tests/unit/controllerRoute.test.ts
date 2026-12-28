@@ -102,7 +102,7 @@ describe('the route', () => {
     expect(chrisLine_build('quay', { ...plain, cubeHost: 'chris.example.org', email: 'a@example.org' })).toBe(`${LINE} --cube-host chris.example.org --acme-email a@example.org`);
     expect(chrisLine_build('quay', { ...plain, studies: { own: true, gib: '200' } })).toBe(LINE);
     expect(chrisLine_build('quay', { ...plain, profile: 'complete', studies: { own: true, gib: '200' } })).toBe('chris deploy quay --on quay --profile complete --studies 200');
-    expect(chrisRefusal_derive({ ...plain, profile: 'complete', studies: { own: true, gib: '20' } })).toMatch(/^Change STUDIES/);
+    expect(chrisRefusal_derive({ ...plain, profile: 'complete', studies: { own: true, gib: '20' } })).toMatch(/^Change ORTHANC STORAGE/);
     expect(chrisRefusal_derive(plain)).toBeNull();
     expect(chrisRefusal_derive({ ...plain, name: 'Quay' })).toMatch(/^Change NAME/);
     expect(chrisRefusal_derive({ ...plain, cubeHost: 'not a host' })).toMatch(/^Change CUBE ADDRESS/);
@@ -174,7 +174,7 @@ describe('the users of a ChRIS on a cluster', () => {
     const { controller, sent, reads } = controller_make(serving, row);
     expect(reads).toEqual([]);
     button_find(controller, 'ADD USERS')?.click();
-    expect(controller.root.textContent).toContain('READING ITS USERS');
+    expect(controller.root.textContent).toContain('READING USERS');
     await settle();
     expect(controller.root.textContent).toContain('jorge@example.org · pacs_users');
     // The admin is listed and never deleted from here: one account, one DELETE.
@@ -200,9 +200,9 @@ describe('the users of a ChRIS on a cluster', () => {
     button_find(controller, 'COMPLETE')?.click();
     expect(controller.root.textContent).toContain('It runs MINIMAL now.');
     button_find(controller, 'MINIMAL')?.click();
-    expect(button_find(controller, 'CHANGE TO COMPLETE')).toBeUndefined();
+    expect(button_find(controller, 'SWITCH TO COMPLETE')).toBeUndefined();
     button_find(controller, 'COMPLETE')?.click();
-    button_find(controller, 'CHANGE TO COMPLETE')?.click();
+    button_find(controller, 'SWITCH TO COMPLETE')?.click();
     await settle();
     expect(sent).toEqual(['chris deploy quay --on quay --profile complete --studies shared']);
     controller.dispose();
@@ -220,9 +220,9 @@ describe('the users of a ChRIS on a cluster', () => {
       input.dispatchEvent(new Event('input'));
     };
     size_type('20');
-    expect(button_find(controller, 'CHANGE TO COMPLETE')?.disabled).toBe(true);
+    expect(button_find(controller, 'SWITCH TO COMPLETE')?.disabled).toBe(true);
     size_type('250');
-    button_find(controller, 'CHANGE TO COMPLETE')?.click();
+    button_find(controller, 'SWITCH TO COMPLETE')?.click();
     await settle();
     expect(sent).toEqual(['chris deploy quay --on quay --profile complete --studies 250']);
     controller.dispose();
