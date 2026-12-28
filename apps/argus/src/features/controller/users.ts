@@ -238,8 +238,8 @@ export class TdUsers {
     const send: HTMLElement = el('div', 'tdc-user-send');
     const fields: HTMLElement = el('div', 'tdc-user-fields');
     fields.append(
-      this.field_make('USER NAME', 'name', draft, 'jorge', (): void => { this.send_draw(send, chris, draft, held); }),
-      this.field_make('EMAIL', 'email', draft, 'jorge@example.org', (): void => { this.send_draw(send, chris, draft, held); }),
+      this.field_make('USER NAME', 'name', draft, 'username', (): void => { this.send_draw(send, chris, draft, held); }),
+      this.field_make('EMAIL', 'email', draft, 'name@example.org', (): void => { this.send_draw(send, chris, draft, held); }),
       this.field_make('GROUPS', 'groups', draft, 'none beside all_users', (): void => { this.send_draw(send, chris, draft, held); }),
     );
     form.append(fields, send);
