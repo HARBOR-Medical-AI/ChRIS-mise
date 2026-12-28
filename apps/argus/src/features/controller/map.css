@@ -99,6 +99,8 @@
 .tdc-setting > .tdc-prose { grid-column: 2; font-size: 0.78rem; }
 .tdc-setting-stacked { grid-template-columns: minmax(0, 1fr); }
 .tdc-setting-stacked > .tdc-prose { grid-column: 1; }
+.tdc-studies-gib { width: 5.5rem; }
+.tdc-studies-gib + .tdc-prose { text-transform: none; }
 .tdc-chris-step > .alive-row { border: 0; }
 
 /* CHRIS's users: one row an account, its acts beside it, and the form that adds one under them. */

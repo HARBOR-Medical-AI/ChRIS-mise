@@ -12,7 +12,7 @@
  *
  * Key components:
  * - `pacs_prepare`: Orthanc's password and the network policies, before the chart.
- * - `pacsHelm_args`: the profile's values and the sizes of Orthanc's volumes.
+ * - `pacsHelm_args`: the profile's values, and where Orthanc keeps its index and its studies.
  * - `pacsJourney_run`: an image made in Orthanc, found and retrieved through CUBE.
  *
  * Typical usage:
@@ -29,6 +29,7 @@
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
+import { STUDIES_GIB, type StudiesPlace } from '@fnndsc/menu';
 import { z } from 'zod';
 
 import type { ChrisCall, HostResult } from './chris.js';
@@ -45,8 +46,15 @@ export const ORTHANC_PASSWORD_FILE: string = 'orthanc-password';
 const ORTHANC_USER: string = 'chris';
 const ORTHANC_AET: string = 'ORTHANC';
 
-/** Orthanc's volumes, in GiB: 50 is the least a block volume has on this cloud, and both can grow. */
-export const ORTHANC_GIB = { index: 50, storage: 100 } as const;
+/** The disk of Orthanc's index, in GiB: the least a block volume has on this cloud. SQLite is not safe over NFS, so the index is never on the file store. */
+export const ORTHANC_INDEX_GIB: number = STUDIES_GIB.least;
+
+/** Orthanc's folder on ChRIS's file store, the only one it mounts, and the volume's name in its pod. */
+const STUDIES_FOLDER: string = 'orthanc';
+const STUDIES_VOLUME: string = 'studies';
+
+/** Where the chart's Orthanc writes its studies. */
+const STUDIES_MOUNT: string = '/var/lib/orthanc/storage';
 
 /** The workloads the PACS side adds, after `<release>-`. */
 export const PACS_DEPLOYMENTS: ReadonlyArray<string> = ['orthanc', 'chris-pfdcm', 'oxidicom'];
@@ -58,19 +66,41 @@ const PACS_MARK: string = 'stratus-pacs';
 const journeySchema = z.object({ failed: z.string().nullable(), why: z.string().nullable(), seconds: z.number(), left: z.array(z.string()) });
 
 /**
+ * The `helm` arguments that place Orthanc's studies: a disk of its own, or
+ * its own folder of ChRIS's file store and nothing else of it. A store only
+ * one node can mount takes Orthanc to that node.
+ *
+ * @param studies - Where they go.
+ * @param release - The release, whose storebase claim is the file store's.
+ * @param node - The node ChRIS is pinned to, or null when any node mounts the store.
+ * @returns The arguments.
+ */
+function studiesHelm_args(studies: StudiesPlace, release: string, node: string | null): string[] {
+  if (studies !== 'shared') return ['--set', 'orthanc.persistence.storage.enabled=true', '--set-string', `orthanc.persistence.storage.size=${String(studies)}Gi`];
+  return [
+    '--set', 'orthanc.persistence.storage.enabled=false',
+    '--set-string', `orthanc.extraVolumes[0].name=${STUDIES_VOLUME}`,
+    '--set-string', `orthanc.extraVolumes[0].persistentVolumeClaim.claimName=${release}-storebase`,
+    '--set-string', `orthanc.extraVolumeMounts[0].name=${STUDIES_VOLUME}`,
+    '--set-string', `orthanc.extraVolumeMounts[0].mountPath=${STUDIES_MOUNT}`,
+    '--set-string', `orthanc.extraVolumeMounts[0].subPath=${STUDIES_FOLDER}`,
+    ...(node === null ? [] : ['--set-string', `orthanc.nodeSelector.kubernetes\\.io/hostname=${node}`]),
+  ];
+}
+
+/**
  * The `helm` arguments the PACS side adds.
  *
+ * @param studies - Where Orthanc keeps its studies.
+ * @param release - The release's name.
+ * @param node - The node ChRIS is pinned to, or null.
  * @returns The arguments, after the values they go over.
  *
  * @example
- * pacsHelm_args(); // ['--values', '…/values-openshift-pacs.yaml', '--set-string', 'orthanc.persistence.index.size=50Gi', …]
+ * pacsHelm_args('shared', 'chris', null); // ['--values', '…/values-openshift-pacs.yaml', '--set-string', 'orthanc.persistence.index.size=50Gi', …]
  */
-export function pacsHelm_args(): string[] {
-  return [
-    '--values', PACS_VALUES,
-    '--set-string', `orthanc.persistence.index.size=${String(ORTHANC_GIB.index)}Gi`,
-    '--set-string', `orthanc.persistence.storage.size=${String(ORTHANC_GIB.storage)}Gi`,
-  ];
+export function pacsHelm_args(studies: StudiesPlace, release: string, node: string | null): string[] {
+  return ['--values', PACS_VALUES, '--set-string', `orthanc.persistence.index.size=${String(ORTHANC_INDEX_GIB)}Gi`, ...studiesHelm_args(studies, release, node)];
 }
 
 /** One way in that a network policy leaves open. */

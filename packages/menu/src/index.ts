@@ -403,7 +403,7 @@ export {
   type HostSummary,
   type HostsModel,
 } from './substrate.js';
-export { CHRIS_CONDITIONS, foundationChrisSchema, type ChrisCondition, type FoundationChris } from './substrate.js';
+export { CHRIS_CONDITIONS, foundationChrisSchema, studiesPlaceSchema, type ChrisCondition, type FoundationChris, type StudiesPlace } from './substrate.js';
 export { STRATUS_VM_STEP_EVENT, VM_BUILD_STEPS, vmStepEventSchema, STRATUS_PROMPT_PURPOSES, STRATUS_PROMPTS, promptEffect_get, FS_PROMPT_PURPOSES, type FsPromptPurpose, STRATUS_ACTING_VERBS, STRATUS_READ_FORMS, STRATUS_VALUE_OPTIONS, stratusActingVerb_find, stratusLine_acts, type StratusActingVerb, type StratusPrompt, type StratusPromptPurpose, type VmStepEvent } from './script.js';
 export { POSIX_IDENTITY_MODEL_KIND, posixGroupSchema, posixIdentityModelSchema, type PosixGroup, type PosixIdentityModel } from './identity.js';
 export {
@@ -429,6 +429,7 @@ export {
   type ChrisStatusModel,
   type ChrisPlanModel,
   CHRIS_PROFILE_OFFERS,
+  STUDIES_GIB,
   type ChrisProfileFloor,
   type ChrisProfileOffer,
   profileFloor_get,

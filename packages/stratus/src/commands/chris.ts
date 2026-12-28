@@ -1166,7 +1166,7 @@ const USER_FLAGS: Readonly<Record<string, string>> = { email: '--email', groups:
 /** `chris deploy`'s options, by property, and the flag each is. */
 const DEPLOY_FLAGS: Readonly<Record<string, string>> = {
   on: '--on', profile: '--profile', compute: '--compute', host: '--host', porter: '--porter', berths: '--berths', berthCpus: '--berth-cpus', berthMemory: '--berth-memory', adminPasswordFile: '--admin-password-file',
-  cubeHost: '--cube-host', acmeEmail: '--acme-email', issuer: '--issuer',
+  cubeHost: '--cube-host', acmeEmail: '--acme-email', issuer: '--issuer', studies: '--studies',
 };
 
 /** The ChRIS a line acts on: the one this stratus deployed, or the VM named. */
@@ -1196,6 +1196,7 @@ const CHRIS_GRAMMAR = {
         cubeHost: { long: 'cube-host', summary: 'On a cluster, CUBE\'s public name (one label: a name under its apps domain); kept for redeploys (default cube.apps.<cluster>.<zone>, or the saved value on a redeploy)', value: { name: 'name', kind: 'word' } },
         acmeEmail: { long: 'acme-email', summary: 'On a cluster, a Let\'s Encrypt certificate for CUBE\'s name, for this ACME account; kept for redeploys (default on a redeploy: the saved value)', value: { name: 'address', kind: 'word' } },
         issuer: { long: 'issuer', summary: 'With --acme-email, Let\'s Encrypt staging (a trial) or production (the default, or the saved value on a redeploy)', value: { name: 'staging|production', kind: 'word' } },
+        studies: { long: 'studies', summary: 'On a cluster, with a profile that has Orthanc, where its studies go: shared (with CUBE\'s files, the default) or a disk of its own, by its GiB, which can grow and never shrink', value: { name: 'shared|GiB', kind: 'word' } },
         plan: { long: 'plan', summary: 'Say what the deploy would do, and do nothing' },
       },
     },

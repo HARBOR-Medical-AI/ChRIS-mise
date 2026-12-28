@@ -28,6 +28,7 @@ import * as path from 'path';
 import { runner_get, type JobRecord } from '@fnndsc/brasa/core';
 import { taskState_isOver, type ClusterCondition, type ClusterSummary, type FoundationChris, type PlanSummary, type VerifyCheckModel } from '@fnndsc/menu';
 
+import { filesHandle_read } from './files.js';
 import type { ClusterRecord, ClusterStore, TeardownStepRecord } from './state.js';
 import { BUILD_STEPS, buildJob_id, FIRST_BILLING_STEP, stepNext_find, STEPS_SOURCE, teardownJob_id } from './steps.js';
 import { VERIFY_FILE, verifyKept_read, verifyUnread_check, type VerifyKept } from './verify.js';
@@ -41,7 +42,7 @@ import { ReadRefusal } from '../read.js';
 export { VERIFY_FILE, type VerifyKept };
 
 /** The parts of a summary the controller draws, beyond the tile's glance. */
-export type ClusterReadout = Required<Pick<ClusterSummary, 'condition' | 'billing' | 'origin' | 'protected' | 'lock' | 'teardownRefused' | 'folder' | 'refused' | 'region' | 'compartment' | 'gone' | 'teardown' | 'spec' | 'next' | 'billingStep' | 'running' | 'plan' | 'verify' | 'asking' | 'chris' | 'cubeHost' | 'filesKept'>>;
+export type ClusterReadout = Required<Pick<ClusterSummary, 'condition' | 'billing' | 'origin' | 'protected' | 'lock' | 'teardownRefused' | 'folder' | 'refused' | 'region' | 'compartment' | 'gone' | 'teardown' | 'spec' | 'next' | 'billingStep' | 'running' | 'plan' | 'verify' | 'asking' | 'chris' | 'cubeHost' | 'fileStore' | 'filesKept'>>;
 
 /**
  * Whether a teardown stopped part way: steps done, the record not yet gone, no task running.
@@ -364,12 +365,13 @@ function clusterIdentity_read(
 function clusterLocation_read(
   cluster: ShownCluster,
   record: ClusterRecord | null,
-): Pick<ClusterReadout, 'region' | 'compartment' | 'gone' | 'cubeHost' | 'filesKept'> {
+): Pick<ClusterReadout, 'region' | 'compartment' | 'gone' | 'cubeHost' | 'fileStore' | 'filesKept'> {
   return {
     region: record?.region ?? cluster.settings['OCI_REGION'] ?? null,
     compartment: record?.compartmentId ?? cluster.settings['OCI_COMPARTMENT_OCID'] ?? null,
     gone: record?.gone ?? null,
     cubeHost: record?.cubeRecords?.[0]?.name ?? null,
+    fileStore: record !== null && filesHandle_read(record) !== undefined,
     filesKept: filesKept_read(record),
   };
 }

@@ -859,7 +859,7 @@ export class TdController {
       overview: (): HTMLElement[] => this.sections.overview_make(cluster),
       build: (): HTMLElement[] => this.buildRun.build_make(cluster),
       cluster: (): HTMLElement[] => this.sections.cluster_make(cluster),
-      chris: (): HTMLElement[] => this.chris.chris_make(cluster, this.sections.chrisSpec_make(cluster.spec)),
+      chris: (): HTMLElement[] => this.chris.chris_make(cluster, this.sections.chrisSpec_make(cluster.spec, cluster.fileStore === true)),
       teardown: (): HTMLElement[] => this.teardown.teardown_make(cluster),
     };
     body.append(...views[this.view as Exclude<ControllerView, 'size'>]());
