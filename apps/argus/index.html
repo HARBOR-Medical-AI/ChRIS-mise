@@ -28,12 +28,22 @@
     <audio id="audio3" preload="auto"><source src="sounds/retreat.mp3" type="audio/mpeg" /><source src="sounds/retreat.wav" type="audio/wav" /></audio>
     <audio id="audio4" preload="auto"><source src="sounds/refuse.mp3" type="audio/mpeg" /><source src="sounds/refuse.wav" type="audio/wav" /></audio>
 
-    <div id="attach-form" class="attach-overlay">
+    <!-- What stands from the first paint, before any script has run: that the page is loading. The form below it
+         is shown only when there is something to do in it (app/startCard.ts). -->
+    <div id="attach-wait" class="attach-overlay" role="status">
       <div class="attach-card">
         <h1>ARGUS</h1>
-        <p>Attach to a CALYPSO session. The daemon printed the token at launch.</p>
+        <p id="attach-wait-words"><span class="alive alive-text" data-alive="running"><span class="alive-mark">&#9656;</span><span class="alive-word">LOADING</span></span></p>
+      </div>
+    </div>
+
+    <div id="attach-form" class="attach-overlay attach-hidden">
+      <div class="attach-card">
+        <h1>ARGUS</h1>
+        <p id="attach-words">Attach to a CALYPSO session. The daemon printed the token at launch.</p>
         <input id="attach-token" type="password" placeholder="ATTACH TOKEN" autocomplete="off" />
         <button id="attach-submit" type="button">ATTACH</button>
+        <a id="attach-login" class="attach-login" hidden>SIGN IN AGAIN</a>
         <p id="attach-error" class="attach-error"></p>
       </div>
     </div>

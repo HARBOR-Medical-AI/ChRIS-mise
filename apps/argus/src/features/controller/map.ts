@@ -28,6 +28,9 @@ import { stepLook_derive } from './sections.js';
 import { aliveTile_make } from '../../lcars/alive.js';
 import { el } from '../takeover/el.js';
 
+/** The most steps a loop may have and still say, under the one that runs, what it is doing. */
+const LOOP_ROOMY: number = 4;
+
 /** The views the map opens a loop on by itself, and shows what comes next under it; on the others the line stands alone until a stop is pressed. */
 const VIEWS_OPEN: ReadonlySet<ControllerView> = new Set<ControllerView>(['overview', 'build', 'chris']);
 
@@ -202,7 +205,8 @@ export class TdRouteMap {
       loop.append(piece);
     }
     loop.append(this.bends_make());
-    const steps: HTMLElement = el('ol', 'tdc-loop-steps');
+    // Few steps leave room under the running one for what it is doing; a build's eight do not.
+    const steps: HTMLElement = el('ol', `tdc-loop-steps${stop.steps.length <= LOOP_ROOMY ? ' tdc-loop-roomy' : ''}`);
     stop.steps.forEach((look: StepLook, index: number): void => { steps.append(this.step_make(stop.steps, index)); });
     loop.append(steps);
     return loop;
@@ -239,7 +243,7 @@ export class TdRouteMap {
     const reached_is = (at: number): boolean => REACHED.has(steps[at]?.tone ?? '');
     const node: HTMLElement = el('li', `tdc-loop-step tdc-loop-${look.tone === 'running' ? 'here' : look.tone}${reached_is(index) ? ' tdc-lit-in' : ''}${look.tone === 'done' && (index === steps.length - 1 || reached_is(index + 1)) ? ' tdc-lit-out' : ''}`);
     const face: HTMLElement = aliveTile_make(stepLook_derive(look), look.name, {
-      tag: 'button', className: `tdc-loop-press${look.billFrom ? ' tdc-loop-bills' : ''}`, how: look.tone === 'later' ? look.note : '', key: look.cluster,
+      tag: 'button', className: `tdc-loop-press${look.billFrom ? ' tdc-loop-bills' : ''}`, how: look.tone === 'later' || look.tone === 'running' ? look.note : '', key: look.cluster,
       parts: { name: 'tdc-loop-name', detail: 'tdc-loop-what', line: 'tdc-loop-word' },
     });
     face.title = look.note;

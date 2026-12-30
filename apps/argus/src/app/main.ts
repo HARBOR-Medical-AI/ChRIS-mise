@@ -19,7 +19,7 @@
  */
 
 import { element_require } from '../frame/dom.js';
-import { backend_ask, wireUrl_resolve, door_isPresent } from '../calypso/routes.js';
+import { backend_ask, wireUrl_resolve, door_isPresent, doorUrl_build } from '../calypso/routes.js';
 import { addressManual_derive, addressSame_check, attachStart_make, bootChoice_derive, retryPlace_name, type BootChoice, failReason_keep, failReason_take, surfaceStart_run, type SurfaceWired, attachSubmit_allowed } from './attachStart.js';
 import { doorPill_wire } from './door.js';
 // TheLCARS.com's stylesheet is NOT imported. ARGUS's frame is its own, written
@@ -37,6 +37,7 @@ import '../features/controller/map.css';
 import '../features/script/script.css';
 import { headMenuPill_wire, cascade_build, cascade_set, headerBand_wire, headerFaces_wire } from './headerChrome.js';
 import { audioPill_wire } from './sounds.js';
+import { startCard_wire, type StartCard } from './startCard.js';
 import { surfaceFocus_wire, surfaceRoutes_wire, surfaceModules_wire, surfaceGutter_wire, surfaceGutterDomains_wire, surfaceHost_wire, surfacePaletteWords_wire, surfacePaletteKeys_wire, surfaceTerminal_wire } from './surfaceFrame.js';
 import { surfaceComposition_wire, surfaceContext_make, surfaceBrowser_wire, surfaceOpeners_wire, surfaceRecents_wire, surfaceRun_wire, surfaceCohort_wire } from './surfaceHost.js';
 import { surfaceInstruments_wire, surfaceStreams_wire, surfaceAsks_wire, surfaceTells_wire, surfaceObserve_wire, surfaceAttach_apply, surfaceSession_begin, surfaceLinks_land } from './surfaceSession.js';
@@ -157,8 +158,7 @@ function page_boot(): void {
   themePill_set(themePill_wire());
   doorPill_wire();
   const throughDoor: boolean = door_isPresent(window.location.search);
-  const attachForm: HTMLElement = element_require('attach-form');
-  const attachError: HTMLElement = element_require('attach-error');
+  const card: StartCard = startCard_wire(throughDoor ? doorUrl_build(window.location.pathname, 'login') : null);
 
   // Where this page attaches: its path and its daemon's socket. A failure reason kept over a reload is for here only.
   const place: string = retryPlace_name(window.location.pathname, wsUrl_resolve());
@@ -166,11 +166,8 @@ function page_boot(): void {
   // is made here; after a failure once wiring had begun, by a page loaded afresh (see attachStart.ts).
   const attach_start: (token: string) => void = attachStart_make({
     surface_start,
-    form_hide: (): void => { attachForm.classList.add('attach-hidden'); },
-    form_show: (reason: string): void => {
-      attachForm.classList.remove('attach-hidden');
-      attachError.textContent = reason;
-    },
+    form_hide: (): void => { card.cards_hide(); },
+    form_show: (reason: string): void => { card.form_show(reason); },
     page_clean: (reason: string): void => {
       // This page holds what was wired: it is left for a clean one at its form's own address, the reason
       // carried for that one load (where the tab refuses, the clean page shows its form without it).
@@ -181,26 +178,27 @@ function page_boot(): void {
 
   const tokenInput: HTMLInputElement = element_require('attach-token') as HTMLInputElement;
   // Behind a door an empty form is a retry through the door, which holds the token.
-  element_require('attach-submit').addEventListener('click', (): void => {
-    if (attachSubmit_allowed(tokenInput.value.trim(), throughDoor)) {
-      attach_start(tokenInput.value.trim());
-    }
-  });
+  const form_submit = (): void => {
+    const typed: string = tokenInput.value.trim();
+    if (!attachSubmit_allowed(typed, throughDoor)) return;
+    card.wait_show();
+    attach_start(typed);
+  };
+  element_require('attach-submit').addEventListener('click', form_submit);
   tokenInput.addEventListener('keydown', (event: KeyboardEvent): void => {
-    if (event.key === 'Enter' && attachSubmit_allowed(tokenInput.value.trim(), throughDoor)) {
-      attach_start(tokenInput.value.trim());
-    }
+    if (event.key === 'Enter') form_submit();
   });
 
   // What this page does of its own accord: attach with the token in its address, or with nothing behind a door (the door holds the token and puts it on the attach
   // itself); or show its form, as a page marked for its form always does.
   // Why the start before this page failed, when it left for this clean one.
   const failed: string | null = failReason_take((): Storage => window.sessionStorage, place);
-  if (failed !== null) attachError.textContent = failed;
   const choice: BootChoice = bootChoice_derive(window.location.search, throughDoor);
   if (choice.kind === 'attach') {
-    attachForm.classList.add('attach-hidden');
+    card.wait_show();
     attach_start(choice.token);
+  } else {
+    card.form_show(failed ?? '');
   }
 }
 

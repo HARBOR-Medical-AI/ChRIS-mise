@@ -755,7 +755,7 @@ export const chrisWork_cluster: ChrisWork = {
     await rollouts_wait(call);
     if (profilePacs_is(call.profile)) await oxidicom_restart(call);
     const trusted: string = await trustedAddress_confirm(call);
-    return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/, ${node === null ? 'on any node' : `pinned to ${node}`}${trusted}${profilePacs_is(call.profile) ? ', with Orthanc, PFDCM and oxidicom' : ''}`;
+    return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/, ${node === null ? 'on any node' : `pinned to ${node}`}${trusted}${profilePacs_is(call.profile) ? ', with the web interface, Orthanc, PFDCM and oxidicom' : ', with the web interface'}`;
   },
 
   async seed(call: ChrisCall): Promise<string> {

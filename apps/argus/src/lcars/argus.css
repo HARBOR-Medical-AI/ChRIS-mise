@@ -5555,6 +5555,18 @@ body[data-zoom] #header-restore {
   filter: brightness(1.15);
 }
 
+.attach-card input[hidden],
+.attach-login[hidden] {
+  display: none;
+}
+
+.attach-login {
+  margin-left: 0.8rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  color: var(--honey);
+}
+
 .attach-error {
   color: var(--state-error);
   min-height: 1.2em;

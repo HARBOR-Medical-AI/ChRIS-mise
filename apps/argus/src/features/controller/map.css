@@ -81,6 +81,7 @@
 .tdc-loop-here .tdc-loop-word { color: var(--tdc-bill); font-weight: 700; }
 /* A step under way breathes at its mark (`alive-dot`, alive.css), not over its words. */
 .tdc-loop-here .tdc-loop-what { display: none; }
+@media (min-width: 1101px) { .tdc-loop-roomy .tdc-loop-here .tdc-loop-what:not(:empty) { display: block; } }
 
 /* What comes next: one act, in one place, with the line it sends. */
 .tdc-next { display: flex; align-items: center; gap: 1rem; border: 2px solid var(--route-lit); border-radius: 1.4rem; padding: 0.5rem 1rem 0.5rem 0; background: #000; }
