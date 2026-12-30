@@ -260,8 +260,8 @@ export class TdRouteMap {
     if (cluster === null || !VIEWS_OPEN.has(this.face.view)) return null;
     const refusal: string | null = this.face.chris.refusal_get(cluster);
     const next: RouteNext | null = routeNext_derive(cluster, this.face.chris.line_get(cluster));
-    // CHRIS lists the users itself once ChRIS is up: the card would take their room to point at them.
-    if (next === null || (next.users && this.face.view === 'chris')) return null;
+    // CHRIS lists the users and opens ChRIS itself once it is up: the card stands there only for a deploy still owed.
+    if (next === null || (next.users && next.line === null && this.face.view === 'chris')) return null;
     const card: HTMLElement = el('div', `tdc-next tdc-next-${next.word.toLowerCase()}`);
     const words: HTMLElement = el('div', 'tdc-next-words');
     const held: boolean = next.settings && refusal !== null;
@@ -282,7 +282,7 @@ export class TdRouteMap {
   private acts_make(cluster: ClusterSummary, next: RouteNext, held: boolean): HTMLElement {
     const acts: HTMLElement = el('div', 'tdc-next-acts');
     if (next.settings && this.face.view !== 'chris') acts.append(this.viewPill_make('CHANGE SETTINGS', 'chris', 'quiet', 'opens CHRIS, where its name, address and certificate are set'));
-    if (next.users) acts.append(this.viewPill_make('ADD USERS', 'chris', 'quiet', 'opens CHRIS, where its users are listed and added'));
+    if (next.users && this.face.view !== 'chris') acts.append(this.viewPill_make('ADD USERS', 'chris', 'quiet', 'opens CHRIS, where its users are listed and added'));
     const act: HTMLElement | null = this.act_make(cluster, next);
     if (act instanceof HTMLButtonElement && held) act.disabled = true;
     if (act !== null) acts.append(act);

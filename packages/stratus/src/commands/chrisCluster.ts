@@ -29,7 +29,7 @@ import chalk from 'chalk';
 
 import { job_runFollowed } from './build.js';
 import { ACME_ISSUER_DEFAULT, ACME_ISSUERS, type AcmeAsk, type AcmeIssuer } from '../chris/acme.js';
-import { clusterAppsDomain_derive, clusterCubeHost_derive, cubeHostWord_resolve } from '../chris/address.js';
+import { clusterAppsDomain_derive, clusterCubeHost_derive, cubeHostWord_resolve, porterHost_derive } from '../chris/address.js';
 import { chrisClusterRun_make, chrisCubeHost_resolve, chrisPhases_reset, clusterChrisPlan_derive, type ClusterChrisDeps } from '../chris/clusterRun.js';
 import { CHRIS_JOBS } from '../chris/deploy.js';
 import { chrisPlan_words, type ChrisPlan } from '../chris/plan.js';
@@ -227,6 +227,7 @@ function clusterAddress_check(options: ReadonlyMap<string, string>, kept: ChrisR
   const appsDomain: string = clusterAppsDomain_derive(cluster);
   const cubeHost: string | null = word === undefined ? chrisCubeHost_resolve(kept, cluster) : cubeHostWord_resolve(word, appsDomain);
   if (cubeHost === null) return refusal_make(`--cube-host ${word ?? ''}: a host name (blt.chrisproject.org), or one label for a host under ${appsDomain}`);
+  if (cubeHost === porterHost_derive(appsDomain)) return refusal_make(`--cube-host ${word ?? cubeHost}: ${cubeHost} is where people sign in; CUBE needs another name`);
   const certificate = clusterAcme_check(options, kept?.acme ?? null);
   if ('envelope' in certificate) return certificate;
   return { cubeHost, acme: certificate.acme };
@@ -350,7 +351,7 @@ async function clusterDeploy_follow(checked: ClusterDeployChecked, name: string,
     const at: ChrisPhase | null = done === null ? null : chrisResume_find(done);
     return envelope_error('', undefined, `chris deploy: ${ran.error}${at !== null ? ` (${line} resumes at ${at})` : ''}\n`);
   }
-  return envelope_ok(`${name}: ChRIS ${checked.profile} on ${cluster} at ${done?.url ?? '?'}; ${CHRIS_PHASES.join(', ')} done; the admin is chris (its password is the chart's, saved with the ChRIS and never shown)\n`);
+  return envelope_ok(`${name}: ChRIS ${checked.profile} on ${cluster} at ${done?.url ?? '?'}; ${CHRIS_PHASES.join(', ')} done; people sign in at ${done?.porter ?? '?'}; the admin is chris (its password is the chart's, saved with the ChRIS and never shown)\n`);
 }
 
 /**

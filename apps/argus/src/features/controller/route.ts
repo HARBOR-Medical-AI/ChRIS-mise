@@ -285,6 +285,8 @@ export function route_build(cluster: ClusterSummary | null, heard: ClusterHeard 
   const serving: string | null = !gone && chris?.condition === 'SERVING' ? chris.name.toUpperCase() : null;
   return STOP_LABELS.map(([key, label]): RouteStop => {
     if (key === 'size') return { key, label, state: gone ? 'next' : 'done', said: sizeSaid_render(cluster), steps: [] };
+    // Up, with nowhere to sign in: ChRIS put there before porter was part of it.
+    if (key === 'open' && serving !== null && chris?.porter === null) return { key, label, state: 'next', said: 'NO WEB INTERFACE', steps: [] };
     if (key === 'open') return { key, label, state: serving === null ? 'later' : 'done', said: serving ?? '', steps: [] };
     return { key, label, ...stepped_derive(cluster, key, split[key], checked, now) };
   });
@@ -386,6 +388,36 @@ function chrisStopped_derive(chris: FoundationChris, deployLine: string): RouteN
 }
 
 /**
+ * Where OPEN CHRIS leads: porter, where people sign in; CUBE's own address from an older session that names no porter.
+ *
+ * @param chris - The ChRIS.
+ * @returns The address, or null when there is none a browser opens.
+ *
+ * @example
+ * ```ts
+ * chrisHref_derive(chris); // 'https://porter.apps.quay.example.org/'
+ * ```
+ */
+export function chrisHref_derive(chris: FoundationChris): string | null {
+  const url: string | null = chris.porter === undefined ? chris.url : chris.porter;
+  return url !== null && /^https?:\/\//.test(url) ? url : null;
+}
+
+/**
+ * What comes next for a ChRIS that is up: its web interface added when it has none, else its sign-in page opened.
+ *
+ * @param chris - The ChRIS.
+ * @param deployLine - The line that deploys it as it stands.
+ * @returns The act.
+ */
+function chrisServing_derive(chris: FoundationChris, deployLine: string): RouteNext {
+  if (chris.porter === null) return { ...NEXT_IDLE, word: 'NEXT', said: 'ChRIS is up, but it has no web interface yet, so nobody can sign in from a browser. ADD WEB INTERFACE installs porter. Users and data are kept.', label: 'ADD WEB INTERFACE', line: deployLine, users: true };
+  const href: string | null = chrisHref_derive(chris);
+  const host: string = href === null ? '' : ` at ${new URL(href).host}`;
+  return { ...NEXT_IDLE, word: 'DONE', said: `ChRIS is up${host}. Use ADD USERS to create accounts.${chris.porter === undefined ? '' : ' OPEN CHRIS is where they sign in.'}`, label: href === null ? null : 'OPEN CHRIS', href, users: true };
+}
+
+/**
  * What comes next once the cluster is built and checked: ChRIS put on it, its deploy resumed, or its address opened.
  *
  * @param cluster - The cluster.
@@ -397,10 +429,7 @@ function chrisNext_derive(cluster: ClusterSummary, deployLine: string): RouteNex
   const on: string = cluster.name.toUpperCase();
   if (chris === null) return { ...NEXT_IDLE, word: 'NEXT', said: 'OpenShift is ready. ChRIS is not installed yet.', label: `DEPLOY CHRIS ON ${on}`, line: deployLine, settings: true };
   if (chris.condition === 'DEPLOYING') return null;
-  if (chris.condition === 'SERVING') {
-    const href: string | null = chris.url !== null && /^https?:\/\//.test(chris.url) ? chris.url : null;
-    return { ...NEXT_IDLE, word: 'DONE', said: `ChRIS is up${href === null ? '' : ` at ${new URL(href).host}`}. Use ADD USERS to create accounts.`, label: href === null ? null : 'OPEN CHRIS', href, users: true };
-  }
+  if (chris.condition === 'SERVING') return chrisServing_derive(chris, deployLine);
   return chrisStopped_derive(chris, deployLine);
 }
 

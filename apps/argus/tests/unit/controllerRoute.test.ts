@@ -88,6 +88,27 @@ describe('the route', () => {
     expect(routeNext_derive(cluster_make(14, 'not done', { chris: [chris_make('SERVING', ['done', 'done', 'done'])] }), LINE)).toMatchObject({ word: 'DONE', label: 'OPEN CHRIS', line: null, href: 'https://cube.apps.quay.example.org/api/v1/' });
   });
 
+  it('opens the sign-in page once porter is up, and until then offers to add it, on CHRIS too', async () => {
+    const up: FoundationChris = { ...chris_make('SERVING', ['done', 'done', 'done']), porter: 'https://porter.apps.quay.example.org/' };
+    expect(routeNext_derive(cluster_make(14, 'not done', { chris: [up] }), LINE)).toMatchObject({ word: 'DONE', label: 'OPEN CHRIS', href: 'https://porter.apps.quay.example.org/', line: null });
+    const bare: ClusterSummary = cluster_make(14, 'not done', { chris: [{ ...up, porter: null }] });
+    expect(routeNext_derive(bare, LINE)).toMatchObject({ word: 'NEXT', label: 'ADD WEB INTERFACE', line: LINE, href: null });
+    expect(route_build(bare).at(-1)).toMatchObject({ key: 'open', state: 'next', said: 'NO WEB INTERFACE' });
+    const { controller, sent } = controller_make(bare);
+    controller.view_show('chris');
+    expect(controller.root.querySelector('.tdc-next')?.textContent).toContain('nobody can sign in from a browser');
+    expect([...controller.root.querySelectorAll('a')].some((one): boolean => one.textContent === 'OPEN CHRIS')).toBe(false);
+    controller.root.querySelector<HTMLButtonElement>('.tdc-next-act')?.click();
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    expect(sent).toEqual([LINE]);
+    controller.root.remove();
+    const { controller: after } = controller_make(cluster_make(14, 'not done', { chris: [up] }));
+    after.view_show('chris');
+    expect(after.root.querySelector('.tdc-next')).toBeNull();
+    expect([...after.root.querySelectorAll('a')].find((one): boolean => one.textContent === 'OPEN CHRIS')?.href).toBe('https://porter.apps.quay.example.org/');
+    after.root.remove();
+  });
+
   it('a later check that found a fault stands before ChRIS, and only an address of the web is opened', () => {
     const faulted: ClusterSummary = cluster_make(14, 'not done', { verify: { at: null, checks: [{ name: 'nodes', ok: false, note: '' }] } });
     expect(route_build(faulted)[3]?.state).toBe('failed');

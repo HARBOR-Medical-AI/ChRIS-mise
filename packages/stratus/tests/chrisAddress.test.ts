@@ -155,6 +155,8 @@ describe('CUBE\'s public address', () => {
     expect(cubeCertificate_build({ namespace: 'chris', host: 'blt.chrisproject.org', acme: { email: 'ops@example.org', issuer: 'production' } }).spec).toEqual({
       commonName: 'blt.chrisproject.org', dnsNames: ['blt.chrisproject.org'], usages: ['server auth'], secretName: 'cube-tls', issuerRef: { kind: 'ClusterIssuer', name: 'letsencrypt-production' },
     });
+    // One certificate names porter's host too, so both routes serve it.
+    expect((cubeCertificate_build({ namespace: 'chris', host: 'blt.chrisproject.org', porterHost: 'porter.apps.blt.example.org', acme: { email: 'ops@example.org', issuer: 'production' } }).spec as { dnsNames: string[] }).dnsNames).toEqual(['blt.chrisproject.org', 'porter.apps.blt.example.org']);
   });
 
   it('installs the operator, waits for cert-manager, then makes the issuers, the read, and CUBE\'s certificate until it is ready', async () => {

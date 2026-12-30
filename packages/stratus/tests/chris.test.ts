@@ -28,6 +28,8 @@ class ScriptedKube implements KubeApi {
   }
   async json_post(path: string, body: unknown): Promise<unknown> {
     this.made.push({ path, body });
+    // A deployment made here rolls out at once.
+    if (path.endsWith('/deployments')) this.answers[`${path}/${(body as { metadata: { name: string } }).metadata.name}`] = ROLLED;
     return body;
   }
   async delete(path: string): Promise<void> {
@@ -72,6 +74,8 @@ describe('ChRIS on a cluster', () => {
     },
     spec: SPEC_DEFAULT,
     profile: 'minimal',
+    studies: 'shared',
+    porterLatest_read: async (): Promise<string> => '0.15.2',
     release: CHRIS_RELEASE,
     waits: { pollMs: 0, rolloutWaitMs: 1000, seedWaitMs: 1000, dnsWaitMs: 0, operatorWaitMs: 0, certificateWaitMs: 0 },
     secret_read: (file: string): string | null => secrets.get(file) ?? null,
@@ -106,7 +110,8 @@ describe('ChRIS on a cluster', () => {
     (kube as unknown as { answers: Record<string, () => unknown> }).answers[`${apps}/deployments/chris-pfcon`] = pfcon;
     const note: string = await chrisWork_cluster.deploy(call_make(kube));
     expect(note).toBe('fnndsc/chris 1.3.0 at https://cube.apps.quay.oci.example.org/api/v1/, pinned to quay-cp-b');
-    expect(kube.made.map((entry) => entry.path)).toEqual(['/apis/project.openshift.io/v1/projectrequests']);
+    expect(kube.made.map((entry) => entry.path.split('/').at(-1))).toEqual(['projectrequests', 'persistentvolumeclaims', 'secrets', 'networkpolicies', 'services', 'routes', 'deployments']);
+    expect(log).toContain('chris-porter rolled out');
     expect(ran.map((entry) => entry.args[0])).toEqual(['repo', '--kubeconfig=/host/quay/auth/kubeconfig']);
     expect(log).toContain('chris-pfcon rolled out');
     expect(log.some((line: string): boolean => line.startsWith('pinned ChRIS to the node with the most free CPU: quay-cp-a 2.0, quay-cp-b 8.0, quay-cp-c 5.0'))).toBe(true);
@@ -300,9 +305,10 @@ describe('ChRIS on a cluster', () => {
     const kube: ScriptedKube = new ScriptedKube({ '/api/v1/namespaces/openshift-ingress-operator/secrets/router-ca': () => ({ data: { 'tls.crt': b64('CA') } }) });
     await expect(chrisWork_cluster.smoke(call_make(kube))).rejects.toThrow('no test user yet');
     secrets.set(TEST_PASSWORD_FILE, 'pw\n');
-    answers.set(join(root, 'smoke-venv', 'bin', 'python'), { code: 0, stdout: 'login ok\nfeed made\nPASS\n', stderr: '' });
-    expect(await chrisWork_cluster.smoke(call_make(kube))).toBe('the smoke journey passes as smoke · PASS');
-    expect(ran.map((entry) => `${entry.command.split('/').pop() ?? ''} ${entry.args[0] ?? ''}`)).toEqual(['uv venv', 'uv pip', 'python -m']);
+    answers.set(join(root, 'smoke-venv', 'bin', 'python'), { code: 0, stdout: 'login ok\nfeed made\nstratus-porter {"failed": null, "why": null, "seconds": 9}\nPASS\n', stderr: '' });
+    expect(await chrisWork_cluster.smoke(call_make(kube))).toBe('the smoke journey passes as smoke · PASS · the test user signed in at porter.apps.quay.oci.example.org in 9 s');
+    expect(ran.map((entry) => `${entry.command.split('/').pop() ?? ''} ${entry.args[0] ?? ''}`)).toEqual(['uv venv', 'uv pip', 'python -m', 'python -']);
+    expect(ran[3]?.env).toEqual({ PORTER_URL: 'https://porter.apps.quay.oci.example.org/', CHRIS_SMOKE_USER: 'smoke', CHRIS_SMOKE_PASSWORD_FILE: '/host/quay/auth/chris-test-password', SMOKE_CA_BUNDLE: '/host/quay/auth/router-ca.crt' });
     expect(ran[2]?.env).toEqual({ CUBE_URL: 'https://cube.apps.quay.oci.example.org/api/v1/', CHRIS_SMOKE_USER: 'smoke', CHRIS_SMOKE_PASSWORD_FILE: '/host/quay/auth/chris-test-password', SMOKE_CA_BUNDLE: '/host/quay/auth/router-ca.crt' });
     expect(secrets.get('router-ca.crt')).toBe('CA');
     expect(log).toContain('smoke: feed made');

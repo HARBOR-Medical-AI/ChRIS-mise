@@ -22,7 +22,7 @@ import { ACTIVITY_WORDS, CHRIS_PROFILE_OFFERS, EMAIL, HOST_NAME, STUDIES_GIB, VM
 
 import type { TdFace } from './face.js';
 import { LINES, type StepLook } from './model.js';
-import { chrisLooks_build, chrisOn_get } from './route.js';
+import { chrisHref_derive, chrisLooks_build, chrisOn_get } from './route.js';
 import { stepLook_derive, stepTone_classes } from './sections.js';
 import { aliveRow_make } from '../../lcars/alive.js';
 import { el } from '../takeover/el.js';
@@ -470,13 +470,14 @@ export class TdChris {
     if (up) section.append(...this.profileStanding_make(cluster, chris));
     section.append(pairs_make([
       ['NAME', chris.name], ...(up ? [] : [['PROFILE', (chris.profile ?? 'NOT SAID').toUpperCase()]] as Array<[string, string]>), ['CONDITION', chris.condition],
-      ['ADDRESS', chris.url ?? 'NONE YET'], ['DEPLOYED', deployed == null ? 'NOT YET' : `${deployed.slice(0, 16).replace('T', ' ')} UTC`],
+      ...(chris.porter === undefined ? [] : [['SIGN IN AT', chris.porter ?? 'NO WEB INTERFACE YET']] as Array<[string, string]>), [chris.porter === undefined ? 'ADDRESS' : 'CUBE API', chris.url ?? 'NONE YET'], ['DEPLOYED', deployed == null ? 'NOT YET' : `${deployed.slice(0, 16).replace('T', ' ')} UTC`],
       ...(up && chris.parts !== undefined ? [['PARTS UP', chris.parts.filter((part: ChrisPart): boolean => part.up).map((part: ChrisPart): string => part.name).join(' · ')]] as Array<[string, string]> : []),
       ['ADMIN', 'chris · PASSWORD ON THE HOST, NEVER SHOWN HERE'],
     ]));
-    if (up && chris.url !== null && /^https?:\/\//.test(chris.url)) {
+    const href: string | null = chrisHref_derive(chris);
+    if (up && href !== null) {
       const open: HTMLAnchorElement = el('a', 'tdc-pill tdc-pill-plain', 'OPEN CHRIS');
-      open.href = chris.url;
+      open.href = href;
       open.target = '_blank';
       open.rel = 'noopener noreferrer';
       open.addEventListener('click', (): void => { this.face.hooks.voice.pill('OPEN CHRIS'); });
