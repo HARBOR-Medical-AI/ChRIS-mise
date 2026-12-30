@@ -29,6 +29,7 @@ import { doorPill_wire } from './door.js';
 // has put their own LCARS-26.zip where the build can find it; where they have
 // not, the type falls back and the frame is unchanged.
 import '../lcars/argus.css';
+import '../lcars/pharos.css';
 import '../lcars/takeover.css';
 import '../lcars/alive.css';
 import '../features/trek/trek.css';

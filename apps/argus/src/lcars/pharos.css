@@ -1,0 +1,783 @@
+/* PHAROS, the house visual language (docs/pharos.adoc): an instrument, drawn
+ * the way a chart is. It rules lines, tints depth and marks scales, and it
+ * pictures nothing. Four rules carry it:
+ *
+ *   - structure is a flat block of graded blue, and does nothing;
+ *   - what can be pressed is a filled block with its lower right corner cut;
+ *   - what is open now is the same block, hollow, joined to what it shows;
+ *   - a heading closes on a ruled line.
+ *
+ * Amber is kept for the act that changes the world. The shapes were settled
+ * in pf_build's own surface and are drawn here on ARGUS's frame: no element
+ * is added for the theme, and nothing in `features/` knows which one is on.
+ */
+:root[data-theme='pharos'] {
+  --butter: #dff5fd;
+  --daybreak: #b9e6f7;
+  --harvestgold: #7edcf7;
+  --honey: #7fd9f7;
+  --october-sunset: #30619d;
+  --orange: #1d7bb9;
+  --pumpkin-pie: #0f3566;
+  --face-label: 'Chakra Petch', 'Arial Narrow', sans-serif;
+  --face-data: 'JetBrains Mono', 'MesloLGS NF', monospace;
+
+  --elbow-radius: 0;
+  --elbow-inner: 0;
+  --elbow-inner-radius: 0;
+  --radius-top: 0;
+  --radius-bottom: 0;
+  --radius-content-top: 0;
+  --radius-content-bottom: 0;
+
+  --pharos-lit: #dff5fd;
+  --pharos-ink: #b9e6f7;
+  --pharos-dim: #6f9fb8;
+  --pharos-action: #7edcf7;
+  --pharos-head: #1d7bb9;
+  --pharos-tint-1: #30619d;
+  --pharos-tint-2: #17497f;
+  --pharos-tint-3: #0f3566;
+  --pharos-tint-4: #0a2548;
+  --pharos-rule: #1d5f95;
+  --pharos-act: #ffb52e;
+  --pharos-joint: 3px;
+  --pharos-cut: 7px;
+  --pharos-seat: 42px;
+  --pharos-pitch: 90px;
+
+  /* The two drawings everything below is made of: the cut, painted in the
+   * page's colour over the block's own so that nothing is clipped, and the
+   * ruler, a line with a tall tick each pitch and a short one each fifth. */
+  --pharos-corner: linear-gradient(315deg, #000 0 var(--pharos-cut), transparent var(--pharos-cut));
+  --pharos-ruler:
+    linear-gradient(var(--pharos-rule), var(--pharos-rule)) left bottom / 100% 2px no-repeat,
+    repeating-linear-gradient(to right, var(--pharos-head) 0 2px, transparent 2px var(--pharos-pitch)) left bottom / 100% 9px no-repeat,
+    repeating-linear-gradient(to right, var(--pharos-rule) 0 1px, transparent 1px calc(var(--pharos-pitch) / 5)) left bottom / 100% 5px no-repeat;
+  --pharos-depth: linear-gradient(
+    to bottom,
+    var(--pharos-tint-1) 0 calc(100% / 3 - var(--pharos-joint)),
+    #000 calc(100% / 3 - var(--pharos-joint)) calc(100% / 3),
+    var(--pharos-tint-2) calc(100% / 3) calc(200% / 3 - var(--pharos-joint)),
+    #000 calc(200% / 3 - var(--pharos-joint)) calc(200% / 3),
+    var(--pharos-tint-3) calc(200% / 3) 100%
+  );
+}
+
+@media (min-width: 701px) {
+  :root[data-theme='pharos'] {
+    --lfw: 148px;
+  }
+}
+
+/* -------------------------------------------------- faces and letter case */
+
+[data-theme='pharos'] body {
+  font-family: var(--face-label);
+}
+
+[data-theme='pharos'] :is(.listing-row, .roster-filter-input, .pane-mode, .pane-state, .lcars-terminal-status, .telemetry-value) {
+  font-family: var(--face-data);
+}
+
+/* The frame's own words are lower case; what the session says keeps its case,
+ * because README.md is not readme.md. A form control inherits no case, so
+ * buttons are named. */
+[data-theme='pharos'] :is(body, .banner, h1, a, button, #status-strip, .dag-node-tip, .feedlist-refusal, .telemetry-label, .lcars-bar-horizontal) {
+  text-transform: lowercase;
+}
+
+[data-theme='pharos'] :is(.listing-row, .argus-output, #pacs-results, #files-results, #pipeline-cycler-name, input, textarea, select, .about-footer, .about-footer a) {
+  text-transform: none;
+}
+
+/* ------------------------------------------------------ corners and margins */
+
+/* Every corner is square; the one that is not is cut, below. The build map
+ * and the liveness marks keep the shapes that say what they are. */
+[data-theme='pharos'] body :not([class*='tdc-'], [class*='alive'], [class*='spin'], [class*='swatch']) {
+  border-radius: 0;
+}
+
+@media (min-width: 701px) {
+  [data-theme='pharos'] body {
+    box-sizing: border-box;
+    padding: 10px 0 10px 5px;
+  }
+
+  [data-theme='pharos'] main {
+    padding: 6px 0 0 14px;
+  }
+
+  [data-theme='pharos'] :is(#drawer, #drawer-toggle) {
+    width: auto;
+    margin-left: 14px;
+  }
+}
+
+/* The leaf in hand is told by its heading, not by a box. */
+[data-theme='pharos'] .layout-leaf.pane-focused::after {
+  content: none;
+}
+
+[data-theme='pharos'] .layout-leaf.pane-focused .lcars-title {
+  color: var(--pharos-lit);
+}
+
+[data-theme='pharos'] .layout-divider {
+  opacity: 1;
+  background: linear-gradient(var(--pharos-tint-3), var(--pharos-tint-3)) center / 2px 100% no-repeat;
+}
+
+[data-theme='pharos'] .layout-row > .layout-divider {
+  background-size: 100% 2px;
+}
+
+/* -------------------------------------------------------------- the gutter */
+
+[data-theme='pharos'] :is(.left-frame, .takeover-gutter, .left-frame-top, .takeover-gutter-head) {
+  gap: var(--pharos-joint);
+  background-color: #000;
+}
+
+[data-theme='pharos'] :is(.left-frame, .takeover-gutter) > div:first-child {
+  gap: var(--pharos-joint);
+}
+
+[data-theme='pharos'] :is(.left-frame, .takeover-gutter) > div:first-child::before {
+  content: none;
+}
+
+[data-theme='pharos'] :is(.left-frame-top, .left-frame, .takeover-gutter, .takeover-gutter-head) button[class^='panel-'] {
+  --seat: var(--pharos-action);
+  flex: none;
+  align-items: center;
+  height: var(--pharos-seat);
+  min-height: 0;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--seat);
+  background-image: var(--pharos-corner);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+/* The block at the head carries the mark, and is as tall as the page's own
+ * head lets it be. */
+[data-theme='pharos'] :is(.left-frame-top, .takeover-gutter-head) button.panel-1 {
+  --seat: var(--pharos-head);
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  min-height: 60px;
+  padding: 0.4rem 0.7rem;
+  background-image: none;
+  font-weight: 700;
+}
+
+[data-theme='pharos'] .hop {
+  font-weight: inherit;
+}
+
+[data-theme='pharos'] .left-frame-top button:is(.panel-2, .panel-gather) {
+  height: 34px;
+}
+
+[data-theme='pharos'] .brand-mark {
+  width: 2.2rem;
+}
+
+[data-theme='pharos'] .brand-mark.brand-mark-td {
+  width: 1.6rem;
+}
+
+/* What nothing stands in: three flat blocks, each deeper than the last. */
+[data-theme='pharos'] :is(.left-frame, .takeover-gutter) .panel-spacer {
+  margin-top: 9px;
+  background: var(--pharos-depth);
+}
+
+[data-theme='pharos'] button.panel-gather.panel-gather-empty {
+  --seat: var(--pharos-tint-3);
+  color: var(--pharos-dim);
+}
+
+/* The seat you are on: the same block hollow, with a short bar to the stage. */
+[data-theme='pharos'] :is(.left-frame, .takeover-gutter) button[class^='panel-'][aria-current='page'],
+[data-theme='pharos'] :is(.left-frame, .takeover-gutter) > div:first-child > button[class^='panel-'][aria-current='page']:first-child {
+  background-color: #000;
+  color: var(--pharos-action);
+  box-shadow: none;
+  background-image:
+    linear-gradient(315deg, #000 0 var(--pharos-cut), var(--seat) var(--pharos-cut) calc(var(--pharos-cut) + 2px), transparent calc(var(--pharos-cut) + 2px)),
+    linear-gradient(var(--seat), var(--seat)), linear-gradient(var(--seat), var(--seat)),
+    linear-gradient(var(--seat), var(--seat)), linear-gradient(var(--seat), var(--seat));
+  background-position: 0 0, left top, left bottom, left top, right top;
+  background-size: 100% 100%, 100% 2px, 100% 2px, 2px 100%, 2px 100%;
+  background-repeat: no-repeat;
+}
+
+[data-theme='pharos'] :is(.left-frame, .takeover-gutter) > div:first-child > button[aria-current='page']:first-child::before {
+  content: none;
+}
+
+[data-theme='pharos'] :is(.left-frame, .takeover-gutter) button[class^='panel-'][aria-current='page']::after,
+[data-theme='pharos'] :is(.left-frame, .takeover-gutter) > div:first-child > button[aria-current='page']:first-child::after {
+  content: '';
+  height: 5px;
+  background-color: var(--seat);
+}
+
+/* ---------------------------------------------------------------- the head */
+
+[data-theme='pharos'] :is(.right-frame-top, .right-frame, .takeover-head, .takeover-main)::before,
+[data-theme='pharos'] :is(.right-frame-top, .right-frame, .takeover-head, .takeover-main)::after {
+  content: none;
+}
+
+/* The band under the head is one ruler. */
+[data-theme='pharos'] .bar-panel > div {
+  display: none;
+}
+
+[data-theme='pharos'] .first-bar-panel {
+  height: 16px;
+  margin-top: 0.4rem;
+  margin-left: 14px;
+  width: calc(100% - 14px);
+  background: var(--pharos-ruler);
+}
+
+[data-theme='pharos'] .banner {
+  color: var(--pharos-lit);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+@media (min-width: 701px) {
+  [data-theme='pharos'] .right-frame-top {
+    min-height: 134px;
+  }
+
+  [data-theme='pharos'] .banner {
+    padding: 2px 0 0 18px;
+    font-size: 1.5rem;
+    text-align: left;
+  }
+
+  /* At rest the head is read: what this is, and beneath it who is signed in,
+   * to what, and whether the line is up. The status line is the page's own
+   * and stands with the panes; here it takes the head's second row. */
+  [data-theme='pharos'] body:not([data-header='away'], [data-zoom]) #status-strip {
+    position: fixed;
+    top: 56px;
+    left: calc(var(--lfw) + 28px);
+    right: 24px;
+    margin: 0;
+    padding: 0;
+    font-size: 0.72rem;
+    z-index: 3;
+  }
+
+  [data-theme='pharos'] .data-cascade-button-group {
+    padding: 62px 0 0 14px;
+  }
+
+  /* The controls that serve the screen sit at the head's right end. The
+   * versions and the credits fold behind the menu block beside them. */
+  [data-theme='pharos'] body:not([data-header]) #header-dag,
+  [data-theme='pharos'] body[data-header='dag'] #header-dag {
+    position: absolute;
+    top: 0;
+    right: 3.2rem;
+    display: block;
+    height: auto;
+    max-height: none;
+    padding: 4px 0 0;
+    overflow: visible;
+    columns: auto;
+  }
+
+  [data-theme='pharos'] :is(#pipeline-cycler, #about-rows, .about-footer) {
+    display: none;
+  }
+
+  [data-theme='pharos'] .header-controls {
+    margin: 0;
+  }
+
+  [data-theme='pharos'] .head-menu-pill {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    z-index: 5;
+    display: block;
+    border: 0;
+    font: 700 0.9rem / 1.5rem var(--face-label);
+    padding: 0 0.7rem;
+    cursor: pointer;
+  }
+
+  [data-theme='pharos'] body[data-head-menu='open']:not([data-header]) #header-dag,
+  [data-theme='pharos'] body[data-head-menu='open'][data-header='dag'] #header-dag {
+    position: fixed;
+    top: 48px;
+    right: 15px;
+    z-index: 60;
+    width: min(46rem, calc(100vw - var(--lfw) - 60px));
+    padding: 0.9rem 1rem;
+    border: 2px solid var(--pharos-action);
+    background-color: #000;
+  }
+
+  [data-theme='pharos'] body[data-head-menu='open'] #about-rows {
+    display: block;
+    margin-top: 0.8rem;
+    columns: 2;
+  }
+
+  [data-theme='pharos'] body[data-head-menu='open'] .about-footer {
+    display: block;
+    margin-top: 0.6rem;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1100px) {
+  [data-theme='pharos'] body:not([data-head-menu='open']) .header-controls {
+    display: none;
+  }
+}
+
+/* At rest the head is as tall as what it says, so there is nothing to size. */
+[data-theme='pharos'] body:is(:not([data-header]), [data-header='dag']) #header-strip {
+  display: none;
+}
+
+/* A face that can be sized wears its grip on the ruler that closes it. */
+[data-theme='pharos'] #header-strip::after {
+  top: 8px;
+  background: var(--pharos-action);
+  translate: 0 9px;
+}
+
+/* A readout is text: a dim name, a lit value. Nothing that only tells is a
+ * filled block. */
+[data-theme='pharos'] .telemetry-label,
+[data-theme='pharos'] #header-about .telemetry-label {
+  min-width: 6rem;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--pharos-dim);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+[data-theme='pharos'] #status-strip .readout {
+  color: var(--pharos-ink);
+}
+
+[data-theme='pharos'] #status-strip :is(.lamp-online, .lamp-offline, .lamp-host, .lamp-mode) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--pharos-lit);
+}
+
+[data-theme='pharos'] #status-strip .lamp-online::before,
+[data-theme='pharos'] #status-strip .lamp-offline::before {
+  content: '';
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.5em;
+  border-radius: 50%;
+  background: var(--pharos-action);
+}
+
+[data-theme='pharos'] #status-strip .lamp-offline {
+  color: var(--state-error);
+}
+
+[data-theme='pharos'] #status-strip .lamp-offline::before {
+  background: var(--state-error);
+}
+
+/* ------------------------------------------------------------- the console */
+
+/* The console is a pane like the rest: a heading on its ruler. Its lid is one
+ * line, with the block that opens and closes it at the right end. */
+[data-theme='pharos'] #drawer-toggle {
+  position: relative;
+  height: 24px;
+  background: linear-gradient(var(--pharos-rule), var(--pharos-rule)) left center / 100% 2px no-repeat;
+}
+
+[data-theme='pharos'] #drawer-toggle > .bar-10 {
+  display: block;
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: auto;
+  height: 24px;
+  padding: 0 0.9rem;
+  border: 0;
+  outline: 6px solid #000;
+  background-color: var(--pharos-action);
+  background-image: var(--pharos-corner);
+  color: #000;
+  font: 500 0.66rem / 24px var(--face-label);
+}
+
+[data-theme='pharos'] #drawer-toggle > .bar-10::before {
+  content: 'console';
+}
+
+[data-theme='pharos'] #drawer-strip {
+  background-color: transparent;
+}
+
+/* ---------------------------------------------------------------- the pane */
+
+/* A pane is a small page: its title is a heading on a ruler, its readouts at
+ * the right end, no box around it. */
+[data-theme='pharos'] .layout-leaf > .workspace-pane {
+  border-color: transparent;
+}
+
+[data-theme='pharos'] .lcars-terminal-header-bar {
+  height: 34px;
+  padding-bottom: 0;
+  background: var(--pharos-ruler);
+  align-items: flex-start;
+}
+
+[data-theme='pharos'] .lcars-bar-horizontal {
+  height: 25px;
+  padding-inline: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--pharos-action);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+[data-theme='pharos'] .lcars-bar-end {
+  display: none;
+}
+
+[data-theme='pharos'] .lcars-bar-horizontal > .lcars-title {
+  color: var(--pharos-action);
+}
+
+[data-theme='pharos'] .pane-handle:hover .lcars-title {
+  color: var(--pharos-lit);
+}
+
+[data-theme='pharos'] :is(.pane-mode, .pane-state, .lcars-terminal-status) {
+  color: var(--pharos-dim);
+  opacity: 1;
+}
+
+[data-theme='pharos'] .pane-state:is(.state-live, .state-wait, .state-note, .state-stale) {
+  color: var(--pharos-lit);
+}
+
+/* The drawer behind the heading opens as what is open now does: hollow. */
+[data-theme='pharos'] .pane-drawer {
+  margin: 0.3rem 0 0.4rem;
+  border: 0;
+  border-left: 2px solid var(--pharos-action);
+  border-radius: 0;
+  background: none;
+}
+
+/* COLUMNS. The list's heads are the ruler's own marks: each column hangs from
+ * a tick, its word is pressed to sort, and the one that sorts is lit along
+ * its whole width. */
+[data-theme='pharos'] .roster-caps {
+  background: linear-gradient(var(--pharos-rule), var(--pharos-rule)) left bottom / 100% 2px no-repeat;
+}
+
+[data-theme='pharos'] .roster-cap,
+[data-theme='pharos'] .roster-cap:is(:first-of-type, :last-of-type, :nth-of-type(3n+2), :nth-of-type(3n+3)) {
+  padding: 0 0.45rem;
+  border-radius: 0;
+  background-color: transparent;
+  background-image: linear-gradient(var(--pharos-action), var(--pharos-action));
+  background-position: left bottom;
+  background-size: 2px 11px;
+  background-repeat: no-repeat;
+  color: var(--pharos-dim);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+[data-theme='pharos'] .roster-cap {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+[data-theme='pharos'] .roster-cap:hover {
+  color: var(--pharos-lit);
+}
+
+[data-theme='pharos'] .roster-cap.roster-active,
+[data-theme='pharos'] .roster-cap.roster-active:nth-of-type(n) {
+  color: var(--pharos-lit);
+  background-image: linear-gradient(var(--pharos-lit), var(--pharos-lit)), linear-gradient(var(--pharos-lit), var(--pharos-lit));
+  background-position: left bottom, left bottom;
+  background-size: 2px 11px, 100% 4px;
+}
+
+[data-theme='pharos'] .roster-filter-glyph {
+  border-radius: 0;
+  background: none;
+  color: var(--pharos-dim);
+}
+
+/* ROWS. A row's number is a readout and is only text. What a press opens is
+ * a filled block with the cut, in the one action hue: amber is the act's, so
+ * a folder does not wear it. */
+[data-theme='pharos'] :is(.files-body, .dag-roster, .gather-listing, .pacs-listing, .files-table-field) {
+  --console-yellow: var(--pharos-action);
+}
+
+[data-theme='pharos'] .listing-index,
+[data-theme='pharos'] .listing-index.numbered {
+  background: none;
+  color: var(--pharos-dim);
+}
+
+[data-theme='pharos'] :is(.files-size, .files-owner, .files-date, .files-type) {
+  color: var(--pharos-dim);
+}
+
+[data-theme='pharos'] .listing-control-glyph.listing-capsule {
+  background-color: var(--pharos-tint-3);
+  background-image: var(--pharos-corner);
+  box-shadow: none;
+}
+
+[data-theme='pharos'] .link-pill {
+  background-color: var(--pharos-tint-3);
+  background-image: var(--pharos-corner);
+  color: var(--pharos-ink);
+  font-weight: 500;
+}
+
+[data-theme='pharos'] .link-address {
+  color: var(--pharos-dim);
+}
+
+/* THE PANE'S OWN GUTTER. The right border carries the pane's modes and the
+ * verbs of the row picked, so it is a gutter and is drawn as one: the depth
+ * blocks at rest, and seats when it is open. */
+[data-theme='pharos'] :is(.files-body, .image-body, .edit-body, .tags-body, .help-body, .games-body, .notes-body, .capacity-body, .dag-canvas, .universe-canvas, .dag-roster, .gather-listing, .header-gather-field, .files-table-field, .pacs-listing),
+[data-theme='pharos'] #pacs-form {
+  --spine-w: 14px;
+  --rule-h: 2px;
+  --elbow-h: 0px;
+  --elbow-clear: 12px;
+}
+
+[data-theme='pharos'] .workspace-pane[data-modes='open'] :is(.files-body, .image-body, .edit-body, .tags-body, .dag-canvas, .universe-canvas, .dag-roster, .gather-listing, .files-table-field, .pacs-listing),
+[data-theme='pharos'] .header-gather-field[data-modes='open'] {
+  --spine-w: var(--bar-w);
+}
+
+[data-theme='pharos'] .mode-elbow {
+  display: none;
+}
+
+[data-theme='pharos'] .field-rule {
+  background-color: transparent;
+}
+
+[data-theme='pharos'] .mode-strip {
+  border-radius: 0;
+  background: var(--pharos-depth);
+  animation: none;
+}
+
+[data-theme='pharos'] .mode-strip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--pharos-seat);
+  background-color: var(--pharos-action);
+  background-image: var(--pharos-corner);
+}
+
+[data-theme='pharos'] .mode-frame {
+  gap: var(--pharos-joint);
+}
+
+[data-theme='pharos'] .mode-fill {
+  border-radius: 0;
+  margin-top: 6px;
+  background: var(--pharos-depth);
+  animation: none;
+}
+
+[data-theme='pharos'] .mode-frame .strategy-pill,
+[data-theme='pharos'] .mode-frame .strategy-pill:nth-of-type(n) {
+  height: 1.7rem;
+  background-color: var(--pharos-action);
+  background-image: var(--pharos-corner);
+  color: #000;
+  font-weight: 500;
+}
+
+[data-theme='pharos'] .mode-frame .strategy-pill:is(.rail-off, .rail-na),
+[data-theme='pharos'] .mode-frame .strategy-pill:is(.rail-off, .rail-na):nth-of-type(n) {
+  background-color: var(--pharos-tint-3);
+  color: var(--pharos-ink);
+}
+
+/* The row picked is what the gutter's verbs act on, so it is drawn as the
+ * open thing: hollow, and run out to the gutter that holds them. */
+[data-theme='pharos'] .listing-framed .listing-indicated {
+  background: none;
+  box-shadow: inset 0 2px 0 var(--pharos-action), inset 0 -2px 0 var(--pharos-action), inset 2px 0 0 var(--pharos-action);
+}
+
+[data-theme='pharos'] .listing-framed .listing-indicated > span,
+[data-theme='pharos'] .listing-framed .listing-indicated > span:is(:first-child, :nth-child(2)) {
+  color: var(--pharos-lit);
+  text-shadow: none;
+}
+
+/* ------------------------------------------------------------- what presses */
+
+[data-theme='pharos'] :is(.pacs-capsule, .listing-action, .ask-capsule, .audio-pill, .theme-pill, .share-pill, .door-pill, .head-menu-pill, .lane-stop, .more-chip, .launcher-verb, .restart-yes, .restart-no),
+[data-theme='pharos'] .attach-card button {
+  border-radius: 0;
+  background-color: var(--pharos-action);
+  background-image: var(--pharos-corner);
+  color: #000;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+[data-theme='pharos'] :is(.pacs-capsule-off, .audio-pill, .theme-pill, .share-pill, .door-pill, .head-menu-pill) {
+  background-color: var(--pharos-tint-3);
+  color: var(--pharos-ink);
+}
+
+[data-theme='pharos'] :is(.pacs-capsule, .listing-action, .strategy-pill, .audio-pill, .theme-pill, .share-pill, .door-pill):hover:not(:disabled) {
+  box-shadow: none;
+  filter: brightness(1.2);
+}
+
+/* THE ACT. One hue that is not the sea's, and one meaning: this press changes
+ * something in the world. */
+[data-theme='pharos'] :is(.tdc-commit, .ask-bar-commit, .errand-commit) {
+  border-radius: 0;
+  background-color: var(--pharos-act);
+  background-image: var(--pharos-corner);
+  color: #000;
+}
+
+/* THE DASHBOARD. A tile is a place to go, not a slab: a heading on its
+ * ruler, words on the page's black, and one block that presses. */
+[data-theme='pharos'] .launcher-tile {
+  padding: 0.5rem 0 0.4rem;
+  background-color: transparent;
+  color: var(--pharos-ink);
+}
+
+[data-theme='pharos'] .launcher-grid {
+  column-gap: 1.6rem;
+}
+
+[data-theme='pharos'] .launcher-name,
+[data-theme='pharos'] .launcher-tile-wide .launcher-name {
+  color: var(--pharos-action);
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+[data-theme='pharos'] .launcher-tile:hover .launcher-name {
+  color: var(--pharos-lit);
+}
+
+[data-theme='pharos'] :is(.launcher-numeral, .launcher-about-list) {
+  color: var(--pharos-dim);
+  font-family: var(--face-data);
+  font-size: 0.7rem;
+}
+
+[data-theme='pharos'] .launcher-figure {
+  padding: 0;
+  background: none;
+  color: var(--pharos-lit);
+  font-family: var(--face-data);
+  font-size: 0.7rem;
+}
+
+[data-theme='pharos'] button.launcher-figure {
+  padding: 0.1rem 0.8rem;
+  background-color: var(--pharos-tint-3);
+  background-image: var(--pharos-corner);
+}
+
+[data-theme='pharos'] .launcher-figure-errored {
+  color: var(--state-error);
+}
+
+[data-theme='pharos'] .launcher-rule {
+  flex: none;
+  height: 9px;
+  background: var(--pharos-ruler);
+}
+
+[data-theme='pharos'] .launcher-about {
+  font-size: 0.8rem;
+}
+
+[data-theme='pharos'] .launcher-row {
+  color: var(--pharos-lit);
+  font-family: var(--face-data);
+  font-size: 0.72rem;
+}
+
+[data-theme='pharos'] button.launcher-row:hover,
+[data-theme='pharos'] .launcher-row-arrived {
+  background-color: var(--pharos-tint-4);
+}
+
+[data-theme='pharos'] .launcher-dot:not(.launcher-dot-errored) {
+  background-color: var(--pharos-head);
+}
+
+[data-theme='pharos'] .attach-card {
+  border-radius: 0;
+}
+
+/* A FIELD. What can be typed in sits on a bracket: a line with a tick at each
+ * end, lit while it is being typed in. */
+[data-theme='pharos'] :is(#pacs-form input, #pacs-command, #pacs-commandline input, .files-command, .attach-card input, .roster-filter-input) {
+  --bracket: var(--pharos-head);
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--bracket), var(--bracket)) left bottom / 100% 2px no-repeat,
+    linear-gradient(var(--bracket), var(--bracket)) left bottom / 2px 9px no-repeat,
+    linear-gradient(var(--bracket), var(--bracket)) right bottom / 2px 9px no-repeat;
+  color: var(--pharos-lit);
+}
+
+[data-theme='pharos'] :is(#pacs-form input, #pacs-command, #pacs-commandline input, .files-command, .attach-card input, .roster-filter-input):focus {
+  --bracket: var(--pharos-lit);
+  outline: none;
+}
