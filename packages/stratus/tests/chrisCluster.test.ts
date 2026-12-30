@@ -274,6 +274,25 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(work.seen.at(-1)?.studies).toBe(300);
   });
 
+  it('gives each person a berth on a cluster with a file store unless the line says off, asking before either changes, and refuses them on one without', async () => {
+    verified();
+    const line = (...rest: string[]): string[] => ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal', ...rest];
+    expect((await chris_run(context, line('--berths', 'on'))).renderedErr).toContain('this cluster has none');
+    expect((await chris_run(context, line('--berths', 'yes'))).renderedErr).toContain('--berths yes: on or off');
+    clusters.record_update('harbor', (record: ClusterRecord): void => { Object.assign(record.ids, { fileSystemId: 'ocid1.filesystem.oc1..f', mountTargetIp: '10.0.16.20', exportPath: '/f' }); });
+    surface.answers = ['y', 'y', 'y'];
+    await chris_run(context, line());
+    expect(surface.asked.at(-1)).toContain('a berth for each person who signs in');
+    expect([chris.record_read('blt')?.berths, work.seen.at(-1)?.berths]).toEqual([true, true]);
+    await chris_run(context, line('--berths', 'off'));
+    expect(surface.asked.at(-1)).toMatch(/berths off: .* the folders are kept; restarts porter/);
+    expect(work.seen.at(-1)?.berths).toBe(false);
+    // Off stays off until the line says on.
+    expect(plain((await chris_run(context, line())).rendered)).toContain('nothing changed');
+    await chris_run(context, line('--berths', 'on'));
+    expect(work.seen.at(-1)?.berths).toBe(true);
+  });
+
   it('says with --plan what a first deploy would do, asking and making nothing', async () => {
     verified();
     const planned = await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal', '--plan']);

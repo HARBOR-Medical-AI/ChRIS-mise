@@ -94,6 +94,8 @@ export const foundationChrisSchema = z.object({
   url: z.string().nullable(),
   /** Where people sign in, once a deploy put porter up; null while it has none, and absent from an older daemon. */
   porter: z.string().nullable().optional(),
+  /** On a cluster, whether each person who signs in gets a pod of their own; absent elsewhere, and from an older daemon. */
+  berths: z.boolean().optional(),
   condition: z.enum(CHRIS_CONDITIONS),
   /** What was put on it (`minimal`): the profile its deploy goes on with; absent from an older daemon. */
   profile: z.string().optional(),

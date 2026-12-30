@@ -5,12 +5,13 @@
  * the version npm named when the deploy ran; the router serves it at
  * `porter.<the cluster's apps domain>`, and it reaches CUBE by its service.
  *
- * Every person's session runs in that one pod, as the one user OpenShift
- * gives it, so a program one person started there could read another's saved
- * login. Sessions here therefore start no program and open no file of the
+ * With berths, each person's session is a pod of their own (`berths.ts`), and
+ * porter asks their launcher for it. Without, every session runs in porter's
+ * one pod, as the one user OpenShift gives it, so a program one person started
+ * there could read another's saved login. Those sessions start no program and open no file of the
  * pod's: `CALYPSO_NO_PTY` takes away the terminal, whose shell would run on
  * porter's side, and a session's host control is off unless asked for, which
- * porter never does. A person's own terminal comes with a pod of their own.
+ * porter never does.
  *
  * Key components:
  * - `porterObjects_build`: the claim, the secret, the network policy, the service, the route and the deployment.
@@ -31,12 +32,14 @@
 
 import { randomBytes } from 'node:crypto';
 
-import { STUDIES_GIB } from '@fnndsc/menu';
+import { BERTH_LAUNCHER_SECRET_FILE, STUDIES_GIB } from '@fnndsc/menu';
 import { z } from 'zod';
 
+import { berths_ensure, berths_remove, launcherAddress_derive } from './berths.js';
 import { CUBE_TLS_SECRET, type PlacedObject } from './certManager.js';
 import type { ChrisCall, HostResult } from './chris.js';
 import { object_apply, object_find, type KubeObject } from './objects.js';
+import { PORTER_APP, porterInstaller_build } from './porterInstall.js';
 import { porterHost_derive } from '../chris/address.js';
 import { CHRIS_IMAGES, PORTER_DIST_TAG } from '../chris/profiles.js';
 import { json_read } from '../read.js';
@@ -53,12 +56,15 @@ export const PORTER_STATE_GIB: number = STUDIES_GIB.least;
 /** The port porter listens on in its pod. */
 const PORTER_PORT: number = 4180;
 
-/** Where porter's program and its sessions are mounted in its pod. */
-const PORTER_APP: string = '/opt/porter';
+/** Where porter's sessions, and the secret it carries to the berth launcher, are mounted in its pod. */
 const PORTER_HOME: string = '/var/lib/porter';
+const PORTER_KEYS: string = '/run/porter';
 
 /** The pods' addresses on a cluster that does not say its own: OpenShift's default. */
 const POD_NETWORK_DEFAULT: string = '10.128.0.0/14';
+
+/** The secret porter carries to the berth launcher, in porter's own namespace. */
+const BERTHS_SECRET: string = 'berth-launcher';
 
 /** What the journey's answer line starts with. */
 const PORTER_MARK: string = 'stratus-porter';
@@ -69,15 +75,15 @@ const npmTagSchema = z.object({ version: z.string().regex(/^\d+\.\d+\.\d+[\w.+-]
 /** The cluster's network, as far as it is read. */
 const networkSchema = z.looseObject({ status: z.looseObject({ clusterNetwork: z.array(z.looseObject({ cidr: z.string() })).optional() }).optional() });
 
-/** The journey's answer: the step that failed and why, or neither. */
-const journeySchema = z.object({ failed: z.string().nullable(), why: z.string().nullable(), seconds: z.number() });
+/** The journey's answer: the step that failed and why, or neither; and whether the session came up in a berth, null when it ran already. */
+const journeySchema = z.object({ failed: z.string().nullable(), why: z.string().nullable(), berth: z.boolean().nullable().optional(), seconds: z.number() });
 
 /**
  * What porter's objects are made from.
  *
  * @example
  * ```ts
- * const ask: PorterAsk = { release: CHRIS_RELEASE, host: 'porter.apps.harbor.example.org', version: '0.15.2', secret, trusted: false, podNetworks: ['10.128.0.0/14'] };
+ * const ask: PorterAsk = { release: CHRIS_RELEASE, host: 'porter.apps.harbor.example.org', version: '0.15.2', secret, trusted: false, podNetworks: ['10.128.0.0/14'], launcherSecret: null };
  * ```
  */
 export interface PorterAsk {
@@ -93,6 +99,8 @@ export interface PorterAsk {
   readonly trusted: boolean;
   /** The addresses the router comes from: the forwarded headers porter believes. */
   readonly podNetworks: ReadonlyArray<string>;
+  /** The secret porter carries to the berth launcher, when each person has a berth; null when sessions share porter's pod. */
+  readonly launcherSecret: string | null;
 }
 
 /**
@@ -113,35 +121,6 @@ export async function porterLatest_fetch(): Promise<string> {
 }
 
 /**
- * The container that readies the pod's two folders: porter's program
- * installed, and the sessions' folder, both the pod user's own and closed to
- * its group. A volume is mounted writable by the pod's group, and porter keeps
- * no session under a folder others can write in, so porter mounts a folder
- * made inside each volume instead of the volume.
- *
- * @param version - porter's version.
- * @returns The container.
- */
-function installer_build(version: string): Record<string, unknown> {
-  const script: string = [
-    'set -eu',
-    'umask 022',
-    'mkdir -p /stage/app /claim/state',
-    // What an earlier pod left may have been opened to the group as the volume was mounted again.
-    'chmod -R go-rwx /claim/state',
-    'npm install --prefix /stage/app --cache /tmp/npm --omit=optional --no-audit --no-fund --no-update-notifier "@fnndsc/porter@$PORTER_RELEASE"',
-    'chmod -R go-w /stage/app',
-  ].join('\n');
-  return {
-    name: 'install', image: `${CHRIS_IMAGES.node}-slim`, command: ['sh', '-c', script],
-    env: [{ name: 'PORTER_RELEASE', value: version }, { name: 'HOME', value: '/tmp' }],
-    securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } },
-    resources: { requests: { cpu: '100m', memory: '512Mi' } },
-    volumeMounts: [{ name: 'app', mountPath: '/stage' }, { name: 'state', mountPath: '/claim' }],
-  };
-}
-
-/**
  * porter's container.
  *
  * @param ask - What it is made from.
@@ -157,8 +136,10 @@ function porterContainer_build(ask: PorterAsk): Record<string, unknown> {
     PORTER_PORT: String(PORTER_PORT),
     PORTER_PUBLIC_ORIGIN: `https://${ask.host}`,
     PORTER_TRUSTED_PROXIES: ask.podNetworks.join(','),
-    // Every session shares this pod and its user: none gets a shell in it.
-    CALYPSO_NO_PTY: '1',
+    ...(ask.launcherSecret !== null
+      ? { PORTER_BERTHS: 'launcher', PORTER_LAUNCHER: launcherAddress_derive(namespace), PORTER_LAUNCHER_SECRET_FILE: `${PORTER_KEYS}/${BERTH_LAUNCHER_SECRET_FILE}` }
+      // Every session shares this pod and its user: none gets a shell in it.
+      : { CALYPSO_NO_PTY: '1' }),
   };
   return {
     name: 'porter', image: `${CHRIS_IMAGES.node}-slim`,
@@ -176,6 +157,7 @@ function porterContainer_build(ask: PorterAsk): Record<string, unknown> {
     volumeMounts: [
       { name: 'app', mountPath: PORTER_APP, subPath: 'app', readOnly: true },
       { name: 'state', mountPath: PORTER_HOME, subPath: 'state' },
+      ...(ask.launcherSecret !== null ? [{ name: 'app', mountPath: PORTER_KEYS, subPath: 'keys', readOnly: true }] : []),
     ],
   };
 }
@@ -202,7 +184,7 @@ function deployment_build(ask: PorterAsk, labels: Readonly<Record<string, string
           // A session that ends leaves processes to its pod's first one, which then clears them.
           shareProcessNamespace: true,
           securityContext: { runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' }, fsGroupChangePolicy: 'OnRootMismatch' },
-          initContainers: [installer_build(ask.version)],
+          initContainers: [porterInstaller_build(ask.version, { state: true, ...(ask.launcherSecret !== null ? { secret: BERTHS_SECRET } : {}) })],
           containers: [porterContainer_build(ask)],
           volumes: [{ name: 'app', emptyDir: {} }, { name: 'state', persistentVolumeClaim: { claimName: name } }],
         },
@@ -270,6 +252,10 @@ export function porterObjects_build(ask: PorterAsk): PlacedObject[] {
       collection: `/api/v1/namespaces/${namespace}/secrets`,
       object: { apiVersion: 'v1', kind: 'Secret', metadata: { name: `${release}-porter`, namespace }, data: { secret: Buffer.from(ask.secret).toString('base64') } },
     },
+    ...(ask.launcherSecret === null ? [] : [{
+      collection: `/api/v1/namespaces/${namespace}/secrets`,
+      object: { apiVersion: 'v1', kind: 'Secret', metadata: { name: BERTHS_SECRET, namespace }, data: { secret: Buffer.from(ask.launcherSecret).toString('base64') } },
+    }]),
     ...wayIn_build(ask, labels),
     { collection: `/apis/apps/v1/namespaces/${namespace}/deployments`, object: deployment_build(ask, labels) },
   ];
@@ -334,8 +320,12 @@ export async function porter_ensure(call: ChrisCall): Promise<void> {
   const host: string = porterHost_derive(call.address.appsDomain);
   const version: string = await call.porterLatest_read();
   await porterClaim_ensure(call);
-  const ask: PorterAsk = { release: call.release, host, version, secret: porterSecret_ensure(call), trusted: call.address.acme !== null, podNetworks: await podNetworks_read(call) };
+  const berths: boolean = call.berths && call.files !== undefined;
+  const launcherSecret: string | null = berths && call.files !== undefined ? await berths_ensure(call, call.files, version) : null;
+  const ask: PorterAsk = { release: call.release, host, version, secret: porterSecret_ensure(call), trusted: call.address.acme !== null, podNetworks: await podNetworks_read(call), launcherSecret };
   for (const one of porterObjects_build(ask)) await object_apply(call.kube, one.collection, one.object);
+  // Once porter no longer asks for them.
+  if (!berths) await berths_remove(call);
   call.porter_keep?.({ url: `https://${host}/`, version });
   call.log(`porter ${version} at https://${host}/; its pod installs it as it starts`);
 }
@@ -376,6 +366,7 @@ def until(look, seconds):
 step = "porter answers"
 failed = None
 why = None
+berth = None
 try:
     until(lambda: ask("/healthz").read(), 120)
     step = "the test user signs in"
@@ -384,8 +375,10 @@ try:
     let_in = json.load(ask("/login", {"username": os.environ["CHRIS_SMOKE_USER"], "password": password}, 120))
     step = "the session opens"
     if let_in["state"] != "attached":
+        berth = False
         with ask("/boot/" + let_in["key"], timeout=300) as boot:
             for line in boot:
+                berth = berth or b"berth answers" in line
                 if line.startswith(b"event: ready"):
                     break
                 if line.startswith(b"event: failed"):
@@ -400,7 +393,7 @@ except urllib.error.HTTPError as error:
 except Exception as error:
     failed = step
     why = str(error)
-print("${PORTER_MARK} " + json.dumps({"failed": failed, "why": why, "seconds": round(time.time() - begun)}))
+print("${PORTER_MARK} " + json.dumps({"failed": failed, "why": why, "berth": berth, "seconds": round(time.time() - begun)}))
 `;
 
 /**
@@ -425,5 +418,7 @@ export async function porterJourney_run(call: ChrisCall, python: string, env: Re
   if (answer.code !== 0 || line === undefined) throw new Error(`the sign-in test could not run: ${(answer.stderr || answer.stdout).trim().split('\n').at(-1) ?? ''}`);
   const said = json_read(line.slice(PORTER_MARK.length + 1), journeySchema, 'the sign-in test\'s answer');
   if (said.failed !== null) throw new Error(`the sign-in test failed at "${said.failed}": ${said.why ?? ''}`);
-  return `the test user signed in at ${host} in ${String(said.seconds)} s`;
+  const berths: boolean = call.berths && call.files !== undefined;
+  if (berths && said.berth === false) throw new Error('the sign-in test got a session, but not in a berth of its own');
+  return `the test user signed in at ${host} in ${String(said.seconds)} s${berths && said.berth === true ? ', in a berth of its own' : ''}`;
 }

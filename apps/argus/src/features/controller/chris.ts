@@ -47,6 +47,8 @@ export interface ChrisSettings {
   email: string;
   /** Where Orthanc keeps its studies, when the profile has one; absent, where they are. */
   studies?: StudiesDraft;
+  /** Set to give each person a pod of their own; absent, as it is. */
+  berths?: true;
 }
 
 /**
@@ -126,7 +128,7 @@ export function chrisLine_build(cluster: string, settings: ChrisSettings): strin
   const host: string = settings.cubeHost === '' ? '' : ` --cube-host ${word_write(settings.cubeHost)}`;
   const email: string = settings.email === '' ? '' : ` --acme-email ${word_write(settings.email)}`;
   const studies: string = settings.studies === undefined || !profilePacs_is(settings.profile) ? '' : ` --studies ${settings.studies.own ? word_write(settings.studies.gib) : 'shared'}`;
-  return `chris deploy ${word_write(settings.name)} --on ${cluster} --profile ${word_write(settings.profile)}${studies}${host}${email}`;
+  return `chris deploy ${word_write(settings.name)} --on ${cluster} --profile ${word_write(settings.profile)}${settings.berths === true ? ' --berths on' : ''}${studies}${host}${email}`;
 }
 
 /**
@@ -177,6 +179,8 @@ export class TdChris {
   private readonly wanted: Map<string, string> = new Map();
   /** Where the studies of a ChRIS that is up are to go, by cluster, while its Orthanc is chosen or its disk grown. */
   private readonly studies: Map<string, StudiesDraft> = new Map();
+  /** Whether a cluster has the shared file store berths need, by cluster, as last drawn. */
+  private readonly stores: Map<string, boolean> = new Map();
 
   /**
    * Makes the owner over its screen.
@@ -245,6 +249,7 @@ export class TdChris {
    * ```
    */
   public chris_make(cluster: ClusterSummary, storage: HTMLElement): HTMLElement[] {
+    this.stores.set(cluster.name, cluster.fileStore === true);
     const chris: FoundationChris | null = chrisOn_get(cluster);
     const what: HTMLElement = chris === null ? this.settingsSection_make(cluster) : this.standing_make(cluster.name, chris);
     const disks: HTMLElement = section_make('STORAGE · CHRIS', 'tdc-col-glance');
@@ -285,7 +290,7 @@ export class TdChris {
    * @param what - What it does.
    * @returns The row.
    */
-  private field_make(label: string, key: Exclude<keyof ChrisSettings, 'profile' | 'studies'>, settings: ChrisSettings, placeholder: string, what: string): HTMLElement {
+  private field_make(label: string, key: Exclude<keyof ChrisSettings, 'profile' | 'studies' | 'berths'>, settings: ChrisSettings, placeholder: string, what: string): HTMLElement {
     const row: HTMLElement = el('div', 'tdc-setting');
     const input: HTMLInputElement = el('input', 'tdc-name-input');
     input.id = `tdc-chris-${key}`;
@@ -456,6 +461,40 @@ export class TdChris {
   }
 
   /**
+   * ADD BERTHS, with what they are, on a ChRIS that is up without them and can have them.
+   *
+   * @param cluster - The cluster.
+   * @param chris - The ChRIS.
+   * @returns The row, or nothing.
+   */
+  private berthsAdd_make(cluster: string, chris: FoundationChris): HTMLElement[] {
+    if (chris.berths !== false || chris.porter == null || this.stores.get(cluster) !== true) return [];
+    const row: HTMLElement = el('div', 'tdc-user-send');
+    const line: string = chrisLine_build(cluster, { name: chris.name, profile: chris.profile ?? PROFILE_DEFAULT, cubeHost: '', email: '', berths: true });
+    // loop: td-chris-profile
+    row.append(this.face.linePill_make('ADD BERTHS', line, 'bill'), el('span', 'tdc-prose tdc-quiet', 'Gives each person who signs in a terminal and a private folder. Open sessions end while it deploys. You approve the plan first.'));
+    return [row];
+  }
+
+  /**
+   * What is said of a ChRIS on a cluster, a label and a value each.
+   *
+   * @param chris - The ChRIS.
+   * @param up - Whether it runs.
+   * @returns The facts.
+   */
+  private facts_build(chris: FoundationChris, up: boolean): Array<[string, string]> {
+    const deployed: string | null | undefined = chris.phases.find((phase): boolean => phase.name === 'deploy')?.ended;
+    return [
+      ['NAME', chris.name], ...(up ? [] : [['PROFILE', (chris.profile ?? 'NOT SAID').toUpperCase()]] as Array<[string, string]>), ['CONDITION', chris.condition],
+      ...(chris.porter === undefined ? [] : [['SIGN IN AT', chris.porter ?? 'NO WEB INTERFACE YET']] as Array<[string, string]>), [chris.porter === undefined ? 'ADDRESS' : 'CUBE API', chris.url ?? 'NONE YET'], ['DEPLOYED', deployed == null ? 'NOT YET' : `${deployed.slice(0, 16).replace('T', ' ')} UTC`],
+      ...(chris.berths === undefined ? [] : [['BERTHS', chris.berths ? 'ON · A POD FOR EACH PERSON' : 'OFF · NO TERMINAL']] as Array<[string, string]>),
+      ...(up && chris.parts !== undefined ? [['PARTS UP', chris.parts.filter((part: ChrisPart): boolean => part.up).map((part: ChrisPart): string => part.name).join(' · ')]] as Array<[string, string]> : []),
+      ['ADMIN', 'chris · PASSWORD ON THE HOST, NEVER SHOWN HERE'],
+    ];
+  }
+
+  /**
    * The ChRIS on the cluster, as its deploy recorded it.
    *
    * @param cluster - The cluster.
@@ -464,16 +503,10 @@ export class TdChris {
    */
   private standing_make(cluster: string, chris: FoundationChris): HTMLElement {
     const section: HTMLElement = section_make('CHRIS · AS DEPLOYED', 'tdc-col-spec');
-    const deployed: string | null | undefined = chris.phases.find((phase): boolean => phase.name === 'deploy')?.ended;
     const up: boolean = chris.condition === 'SERVING';
     // First: what can be done stands above the facts, which a short screen scrolls to.
-    if (up) section.append(...this.profileStanding_make(cluster, chris));
-    section.append(pairs_make([
-      ['NAME', chris.name], ...(up ? [] : [['PROFILE', (chris.profile ?? 'NOT SAID').toUpperCase()]] as Array<[string, string]>), ['CONDITION', chris.condition],
-      ...(chris.porter === undefined ? [] : [['SIGN IN AT', chris.porter ?? 'NO WEB INTERFACE YET']] as Array<[string, string]>), [chris.porter === undefined ? 'ADDRESS' : 'CUBE API', chris.url ?? 'NONE YET'], ['DEPLOYED', deployed == null ? 'NOT YET' : `${deployed.slice(0, 16).replace('T', ' ')} UTC`],
-      ...(up && chris.parts !== undefined ? [['PARTS UP', chris.parts.filter((part: ChrisPart): boolean => part.up).map((part: ChrisPart): string => part.name).join(' · ')]] as Array<[string, string]> : []),
-      ['ADMIN', 'chris · PASSWORD ON THE HOST, NEVER SHOWN HERE'],
-    ]));
+    if (up) section.append(...this.berthsAdd_make(cluster, chris), ...this.profileStanding_make(cluster, chris));
+    section.append(pairs_make(this.facts_build(chris, up)));
     const href: string | null = chrisHref_derive(chris);
     if (up && href !== null) {
       const open: HTMLAnchorElement = el('a', 'tdc-pill tdc-pill-plain', 'OPEN CHRIS');

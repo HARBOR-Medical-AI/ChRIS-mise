@@ -33,9 +33,26 @@ interface LauncherBerth {
 
 /** How porter reaches the launcher: its socket or loopback address, and the secret every call carries. */
 export interface LauncherReach {
-  /** A unix socket path, or `127.0.0.1:<port>`. */
+  /** A unix socket path, `127.0.0.1:<port>`, or a cluster service's `<host>:<port>`. */
   readonly listen: string;
   readonly secret: string;
+}
+
+/**
+ * The launcher's host and port: loopback, or a service of the cluster porter
+ * and the launcher are both in (`<name>.<namespace>.svc`), and no other host,
+ * since the call carries a person's token over plain HTTP.
+ *
+ * @param listen - Where the launcher answers.
+ * @returns The match, host first; null for a socket's path.
+ *
+ * @example
+ * ```ts
+ * launcherAddress_parse('berth-launcher.chris-berths.svc:4191')?.[2]; // '4191'
+ * ```
+ */
+export function launcherAddress_parse(listen: string): RegExpExecArray | null {
+  return /^(127\.0\.0\.1|localhost|::1|[a-z0-9-]+\.[a-z0-9-]+\.svc):(\d+)$/.exec(listen);
 }
 
 /** How a CUBE user's id is read with their token; a test gives its own. */
@@ -92,7 +109,7 @@ export function identity_split(identity: string): { user: string; cubeUrl: strin
 export function launcher_call(reach: LauncherReach, method: string, path: string, body?: unknown, timeoutMs: number = LAUNCHER_ANSWER_MS, onLine?: (line: string, channel: 'out' | 'err') => void): Promise<{ status: number; body: Record<string, unknown> }> {
   return new Promise((resolve: (answer: { status: number; body: Record<string, unknown> }) => void, reject: (error: Error) => void): void => {
     const payload: string | null = body === undefined ? null : JSON.stringify(body);
-    const hostPort: RegExpExecArray | null = /^(127\.0\.0\.1|localhost|::1):(\d+)$/.exec(reach.listen);
+    const hostPort: RegExpExecArray | null = launcherAddress_parse(reach.listen);
     const headers: Record<string, string | number> = { Authorization: `Bearer ${reach.secret}`, ...(payload !== null ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}) };
     const req: ClientRequest = httpRequest({
       ...(hostPort !== null ? { host: hostPort[1], port: Number(hostPort[2]) } : { socketPath: reach.listen }),
@@ -188,7 +205,7 @@ export class LauncherHost implements SessionHost {
    */
   constructor(reach: LauncherReach, userId_read: CubeUserRead = cubeUserId_read) {
     // A unix socket's path is at most 107 bytes; a longer one fails at the first call, far from its cause.
-    if (!/^(127\.0\.0\.1|localhost|::1):\d+$/.test(reach.listen) && Buffer.byteLength(reach.listen) > 100) throw new Error(`${reach.listen}: a socket path longer than 100 bytes; give the launcher a shorter one`);
+    if (launcherAddress_parse(reach.listen) === null && Buffer.byteLength(reach.listen) > 100) throw new Error(`${reach.listen}: a socket path longer than 100 bytes; give the launcher a shorter one`);
     this.reach = reach;
     this.userId_read = userId_read;
   }

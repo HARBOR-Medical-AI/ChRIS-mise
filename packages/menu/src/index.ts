@@ -470,7 +470,7 @@ export { procOnDisk_format, type ProcOnDiskFacts } from './procOnDisk.js';
 export { feedId_parse, feedRef_parse, feedPath_isData, feedProc_path, feedData_path } from './feedPath.js';
 export { VM_NAME, CLUSTER_NAME, SSH_USER_WORD, SSH_USER_RESERVED, SSH_KEY_LINE, USER_NAME, EMAIL, GROUP_NAME, HOST_NAME, BERTH_CPUS, BERTH_MEMORY, sshUser_isAdmissible } from './stratusGrammar.js';
 export { ATTACH_TOKEN_ENV, TERMINAL_ID_ENV, CONSOLE_ENV, HOST_CONTROL_ENV, DOOR_HOST_ENV, BERTH_ANCHORS_ENV, BERTH_OUTGOING_ENV, BERTH_IMAGE_ENV } from './env.js';
-export { PORTER_ENV_NAMES, BERTH_LAUNCHER_ENV_NAMES, PORTER_DEFAULT_PORT, BERTH_LAUNCHER_SECRET_FILE, BERTH_POLICY_FILE, type PorterEnvName, type PorterEnv, type BerthLauncherEnvName, type BerthLauncherEnv } from './porterDeploy.js';
+export { PORTER_ENV_NAMES, BERTH_LAUNCHER_ENV_NAMES, PORTER_DEFAULT_PORT, BERTH_IMAGE, BERTH_LAUNCHER_PORT, BERTH_STORE_CLAIM, BERTH_LAUNCHER_SECRET_FILE, BERTH_POLICY_FILE, type PorterEnvName, type PorterEnv, type BerthLauncherEnvName, type BerthLauncherEnv } from './porterDeploy.js';
 export { arg_quote, word_write, path_quote, path_write, home_path, line_split, line_tokens, script_lines, script_commands } from './line.js';
 export {
   AnsiTokenizer,

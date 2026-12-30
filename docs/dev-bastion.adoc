@@ -102,7 +102,7 @@ A ChRIS that stratus deploys on one VM, the store at cube.chrisproject.org among
 [[sealed-berth]]
 === The sealed berth in a Trusted Domain: what is built, designed and open
 
-The berth in a Trusted Domain is, in the common case, sealed: nobody sits at its prompt, the developer stays at the Hub, source is shipped in, the run reads data the developer never sees, and only what the custodian's policy allows comes back. The berth with a person at its prompt is the open posture, and that is the one that is built: on a stand-in spoke, a ChRIS on one VM, where a person logs in at the door, anchors data, works in the shell and closes (<<berths.adoc#,berths.adoc>>). Nothing of the sealed case is built: there is no berth pod on a cluster, no Hub dev bastion, no `run --in`, no gate and no mount the shell cannot read. The exception of <<exception>>, a person at a Trusted Domain's own door under the open posture, stands as the custodian's call per cohort.
+The berth in a Trusted Domain is, in the common case, sealed: nobody sits at its prompt, the developer stays at the Hub, source is shipped in, the run reads data the developer never sees, and only what the custodian's policy allows comes back. The berth with a person at its prompt is the open posture, and that is the one that is built, on a stand-in spoke (a ChRIS on one VM) and as a pod on a cluster, where a person logs in at the door, anchors data, works in the shell and closes (<<berths.adoc#,berths.adoc>>). Nothing of the sealed case is built: there is no Hub dev bastion, no `run --in`, no gate and no mount the shell cannot read. The exception of <<exception>>, a person at a Trusted Domain's own door under the open posture, stands as the custodian's call per cohort.
 
 Where this document and <<bastion.adoc#,bastion.adoc>> say `/incoming`, read the berth's `/anchors`. Since 2026-11-13 a berth's data is what was anchored into it, paths in ChRIS downloaded through the CUBE API (<<berths.adoc#settled,berths.adoc>>); `/incoming` and "one container per cohort" are the words of the design before that. The sealed case was not gone through again when anchors replaced `/incoming`, so the rows below say, step by step, what the open berth does as built, what the sealed berth does as designed, and what no document settles.
 
@@ -189,7 +189,7 @@ OpenShift Dev Spaces and a berth (<<stand-in>>) look alike from outside: a conta
 | Identity | an OpenShift user, a namespace, cluster RBAC | the spoke's CUBE token; the berth's uid is the CUBE id; no cluster account
 | Image | the developer's, from a devfile | the spoke's: one image, limits set by the custodian
 | Way in | browser IDE, a local IDE over a tunnel, exposed routes | porter's door alone
-| Network | the cluster's egress | CUBE's API alone; no berth reaches another
+| Network | the cluster's egress | CUBE's API and, on a cluster for now, the internet; no berth reaches another
 | Code in | `git clone` over egress | porter's door, or files in the spoke's CUBE
 | Data in | mounted volumes, anything egress reaches | a ChRIS copy of the cohort into `/incoming`
 | Results out | `git push`, anything egress reaches | `berth close`, a node of the feed the work was anchored in

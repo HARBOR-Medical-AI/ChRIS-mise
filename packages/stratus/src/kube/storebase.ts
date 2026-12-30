@@ -31,6 +31,13 @@ import { OCI_FILES_DRIVER, type FilesHandle } from '../cluster/files.js';
 /** The namespace the job runs in, and the name of all it makes. */
 export const STOREBASE_PREPARE: string = 'stratus-storebase';
 
+/**
+ * The store's folder of berths, each person's files in one of its own
+ * (`berths.ts`). They belong to the berths' user, the same on every cluster,
+ * so a store kept from an earlier one changes the folder's owner and nothing in it.
+ */
+export const BERTHS_FOLDER: string = 'berths';
+
 /** The job's image: a shell and coreutils. */
 const PREPARE_IMAGE: string = 'registry.access.redhat.com/ubi9/ubi-minimal:latest';
 
@@ -92,6 +99,7 @@ export function storebasePrepare_script(uid: number): string {
     '  for entry in * .[!.]*; do',
     '    if [ "$entry" = .snapshot ]; then continue; fi',
     '    if [ ! -e "$entry" ] && [ ! -L "$entry" ]; then continue; fi',
+    `    if [ "$entry" = ${BERTHS_FOLDER} ]; then chown -h ${owner} "$entry"; continue; fi`,
     `    chown -Rh ${owner} "$entry"`,
     '  done',
     'fi',

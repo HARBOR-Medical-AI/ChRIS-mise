@@ -177,6 +177,10 @@ export interface ChrisCall {
   readonly profile: string;
   /** Where Orthanc keeps its studies, when the profile has one. */
   readonly studies: StudiesPlace;
+  /** Whether each person who signs in gets a pod of their own; it needs the shared file store (`files`). */
+  readonly berths: boolean;
+  /** The berth image's newest build, by digest. */
+  readonly berthImage_read: () => Promise<string>;
   /** Keeps which parts run, as the deploy sees them come up; absent, nothing is kept. */
   readonly parts_keep?: (parts: ChrisPart[]) => void;
   /** The version of porter npm names as its latest. */

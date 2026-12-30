@@ -394,24 +394,24 @@ describe('the launcher over an engine', () => {
   it('with a cubeHost, reads cube-net\'s gateway from the engine and puts CUBE\'s name at it inside the berth; without one, adds no host', async () => {
     docker.gateway = '172.31.0.1';
     const named: BerthLauncher = new BerthLauncher({ docker, policy: POLICY, image: 'mbw/mise-berth@sha256:abc', prefix: 'mbw', cubeNetwork: 'mbw-cube-net', porterContainer: 'porter', cubeHost: 'cube.example.org', bootMs: 300, pollMs: 10 });
-    await named.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await named.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     const names = berthNames_derive('mbw', ANA, 'ana');
     expect((docker.containers.get(names.container)?.spec['HostConfig'] as Record<string, unknown>)['ExtraHosts']).toEqual(['cube.example.org:172.31.0.1']);
     const plain = new FakeDocker();
-    await launcher_make(plain).start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher_make(plain).berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     expect(plain.containers.get(names.container)?.spec['HostConfig']).not.toHaveProperty('ExtraHosts');
   });
 
   it('refuses to start a berth when cube-net names no gateway for CUBE\'s name, and makes no container', async () => {
     docker.gateway = null;
     const named: BerthLauncher = new BerthLauncher({ docker, policy: POLICY, image: 'mbw/mise-berth@sha256:abc', prefix: 'mbw', cubeNetwork: 'mbw-cube-net', porterContainer: 'porter', cubeHost: 'cube.example.org', bootMs: 300, pollMs: 10 });
-    await expect(named.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toMatchObject({ status: 502, message: 'cube-net mbw-cube-net names no gateway for cube.example.org' });
+    await expect(named.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toMatchObject({ status: 502, message: 'cube-net mbw-cube-net names no gateway for cube.example.org' });
     expect(docker.containers.size).toBe(0);
   });
 
   it('starts a berth: cube-net blocking its containers from one another, the person\'s own wire with porter joined, the home and the work volume made, labelled and given to the uid, the token written on stdin as the user, the address on the wire', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
-    const berth = await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 42 });
+    const berth = await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 42 });
     const names = berthNames_derive('mbw', ANA, 'ana');
     expect(docker.networks.get('mbw-cube-net')?.options).toEqual({ 'com.docker.network.bridge.enable_icc': 'false' });
     expect([...docker.networks.get('mbw-net-ana')?.members ?? []].sort()).toEqual([names.container, 'porter']);
@@ -428,7 +428,7 @@ describe('the launcher over an engine', () => {
     expect(write).toMatchObject({ container: names.container, user: '7:7', stdin: 'ana-token\n' });
     expect(write?.cmd.join(' ')).not.toContain('ana-token');
     // A second start on the same cohort rewrites the token and makes nothing new; the helper ran once.
-    const again = await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token-2', cohort: 42 });
+    const again = await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token-2', cohort: 42 });
     expect(again.url).toBe(berth.url);
     expect(docker.containers.get(names.container)?.token).toBe('ana-token-2\n');
     expect(docker.containers.size).toBe(1);
@@ -442,7 +442,7 @@ describe('the launcher over an engine', () => {
     expect(BERTH_IMAGE_DEFAULT).toBe('ghcr.io/harbor-medical-ai/mise-berth:latest');
     docker.images.clear();
     docker.pullSays = `Status: Downloaded newer image for ${BERTH_IMAGE_DEFAULT}`;
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     const names = berthNames_derive('mbw', ANA, 'ana');
     expect(docker.pulls).toEqual([BERTH_IMAGE_DEFAULT]);
     expect(docker.containers.get(names.container)?.spec['Image']).toBe(BERTH_IMAGE_DEFAULT);
@@ -450,11 +450,11 @@ describe('the launcher over an engine', () => {
     expect(docker.containers.get(names.container)?.spec['Env']).toContain(`MISE_BERTH_IMAGE=${BERTH_IMAGE_DEFAULT}@sha256:feed`);
     expect(said).toEqual([`pulled a newer berth image ${BERTH_IMAGE_DEFAULT}`]);
     // The same berth asked for again is running: nothing is made, so nothing is pulled.
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token-2' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token-2' });
     expect(docker.pulls).toHaveLength(1);
     // Made again (another cohort): pulled again; an image already the newest is not worth a line.
     docker.pullSays = `Status: Image is up to date for ${BERTH_IMAGE_DEFAULT}`;
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 9 });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 9 });
     expect(docker.pulls).toHaveLength(2);
     expect(said).toHaveLength(1);
   });
@@ -473,13 +473,13 @@ describe('the launcher over an engine', () => {
     const launcher: BerthLauncher = new BerthLauncher({ docker, policy: POLICY, image: BERTH_IMAGE_DEFAULT, prefix: 'mbw', cubeNetwork: 'mbw-cube-net', porterContainer: 'porter', bootMs: 300, pollMs: 10, pullMs: 30, log: (line: string): void => { said.push(line); } });
     docker.images.add(BERTH_IMAGE_DEFAULT);
     docker.pullError = 'manifest unknown';
-    expect((await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).state).toBe('running');
+    expect((await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).state).toBe('running');
     docker.pullError = null;
     docker.pullStatus = 500;
-    expect((await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 2 })).state).toBe('running');
+    expect((await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 2 })).state).toBe('running');
     docker.pullStatus = 200;
     docker.pullHangs = true;
-    expect((await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 3 })).state).toBe('running');
+    expect((await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 3 })).state).toBe('running');
     expect(said).toEqual([
       `the berth image ${BERTH_IMAGE_DEFAULT} was not pulled (manifest unknown): the copy this host holds is used`,
       `the berth image ${BERTH_IMAGE_DEFAULT} was not pulled (the engine answered 500: the registry is away): the copy this host holds is used`,
@@ -488,13 +488,13 @@ describe('the launcher over an engine', () => {
     // A launcher given no log says nothing and starts the berth all the same.
     const quiet = new FakeDocker();
     quiet.pullError = 'manifest unknown';
-    expect((await launcher_make(quiet).start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).state).toBe('running');
+    expect((await launcher_make(quiet).berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).state).toBe('running');
   });
 
   it('refuses a start when the pull fails and the host holds no copy of the image, making nothing', async () => {
     docker.images.clear();
     docker.pullError = 'denied';
-    await expect(launcher_make(docker).start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toMatchObject({ status: 502, message: 'the berth image mbw/mise-berth@sha256:abc was not pulled (denied) and this host holds no copy of it' });
+    await expect(launcher_make(docker).berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toMatchObject({ status: 502, message: 'the berth image mbw/mise-berth@sha256:abc was not pulled (denied) and this host holds no copy of it' });
     expect(docker.containers.size).toBe(0);
     expect(docker.volumes.size).toBe(0);
   });
@@ -512,9 +512,9 @@ describe('the launcher over an engine', () => {
 
   it('joins porter to a running berth\'s wire again when porter was made again and left it, making nothing new', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 42 });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 42 });
     docker.networks.get('mbw-net-ana')?.members.delete('porter');
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token-2', cohort: 42 });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token-2', cohort: 42 });
     expect(docker.networks.get('mbw-net-ana')?.members.has('porter')).toBe(true);
     expect(docker.containers.size).toBe(1);
   });
@@ -522,18 +522,18 @@ describe('the launcher over an engine', () => {
   it('removes the volumes it made when they could not be given to the person, so the next start gives them anew', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
     docker.ownExit = 1;
-    await expect(launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: null })).rejects.toThrow('ana\'s volumes were not given to them (exit 1)');
+    await expect(launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: null })).rejects.toThrow('ana\'s volumes were not given to them (exit 1)');
     expect(docker.volumes.size).toBe(0);
     docker.ownExit = 0;
-    const berth = await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: null });
+    const berth = await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: null });
     expect(berth.state).toBe('running');
     expect(docker.volumes.size).toBe(2);
   });
 
   it('takes a cohort as a label alone: another cohort makes the berth again on the same home and work volume, and no cohort volume is made', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 42 });
-    const moved = await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: null });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 42 });
+    const moved = await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: null });
     expect(moved.cohort).toBe('none');
     const names = berthNames_derive('mbw', ANA, 'ana');
     expect([...docker.volumes.keys()].sort()).toEqual([names.home, names.work].sort());
@@ -541,9 +541,9 @@ describe('the launcher over an engine', () => {
     expect((docker.containers.get(names.container)?.spec['Labels'] as Record<string, string>)[`${BERTH_LABEL}.cohort`]).toBe('none');
     // The volumes were given once, at the first start.
     expect(docker.made.filter((one) => one.name.endsWith('-own'))).toHaveLength(1);
-    await expect(launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 't', cohort: -1 })).rejects.toThrow('a cohort is a feed\'s id');
-    await expect(launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 't', cohort: 0 })).rejects.toThrow('0: a cohort is a feed\'s id');
-    await expect(launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 't', cohort: 1.5 })).rejects.toThrow('1.5: a cohort is a feed\'s id');
+    await expect(launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 't', cohort: -1 })).rejects.toThrow('a cohort is a feed\'s id');
+    await expect(launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 't', cohort: 0 })).rejects.toThrow('0: a cohort is a feed\'s id');
+    await expect(launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 't', cohort: 1.5 })).rejects.toThrow('1.5: a cohort is a feed\'s id');
   });
 
   it('reads a container\'s places from either list the engine names its mounts in, and knows the cohort volume\'s places as not the work volume\'s', () => {
@@ -561,7 +561,7 @@ describe('the launcher over an engine', () => {
     const launcher: BerthLauncher = launcher_make(docker);
     const names = berthNames_derive('mbw', ANA, 'ana');
     oldShape_put(docker, names);
-    const berth = await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    const berth = await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     expect(berth.state).toBe('running');
     expect(docker.made.filter((one) => one.name === names.container)).toHaveLength(1);
     const spec = docker.containers.get(names.container)?.spec ?? {};
@@ -570,7 +570,7 @@ describe('the launcher over an engine', () => {
     expect(docker.volumes.has(names.cohortLegacy)).toBe(true);
     expect(docker.volumes.get(names.home)).toEqual({ [BERTH_LABEL]: 'mbw', [`${BERTH_LABEL}.user`]: 'ana', [`${BERTH_LABEL}.volume`]: 'home' });
     // On its new places it is handed back as it stands at the next start.
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token-2' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token-2' });
     expect(docker.made.filter((one) => one.name === names.container)).toHaveLength(1);
     expect(docker.containers.get(names.container)?.token).toBe('ana-token-2\n');
   });
@@ -579,20 +579,20 @@ describe('the launcher over an engine', () => {
     const launcher: BerthLauncher = launcher_make(docker);
     const names = berthNames_derive('mbw', ANA, 'ana');
     oldShape_put(docker, names);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     const helpers = (): Array<{ name: string; spec: Record<string, unknown> }> => docker.made.filter((one) => one.name === `${names.container}-own`);
     expect(helpers()).toHaveLength(1);
     expect(helpers()[0]?.spec).toMatchObject({ User: '0:0', Entrypoint: ['sh', '-c', volumesOwnScript_build(7, 7, true)], HostConfig: { Binds: [`${names.home}:/v/home`, `${names.work}:/v/work`, `${names.cohortLegacy}:/v/old:ro`] } });
     expect(docker.volumes.get(names.work)).toMatchObject({ [`${BERTH_LABEL}.volume`]: 'work' });
     expect(docker.volumes.has(names.cohortLegacy)).toBe(true);
     // The work volume stands: a berth made again copies nothing and runs no helper.
-    await launcher.stop('ana', CUBE);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_stop('ana', CUBE);
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     expect(helpers()).toHaveLength(1);
     // A home made anew beside a work volume that stands is given without a copy.
     docker.volumes.delete(names.home);
-    await launcher.stop('ana', CUBE);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_stop('ana', CUBE);
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     expect(helpers()).toHaveLength(2);
     expect(helpers()[1]?.spec).toMatchObject({ Entrypoint: ['sh', '-c', volumesOwnScript_build(7, 7, false)], HostConfig: { Binds: [`${names.home}:/v/home`, `${names.work}:/v/work`] } });
   });
@@ -602,12 +602,12 @@ describe('the launcher over an engine', () => {
     const names = berthNames_derive('mbw', ANA, 'ana');
     oldShape_put(docker, names);
     docker.ownExit = 1;
-    await expect(launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toThrow('ana\'s volumes were not given to them (exit 1)');
+    await expect(launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toThrow('ana\'s volumes were not given to them (exit 1)');
     expect(docker.volumes.has(names.work)).toBe(false);
     expect(docker.volumes.has(names.home)).toBe(true);
     expect(docker.volumes.has(names.cohortLegacy)).toBe(true);
     docker.ownExit = 0;
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     expect(docker.made.filter((one) => one.name === `${names.container}-own`).map((one) => (one.spec['HostConfig'] as { Binds: string[] }).Binds.at(-1))).toEqual([`${names.cohortLegacy}:/v/old:ro`, `${names.cohortLegacy}:/v/old:ro`]);
   });
 
@@ -619,35 +619,35 @@ describe('the launcher over an engine', () => {
 
   it('refuses a full spoke naming who holds it; a stop frees the room, takes porter off the wire and removes it, and keeps the volumes', async () => {
     const launcher: BerthLauncher = launcher_make(docker, { limits: BERTH_LIMITS_DEFAULT, holds: 1 });
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
-    await expect(launcher.start({ user: 'rudolph', uid: 3, gid: 3, cubeUrl: CUBE, token: 'r-token' })).rejects.toThrow('this ChRIS holds 1 berth, in use by ana');
-    expect(await launcher.stop('ana', CUBE)).toBe(true);
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await expect(launcher.berth_start({ user: 'rudolph', uid: 3, gid: 3, cubeUrl: CUBE, token: 'r-token' })).rejects.toThrow('this ChRIS holds 1 berth, in use by ana');
+    expect(await launcher.berth_stop('ana', CUBE)).toBe(true);
     expect(docker.containers.size).toBe(0);
     expect(docker.networks.has('mbw-net-ana')).toBe(false);
     expect(docker.networks.has('mbw-cube-net')).toBe(true);
     expect(docker.volumes.size).toBe(2);
-    expect((await launcher.start({ user: 'rudolph', uid: 3, gid: 3, cubeUrl: CUBE, token: 'r-token' })).state).toBe('running');
-    expect(await launcher.stop('nobody', CUBE)).toBe(false);
+    expect((await launcher.berth_start({ user: 'rudolph', uid: 3, gid: 3, cubeUrl: CUBE, token: 'r-token' })).state).toBe('running');
+    expect(await launcher.berth_stop('nobody', CUBE)).toBe(false);
   });
 
   it('a start removes the container left under the legacy name and makes the berth under its own; the home and the wire are the same', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
     const names = berthNames_derive('mbw', ANA, 'ana');
     legacy_put(docker, 'ana', ANA);
-    expect((await launcher.status({ user: 'ana', cubeUrl: CUBE }))[0]).toMatchObject({ state: 'running', container: names.containerLegacy });
-    const berth = await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    expect((await launcher.berths_read({ user: 'ana', cubeUrl: CUBE }))[0]).toMatchObject({ state: 'running', container: names.containerLegacy });
+    const berth = await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     expect(berth).toMatchObject({ state: 'running', container: names.container });
     expect([...docker.containers.keys()]).toEqual([names.container]);
     expect([...docker.networks.get(names.network)?.members ?? []].sort()).toEqual([names.container, 'porter']);
     expect(docker.volumes.has(names.home)).toBe(true);
-    expect((await launcher.status(null)).map((one) => one.container)).toEqual([names.container]);
+    expect((await launcher.berths_read(null)).map((one) => one.container)).toEqual([names.container]);
   });
 
   it('a berth under the legacy name holds its place on a full spoke until its person starts again', async () => {
     const launcher: BerthLauncher = launcher_make(docker, { limits: BERTH_LIMITS_DEFAULT, holds: 1 });
     legacy_put(docker, 'ana', ANA);
-    await expect(launcher.start({ user: 'rudolph', uid: 3, gid: 3, cubeUrl: CUBE, token: 'r-token' })).rejects.toThrow('this ChRIS holds 1 berth, in use by ana');
-    expect((await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).state).toBe('running');
+    await expect(launcher.berth_start({ user: 'rudolph', uid: 3, gid: 3, cubeUrl: CUBE, token: 'r-token' })).rejects.toThrow('this ChRIS holds 1 berth, in use by ana');
+    expect((await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).state).toBe('running');
     expect(docker.containers.size).toBe(1);
   });
 
@@ -655,19 +655,19 @@ describe('the launcher over an engine', () => {
     const launcher: BerthLauncher = launcher_make(docker);
     const names = berthNames_derive('mbw', ANA, 'ana');
     legacy_put(docker, 'ana', ANA);
-    expect(await launcher.stop('ana', CUBE)).toBe(true);
+    expect(await launcher.berth_stop('ana', CUBE)).toBe(true);
     expect(docker.containers.size).toBe(0);
     expect(docker.networks.has(names.network)).toBe(false);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     legacy_put(docker, 'ana', ANA);
-    expect(await launcher.stop('ana', CUBE)).toBe(true);
+    expect(await launcher.berth_stop('ana', CUBE)).toBe(true);
     expect(docker.containers.size).toBe(0);
-    expect(await launcher.stop('ana', CUBE)).toBe(false);
+    expect(await launcher.berth_stop('ana', CUBE)).toBe(false);
   });
 
   it('the sweep keeps a wire with a berth on it, under its name or the legacy one, and removes one with neither', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     const rudolph: string = identity_normalise('rudolph', CUBE);
     legacy_put(docker, 'rudolph', rudolph);
     docker.networks.set('mbw-net-ghost', { options: {}, members: new Set(['porter', `${berthNames_derive('mbw', ANA, 'ana').container}-own`]) });
@@ -686,13 +686,13 @@ describe('the launcher over an engine', () => {
     const cy: string = identity_normalise('cy', CUBE);
     const helperName: string = `${berthNames_derive('mbw', cy, 'cy').container}-own`;
     docker.containers.set(helperName, { spec: { Labels: { [BERTH_LABEL]: 'mbw', [`${BERTH_LABEL}.identity`]: bob, [`${BERTH_LABEL}.user`]: 'bob' }, HostConfig: { NetworkMode: 'mbw-net-bobown' } }, running: true, ip: '10.213.77.51', token: null });
-    await expect(launcher.start({ user: 'cy', uid: 9, gid: 9, cubeUrl: CUBE, token: 'cy-token' })).rejects.toThrow(`the helper's name ${helperName} is held by a berth`);
+    await expect(launcher.berth_start({ user: 'cy', uid: 9, gid: 9, cubeUrl: CUBE, token: 'cy-token' })).rejects.toThrow(`the helper's name ${helperName} is held by a berth`);
     expect(docker.containers.has(helperName)).toBe(true);
   });
 
   it('cleanup and a helper\'s start act only on what the engine said: a refused listing or inspect removes and disconnects nothing; another spoke\'s helper is not ours', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     docker.networks.set('mbw-net-ghost', { options: {}, members: new Set(['porter']) });
     docker.containers.set('mbw-x-own', { spec: { Labels: { [BERTH_LABEL]: 'mbw', [`${BERTH_LABEL}.helper`]: 'own' } }, running: false, ip: '', token: null });
     docker.containers.set('other-x-own', { spec: { Labels: { [BERTH_LABEL]: 'other', [`${BERTH_LABEL}.helper`]: 'own' } }, running: false, ip: '', token: null });
@@ -717,7 +717,7 @@ describe('the launcher over an engine', () => {
       if (occupy === 'inspect fails') docker.inspectStatus.set(helperName, 500);
       else docker.containers.set(helperName, { spec: { Labels: { [BERTH_LABEL]: 'other' }, HostConfig: { NetworkMode: 'none' } }, running: false, ip: '', token: null });
       docker.destroys = [];
-      await expect(launcher.start({ user, uid: 9, gid: 9, cubeUrl: CUBE, token: `${user}-token` })).rejects.toThrow(occupy === 'inspect fails' ? 'the engine could not say what holds' : 'held by a container this launcher did not make');
+      await expect(launcher.berth_start({ user, uid: 9, gid: 9, cubeUrl: CUBE, token: `${user}-token` })).rejects.toThrow(occupy === 'inspect fails' ? 'the engine could not say what holds' : 'held by a container this launcher did not make');
       expect(docker.destroys.filter((one: string): boolean => one.includes(helperName))).toEqual([]);
       docker.inspectStatus.clear();
     }
@@ -725,7 +725,7 @@ describe('the launcher over an engine', () => {
 
   it('a wire whose members the engine did not give whole is kept; an empty one still goes; a helper is run and removed by its own id, and only a removal the engine made is said', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     const owner: string = `${berthNames_derive('mbw', ANA, 'ana').container}-own`;
     // The helper her start made was run, waited for and removed by the id the engine gave it, not by its name.
     expect(docker.calls.filter((one: string): boolean => one.includes(owner))).toEqual(expect.arrayContaining([`POST /containers/cid-${owner}/start`, `POST /containers/cid-${owner}/wait`, `DELETE /containers/cid-${owner}`]));
@@ -749,21 +749,21 @@ describe('the launcher over an engine', () => {
 
   it('refuses root, a name CUBE would not take, and a start with no token it holds', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
-    await expect(launcher.start({ user: 'ana', uid: 0, gid: 0, cubeUrl: CUBE, token: 't' })).rejects.toThrow('never root');
-    await expect(launcher.start({ user: 'a b', uid: 7, gid: 7, cubeUrl: CUBE, token: 't' })).rejects.toThrow('not a CUBE user name');
-    await expect(launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: null })).rejects.toThrow('log in again');
+    await expect(launcher.berth_start({ user: 'ana', uid: 0, gid: 0, cubeUrl: CUBE, token: 't' })).rejects.toThrow('never root');
+    await expect(launcher.berth_start({ user: 'a b', uid: 7, gid: 7, cubeUrl: CUBE, token: 't' })).rejects.toThrow('not a CUBE user name');
+    await expect(launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: null })).rejects.toThrow('log in again');
   });
 
   it('restarts on the token it holds, says a berth that never answers, and clears what an earlier run left', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     const names = berthNames_derive('mbw', ANA, 'ana');
     docker.containers.get(names.container)!.running = false;
-    const restarted = await launcher.start({ user: 'ana', uid: 0, gid: 0, cubeUrl: CUBE, token: null });
+    const restarted = await launcher.berth_start({ user: 'ana', uid: 0, gid: 0, cubeUrl: CUBE, token: null });
     expect(restarted.state).toBe('running');
     expect(docker.containers.get(names.container)?.spec['User']).toBe('7:7');
     docker.silent = true;
-    await expect(launcher.start({ user: 'rudolph', uid: 3, gid: 3, cubeUrl: CUBE, token: 'r' })).rejects.toThrow('the berth wrote nothing for 0 s and did not answer: no words');
+    await expect(launcher.berth_start({ user: 'rudolph', uid: 3, gid: 3, cubeUrl: CUBE, token: 'r' })).rejects.toThrow('the berth wrote nothing for 0 s and did not answer: no words');
     // An earlier run's helper and a wire with no berth on it are removed, whoever else stands on it (porter, a helper); a wire with a berth is kept.
     docker.networks.set('mbw-net-ghost', { options: {}, members: new Set(['porter', 'mbw-porter-standin', 'mbw-x-own']) });
     docker.containers.set('mbw-x-own', { spec: { Labels: { [BERTH_LABEL]: 'mbw' } }, running: false, ip: '', token: null });
@@ -786,7 +786,7 @@ describe('the launcher over an engine', () => {
     docker.silent = true;
     const halt: () => void = log_keepMoving(names.container);
     try {
-      const started: Promise<unknown> = launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+      const started: Promise<unknown> = launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
       // Twice the 300 ms limit, the log moving all the while: still waited for.
       await new Promise<void>((resolve) => { setTimeout(resolve, 650); });
       docker.silent = false;
@@ -801,7 +801,7 @@ describe('the launcher over an engine', () => {
     const names: BerthNames = berthNames_derive('mbw', ANA, 'ana');
     docker.silent = true;
     docker.logs.set(names.container, ['[ OK ]    CUBE        Connected']);
-    await expect(launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toMatchObject({ status: 502, message: 'the berth wrote nothing for 0 s and did not answer: [ OK ]    CUBE        Connected' });
+    await expect(launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toMatchObject({ status: 502, message: 'the berth wrote nothing for 0 s and did not answer: [ OK ]    CUBE        Connected' });
   });
 
   it('refuses a berth that stops while it boots, as it always did, with its last words', async () => {
@@ -814,7 +814,7 @@ describe('the launcher over an engine', () => {
       docker.containers.get(names.container)!.running = false;
       docker.log_end(names.container);
     }, 40);
-    await expect(launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toMatchObject({ status: 502, message: 'the berth stopped as it started: [!] could not reach CUBE' });
+    await expect(launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toMatchObject({ status: 502, message: 'the berth stopped as it started: [!] could not reach CUBE' });
   });
 
   it('says a stopped berth\'s last words from its framed log: frames in order, a character cut across frames whole, colour and token out (SD8)', async () => {
@@ -834,7 +834,7 @@ describe('the launcher over an engine', () => {
       dockerFrame_make(2, '\x1b[31m[!]\x1b[0m could not reach CUBE\x1b]8;;https://x\x07\n'),
     ]));
     setTimeout((): void => { docker.containers.get(names.container)!.running = false; docker.log_end(names.container); }, 40);
-    await expect(launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toMatchObject({
+    await expect(launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toMatchObject({
       status: 502,
       message: 'the berth stopped as it started: token:     (held by the porter) / [ OK ]    Café         ready / [!] could not reach CUBE',
     });
@@ -846,7 +846,7 @@ describe('the launcher over an engine', () => {
     docker.silent = true;
     const halt: () => void = log_keepMoving(names.container);
     try {
-      await expect(launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toThrow(/^the berth was still starting after 0 s and did not answer: .*Indexing prior PACS queries/);
+      await expect(launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' })).rejects.toThrow(/^the berth was still starting after 0 s and did not answer: .*Indexing prior PACS queries/);
     } finally {
       halt();
     }
@@ -859,13 +859,13 @@ describe('the launcher over an engine', () => {
     docker.silent = true;
     const told: string[] = [];
     setTimeout((): void => { docker.log_write(names.container, '[PENDING] Engine       5 steps warming'); docker.silent = false; }, 40);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' }, (line: string): void => { told.push(line); });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' }, (line: string): void => { told.push(line); });
     expect(told).toEqual(['[ OK ]    Plugins      Cached 284 plugins', '    token:     (held by the porter)', '[PENDING] Engine       5 steps warming']);
     // A later line is no longer followed, and a berth already running replays none.
     docker.log_write(names.container, '[ OK ]    Engine       Ready');
     expect(told).toHaveLength(3);
     const again: string[] = [];
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' }, (line: string): void => { again.push(line); });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' }, (line: string): void => { again.push(line); });
     expect(again).toEqual([]);
   });
 
@@ -881,13 +881,13 @@ describe('the launcher over an engine', () => {
 
   it('a login while the berth runs and has written no berth file yet joins the wait, rather than being refused at once', async () => {
     const first: BerthLauncher = launcher_make(docker);
-    await first.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await first.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     const names: BerthNames = berthNames_derive('mbw', ANA, 'ana');
     // The launcher made again (a restart) finds the berth running, its session still booting.
     docker.silent = true;
     const halt: () => void = log_keepMoving(names.container);
     try {
-      const again: Promise<unknown> = launcher_make(docker).start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token-2' });
+      const again: Promise<unknown> = launcher_make(docker).berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token-2' });
       await new Promise<void>((resolve) => { setTimeout(resolve, 400); });
       docker.silent = false;
       await expect(again).resolves.toMatchObject({ state: 'running', container: names.container });
@@ -899,10 +899,10 @@ describe('the launcher over an engine', () => {
 
   it('reads each person\'s berth for the operator: a running one with what it uses, a stopped one as the home kept, a person with neither absent', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 42 });
-    await launcher.start({ user: 'benito', uid: 8, gid: 8, cubeUrl: CUBE, token: 'benito-token' });
-    await launcher.stop('benito', CUBE);
-    await launcher.start({ user: 'carla', uid: 9, gid: 9, cubeUrl: CUBE, token: 'carla-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 42 });
+    await launcher.berth_start({ user: 'benito', uid: 8, gid: 8, cubeUrl: CUBE, token: 'benito-token' });
+    await launcher.berth_stop('benito', CUBE);
+    await launcher.berth_start({ user: 'carla', uid: 9, gid: 9, cubeUrl: CUBE, token: 'carla-token' });
     // Carla's container is up but the engine cannot sample it: she is running, her usage unread.
     docker.stats[berthNames_derive('mbw', ANA, 'ana').container] = {
       cpu_stats: { cpu_usage: { total_usage: 2_300_000 }, system_cpu_usage: 100_000_000, online_cpus: 4 },
@@ -935,10 +935,10 @@ describe('the launcher over an engine', () => {
   it('reads the people of this CUBE only: a leftover of an earlier CUBE is not this person\'s, a home made before the label still counts for its user', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
     const OLD: string = 'http://old-cube.example.org/api/v1/';
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
-    await launcher.start({ user: 'dora', uid: 8, gid: 8, cubeUrl: OLD, token: 'dora-token' });
-    await launcher.start({ user: 'eli', uid: 9, gid: 9, cubeUrl: CUBE, token: 'eli-token' });
-    await launcher.stop('eli', CUBE);
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'dora', uid: 8, gid: 8, cubeUrl: OLD, token: 'dora-token' });
+    await launcher.berth_start({ user: 'eli', uid: 9, gid: 9, cubeUrl: CUBE, token: 'eli-token' });
+    await launcher.berth_stop('eli', CUBE);
     // Eli had a home on the earlier CUBE as well, and Fay's was made before volumes carried an identity.
     docker.volumes.set('mbw-eli-old-home', { [BERTH_LABEL]: 'mbw', [`${BERTH_LABEL}.identity`]: identity_normalise('eli', OLD), [`${BERTH_LABEL}.user`]: 'eli', [`${BERTH_LABEL}.volume`]: 'home' });
     docker.volumes.set('mbw-gil-old-home', { [BERTH_LABEL]: 'mbw', [`${BERTH_LABEL}.identity`]: identity_normalise('gil', OLD), [`${BERTH_LABEL}.user`]: 'gil', [`${BERTH_LABEL}.volume`]: 'home' });
@@ -950,7 +950,7 @@ describe('the launcher over an engine', () => {
 
   it('reports one running berth for a person whose identity has two containers up, the same one whatever order the engine lists them', async () => {
     const launcher: BerthLauncher = launcher_make(docker);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 42 });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token', cohort: 42 });
     const first: string = berthNames_derive('mbw', ANA, 'ana').container;
     const labels = { ...(docker.containers.get(first)?.spec['Labels'] as Record<string, string>), [`${BERTH_LABEL}.cohort`]: '7' };
     docker.containers.set('mbw-aaaa', { spec: { Labels: labels }, running: true, ip: '', token: null });
@@ -962,14 +962,14 @@ describe('the launcher over an engine', () => {
 
   it('gives up on a container the engine does not sample in time: the berth is running, its usage unread', async () => {
     const launcher: BerthLauncher = launcher_make(docker, POLICY, 'porter', 50);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     docker.hung.add(berthNames_derive('mbw', ANA, 'ana').container);
     expect(await launcher.access_read(CUBE)).toEqual([{ user: 'ana', state: 'running', cohort: 'none', cpuPercent: null, memoryBytes: null, memoryLimitBytes: null }]);
   });
 
   it('a porter on the host joins no wire', async () => {
     const launcher: BerthLauncher = launcher_make(docker, POLICY, null);
-    await launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    await launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     expect([...docker.networks.get('mbw-net-ana')?.members ?? []]).toEqual([berthNames_derive('mbw', ANA, 'ana').container]);
   });
 
@@ -1058,7 +1058,7 @@ describe('the launcher\'s API and porter\'s host over it', () => {
     // A running berth container that says whose it is not: it could be hers, and it takes room.
     docker.containers.set('mbw-stray', { spec: { Labels: { [BERTH_LABEL]: 'mbw' } }, running: true, ip: '10.213.77.99', token: null });
     await expect(host.berthUp_read(ANA)).rejects.toThrow('a running berth container carries no identity');
-    expect((await launcher_make(docker).status(null)).filter((one) => one.state === 'running').map((one) => one.identity).sort()).toEqual(['', ANA]);
+    expect((await launcher_make(docker).berths_read(null)).filter((one) => one.state === 'running').map((one) => one.identity).sort()).toEqual(['', ANA]);
     docker.containers.delete('mbw-stray');
     expect((await host.berthUp_read(ANA))?.token).toBe(`attach-${container}`);
   });
@@ -1069,7 +1069,7 @@ describe('the launcher\'s API and porter\'s host over it', () => {
     const launcher: BerthLauncher = launcher_make(docker);
     await host.spawn(ANA, 'ana', CUBE, 'ana-token');
     const container: string = berthNames_derive('mbw', ANA, 'ana').container;
-    const runningOf = async (): Promise<string[]> => (await launcher.status(null)).filter((one) => one.state === 'running').map((one) => one.identity).sort();
+    const runningOf = async (): Promise<string[]> => (await launcher.berths_read(null)).filter((one) => one.state === 'running').map((one) => one.identity).sort();
     // The volumes helper running beside her berth (labelled as one, and an older one by its name alone), and another spoke's container.
     docker.containers.set(`${container}-own`, { spec: { Labels: { [BERTH_LABEL]: 'mbw', [`${BERTH_LABEL}.helper`]: 'own' } }, running: true, ip: '', token: null });
     docker.containers.set('mbw-older-own', { spec: { Labels: { [BERTH_LABEL]: 'mbw' } }, running: true, ip: '', token: null });
@@ -1172,13 +1172,13 @@ describe('the launcher\'s API and porter\'s host over it', () => {
     // A start whose image step is held. Whoever asked for it gives up waiting; the launcher goes on.
     let pulled: () => void = (): void => undefined;
     docker.pullGate = new Promise<void>((resolve: () => void): void => { pulled = resolve; });
-    const starting: Promise<unknown> = launcher.start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
+    const starting: Promise<unknown> = launcher.berth_start({ user: 'ana', uid: 7, gid: 7, cubeUrl: CUBE, token: 'ana-token' });
     void starting.catch((): void => undefined);
     for (let waited: number = 0; waited < 100 && docker.pulls.length === 0; waited++) await new Promise((resolve) => { setTimeout(resolve, 10); });
     expect(docker.containers.has(container)).toBe(false);
     // The final stop (a logout) arrives now, with no container yet to find.
     let stopped: boolean | null = null;
-    const stopping: Promise<void> = launcher.stop('ana', CUBE).then((was: boolean): void => { stopped = was; });
+    const stopping: Promise<void> = launcher.berth_stop('ana', CUBE).then((was: boolean): void => { stopped = was; });
     await new Promise((resolve) => { setTimeout(resolve, 50); });
     expect(stopped).toBeNull();
     docker.pullGate = null;
@@ -1188,7 +1188,7 @@ describe('the launcher\'s API and porter\'s host over it', () => {
     // The stop removed the berth the start made, and the login held for it.
     expect(stopped).toBe(true);
     expect(docker.containers.has(container)).toBe(false);
-    await expect(launcher.start({ user: 'ana', uid: 0, gid: 0, cubeUrl: CUBE, token: null })).rejects.toThrow('no token to start a berth on');
+    await expect(launcher.berth_start({ user: 'ana', uid: 0, gid: 0, cubeUrl: CUBE, token: null })).rejects.toThrow('no token to start a berth on');
   });
 
   it('a stop whose container went but whose wire the engine would not remove is said as that, and asking again finishes it', async () => {
@@ -1402,13 +1402,13 @@ describe('a door that starts berths and the cloud session', () => {
     const logs: string[] = [];
     let failMode: 'none' | 'error' | 'string' | 'null-url' = 'none';
     const stubLauncher = {
-      start: async () => {
+      berth_start: async () => {
         if (failMode === 'error') throw new Error('engine exploded');
         if (failMode === 'string') throw 'raw failure';
         return { identity: ANA, user: 'ana', state: 'running' as const, url: failMode === 'null-url' ? null : 'ws://127.0.0.1:1', token: 't', container: 'c', cohort: 'none' as const };
       },
-      stop: async () => true,
-      status: async () => [],
+      berth_stop: async () => true,
+      berths_read: async () => [],
       capacity_get: async () => 2,
       access_read: async () => [],
     } as unknown as BerthLauncher;

@@ -38,7 +38,7 @@
     "local/file-overview-sections": 448
   },
   "apps/porter": {
-    "@typescript-eslint/naming-convention": 142,
+    "@typescript-eslint/naming-convention": 141,
     "@typescript-eslint/no-confusing-void-expression": 2,
     "@typescript-eslint/no-deprecated": 2,
     "@typescript-eslint/no-unnecessary-condition": 2,
@@ -48,14 +48,14 @@
     "@typescript-eslint/restrict-template-expressions": 38,
     "import/order": 16,
     "jsdoc/check-param-names": 1,
-    "jsdoc/check-tag-names": 21,
+    "jsdoc/check-tag-names": 20,
     "jsdoc/escape-inline-tags": 1,
     "jsdoc/require-example": 132,
     "jsdoc/require-jsdoc": 171,
     "jsdoc/require-param": 28,
     "jsdoc/require-returns": 15,
     "jsdoc/require-throws": 1,
-    "local/file-overview-sections": 73
+    "local/file-overview-sections": 70
   },
   "packages/brasa": {
     "@typescript-eslint/await-thenable": 1,

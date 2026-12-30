@@ -36,6 +36,7 @@ import { chrisPlan_words, type ChrisPlan } from '../chris/plan.js';
 import { CLUSTER_PROFILES, profilePacs_is } from '../chris/profiles.js';
 import { CHRIS_PHASES, chrisOn_list, chrisResume_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from '../chris/store.js';
 import type { CloudBuilder } from '../cloud/builder.js';
+import { filesHandle_read } from '../cluster/files.js';
 import type { ClusterRecord, ClusterStore } from '../cluster/state.js';
 import type { BuildDeps } from '../cluster/steps.js';
 import { tierRefusal_get } from '../tier.js';
@@ -79,7 +80,7 @@ export interface ChrisClusterCommandContext {
 }
 
 /** The options a VM's deploy has and a cluster's does not: the chart sets CUBE's compute and its admin, and `--cube-host` its address. */
-const VM_ONLY_FLAGS: ReadonlyArray<string> = ['--compute', '--host', '--porter', '--berths', '--berth-cpus', '--berth-memory', '--admin-password-file'];
+const VM_ONLY_FLAGS: ReadonlyArray<string> = ['--compute', '--host', '--porter', '--berth-cpus', '--berth-memory', '--admin-password-file'];
 
 /** The options a cluster's deploy has and a VM's does not: on a VM, `--host` names CUBE and Caddy obtains its certificate. */
 export const CLUSTER_ONLY_FLAGS: ReadonlyArray<string> = ['--cube-host', '--acme-email', '--issuer', '--studies'];
@@ -98,6 +99,8 @@ interface ClusterDeployChecked {
   readonly acme: AcmeAsk | null;
   /** Where Orthanc keeps its studies, when the profile has one. */
   readonly studies: StudiesPlace;
+  /** Whether each person who signs in gets a pod of their own. */
+  readonly berths: boolean;
 }
 
 /** CUBE's address as a line asks for it, checked. */
@@ -258,6 +261,40 @@ function clusterStudies_check(options: ReadonlyMap<string, string>, profile: str
 }
 
 /**
+ * Whether each person gets a pod of their own, as the line asks for it:
+ * `--berths on` or `off`, else as the ChRIS's record has it, else on. Their
+ * files are kept in the shared file store, so a cluster without one has none.
+ *
+ * @param options - The options given, by flag.
+ * @param held - What the ChRIS's record has, or undefined.
+ * @param store - Whether the cluster has a shared file store.
+ * @returns The answer, or the refusal.
+ */
+function clusterBerths_check(options: ReadonlyMap<string, string>, held: boolean | undefined, store: boolean): { /** Whether they are on. */ readonly berths: boolean } | Refused {
+  const word: string | undefined = options.get('--berths');
+  if (word === undefined) return { berths: store && (held ?? true) };
+  if (word !== 'on' && word !== 'off') return refusal_make(`--berths ${word}: on or off`);
+  if (word === 'on' && !store) return refusal_make('--berths on: berths keep people\'s files in the shared file store, and this cluster has none');
+  return { berths: word === 'on' };
+}
+
+/**
+ * Where people's data goes, as the line asks for it: Orthanc's studies, and a berth's files.
+ *
+ * @param options - The options given, by flag.
+ * @param profile - The profile.
+ * @param record - The ChRIS's record, or null.
+ * @param store - Whether the cluster has a shared file store.
+ * @returns Both, or the refusal.
+ */
+function clusterKept_check(options: ReadonlyMap<string, string>, profile: string, record: ChrisRecord | null, store: boolean): Pick<ClusterDeployChecked, 'studies' | 'berths'> | Refused {
+  const studies = clusterStudies_check(options, profile, record?.studies);
+  if ('envelope' in studies) return studies;
+  const berths = clusterBerths_check(options, record?.berths, store);
+  return 'envelope' in berths ? berths : { ...studies, ...berths };
+}
+
+/**
  * Checks a cluster deploy before its plan: the session reaches clusters, the
  * line fits a cluster, the cluster is built and verified.
  *
@@ -275,17 +312,18 @@ function clusterDeploy_check(context: ChrisClusterCommandContext, name: string, 
   if ('envelope' in line) return line;
   const target = clusterTarget_check(context, held, name, cluster);
   if ('envelope' in target) return target;
-  const address = clusterAddress_check(options, held.chris.record_read(name), target.record);
+  const record: ChrisRecord | null = held.chris.record_read(name);
+  const address = clusterAddress_check(options, record, target.record);
   if ('envelope' in address) return address;
-  const studies = clusterStudies_check(options, line.profile, held.chris.record_read(name)?.studies);
-  if ('envelope' in studies) return studies;
+  const kept = clusterKept_check(options, line.profile, record, filesHandle_read(target.record) !== undefined);
+  if ('envelope' in kept) return kept;
   const deps: ClusterChrisDeps = {
     clusters: held.clusters, chris: held.chris, builder: context.builder, reach,
     ...(held.deps.chris !== undefined ? { work: held.deps.chris } : {}),
     ...(held.deps.host !== undefined ? { host: held.deps.host } : {}),
     ...(held.deps.chrisWaits !== undefined ? { waits: held.deps.chrisWaits } : {}),
   };
-  return { deps, profile: line.profile, record: target.record, ...address, ...studies };
+  return { deps, profile: line.profile, record: target.record, ...address, ...kept };
 }
 
 /**
@@ -317,6 +355,7 @@ function chrisRecord_prepare(store: ChrisStore, name: string, checked: ClusterDe
   const asked_write = (record: ChrisRecord): void => {
     record.profile = checked.profile;
     if (profilePacs_is(checked.profile)) record.studies = checked.studies;
+    record.berths = checked.berths;
     if (checked.cubeHost === clusterCubeHost_derive(checked.record)) delete record.cubeHost;
     else record.cubeHost = checked.cubeHost;
     if (checked.acme === null) delete record.acme;
@@ -375,7 +414,7 @@ export async function chrisClusterDeploy_try(context: ChrisClusterCommandContext
   if ('envelope' in checked) return checked.envelope;
   const line: string = `chris deploy ${name} --on ${cluster}`;
   const kept: ChrisRecord | null = checked.deps.chris.record_read(name);
-  const plan: ChrisPlan = clusterChrisPlan_derive(kept, checked.record, { profile: checked.profile, cluster, cubeHost: checked.cubeHost, acme: checked.acme, studies: checked.studies });
+  const plan: ChrisPlan = clusterChrisPlan_derive(kept, checked.record, { profile: checked.profile, cluster, cubeHost: checked.cubeHost, acme: checked.acme, studies: checked.studies, berths: checked.berths });
   const next: ChrisPhase | null = kept === null ? CHRIS_PHASES[0] : chrisResume_find(kept);
   const words: string = clusterPlan_words(line, plan, next);
   if (planOnly) return envelope_ok(`${words}\n`, { kind: STRATUS_CHRIS_PLAN_MODEL_KIND, data: { vm: name, target: { kind: 'cluster', name: cluster }, ...plan } });
