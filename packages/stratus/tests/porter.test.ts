@@ -18,13 +18,13 @@ import type { PlacedObject } from '../src/kube/certManager.js';
 import { porter_ensure, porterJourney_run, porterLatest_fetch, porterObjects_build, PORTER_SECRET_FILE, type PorterAsk } from '../src/kube/porter.js';
 
 const APPS: string = 'apps.quay.example.org';
-const ASK: PorterAsk = { release: CHRIS_RELEASE, host: `porter.${APPS}`, version: '0.15.2', secret: 'a-secret-of-the-test', trusted: false, podNetworks: ['10.128.0.0/14'] };
+const ASK: PorterAsk = { release: CHRIS_RELEASE, host: `porter.${APPS}`, version: '0.15.2', secret: 'a-secret-of-the-test', trusted: false, podNetworks: ['10.128.0.0/14'], launcherSecret: null };
 
 /** A pod's container, as far as these tests read it. */
 interface Container { command: string[]; env: Array<{ name: string; value?: string }>; volumeMounts: Array<{ name: string; mountPath: string; subPath?: string }> }
 
 const object_get = (kind: string, ask: PorterAsk = ASK): Record<string, unknown> => (porterObjects_build(ask).find((one: PlacedObject): boolean => one.object.kind === kind) as PlacedObject).object as unknown as Record<string, unknown>;
-const pod_get = (): { automountServiceAccountToken: boolean; containers: Container[]; initContainers: Container[] } => (object_get('Deployment')['spec'] as { template: { spec: never } }).template.spec;
+const pod_get = (ask: PorterAsk = ASK): { automountServiceAccountToken: boolean; containers: Container[]; initContainers: Container[] } => (object_get('Deployment', ask)['spec'] as { template: { spec: never } }).template.spec;
 
 describe('porter on a cluster', () => {
   const closers: Array<() => void> = [];
@@ -40,6 +40,14 @@ describe('porter on a cluster', () => {
     expect(env.get('PORTER_CUBE_URL')).toBe('http://chris-server.chris.svc:8000/api/v1/');
     expect(env.get('PORTER_PUBLIC_ORIGIN')).toBe(`https://porter.${APPS}`);
     expect(JSON.stringify(object_get('Deployment'))).not.toContain(ASK.secret);
+  });
+
+  it('gives sessions their terminal back when each has a berth, and asks the launcher in its own namespace, by a secret no object but the secret says', () => {
+    const berthed: PorterAsk = { ...ASK, launcherSecret: 'a-launcher-secret-of-the-test' };
+    const env: Map<string, string | undefined> = new Map(pod_get(berthed).containers[0]?.env.map((one) => [one.name, one.value]));
+    expect(env.has(NO_PTY_ENV)).toBe(false);
+    expect([env.get('PORTER_BERTHS'), env.get('PORTER_LAUNCHER')]).toEqual(['launcher', 'berth-launcher.chris-berths.svc:4191']);
+    expect(JSON.stringify(object_get('Deployment', berthed))).not.toContain('a-launcher-secret-of-the-test');
   });
 
   it('keeps its sessions in a folder of the volume closed to the pod\'s group, since porter keeps none in an open one', () => {
@@ -107,7 +115,7 @@ describe('porter on a cluster', () => {
    * @param status - What its login answers.
    * @returns What the journey says, and what the porter was asked.
    */
-  const journey_run = async (boot: string, status: number = 200): Promise<{ said: Promise<string>; asked: string[] }> => {
+  const journey_run = async (boot: string, status: number = 200, berths: boolean = false): Promise<{ said: Promise<string>; asked: string[] }> => {
     const asked: string[] = [];
     const server: Server = createServer((request: IncomingMessage, response: ServerResponse): void => {
       asked.push(`${request.method ?? ''} ${request.url ?? ''} ${request.headers.cookie ?? '-'} ${request.headers.origin === undefined ? 'no origin' : 'origin'}`);
@@ -128,7 +136,7 @@ describe('porter on a cluster', () => {
       child.on('close', (code: number | null): void => { resolve({ code: code ?? 1, stdout, stderr }); });
       child.stdin.end(options.stdin);
     });
-    const call = { host, folder, address: { appsDomain: APPS }, log: (): void => undefined } as unknown as ChrisCall;
+    const call = { host, folder, address: { appsDomain: APPS }, log: (): void => undefined, ...(berths ? { berths, files: { volumeHandle: 'f:1:/f' } } : {}) } as unknown as ChrisCall;
     return { said: porterJourney_run(call, 'python3', { CHRIS_SMOKE_USER: 'smoke', CHRIS_SMOKE_PASSWORD_FILE: join(folder, 'pw') }), asked };
   };
 
@@ -136,6 +144,12 @@ describe('porter on a cluster', () => {
     const { said, asked } = await journey_run('event: line\ndata: {}\n\nevent: ready\ndata: {}\n\n');
     expect(await said).toMatch(/^the test user signed in at porter\.apps\.quay\.example\.org in \d+ s$/);
     expect(asked).toEqual(['GET /healthz - origin', 'POST /login - origin', 'GET /boot/k1 door=k origin', 'GET /s/k1/ door=k origin', 'POST /logout door=k origin']);
+  });
+
+  it('passes only in a berth of its own once the deploy gives them', async () => {
+    const own: string = 'event: line\ndata: {"text":"[ OK ]    Berth        smoke\'s berth answers"}\n\n';
+    expect(await (await journey_run(`${own}event: ready\ndata: {}\n\n`, 200, true)).said).toMatch(/ s, in a berth of its own$/);
+    await expect((await journey_run('event: ready\ndata: {}\n\n', 200, true)).said).rejects.toThrow('not in a berth of its own');
   });
 
   it('names the step that failed: a sign-in refused, a session that did not start', async () => {

@@ -135,6 +135,7 @@ describe('the route', () => {
     expect(chrisLine_build('quay', { ...plain, studies: { own: true, gib: '200' } })).toBe(LINE);
     expect(chrisLine_build('quay', { ...plain, profile: 'complete', studies: { own: true, gib: '200' } })).toBe('chris deploy quay --on quay --profile complete --studies 200');
     expect(chrisRefusal_derive({ ...plain, profile: 'complete', studies: { own: true, gib: '20' } })).toMatch(/^Change ORTHANC STORAGE/);
+    expect(chrisLine_build('quay', { ...plain, berths: true })).toBe(`${LINE} --berths on`);
     expect(chrisRefusal_derive(plain)).toBeNull();
     expect(chrisRefusal_derive({ ...plain, name: 'Quay' })).toMatch(/^Change NAME/);
     expect(chrisRefusal_derive({ ...plain, cubeHost: 'not a host' })).toMatch(/^Change CUBE ADDRESS/);
@@ -262,6 +263,22 @@ describe('the users of a ChRIS on a cluster', () => {
     await settle();
     expect(sent).toEqual(['chris deploy quay --on quay --profile complete --studies 250']);
     controller.dispose();
+  });
+
+  it('offers berths on a ChRIS that is up without them, only where the cluster can keep people\'s files', async () => {
+    const pill_find = async (berths: boolean | undefined, fileStore: boolean): Promise<HTMLButtonElement | undefined> => {
+      const chris: FoundationChris = { ...chris_make('SERVING', ['done', 'done', 'done']), porter: 'https://porter.apps.quay.example.org/', ...(berths === undefined ? {} : { berths }) };
+      const { controller, sent } = controller_make(cluster_make(14, 'not done', { fileStore, chris: [chris] }));
+      controller.view_show('chris');
+      const pill = button_find(controller, 'ADD BERTHS');
+      pill?.click();
+      await settle();
+      expect(sent).toEqual(pill === undefined ? [] : [`${LINE} --berths on`]);
+      controller.dispose();
+      return pill;
+    };
+    expect(await pill_find(false, true)).toBeDefined();
+    for (const [berths, store] of [[true, true], [false, false], [undefined, true]] as const) expect(await pill_find(berths, store)).toBeUndefined();
   });
 
   it('shows each part a deploy puts up, the PACS side among them, and which run', () => {

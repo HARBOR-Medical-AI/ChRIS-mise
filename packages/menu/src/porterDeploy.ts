@@ -12,6 +12,7 @@
  * - PORTER_ENV_NAMES, PorterEnv: the names a porter reads, and no others.
  * - BERTH_LAUNCHER_ENV_NAMES, BerthLauncherEnv: the names the berth launcher reads.
  * - PORTER_DEFAULT_PORT: the port a porter answers on when told none.
+ * - BERTH_IMAGE, BERTH_LAUNCHER_PORT: what a berth runs, and where a launcher in a pod answers.
  * - BERTH_LAUNCHER_SECRET_FILE, BERTH_POLICY_FILE: the launcher's files, by name.
  *
  * Typical usage:
@@ -62,6 +63,8 @@ export const BERTH_LAUNCHER_ENV_NAMES = [
   'BERTH_CUBE_HOST',
   'BERTH_POLICY_FILE',
   'BERTH_PROFILE',
+  'BERTH_RUNTIME',
+  'BERTH_STORE',
 ] as const;
 
 /** One of the names the berth launcher reads. */
@@ -69,6 +72,15 @@ export type BerthLauncherEnvName = (typeof BERTH_LAUNCHER_ENV_NAMES)[number];
 
 /** The berth launcher's environment, as far as it reads it. */
 export type BerthLauncherEnv = Partial<Record<BerthLauncherEnvName, string>>;
+
+/** The image a berth runs: a tag that moves at every build of it on main. */
+export const BERTH_IMAGE: string = 'ghcr.io/harbor-medical-ai/mise-berth:latest';
+
+/** The claim on the shared store a cluster's berths keep their files in. */
+export const BERTH_STORE_CLAIM: string = 'berths';
+
+/** The port the berth launcher answers porter on when it is a pod. */
+export const BERTH_LAUNCHER_PORT: number = 4191;
 
 /** The port a porter answers on when told none, and the one a stratus deploy gives it. */
 export const PORTER_DEFAULT_PORT: number = 4180;

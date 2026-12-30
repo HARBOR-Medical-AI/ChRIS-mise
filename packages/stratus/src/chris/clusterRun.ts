@@ -29,7 +29,7 @@
 import { join } from 'node:path';
 
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
-import type { ChrisPart, StudiesPlace } from '@fnndsc/menu';
+import { BERTH_LIMITS_DEFAULT, type ChrisPart, type StudiesPlace } from '@fnndsc/menu';
 
 import type { AcmeAsk } from './acme.js';
 import { clusterAppsDomain_derive, clusterCubeHost_derive, porterHost_derive, tlsIssuer_read, type CubeAddress } from './address.js';
@@ -42,6 +42,7 @@ import { filesHandle_read, type FilesHandle } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
 import type { ClusterRecord, ClusterStore, CubeRecordKept, StepRecord } from '../cluster/state.js';
 import type { VerifyReach } from '../commands/verify.js';
+import { berthImage_fetch } from '../kube/berths.js';
 import { CHRIS_RELEASE, CHRIS_WAITS, chrisWork_cluster, hostRun_spawn, type ChrisCall, type ChrisWaits, type ChrisWork, type HostRun, type PorterKept } from '../kube/chris.js';
 import { ORTHANC_INDEX_GIB } from '../kube/pacs.js';
 import { PORTER_STATE_GIB, porterLatest_fetch } from '../kube/porter.js';
@@ -72,6 +73,8 @@ export interface ClusterChrisDeps {
   readonly host?: HostRun;
   /** The version of porter to install; npm's latest when absent. */
   readonly porterLatest_read?: () => Promise<string>;
+  /** The berth image to run, by digest; the registry's newest when absent. */
+  readonly berthImage_read?: () => Promise<string>;
   /** How long the deploy's waits are; `harbor-oci`'s when absent. */
   readonly waits?: ChrisWaits;
 }
@@ -184,6 +187,8 @@ export function clusterChrisCall_make(deps: ClusterChrisDeps, name: string, clus
     secret_write: (file: string, text: string): void => { deps.chris.secret_write(name, file, text); },
     secret_path: (file: string): string => chrisSecret_path(deps, name, cluster, file),
     parts_keep: (parts: ChrisPart[]): void => { deps.chris.record_update(name, (held: ChrisRecord): void => { held.parts = parts; }); },
+    berths: chris?.berths === true && files !== undefined,
+    berthImage_read: (): Promise<string> => (deps.berthImage_read ?? berthImage_fetch)(),
     porterLatest_read: (): Promise<string> => (deps.porterLatest_read ?? porterLatest_fetch)(),
     porter_keep: (porter: PorterKept): void => { deps.chris.record_update(name, (held: ChrisRecord): void => { held.porter = porter.url; held.porterVersion = porter.version; }); },
     log: call.log,
@@ -228,6 +233,8 @@ export interface ClusterChrisAsk {
   readonly acme: AcmeAsk | null;
   /** Where Orthanc keeps its studies, when the profile has one. */
   readonly studies: StudiesPlace;
+  /** Whether each person who signs in gets a pod of their own. */
+  readonly berths: boolean;
 }
 
 /**
@@ -281,6 +288,27 @@ function porter_words(cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>): stri
 }
 
 /**
+ * Berths, in the plan's words.
+ *
+ * @returns The words.
+ */
+function berths_words(): string {
+  return `a berth for each person who signs in: a pod of their own with a terminal and tools, up to ${String(BERTH_LIMITS_DEFAULT.cpus)} CPU and ${String(BERTH_LIMITS_DEFAULT.memoryGib)} GiB, and a private folder in the shared file store (billed by what is in it)`;
+}
+
+/**
+ * What changes with the berths.
+ *
+ * @param deployed - The ChRIS's record.
+ * @param ask - What this deploy is asked to put up.
+ * @returns The change, none when they stay.
+ */
+function berthsChange_derive(deployed: ChrisRecord, ask: ClusterChrisAsk): string[] {
+  if ((deployed.berths === true) === ask.berths) return [];
+  return [ask.berths ? berths_words() : 'berths off: everyone\'s pod stops and sessions have no terminal; the folders are kept'];
+}
+
+/**
  * What changes with the profile, with what it does to the PACS side, and with the size of the studies' disk.
  *
  * @param deployed - The ChRIS's record.
@@ -311,7 +339,7 @@ function profileChange_derive(deployed: ChrisRecord, ask: ClusterChrisAsk): stri
  *
  * @example
  * ```ts
- * const plan: ChrisPlan = clusterChrisPlan_derive(store.record_read('blt'), record, { profile: 'minimal', cluster: 'harbor', cubeHost, acme: null, studies: 'shared' });
+ * const plan: ChrisPlan = clusterChrisPlan_derive(store.record_read('blt'), record, { profile: 'minimal', cluster: 'harbor', cubeHost, acme: null, studies: 'shared', berths: true });
  * ```
  */
 export function clusterChrisPlan_derive(deployed: ChrisRecord | null, cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>, ask: ClusterChrisAsk): ChrisPlan {
@@ -321,15 +349,17 @@ export function clusterChrisPlan_derive(deployed: ChrisRecord | null, cluster: P
       `a first deploy on ${ask.cluster}: the fnndsc/chris chart ${chart} (CUBE with its workers and its cache, Postgres, RabbitMQ, NATS and pfcon in project ${CHRIS_RELEASE.namespace}), seeded with the test user ${CHRIS_RELEASE.testUser} and the smoke plugins, then the smoke journey`,
       ...(profilePacs_is(ask.profile) ? [`${pacs_words(ask.studies)}; one test image is sent through them`] : []),
       porter_words(cluster),
+      ...(ask.berths ? [berths_words()] : []),
       `CUBE at ${cubeAddress_words(ask.cubeHost, ask.acme)}`,
     ];
     return { changes, restarts: [], sessions: null, asks: true, first: true };
   }
-  const changes: string[] = [...(deployed.porter === undefined ? [porter_words(cluster)] : []), ...profileChange_derive(deployed, ask), ...addressChanges_derive(deployed, cluster, ask)];
+  const changes: string[] = [...(deployed.porter === undefined ? [porter_words(cluster)] : []), ...berthsChange_derive(deployed, ask), ...profileChange_derive(deployed, ask), ...addressChanges_derive(deployed, cluster, ask)];
   const restarts: string[] = deployed.chart !== undefined && deployed.chart !== chart ? [`CUBE and its workers (fnndsc/chris ${deployed.chart} → ${chart})`] : [];
   const asks: boolean = changes.length > 0 || restarts.length > 0;
   // Every deploy that runs takes npm's latest porter; whether that is a newer one is known only as it runs.
-  if (asks && deployed.porter !== undefined) restarts.push(`porter when npm has a newer release than ${deployed.porterVersion ?? 'the one it runs'}, which ends the sessions open in it`);
+  if (deployed.porter !== undefined && (deployed.berths === true) !== ask.berths) restarts.push('porter, which ends the sessions open in it');
+  else if (asks && deployed.porter !== undefined) restarts.push(`porter when npm has a newer release than ${deployed.porterVersion ?? 'the one it runs'}, which ends the sessions open in it`);
   return { changes, restarts, sessions: null, asks, first: false };
 }
 

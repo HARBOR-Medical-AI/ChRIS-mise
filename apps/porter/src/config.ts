@@ -272,7 +272,7 @@ function berthsConfig_resolve(env: PorterEnv): PorterConfig['berths'] {
   const listen: string | undefined = env.PORTER_LAUNCHER;
   const secretFile: string | undefined = env.PORTER_LAUNCHER_SECRET_FILE;
   if (!listen || !secretFile) {
-    throw new Error('PORTER_BERTHS=launcher needs PORTER_LAUNCHER (the launcher\'s socket, or 127.0.0.1:<port>) and PORTER_LAUNCHER_SECRET_FILE');
+    throw new Error('PORTER_BERTHS=launcher needs PORTER_LAUNCHER (the launcher\'s socket, 127.0.0.1:<port>, or its cluster service) and PORTER_LAUNCHER_SECRET_FILE');
   }
   return { mode: 'launcher', listen, secretFile };
 }

@@ -22,7 +22,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { BerthRefusal, cohort_refusal, type BerthAsk, type BerthLauncher, type BerthState } from './launcher.js';
+import type { BerthKeeper } from './keeper.js';
+import { BerthRefusal, cohort_refusal, type BerthAsk, type BerthState } from './launcher.js';
 
 const startSchema = z.object({
   user: z.string().min(1),
@@ -89,11 +90,11 @@ function body_read(req: IncomingMessage): Promise<unknown> {
  * @param res - The response, taken over here.
  * @param log - One line per act.
  */
-async function start_follow(launcher: BerthLauncher, ask: BerthAsk, res: ServerResponse, log: (line: string) => void): Promise<void> {
+async function start_follow(launcher: BerthKeeper, ask: BerthAsk, res: ServerResponse, log: (line: string) => void): Promise<void> {
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
   const send = (body: unknown): void => { if (!res.writableEnded) res.write(`${JSON.stringify(body)}\n`); };
   try {
-    const berth: BerthState = await launcher.start(ask, (line: string, channel: 'out' | 'err'): void => { send({ line, channel }); });
+    const berth: BerthState = await launcher.berth_start(ask, (line: string, channel: 'out' | 'err'): void => { send({ line, channel }); });
     log(`${berth.user}: berth running at ${berth.url ?? '?'} (cohort ${berth.cohort})`);
     send({ answer: { status: 200, body: berth_render(berth) } });
   } catch (error: unknown) {
@@ -127,7 +128,7 @@ function jsonAnswer_write(res: ServerResponse, status: number, body: unknown): v
  * @param log - Line logger.
  */
 async function startRoute_handle(
-  launcher: BerthLauncher,
+  launcher: BerthKeeper,
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
@@ -138,7 +139,7 @@ async function startRoute_handle(
   const cohortRefused: BerthRefusal | null = cohort_refusal(ask.data.cohort);
   if (cohortRefused !== null) throw cohortRefused;
   if (url.searchParams.get('follow') === 'lines') { await start_follow(launcher, ask.data, res, log); return; }
-  const berth: BerthState = await launcher.start(ask.data);
+  const berth: BerthState = await launcher.berth_start(ask.data);
   log(`${berth.user}: berth running at ${berth.url ?? '?'} (cohort ${berth.cohort})`);
   jsonAnswer_write(res, 200, berth_render(berth));
 }
@@ -152,14 +153,14 @@ async function startRoute_handle(
  * @param log - Line logger.
  */
 async function stopRoute_handle(
-  launcher: BerthLauncher,
+  launcher: BerthKeeper,
   req: IncomingMessage,
   res: ServerResponse,
   log: (line: string) => void,
 ): Promise<void> {
   const ask = stopSchema.safeParse(await body_read(req));
   if (!ask.success) throw new BerthRefusal(400, 'stop wants {user, cubeUrl} and at most restart');
-  const stopped: boolean = await launcher.stop(ask.data.user, ask.data.cubeUrl, ask.data.restart === true);
+  const stopped: boolean = await launcher.berth_stop(ask.data.user, ask.data.cubeUrl, ask.data.restart === true);
   log(`${ask.data.user}: berth ${stopped ? 'stopped; its volumes kept' : 'was not running'}`);
   jsonAnswer_write(res, 200, { stopped });
 }
@@ -172,13 +173,13 @@ async function stopRoute_handle(
  * @param url - Parsed request URL.
  */
 async function statusRoute_handle(
-  launcher: BerthLauncher,
+  launcher: BerthKeeper,
   res: ServerResponse,
   url: URL,
 ): Promise<void> {
   const user: string | null = url.searchParams.get('user');
   const cubeUrl: string | null = url.searchParams.get('cubeUrl');
-  const berths: BerthState[] = await launcher.status(user !== null && cubeUrl !== null ? { user, cubeUrl } : null);
+  const berths: BerthState[] = await launcher.berths_read(user !== null && cubeUrl !== null ? { user, cubeUrl } : null);
   jsonAnswer_write(res, 200, { berths: berths.map(berth_render), capacity: await launcher.capacity_get() });
 }
 
@@ -205,7 +206,7 @@ function accessCubeUrl_require(url: URL): string {
  * @param log - Line logger.
  */
 async function launcherRequest_dispatch(
-  launcher: BerthLauncher,
+  launcher: BerthKeeper,
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
@@ -238,7 +239,7 @@ async function launcherRequest_dispatch(
  * @param log - One line per act.
  * @returns The server, not yet listening.
  */
-export function launcherServer_create(launcher: BerthLauncher, secret: string, log: (line: string) => void = (): void => undefined): Server {
+export function launcherServer_create(launcher: BerthKeeper, secret: string, log: (line: string) => void = (): void => undefined): Server {
   return createServer((req: IncomingMessage, res: ServerResponse): void => {
     if (!secret_matches(req.headers.authorization, secret)) {
       jsonAnswer_write(res, 401, { error: 'the launcher answers porter alone' });

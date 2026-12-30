@@ -23,11 +23,12 @@
  */
 import { berth_pathIn, berthKey_compute, identity_normalise } from '@fnndsc/calypso/berth';
 import { BIND_ENV } from '@fnndsc/calypso/settings';
-import { ansi_strip, BERTH_ANCHORS_ENV, BERTH_IMAGE_ENV, BERTH_OUTGOING_ENV, berthCapacity_derive, profileFloor_get, type ChrisProfileFloor, type HostSize } from '@fnndsc/menu';
+import { ansi_strip, BERTH_ANCHORS_ENV, BERTH_IMAGE, BERTH_IMAGE_ENV, BERTH_OUTGOING_ENV, berthCapacity_derive, profileFloor_get, type ChrisProfileFloor, type HostSize } from '@fnndsc/menu';
 
 import type { BerthAccess } from '../host/sessionHost.js';
 import { bootLine_redact } from '../host/bootLines.js';
 import { DockerLogLines, type DockerAnswer, type DockerApi, type LogFollow, type LogLineSink } from './docker.js';
+import type { BerthKeeper } from './keeper.js';
 import { capacityRefusal_words, type BerthPolicy, type BerthRoom } from './policy.js';
 
 /**
@@ -36,7 +37,7 @@ import { capacityRefusal_words, type BerthPolicy, type BerthRoom } from './polic
  * launcher pulls it before it makes a berth, so a berth made after the tag
  * moved runs the newer image.
  */
-export const BERTH_IMAGE_DEFAULT: string = 'ghcr.io/harbor-medical-ai/mise-berth:latest';
+export const BERTH_IMAGE_DEFAULT: string = BERTH_IMAGE;
 
 /** The label every berth, its networks and its volumes carry: the launcher's prefix. */
 export const BERTH_LABEL: string = 'org.fnndsc.mise.berth';
@@ -291,6 +292,24 @@ export function cohort_refusal(cohort: number | null | undefined): BerthRefusal 
 }
 
 /**
+ * Why an ask is refused before anything is looked at: a user name CUBE does
+ * not take, an address that is not one, a cohort that is no feed.
+ *
+ * @param ask - The ask.
+ * @returns The refusal, or null.
+ *
+ * @example
+ * ```ts
+ * ask_refusal({ ...ask, user: '../ana' })?.status; // 400
+ * ```
+ */
+export function ask_refusal(ask: BerthAsk): BerthRefusal | null {
+  if (!USER_NAME.test(ask.user)) return new BerthRefusal(400, `${ask.user}: not a CUBE user name`);
+  if (!URL.canParse(ask.cubeUrl)) return new BerthRefusal(400, `${ask.cubeUrl}: not a URL`);
+  return cohort_refusal(ask.cohort);
+}
+
+/**
  * A cohort as the berth's label carries it: a feed's id, or `none`.
  *
  * @param cohort - The feed's id, or null.
@@ -421,6 +440,34 @@ export function imageRecord_read(image: string, inspect: unknown): string {
 }
 
 /**
+ * What a berth's session is told, the same in a container and in a pod: who
+ * it is for, its CUBE, its places, and the image a close records.
+ *
+ * @param ask - Who it is for.
+ * @param imageRecord - The image as a close records it.
+ * @returns The environment, by name.
+ *
+ * @example
+ * ```ts
+ * berthEnv_build(ask, 'ghcr.io/x/mise-berth:latest')['MISE_HOST_CONTROL']; // 'shell'
+ * ```
+ */
+export function berthEnv_build(ask: BerthAsk, imageRecord: string): Record<string, string> {
+  return {
+    MISE_USER: ask.user,
+    MISE_CUBE_URL: ask.cubeUrl,
+    MISE_COHORT: cohort_word(ask.cohort),
+    // The session's `berth` verbs read these two; absent, the session is not in a berth.
+    [BERTH_ANCHORS_ENV]: BERTH_ANCHORS_DIR,
+    [BERTH_OUTGOING_ENV]: BERTH_OUTGOING_DIR,
+    [BERTH_IMAGE_ENV]: imageRecord,
+    MISE_HOST_CONTROL: 'shell',
+    // Porter reaches the session over the network, never loopback.
+    [BIND_ENV]: '0.0.0.0',
+  };
+}
+
+/**
  * The container a berth is: everything fixed here but who it is for. Its
  * places are the home and the work volume's two, `/anchors` and
  * `/outgoing`, both the person's to write (the session downloads anchors and
@@ -446,18 +493,7 @@ export function berthContainer_spec(options: Pick<LauncherOptions, 'image' | 'pr
     Image: options.image,
     User: `${ask.uid}:${ask.gid}`,
     Hostname: `berth-${ask.user.replace(/[^A-Za-z0-9-]/g, '-').slice(0, 50)}`,
-    Env: [
-      `MISE_USER=${ask.user}`,
-      `MISE_CUBE_URL=${ask.cubeUrl}`,
-      `MISE_COHORT=${cohort}`,
-      // The session's `berth` verbs read these two; absent, the session is not in a berth.
-      `${BERTH_ANCHORS_ENV}=${BERTH_ANCHORS_DIR}`,
-      `${BERTH_OUTGOING_ENV}=${BERTH_OUTGOING_DIR}`,
-      `${BERTH_IMAGE_ENV}=${imageRecord}`,
-      'MISE_HOST_CONTROL=shell',
-      // Porter reaches the session over the berth's wire, never loopback.
-      `${BIND_ENV}=0.0.0.0`,
-    ],
+    Env: Object.entries(berthEnv_build(ask, imageRecord)).map(([name, value]: [string, string]): string => `${name}=${value}`),
     Labels: { [BERTH_LABEL]: options.prefix, [`${BERTH_LABEL}.identity`]: identity, [`${BERTH_LABEL}.user`]: ask.user, [`${BERTH_LABEL}.cohort`]: cohort },
     HostConfig: {
       Mounts: [
@@ -491,8 +527,13 @@ export function berthContainer_spec(options: Pick<LauncherOptions, 'image' | 'pr
  * @param body - The body.
  * @param path - The keys, outermost first.
  * @returns The value.
+ *
+ * @example
+ * ```ts
+ * field_get({ State: { Running: true } }, 'State', 'Running'); // true
+ * ```
  */
-function field_get(body: unknown, ...path: string[]): unknown {
+export function field_get(body: unknown, ...path: string[]): unknown {
   let at: unknown = body;
   for (const key of path) at = typeof at === 'object' && at !== null ? (at as Record<string, unknown>)[key] : undefined;
   return at;
@@ -571,7 +612,7 @@ const BOOT_CEILING_MS: number = 240_000;
  * @example
  * seconds_say(90_000); // '90 s'
  */
-function seconds_say(ms: number): string {
+export function seconds_say(ms: number): string {
   return `${Math.round(ms / 1000)} s`;
 }
 
@@ -628,7 +669,7 @@ function labelFilter_build(prefix: string, more: Record<string, string[]> = {}):
 }
 
 /** The berth launcher: the only holder of the engine. */
-export class BerthLauncher {
+export class BerthLauncher implements BerthKeeper {
   private readonly options: LauncherOptions;
   /** The CUBE token and id each running berth was started with, for a restart; memory only. */
   private readonly held: Map<string, { token: string; uid: number; gid: number }> = new Map();
@@ -759,11 +800,9 @@ export class BerthLauncher {
    * @returns The berth, running.
    * @throws {BerthRefusal} When the ask is not one, the spoke is full, or the berth does not come up.
    */
-  public start(given: BerthAsk, onLine?: LogLineSink): Promise<BerthState> {
-    if (!USER_NAME.test(given.user)) return Promise.reject(new BerthRefusal(400, `${given.user}: not a CUBE user name`));
-    try { new URL(given.cubeUrl); } catch { return Promise.reject(new BerthRefusal(400, `${given.cubeUrl}: not a URL`)); }
-    const cohortRefused: BerthRefusal | null = cohort_refusal(given.cohort);
-    if (cohortRefused !== null) return Promise.reject(cohortRefused);
+  public berth_start(given: BerthAsk, onLine?: LogLineSink): Promise<BerthState> {
+    const refused: BerthRefusal | null = ask_refusal(given);
+    if (refused !== null) return Promise.reject(refused);
     // No token: a restart on the one the launcher holds from the last start, with its ids.
     const kept = given.token === null ? this.held.get(identity_normalise(given.user, given.cubeUrl)) : undefined;
     if (given.token === null && kept === undefined) return Promise.reject(new BerthRefusal(409, `${given.user}: no token to start a berth on; log in again`));
@@ -787,7 +826,7 @@ export class BerthLauncher {
    * @returns Whether there was one.
    * @throws {BerthRefusal} When the engine did not stop or remove a container: the berth may still be there.
    */
-  public async stop(user: string, cubeUrl: string, restart: boolean = false): Promise<boolean> {
+  public async berth_stop(user: string, cubeUrl: string, restart: boolean = false): Promise<boolean> {
     const identity: string = identity_normalise(user, cubeUrl);
     const names: BerthNames = berthNames_derive(this.options.prefix, identity, user);
     // A start of this berth that is under way is waited for, whoever asked for it and whether or not they
@@ -838,7 +877,7 @@ export class BerthLauncher {
    * @returns The berths; a running one whose berth file cannot be read is running, with why it is unread.
    * @throws {BerthRefusal} When the engine does not list the containers: that is not "none are there".
    */
-  public async status(who: { user: string; cubeUrl: string } | null): Promise<BerthState[]> {
+  public async berths_read(who: { user: string; cubeUrl: string } | null): Promise<BerthState[]> {
     const listed: DockerAnswer = await this.options.docker.call('GET', `/containers/json?all=true&filters=${labelFilter_build(this.options.prefix)}`);
     if (listed.status !== 200 || !Array.isArray(listed.body)) throw new BerthRefusal(502, `the engine did not list the berths (it answered ${String(listed.status)})`);
     const rows: unknown[] = listed.body;
@@ -986,7 +1025,7 @@ export class BerthLauncher {
       await docker.call('DELETE', `/containers/${names.container}?force=true`);
     }
     // The spoke's room, before anything is made.
-    const others: BerthState[] = (await this.status(null)).filter((one: BerthState): boolean => one.state === 'running' && one.identity !== identity);
+    const others: BerthState[] = (await this.berths_read(null)).filter((one: BerthState): boolean => one.state === 'running' && one.identity !== identity);
     const host: HostSize = await this.host_get();
     const floor: ChrisProfileFloor = profileFloor_get(this.options.profile);
     const capacity: number = berthCapacity_derive(host, floor, this.options.policy);

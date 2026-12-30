@@ -89,6 +89,8 @@ export interface ChrisRecord {
   porter?: string;
   /** The version of porter that deploy installed. */
   porterVersion?: string;
+  /** Whether each person who signs in gets a pod of their own on a cluster; absent before a deploy that knew of it: none. */
+  berths?: boolean;
   /** Each phase's history, by name. */
   phases: Partial<Record<ChrisPhase, StepRecord>>;
 }
@@ -111,6 +113,7 @@ export const chrisStoreRecordSchema = z.looseObject({
   parts: z.array(chrisPartSchema).optional(),
   porter: z.string().optional(),
   porterVersion: z.string().optional(),
+  berths: z.boolean().optional(),
   phases: z.record(z.string(), phaseSchema),
 });
 
@@ -290,6 +293,7 @@ export function foundationChris_model(record: ChrisRecord): FoundationChris {
     name: record.name,
     url: record.url,
     porter: record.porter ?? null,
+    ...(record.target.kind === 'cluster' ? { berths: record.berths === true } : {}),
     condition: chrisCondition_derive(record),
     profile: record.profile,
     ...(record.studies !== undefined ? { studies: record.studies } : {}),

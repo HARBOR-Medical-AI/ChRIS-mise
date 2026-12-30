@@ -1,0 +1,8 @@
+---
+'@fnndsc/porter': minor
+'@fnndsc/stratus': minor
+'@fnndsc/menu': minor
+'@fnndsc/argus': minor
+---
+
+Get a terminal and a private folder of your own when you sign in to a ChRIS on a cluster. Each person's session runs in its own pod, which reaches CUBE and nothing else on the network, and files are kept in the cluster's shared file store. A ChRIS deployed earlier is offered ADD BERTHS, and `chris deploy --berths off` goes without them.
