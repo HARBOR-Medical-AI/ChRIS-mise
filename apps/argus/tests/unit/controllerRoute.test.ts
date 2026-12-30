@@ -95,6 +95,7 @@ describe('the route', () => {
     // Before its parts are read again, the list is the last deploy's, from before there was a porter.
     expect(note_read({ ...running, parts: [CUBE_UP] })).toBe('Installing the web interface. The rest of ChRIS is already running.');
     expect(note_read({ ...running, porter: 'https://porter.apps.quay.example.org/', parts: [CUBE_UP, { name: 'Orthanc', what: 'the PACS', up: false }, { name: 'porter', what: 'the web interface', up: false }] })).toBe('Installing Orthanc and the web interface. The rest of ChRIS is already running.');
+    expect(note_read({ ...running, porter: 'https://porter.apps.quay.example.org/', berths: true, parts: [{ name: 'Berths', what: 'x', up: false }, CUBE_UP] })).toBe('Installing berths. The rest of ChRIS is already running.');
     expect(note_read({ ...running, parts: [{ ...CUBE_UP, up: false }] })).toBe('Installs ChRIS and its web interface');
     expect(note_read({ ...running, porter: 'https://porter.apps.quay.example.org/', berths: true, parts: [CUBE_UP] })).toBe('Updating the web interface and berths. The rest of ChRIS is already running.');
   });

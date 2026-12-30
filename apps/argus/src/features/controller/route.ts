@@ -121,7 +121,7 @@ function phaseWhat_say(phase: string, profile: string | undefined): string {
 }
 
 /** What a part is called in a sentence, where its own name says nothing to a person who has not met it. */
-const PART_SAID: Readonly<Record<string, string>> = Object.freeze({ porter: 'the web interface' });
+const PART_SAID: Readonly<Record<string, string>> = Object.freeze({ porter: 'the web interface', berths: 'berths' });
 
 /** The part people sign in through; a ChRIS deployed before it existed has none in its list. */
 const PORTER_PART: string = 'porter';
@@ -144,7 +144,7 @@ export function partsAdded_say(chris: FoundationChris): string | null {
   const missing: string[] = parts.filter((part: ChrisPart): boolean => !part.up).map((part: ChrisPart): string => part.name);
   if (chris.porter === null && !parts.some((part: ChrisPart): boolean => part.name === PORTER_PART)) missing.unshift(PORTER_PART);
   if (missing.length === 0) return `Updating the web interface${chris.berths === true ? ' and berths' : ''}. The rest of ChRIS is already running.`;
-  const said: string[] = missing.map((name: string): string => PART_SAID[name] ?? name);
+  const said: string[] = missing.map((name: string): string => PART_SAID[name.toLowerCase()] ?? name);
   const last: string = said.pop() as string;
   return `Installing ${said.length === 0 ? last : `${said.join(', ')} and ${last}`}. The rest of ChRIS is already running.`;
 }

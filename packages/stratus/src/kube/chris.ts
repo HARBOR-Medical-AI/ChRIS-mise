@@ -382,22 +382,66 @@ export function rollout_done(workload: Workload | null): boolean {
 }
 
 /**
- * Waits for every workload to roll out, saying each as it does and keeping which parts run.
+ * Every workload of a release, by name, with the collection it is in.
  *
  * @param call - The step.
+ * @returns Them.
  */
-async function rollouts_wait(call: ChrisCall): Promise<void> {
-  const base: string = `/apis/apps/v1/namespaces/${call.release.namespace}`;
-  const pending: Map<string, string> = new Map([
+function workloads_list(call: ChrisCall): Map<string, string> {
+  return new Map([
     ...[...DEPLOYMENTS, ...(profilePacs_is(call.profile) ? PACS_DEPLOYMENTS : [])].map((name: string): [string, string] => [name, 'deployments']),
     ...STATEFULSETS.map((name: string): [string, string] => [name, 'statefulsets']),
   ]);
-  const parts_say = (): void => { call.parts_keep?.(parts_derive(call.profile, (name: string): boolean => !pending.has(name))); };
+}
+
+/**
+ * Whether one of a release's workloads has rolled out.
+ *
+ * @param call - The step.
+ * @param name - The workload, after `<release>-`.
+ * @param kind - The collection it is in.
+ * @returns True when it has.
+ */
+async function workload_check(call: ChrisCall, name: string, kind: string): Promise<boolean> {
+  return rollout_done(await object_find(call.kube, `/apis/apps/v1/namespaces/${call.release.namespace}/${kind}/${call.release.release}-${name}`) as Workload | null);
+}
+
+/**
+ * Keeps which parts run as the deploy begins, berths still to come: until
+ * then what is shown is the last deploy's list, which names nothing new.
+ *
+ * @param call - The step.
+ */
+async function partsBefore_keep(call: ChrisCall): Promise<void> {
+  const up: Set<string> = new Set();
+  for (const [name, kind] of workloads_list(call)) if (await workload_check(call, name, kind)) up.add(name);
+  call.parts_keep?.(parts_derive(call.profile, (name: string): boolean => up.has(name), berthsPart_derive(call, false)));
+}
+
+/**
+ * Berths as a part: whether they run, or null for a ChRIS without them.
+ *
+ * @param call - The step.
+ * @param up - Whether they run, when it has them.
+ * @returns It.
+ */
+function berthsPart_derive(call: ChrisCall, up: boolean): boolean | null {
+  return call.berths && call.files !== undefined ? up : null;
+}
+
+/**
+ * Waits for every workload to roll out, saying each as it does and keeping which parts run.
+ *
+ * @param call - The step, once berths are up when it has them.
+ */
+async function rollouts_wait(call: ChrisCall): Promise<void> {
+  const pending: Map<string, string> = workloads_list(call);
+  const parts_say = (): void => { call.parts_keep?.(parts_derive(call.profile, (name: string): boolean => !pending.has(name), berthsPart_derive(call, true))); };
   parts_say();
   const deadline: number = Date.now() + call.waits.rolloutWaitMs;
   while (!call.signal.aborted) {
     for (const [name, kind] of [...pending]) {
-      if (!rollout_done(await object_find(call.kube, `${base}/${kind}/${call.release.release}-${name}`) as Workload | null)) continue;
+      if (!await workload_check(call, name, kind)) continue;
       pending.delete(name);
       parts_say();
       call.log(`${call.release.release}-${name} rolled out`);
@@ -738,6 +782,7 @@ async function smokeTrust_env(call: ChrisCall): Promise<Record<string, string>> 
 export const chrisWork_cluster: ChrisWork = {
   async deploy(call: ChrisCall): Promise<string> {
     await project_ensure(call.kube, call.release.namespace, call.log);
+    await partsBefore_keep(call);
     call.log(`address: ${await cubeAddress_ensure(call)}`);
     const storage: StorebaseStorage = await storebaseStorage_ensure({
       kube: call.kube, namespace: call.release.namespace, claim: `${call.release.release}-storebase`, gib: call.spec.chris.dataGib, log: call.log,

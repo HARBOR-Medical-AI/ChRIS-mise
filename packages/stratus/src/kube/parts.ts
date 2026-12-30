@@ -46,6 +46,9 @@ const PARTS_CORE: ReadonlyArray<PartMade> = [
   { name: 'NATS', what: 'progress messages', workloads: ['nats'] },
 ];
 
+/** What a ChRIS with berths adds; its workloads are in a namespace of their own, so the deploy says whether they run. */
+const PART_BERTHS: Omit<ChrisPart, 'up'> = { name: 'Berths', what: 'a terminal and a private folder for each person' };
+
 /** What a profile with a PACS adds. */
 const PARTS_PACS: ReadonlyArray<PartMade> = [
   { name: 'Orthanc', what: 'the PACS', workloads: ['orthanc'] },
@@ -71,14 +74,18 @@ interface PodSeen {
  *
  * @param profile - The profile.
  * @param isUp - Whether a workload, named after `<release>-`, has rolled out.
- * @returns The parts, those of the PACS side first, since a deploy that adds them is about them.
+ * @param berths - Whether berths run, or null for a ChRIS without them.
+ * @returns The parts, berths and those of the PACS side first, since a deploy that adds them is about them.
  *
  * @example
  * parts_derive('complete', () => false).map((one) => one.name); // ['Orthanc', 'PFDCM', 'oxidicom', 'CUBE', …]
  */
-export function parts_derive(profile: string, isUp: (workload: string) => boolean): ChrisPart[] {
+export function parts_derive(profile: string, isUp: (workload: string) => boolean, berths: boolean | null = null): ChrisPart[] {
   const made: ReadonlyArray<PartMade> = [...(profilePacs_is(profile) ? PARTS_PACS : []), ...PARTS_CORE];
-  return made.map((part: PartMade): ChrisPart => ({ name: part.name, what: part.what, up: part.workloads.every(isUp) }));
+  return [
+    ...(berths === null ? [] : [{ ...PART_BERTHS, up: berths }]),
+    ...made.map((part: PartMade): ChrisPart => ({ name: part.name, what: part.what, up: part.workloads.every(isUp) })),
+  ];
 }
 
 /**
