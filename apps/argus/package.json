@@ -1,6 +1,6 @@
 {
   "name": "@fnndsc/argus",
-  "version": "0.62.0",
+  "version": "0.62.1",
   "description": "ARGUS: the LCARS web surface for mise — a browser console over a calypso session",
   "type": "module",
   "scripts": {
