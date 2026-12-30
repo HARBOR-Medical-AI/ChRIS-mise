@@ -11,7 +11,8 @@
  * Their files are the folder `berths` of ChRIS's shared store, mounted as
  * that folder alone: nothing here has a path to CUBE's files beside it. The
  * store trusts whoever reaches its address, so the network is the other half
- * of that wall: a berth reaches CUBE and the cluster's names, and nothing else.
+ * of that wall: a berth reaches CUBE, the cluster's names and the internet, and
+ * no other private address.
  *
  * Key components:
  * - `berthsObjects_build`: the namespace's objects.
@@ -234,10 +235,14 @@ function rights_build(namespace: string): PlacedObject[] {
   ];
 }
 
+/** Every address that is not the internet's: private networks, carriers', this machine's own, and link-local, where a cloud answers for a machine's own identity. */
+const PRIVATE_RANGES: ReadonlyArray<string> = ['10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16'];
+
 /**
  * Who reaches whom: porter alone comes in, to the launcher and to a berth;
- * a berth goes out to CUBE and to the cluster's names. It has no way to the
- * store's address, to another berth, to the rest of ChRIS or to the internet.
+ * a berth goes out to CUBE, to the cluster's names and to the internet. It has
+ * no way to the store's address, to another berth, to the rest of ChRIS, to
+ * the cluster's machines or to the cloud's metadata service.
  *
  * @param ask - The release.
  * @param namespace - The berths' namespace.
@@ -263,6 +268,7 @@ function network_build(ask: BerthsAsk, namespace: string): PlacedObject[] {
           podSelector: { matchLabels: { [BERTH_LABEL]: BERTH_PREFIX } }, policyTypes: ['Egress'],
           egress: [
             { to: [chris_reach('chris-server')], ports: [{ protocol: 'TCP', port: 8000 }] },
+            { to: [{ ipBlock: { cidr: '0.0.0.0/0', except: PRIVATE_RANGES } }] },
             { to: names, ports: [53, 5353].flatMap((port: number) => ['UDP', 'TCP'].map((protocol: string) => ({ protocol, port }))) },
           ],
         },

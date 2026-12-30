@@ -189,7 +189,7 @@ OpenShift Dev Spaces and a berth (<<stand-in>>) look alike from outside: a conta
 | Identity | an OpenShift user, a namespace, cluster RBAC | the spoke's CUBE token; the berth's uid is the CUBE id; no cluster account
 | Image | the developer's, from a devfile | the spoke's: one image, limits set by the custodian
 | Way in | browser IDE, a local IDE over a tunnel, exposed routes | porter's door alone
-| Network | the cluster's egress | CUBE's API alone; no berth reaches another
+| Network | the cluster's egress | CUBE's API and, on a cluster for now, the internet; no berth reaches another
 | Code in | `git clone` over egress | porter's door, or files in the spoke's CUBE
 | Data in | mounted volumes, anything egress reaches | a ChRIS copy of the cohort into `/incoming`
 | Results out | `git push`, anything egress reaches | `berth close`, a node of the feed the work was anchored in

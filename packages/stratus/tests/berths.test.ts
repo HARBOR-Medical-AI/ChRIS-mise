@@ -48,11 +48,13 @@ describe('berths on a cluster', () => {
     expect((all_get('Role')[0]?.['rules'] as Array<{ resources: string[] }>).flatMap((rule) => rule.resources).every((one) => one.startsWith('pods'))).toBe(true);
   });
 
-  it('leads a berth to CUBE and to names alone, and lets porter alone in', () => {
-    const [comes, goes] = all_get('NetworkPolicy').map((one) => one['spec'] as { podSelector: unknown; ingress?: unknown[]; egress?: Array<{ to: unknown[]; ports: Array<{ port: number }> }> });
+  it('leads a berth to CUBE, to names and to the internet, never to a private address, and lets porter alone in', () => {
+    const [comes, goes] = all_get('NetworkPolicy').map((one) => one['spec'] as { podSelector: unknown; ingress?: unknown[]; egress?: Array<{ to: unknown[]; ports?: Array<{ port: number }> }> });
     expect(comes).toMatchObject({ podSelector: {}, ingress: [{ from: [{ podSelector: { matchLabels: { 'app.kubernetes.io/name': 'porter' } } }] }] });
     expect(goes?.podSelector).toEqual({ matchLabels: { 'org.fnndsc.mise.berth': 'mise-berth' } });
-    expect(goes?.egress?.map((one) => [...new Set(one.ports.map((port) => port.port))])).toEqual([[8000], [53, 5353]]);
+    expect(goes?.egress?.map((one) => [...new Set(one.ports?.map((port) => port.port))])).toEqual([[8000], [], [53, 5353]]);
+    // The store's address, other pods, the machines and the cloud's metadata service are all in these.
+    expect(goes?.egress?.[1]?.to).toEqual([{ ipBlock: { cidr: '0.0.0.0/0', except: ['10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16'] } }]);
     expect(goes?.egress?.every((one) => one.to.length > 0)).toBe(true);
   });
 
