@@ -96,7 +96,7 @@ describe('the route', () => {
     expect(note_read({ ...running, parts: [CUBE_UP] })).toBe('Installing the web interface. The rest of ChRIS is already running.');
     expect(note_read({ ...running, porter: 'https://porter.apps.quay.example.org/', parts: [CUBE_UP, { name: 'Orthanc', what: 'the PACS', up: false }, { name: 'porter', what: 'the web interface', up: false }] })).toBe('Installing Orthanc and the web interface. The rest of ChRIS is already running.');
     expect(note_read({ ...running, parts: [{ ...CUBE_UP, up: false }] })).toBe('Installs ChRIS and its web interface');
-    expect(note_read({ ...running, porter: 'https://porter.apps.quay.example.org/', parts: [CUBE_UP] })).toBe('Installs ChRIS and its web interface');
+    expect(note_read({ ...running, porter: 'https://porter.apps.quay.example.org/', berths: true, parts: [CUBE_UP] })).toBe('Updating the web interface and berths. The rest of ChRIS is already running.');
   });
 
   it('opens the sign-in page once porter is up, and until then offers to add it, on CHRIS too', async () => {
@@ -135,7 +135,6 @@ describe('the route', () => {
     expect(chrisLine_build('quay', { ...plain, studies: { own: true, gib: '200' } })).toBe(LINE);
     expect(chrisLine_build('quay', { ...plain, profile: 'complete', studies: { own: true, gib: '200' } })).toBe('chris deploy quay --on quay --profile complete --studies 200');
     expect(chrisRefusal_derive({ ...plain, profile: 'complete', studies: { own: true, gib: '20' } })).toMatch(/^Change ORTHANC STORAGE/);
-    expect(chrisLine_build('quay', { ...plain, berths: true })).toBe(`${LINE} --berths on`);
     expect(chrisRefusal_derive(plain)).toBeNull();
     expect(chrisRefusal_derive({ ...plain, name: 'Quay' })).toMatch(/^Change NAME/);
     expect(chrisRefusal_derive({ ...plain, cubeHost: 'not a host' })).toMatch(/^Change CUBE ADDRESS/);
@@ -265,20 +264,20 @@ describe('the users of a ChRIS on a cluster', () => {
     controller.dispose();
   });
 
-  it('offers berths on a ChRIS that is up without them, only where the cluster can keep people\'s files', async () => {
-    const pill_find = async (berths: boolean | undefined, fileStore: boolean): Promise<HTMLButtonElement | undefined> => {
-      const chris: FoundationChris = { ...chris_make('SERVING', ['done', 'done', 'done']), porter: 'https://porter.apps.quay.example.org/', ...(berths === undefined ? {} : { berths }) };
-      const { controller, sent } = controller_make(cluster_make(14, 'not done', { fileStore, chris: [chris] }));
-      controller.view_show('chris');
-      const pill = button_find(controller, 'ADD BERTHS');
-      pill?.click();
+  it('makes berths the next step of a ChRIS that is up without them, on every view, only where the cluster can keep people\'s files', async () => {
+    const up_make = (berths: boolean | undefined): FoundationChris => ({ ...chris_make('SERVING', ['done', 'done', 'done']), porter: 'https://porter.apps.quay.example.org/', ...(berths === undefined ? {} : { berths }) });
+    const without: ClusterSummary = cluster_make(14, 'not done', { fileStore: true, chris: [up_make(false)] });
+    for (const view of ['overview', 'chris'] as const) {
+      const { controller, sent } = controller_make(without);
+      controller.view_show(view);
+      button_find(controller, 'ADD BERTHS')?.click();
       await settle();
-      expect(sent).toEqual(pill === undefined ? [] : [`${LINE} --berths on`]);
+      expect(sent).toEqual([`${LINE} --berths on`]);
       controller.dispose();
-      return pill;
-    };
-    expect(await pill_find(false, true)).toBeDefined();
-    for (const [berths, store] of [[true, true], [false, false], [undefined, true]] as const) expect(await pill_find(berths, store)).toBeUndefined();
+    }
+    for (const [berths, fileStore] of [[true, true], [false, false], [undefined, true]] as const) {
+      expect(routeNext_derive(cluster_make(14, 'not done', { fileStore, chris: [up_make(berths)] }), LINE)?.label).toBe('OPEN CHRIS');
+    }
   });
 
   it('shows each part a deploy puts up, the PACS side among them, and which run', () => {

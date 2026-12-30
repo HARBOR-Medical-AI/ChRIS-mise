@@ -127,8 +127,8 @@ const PART_SAID: Readonly<Record<string, string>> = Object.freeze({ porter: 'the
 const PORTER_PART: string = 'porter';
 
 /**
- * What a deploy under way over a ChRIS that already runs is adding: the parts not up yet. A first deploy, and one with
- * nothing missing, adds nothing in particular.
+ * What a deploy under way over a ChRIS that already runs is adding: the parts not up yet, or with none missing what
+ * every deploy brings up to date. A first deploy adds nothing in particular.
  *
  * @param chris - The ChRIS.
  * @returns The words, or null when there is nothing in particular to say.
@@ -143,7 +143,7 @@ export function partsAdded_say(chris: FoundationChris): string | null {
   if (!parts.some((part: ChrisPart): boolean => part.up)) return null;
   const missing: string[] = parts.filter((part: ChrisPart): boolean => !part.up).map((part: ChrisPart): string => part.name);
   if (chris.porter === null && !parts.some((part: ChrisPart): boolean => part.name === PORTER_PART)) missing.unshift(PORTER_PART);
-  if (missing.length === 0) return null;
+  if (missing.length === 0) return `Updating the web interface${chris.berths === true ? ' and berths' : ''}. The rest of ChRIS is already running.`;
   const said: string[] = missing.map((name: string): string => PART_SAID[name] ?? name);
   const last: string = said.pop() as string;
   return `Installing ${said.length === 0 ? last : `${said.join(', ')} and ${last}`}. The rest of ChRIS is already running.`;
@@ -445,14 +445,17 @@ export function chrisHref_derive(chris: FoundationChris): string | null {
 }
 
 /**
- * What comes next for a ChRIS that is up: its web interface added when it has none, else its sign-in page opened.
+ * What comes next for a ChRIS that is up: its web interface added when it has none, then berths where the cluster can
+ * keep people's files, else its sign-in page opened.
  *
  * @param chris - The ChRIS.
  * @param deployLine - The line that deploys it as it stands.
+ * @param store - Whether the cluster has the shared file store berths need.
  * @returns The act.
  */
-function chrisServing_derive(chris: FoundationChris, deployLine: string): RouteNext {
+function chrisServing_derive(chris: FoundationChris, deployLine: string, store: boolean): RouteNext {
   if (chris.porter === null) return { ...NEXT_IDLE, word: 'NEXT', said: 'ChRIS is up, but it has no web interface yet, so nobody can sign in from a browser. ADD WEB INTERFACE installs it: the deploy steps run again and add only what is missing. Users and data are kept.', label: 'ADD WEB INTERFACE', line: deployLine, users: true };
+  if (chris.berths === false && store) return { ...NEXT_IDLE, word: 'NEXT', said: 'ChRIS is up, but its sessions have no terminal. ADD BERTHS gives each person who signs in a terminal and a private folder, and updates the web interface. Open sessions end while it deploys. Users and data are kept.', label: 'ADD BERTHS', line: `${deployLine} --berths on`, users: true };
   const href: string | null = chrisHref_derive(chris);
   const host: string = href === null ? '' : ` at ${new URL(href).host}`;
   return { ...NEXT_IDLE, word: 'DONE', said: `ChRIS is up${host}. Use ADD USERS to create accounts.${chris.porter === undefined ? '' : ' OPEN CHRIS is where they sign in.'}`, label: href === null ? null : 'OPEN CHRIS', href, users: true };
@@ -470,7 +473,7 @@ function chrisNext_derive(cluster: ClusterSummary, deployLine: string): RouteNex
   const on: string = cluster.name.toUpperCase();
   if (chris === null) return { ...NEXT_IDLE, word: 'NEXT', said: 'OpenShift is ready. ChRIS is not installed yet.', label: `DEPLOY CHRIS ON ${on}`, line: deployLine, settings: true };
   if (chris.condition === 'DEPLOYING') return null;
-  if (chris.condition === 'SERVING') return chrisServing_derive(chris, deployLine);
+  if (chris.condition === 'SERVING') return chrisServing_derive(chris, deployLine, cluster.fileStore === true);
   return chrisStopped_derive(chris, deployLine);
 }
 
