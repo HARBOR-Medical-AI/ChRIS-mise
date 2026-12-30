@@ -88,6 +88,17 @@ describe('the route', () => {
     expect(routeNext_derive(cluster_make(14, 'not done', { chris: [chris_make('SERVING', ['done', 'done', 'done'])] }), LINE)).toMatchObject({ word: 'DONE', label: 'OPEN CHRIS', line: null, href: 'https://cube.apps.quay.example.org/api/v1/' });
   });
 
+  it('a deploy over a ChRIS that already runs names what it adds, and a first one says what it installs', () => {
+    const running: FoundationChris = { ...chris_make('DEPLOYING', ['running']), porter: null };
+    const note_read = (chris: FoundationChris): string => chrisLooks_build(cluster_make(14, 'not done', { chris: [chris] }))[0]?.note ?? '';
+    const CUBE_UP = { name: 'CUBE', what: 'the ChRIS server', up: true };
+    // Before its parts are read again, the list is the last deploy's, from before there was a porter.
+    expect(note_read({ ...running, parts: [CUBE_UP] })).toBe('Installing the web interface. The rest of ChRIS is already running.');
+    expect(note_read({ ...running, porter: 'https://porter.apps.quay.example.org/', parts: [CUBE_UP, { name: 'Orthanc', what: 'the PACS', up: false }, { name: 'porter', what: 'the web interface', up: false }] })).toBe('Installing Orthanc and the web interface. The rest of ChRIS is already running.');
+    expect(note_read({ ...running, parts: [{ ...CUBE_UP, up: false }] })).toBe('Installs ChRIS and its web interface');
+    expect(note_read({ ...running, porter: 'https://porter.apps.quay.example.org/', parts: [CUBE_UP] })).toBe('Installs ChRIS and its web interface');
+  });
+
   it('opens the sign-in page once porter is up, and until then offers to add it, on CHRIS too', async () => {
     const up: FoundationChris = { ...chris_make('SERVING', ['done', 'done', 'done']), porter: 'https://porter.apps.quay.example.org/' };
     expect(routeNext_derive(cluster_make(14, 'not done', { chris: [up] }), LINE)).toMatchObject({ word: 'DONE', label: 'OPEN CHRIS', href: 'https://porter.apps.quay.example.org/', line: null });

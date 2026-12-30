@@ -21,7 +21,7 @@
  * @module
  */
 
-import { ACTIVITY_IDLE, ACTIVITY_WORDS, CHRIS_PROFILE_OFFERS, type ActivitySaid, type ChrisProfileOffer, type ClusterSummary, type FoundationChris } from '@fnndsc/menu';
+import { ACTIVITY_IDLE, ACTIVITY_WORDS, CHRIS_PROFILE_OFFERS, type ActivitySaid, type ChrisPart, type ChrisProfileOffer, type ClusterSummary, type FoundationChris } from '@fnndsc/menu';
 
 import { CHRIS_STEPS, duration_text, HEARD_FOLLOWED, LINES, noteShort_format, stepLooks_build, tierKey_derive, verifyWords_render, type ClusterHeard, type StepLook } from './model.js';
 
@@ -91,10 +91,10 @@ const CHECK_STEP: string = 'verify';
 const BILLING_STEP_DEFAULT: string = 'infra-apply';
 
 /** What each phase of a deploy does, before it has said anything of its own. */
-const PHASE_WHAT: Readonly<Record<string, string>> = Object.freeze({ deploy: 'Installs ChRIS', seed: 'Adds plugins and users', smoke: 'Tests ChRIS' });
+const PHASE_WHAT: Readonly<Record<string, string>> = Object.freeze({ deploy: 'Installs ChRIS and its web interface', seed: 'Adds plugins and a test user', smoke: 'Signs in and tests ChRIS' });
 
 /** What a phase does beside that, for a profile with a PACS. */
-const PHASE_WHAT_PACS: Readonly<Record<string, string>> = Object.freeze({ deploy: 'Installs ChRIS, Orthanc, PFDCM and oxidicom', smoke: 'Tests ChRIS and sends an image from Orthanc to CUBE' });
+const PHASE_WHAT_PACS: Readonly<Record<string, string>> = Object.freeze({ deploy: 'Installs ChRIS, its web interface, Orthanc, PFDCM and oxidicom', smoke: 'Signs in, tests ChRIS and sends an image from Orthanc to CUBE' });
 
 /**
  * Whether a profile has a PACS.
@@ -118,6 +118,47 @@ export function pacsProfile_is(profile: string | undefined): boolean {
  */
 function phaseWhat_say(phase: string, profile: string | undefined): string {
   return (pacsProfile_is(profile) ? PHASE_WHAT_PACS[phase] : undefined) ?? PHASE_WHAT[phase] ?? '';
+}
+
+/** What a part is called in a sentence, where its own name says nothing to a person who has not met it. */
+const PART_SAID: Readonly<Record<string, string>> = Object.freeze({ porter: 'the web interface' });
+
+/** The part people sign in through; a ChRIS deployed before it existed has none in its list. */
+const PORTER_PART: string = 'porter';
+
+/**
+ * What a deploy under way over a ChRIS that already runs is adding: the parts not up yet. A first deploy, and one with
+ * nothing missing, adds nothing in particular.
+ *
+ * @param chris - The ChRIS.
+ * @returns The words, or null when there is nothing in particular to say.
+ *
+ * @example
+ * ```ts
+ * partsAdded_say(chris); // 'Installing the web interface. The rest of ChRIS is already running.'
+ * ```
+ */
+export function partsAdded_say(chris: FoundationChris): string | null {
+  const parts: ReadonlyArray<ChrisPart> = chris.parts ?? [];
+  if (!parts.some((part: ChrisPart): boolean => part.up)) return null;
+  const missing: string[] = parts.filter((part: ChrisPart): boolean => !part.up).map((part: ChrisPart): string => part.name);
+  if (chris.porter === null && !parts.some((part: ChrisPart): boolean => part.name === PORTER_PART)) missing.unshift(PORTER_PART);
+  if (missing.length === 0) return null;
+  const said: string[] = missing.map((name: string): string => PART_SAID[name] ?? name);
+  const last: string = said.pop() as string;
+  return `Installing ${said.length === 0 ? last : `${said.join(', ')} and ${last}`}. The rest of ChRIS is already running.`;
+}
+
+/**
+ * What a phase says beside its word: its own note, what it is adding while it installs, else what such a phase does.
+ *
+ * @param phase - The phase.
+ * @param chris - The ChRIS, or null before one.
+ * @returns The words.
+ */
+function phaseNote_say(phase: FoundationChris['phases'][number], chris: FoundationChris | null): string {
+  const adding: string | null = chris !== null && phase.name === 'deploy' && phase.state === 'running' ? partsAdded_say(chris) : null;
+  return phase.note !== null ? noteShort_format(phase.note) : adding ?? phaseWhat_say(phase.name, chris?.profile);
 }
 
 /** A deploy's phases, before one was ever started. */
@@ -173,7 +214,7 @@ export function chrisLooks_build(cluster: ClusterSummary, heard: ClusterHeard = 
     const running: boolean = state === 'running';
     return {
       n: String(index + 1).padStart(2, '0'), name: phase.name, word, tone,
-      note: noteShort_format(phase.note ?? phaseWhat_say(phase.name, chris?.profile)), billFrom: false, held: null, unheld: false, cluster: cluster.name,
+      note: phaseNote_say(phase, chris), billFrom: false, held: null, unheld: false, cluster: cluster.name,
       activity: {
         ...ACTIVITY_IDLE, what: phase.name, heardAt: heard.heardAt, followed: heard.followed, state,
         since: running ? phase.started : null, waiting: running ? phase.waiting ?? null : null, reason: state === 'failed' ? phase.note : null,
@@ -411,7 +452,7 @@ export function chrisHref_derive(chris: FoundationChris): string | null {
  * @returns The act.
  */
 function chrisServing_derive(chris: FoundationChris, deployLine: string): RouteNext {
-  if (chris.porter === null) return { ...NEXT_IDLE, word: 'NEXT', said: 'ChRIS is up, but it has no web interface yet, so nobody can sign in from a browser. ADD WEB INTERFACE installs porter. Users and data are kept.', label: 'ADD WEB INTERFACE', line: deployLine, users: true };
+  if (chris.porter === null) return { ...NEXT_IDLE, word: 'NEXT', said: 'ChRIS is up, but it has no web interface yet, so nobody can sign in from a browser. ADD WEB INTERFACE installs it: the deploy steps run again and add only what is missing. Users and data are kept.', label: 'ADD WEB INTERFACE', line: deployLine, users: true };
   const href: string | null = chrisHref_derive(chris);
   const host: string = href === null ? '' : ` at ${new URL(href).host}`;
   return { ...NEXT_IDLE, word: 'DONE', said: `ChRIS is up${host}. Use ADD USERS to create accounts.${chris.porter === undefined ? '' : ' OPEN CHRIS is where they sign in.'}`, label: href === null ? null : 'OPEN CHRIS', href, users: true };

@@ -707,6 +707,9 @@ export interface ReadingState {
 /** Lines whose run the screen draws as it goes (BUILD's steps, TEARDOWN's, the strip's questions): no note stands over them. */
 const LINE_FOLLOWED: RegExp = /^(cluster (build|teardown)|play|wait|kill) /;
 
+/** The line whose progress is its steps, with no result to come where the note stands. */
+const LINE_STEPPED: RegExp = /^chris deploy /;
+
 /** Lines that only read: a cluster's status (`cluster quay`) and its spend. */
 const LINE_READS: RegExp = /^(cluster [^\s]+|spend [^\s]+)$/;
 
@@ -734,7 +737,8 @@ export function readingSaid_derive(state: ReadingState): ReadingSaid | null {
   }
   if (state.busy === null || LINE_FOLLOWED.test(state.busy)) return null;
   const word: string = LINE_READS.test(state.busy) ? 'READING' : 'WAITING';
-  return { title: `${word} · ${state.busy}`, what: 'The result will appear here. Live output is in the log.', word, line: state.busy };
+  const what: string = LINE_STEPPED.test(state.busy) ? 'The deploy steps on OVERVIEW and CHRIS show what it is installing. Live output is in the log.' : 'The result will appear here. Live output is in the log.';
+  return { title: `${word} · ${state.busy}`, what, word, line: state.busy };
 }
 
 /**

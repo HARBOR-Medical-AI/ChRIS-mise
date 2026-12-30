@@ -109,7 +109,7 @@ describe('ChRIS on a cluster', () => {
     const pfcon = (): unknown => { if (pfconReads++ === 0) throw new KubeError(404, 'none'); return ROLLED(); };
     (kube as unknown as { answers: Record<string, () => unknown> }).answers[`${apps}/deployments/chris-pfcon`] = pfcon;
     const note: string = await chrisWork_cluster.deploy(call_make(kube));
-    expect(note).toBe('fnndsc/chris 1.3.0 at https://cube.apps.quay.oci.example.org/api/v1/, pinned to quay-cp-b');
+    expect(note).toBe('fnndsc/chris 1.3.0 at https://cube.apps.quay.oci.example.org/api/v1/, pinned to quay-cp-b, with the web interface');
     expect(kube.made.map((entry) => entry.path.split('/').at(-1))).toEqual(['projectrequests', 'persistentvolumeclaims', 'secrets', 'networkpolicies', 'services', 'routes', 'deployments']);
     expect(log).toContain('chris-porter rolled out');
     expect(ran.map((entry) => entry.args[0])).toEqual(['repo', '--kubeconfig=/host/quay/auth/kubeconfig']);
@@ -140,7 +140,7 @@ describe('ChRIS on a cluster', () => {
   it('frees every pod and plugin job on a ReadWriteMany storebase: no pod affinity, no node pin', async () => {
     const kube: ScriptedKube = filesCluster_make(null);
     const note: string = await chrisWork_cluster.deploy({ ...call_make(kube), files: FILES });
-    expect(note).toBe('fnndsc/chris 1.3.0 at https://cube.apps.quay.oci.example.org/api/v1/, on any node');
+    expect(note).toBe('fnndsc/chris 1.3.0 at https://cube.apps.quay.oci.example.org/api/v1/, on any node, with the web interface');
     const helm: ReadonlyArray<string> = ran.find((entry) => entry.args[0] === '--kubeconfig=/host/quay/auth/kubeconfig')?.args ?? [];
     expect(helm).toEqual(expect.arrayContaining(['cube.enablePodAffinityWorkaround=false', 'pfcon.storage.storageClass=oci-fss', 'pfcon.storage.accessModes={ReadWriteMany}']));
     expect(helm.some((arg: string): boolean => arg.includes('nodeSelector') || arg.includes('NODE_SELECTOR'))).toBe(false);
@@ -153,7 +153,7 @@ describe('ChRIS on a cluster', () => {
   it('keeps the pin and the pod affinity for a storebase claim kept on a ReadWriteOnce block volume', async () => {
     const kube: ScriptedKube = filesCluster_make('oci-bv');
     const note: string = await chrisWork_cluster.deploy({ ...call_make(kube), files: FILES });
-    expect(note).toBe('fnndsc/chris 1.3.0 at https://cube.apps.quay.oci.example.org/api/v1/, pinned to quay-cp-a');
+    expect(note).toBe('fnndsc/chris 1.3.0 at https://cube.apps.quay.oci.example.org/api/v1/, pinned to quay-cp-a, with the web interface');
     const helm: ReadonlyArray<string> = ran.find((entry) => entry.args[0] === '--kubeconfig=/host/quay/auth/kubeconfig')?.args ?? [];
     expect(helm).toEqual(expect.arrayContaining([
       'cube.enablePodAffinityWorkaround=true', 'pfcon.nodeSelector.kubernetes\\.io/hostname=quay-cp-a', 'pfcon.jobs.nodeSelector.kubernetes\\.io/hostname=quay-cp-a',
