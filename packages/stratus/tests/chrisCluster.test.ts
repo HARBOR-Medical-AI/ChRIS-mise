@@ -148,14 +148,14 @@ describe('chris deploy <name> --on <cluster>', () => {
     const runner = runner_get() as JobRunner;
     let end: () => void = (): void => undefined;
     runner.job_start(STEPS_SOURCE, 'chris-blt-deploy', 'deploy', (): Promise<void> => new Promise<void>((done): void => { end = done; }));
-    expect(read()).toMatchObject({ condition: 'DEPLOYING', phases: [{ state: 'done' }, { state: 'done' }, { name: 'smoke', state: 'running', waiting: 'it is about to start' }] });
+    expect(read()).toMatchObject({ condition: 'DEPLOYING', phases: [{ state: 'done' }, { state: 'done' }, { name: 'smoke', state: 'pending' }] });
     end();
     await new Promise((done): void => { setTimeout(done, 20); });
     expect(read()?.condition).toBe('PARTLY DEPLOYED');
     chris.record_update('blt', (record: ChrisRecord): void => { record.phases['smoke'] = { state: 'done' }; });
     // The session ended mid-phase: the record says seed runs, and no task does.
     chris.record_update('blt', (record: ChrisRecord): void => { record.phases['seed'] = { state: 'running' }; });
-    expect(read()).toMatchObject({ condition: 'FAILED', phases: [{ state: 'done' }, { name: 'seed', state: 'failed', note: expect.stringContaining('nothing is running it now') }, { state: 'done' }] });
+    expect(read()).toMatchObject({ condition: 'FAILED', phases: [{ state: 'done' }, { name: 'seed', state: 'failed', note: expect.stringContaining('interrupted when the session ended') }, { state: 'done' }] });
   });
 
   it('says a replay with nothing changed and asks nothing, runs nothing', async () => {
@@ -187,6 +187,21 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(surface.asked).toHaveLength(asked);
     expect(work.calls).toEqual(['deploy', 'seed', 'seed', 'smoke']);
     expect(chris.record_read('blt')?.phases['smoke']?.state).toBe('done');
+  });
+
+  it('goes on from the deploy after a smoke that failed, unasked: only the deploy puts right what a smoke finds', async () => {
+    verified();
+    surface.answers = ['y'];
+    const line: string[] = ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal'];
+    await chris_run(context, line);
+    chris.record_update('blt', (record: ChrisRecord): void => { record.phases.smoke = { state: 'failed', note: 'no image came' }; });
+    expect(plain((await chris_run(context, [...line, '--plan'])).rendered)).toContain('resumes at deploy');
+    expect(chris.record_read('blt')?.phases.smoke?.state).toBe('failed');
+    const asked: number = surface.asked.length;
+    await chris_run(context, line);
+    expect(surface.asked).toHaveLength(asked);
+    expect(work.calls).toEqual(['deploy', 'seed', 'smoke', 'deploy', 'seed', 'smoke']);
+    expect(clusterSummary_read(clusters, '/c', builtCluster_read(clusters, 'harbor') as ShownCluster).chris?.[0]?.parts?.map((one) => [one.name, one.up])).toContainEqual(['CUBE', true]);
   });
 
   it('asks again and runs every phase when the profile changes', async () => {

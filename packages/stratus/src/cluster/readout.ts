@@ -467,7 +467,7 @@ export function clusterChris_read(store: ClusterStore | null, name: string): Fou
  * the record says runs and no task does is failed: the session ended while
  * it ran, and a deploy sent again resumes there. A task that runs while no
  * phase does is between two of them (the vault keeps the last one's
- * secrets): the phase it goes on to is running, never stopped before.
+ * secrets): the phase it goes on to is pending, never stopped before.
  *
  * @param chris - The ChRIS, from its record.
  * @returns It, DEPLOYING exactly while its task runs and a phase is left.
@@ -482,12 +482,12 @@ function chrisTask_mark(chris: FoundationChris): FoundationChris {
   if (deploying) {
     return {
       ...chris, condition: 'FAILED',
-      phases: chris.phases.map((phase) => phase.state === 'running' ? { ...phase, state: 'failed', note: 'the session ended while it ran, and nothing is running it now' } : phase),
+      phases: chris.phases.map((phase) => phase.state === 'running' ? { ...phase, state: 'failed', note: 'interrupted when the session ended' } : phase),
     };
   }
   const next: number = chris.phases.findIndex((phase): boolean => phase.state !== 'done');
   if (next === -1) return chris;
-  return { ...chris, condition: 'DEPLOYING', phases: chris.phases.map((phase, index: number) => index === next ? { ...phase, state: 'running', started: null, ended: null, note: null, waiting: 'it is about to start' } : phase) };
+  return { ...chris, condition: 'DEPLOYING', phases: chris.phases.map((phase, index: number) => index === next ? { ...phase, state: 'pending', started: null, ended: null, note: null } : phase) };
 }
 
 /**

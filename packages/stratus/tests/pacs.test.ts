@@ -17,6 +17,7 @@ import { SPEC_DEFAULT } from '../src/cluster/spec.js';
 import { CHRIS_RELEASE, helmInstall_args, type ChrisCall, type HostResult } from '../src/kube/chris.js';
 import { ORTHANC_PASSWORD_FILE, PACS_VALUES, pacs_prepare, pacsHelm_args, pacsJourney_run, pacsJourneyProgram_render, pacsPolicies_build } from '../src/kube/pacs.js';
 import { KubeError, type KubeApi } from '../src/kube/kube.js';
+import { oxidicom_restart, parts_derive } from '../src/kube/parts.js';
 
 /** The values file, as far as these tests read it. */
 interface PacsValues {
@@ -53,6 +54,31 @@ describe('the PACS side on a cluster', () => {
     const base = { kubeconfigPath: '/k', release: CHRIS_RELEASE, cubeHost: 'cube.x', spec: SPEC_DEFAULT, studies: 'shared' as const };
     expect(helmInstall_args({ ...base, profile: 'minimal' }, null).join(' ')).not.toMatch(/orthanc|pacs/);
     expect(helmInstall_args({ ...base, profile: 'complete' }, null)).toEqual(expect.arrayContaining(pacsHelm_args('shared', 'chris', null)));
+  });
+
+  it('names the PACS side\'s parts first, each up once all of its workloads are', () => {
+    const parts = parts_derive('complete', (workload: string): boolean => workload !== 'heart' && workload !== 'oxidicom');
+    expect(parts.slice(0, 3).map((one) => [one.name, one.up])).toEqual([['Orthanc', true], ['PFDCM', true], ['oxidicom', false]]);
+    expect(parts.find((one) => one.name === 'CUBE')?.up).toBe(false);
+    expect(parts_derive('minimal', (): boolean => true).map((one) => one.name)).not.toContain('Orthanc');
+  });
+
+  it('starts oxidicom again when RabbitMQ is newer than it, and only then', async () => {
+    const pod_make = (name: string, started: string): unknown => ({
+      metadata: { name }, status: { conditions: [{ type: 'Ready', status: 'True', lastTransitionTime: started }], containerStatuses: [{ state: { running: { startedAt: started } } }] },
+    });
+    let pods: unknown[] = [pod_make('chris-rabbitmq-0', '2026-12-28T20:31:10Z'), pod_make('chris-oxidicom-a', '2026-12-28T20:30:27Z')];
+    const gone: string[] = [];
+    const call = {
+      kube: {
+        json_get: (): Promise<unknown> => Promise.resolve({ items: pods }),
+        delete: (path: string): Promise<void> => { gone.push(path); pods = [pods[0], pod_make('chris-oxidicom-b', '2026-12-28T20:33:00Z')]; return Promise.resolve(); },
+      } as unknown as KubeApi,
+      release: CHRIS_RELEASE, waits: { pollMs: 0, rolloutWaitMs: 1000 }, signal: new AbortController().signal, log: (): void => undefined,
+    } as unknown as ChrisCall;
+    await oxidicom_restart(call);
+    await oxidicom_restart(call);
+    expect(gone).toEqual(['/api/v1/namespaces/chris/pods/chris-oxidicom-a']);
   });
 
   it('gives Orthanc its own folder of ChRIS\'s file store and nothing else of it, or a disk of the size asked for', () => {

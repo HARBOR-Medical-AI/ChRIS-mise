@@ -21,7 +21,7 @@
  * @module
  */
 
-import { ACTIVITY_IDLE, ACTIVITY_WORDS, type ActivitySaid, type ClusterSummary, type FoundationChris } from '@fnndsc/menu';
+import { ACTIVITY_IDLE, ACTIVITY_WORDS, CHRIS_PROFILE_OFFERS, type ActivitySaid, type ChrisProfileOffer, type ClusterSummary, type FoundationChris } from '@fnndsc/menu';
 
 import { CHRIS_STEPS, duration_text, HEARD_FOLLOWED, LINES, noteShort_format, stepLooks_build, tierKey_derive, verifyWords_render, type ClusterHeard, type StepLook } from './model.js';
 
@@ -91,7 +91,34 @@ const CHECK_STEP: string = 'verify';
 const BILLING_STEP_DEFAULT: string = 'infra-apply';
 
 /** What each phase of a deploy does, before it has said anything of its own. */
-const PHASE_WHAT: Readonly<Record<string, string>> = Object.freeze({ deploy: 'installs ChRIS', seed: 'adds plugins and users', smoke: 'runs a test' });
+const PHASE_WHAT: Readonly<Record<string, string>> = Object.freeze({ deploy: 'Installs ChRIS', seed: 'Adds plugins and users', smoke: 'Tests ChRIS' });
+
+/** What a phase does beside that, for a profile with a PACS. */
+const PHASE_WHAT_PACS: Readonly<Record<string, string>> = Object.freeze({ deploy: 'Installs ChRIS, Orthanc, PFDCM and oxidicom', smoke: 'Tests ChRIS and sends an image from Orthanc to CUBE' });
+
+/**
+ * Whether a profile has a PACS.
+ *
+ * @param profile - The ChRIS's profile, when it has one.
+ * @returns True when it does.
+ *
+ * @example
+ * pacsProfile_is('complete'); // true
+ */
+export function pacsProfile_is(profile: string | undefined): boolean {
+  return CHRIS_PROFILE_OFFERS.some((offer: ChrisProfileOffer): boolean => offer.name === profile && offer.pacs);
+}
+
+/**
+ * What a phase of a ChRIS's deploy does, in words.
+ *
+ * @param phase - The phase.
+ * @param profile - The ChRIS's profile, when it has one.
+ * @returns The words.
+ */
+function phaseWhat_say(phase: string, profile: string | undefined): string {
+  return (pacsProfile_is(profile) ? PHASE_WHAT_PACS[phase] : undefined) ?? PHASE_WHAT[phase] ?? '';
+}
 
 /** A deploy's phases, before one was ever started. */
 const PHASES_UNSTARTED: FoundationChris['phases'] = Object.keys(PHASE_WHAT).map((name: string) => ({ name, state: 'not done', started: null, ended: null, note: null }));
@@ -100,6 +127,7 @@ const PHASES_UNSTARTED: FoundationChris['phases'] = Object.keys(PHASE_WHAT).map(
 const PHASE_LOOKS: Readonly<Record<string, readonly [string, StepLook['tone'], ActivitySaid]>> = Object.freeze({
   done: ['DONE', 'done', 'done'],
   running: [ACTIVITY_WORDS.running, 'running', 'running'],
+  pending: ['PENDING', 'running', 'waiting'],
   failed: ['FAILED', 'failed', 'failed'],
 });
 
@@ -145,7 +173,7 @@ export function chrisLooks_build(cluster: ClusterSummary, heard: ClusterHeard = 
     const running: boolean = state === 'running';
     return {
       n: String(index + 1).padStart(2, '0'), name: phase.name, word, tone,
-      note: noteShort_format(phase.note ?? PHASE_WHAT[phase.name] ?? ''), billFrom: false, held: null, unheld: false, cluster: cluster.name,
+      note: noteShort_format(phase.note ?? phaseWhat_say(phase.name, chris?.profile)), billFrom: false, held: null, unheld: false, cluster: cluster.name,
       activity: {
         ...ACTIVITY_IDLE, what: phase.name, heardAt: heard.heardAt, followed: heard.followed, state,
         since: running ? phase.started : null, waiting: running ? phase.waiting ?? null : null, reason: state === 'failed' ? phase.note : null,
@@ -337,10 +365,24 @@ function buildNext_derive(cluster: ClusterSummary): RouteNext {
   const failed: StepLook | undefined = stepLooks_build(cluster).find((look: StepLook): boolean => look.activity.state === 'failed');
   if (failed !== undefined) {
     const why: string = cluster.steps.find((step): boolean => step.name === failed.name)?.evidence ?? '';
-    return { ...NEXT_IDLE, word: 'STOPPED', said: `The build stopped at ${failed.name}${why === '' ? '.' : `: ${why}.`} What it made stays${cluster.billing === true ? ' and keeps billing' : ''}. RESUME BUILD goes on from ${failed.name}.`, label: 'RESUME BUILD', line };
+    return { ...NEXT_IDLE, word: 'STOPPED', said: `The build stopped at ${failed.name}${why === '' ? '.' : `: ${why}.`} Everything created so far is kept${cluster.billing === true ? ' and still billed' : ''}. RESUME BUILD continues from ${failed.name}.`, label: 'RESUME BUILD', line };
   }
-  if (!cluster.steps.some((step): boolean => step.state === 'done')) return { ...NEXT_IDLE, word: 'NEXT', said: 'The spec is written and nothing is built. BUILD asks you to approve what it makes, then asks again before anything bills.', label: 'BUILD', line };
-  return { ...NEXT_IDLE, word: 'NEXT', said: `BUILD goes on from ${cluster.next ?? 'the first step not done'}.${cluster.billing === true ? '' : ` Nothing bills before ${bills}: the build stops there and asks, with the cost.`}`, label: 'BUILD', line };
+  if (!cluster.steps.some((step): boolean => step.state === 'done')) return { ...NEXT_IDLE, word: 'NEXT', said: 'The spec is saved. Nothing is built yet. BUILD asks for approval before it creates anything, and again before billing starts.', label: 'BUILD', line };
+  return { ...NEXT_IDLE, word: 'NEXT', said: `BUILD continues from ${cluster.next ?? 'the first unfinished step'}.${cluster.billing === true ? '' : ` Billing starts at ${bills}. The build shows the cost and asks for approval first.`}`, label: 'BUILD', line };
+}
+
+/**
+ * What comes next for a ChRIS whose deploy stopped: RESUME DEPLOY, saying where it stopped and why.
+ *
+ * @param chris - The ChRIS.
+ * @param deployLine - The line that deploys it as its settings stand.
+ * @returns The act.
+ */
+function chrisStopped_derive(chris: FoundationChris, deployLine: string): RouteNext {
+  const failed = chris.phases.find((phase): boolean => phase.state === 'failed');
+  const at: string = (failed ?? chris.phases.find((phase): boolean => phase.state !== 'done'))?.name ?? 'deploy';
+  const why: string = failed?.note != null ? `: ${failed.note}.` : '.';
+  return { ...NEXT_IDLE, word: 'STOPPED', said: `The ChRIS deploy stopped ${failed === undefined ? 'before' : 'at'} ${at}${why} Everything installed so far is kept. RESUME DEPLOY ${failed !== undefined && at === 'smoke' ? 'runs all the steps again' : `continues from ${at}`}.`, label: 'RESUME DEPLOY', line: deployLine };
 }
 
 /**
@@ -353,16 +395,13 @@ function buildNext_derive(cluster: ClusterSummary): RouteNext {
 function chrisNext_derive(cluster: ClusterSummary, deployLine: string): RouteNext | null {
   const chris: FoundationChris | null = chrisOn_get(cluster);
   const on: string = cluster.name.toUpperCase();
-  if (chris === null) return { ...NEXT_IDLE, word: 'NEXT', said: 'OpenShift is up and checked. ChRIS is not on it yet.', label: `DEPLOY CHRIS ON ${on}`, line: deployLine, settings: true };
+  if (chris === null) return { ...NEXT_IDLE, word: 'NEXT', said: 'OpenShift is ready. ChRIS is not installed yet.', label: `DEPLOY CHRIS ON ${on}`, line: deployLine, settings: true };
   if (chris.condition === 'DEPLOYING') return null;
   if (chris.condition === 'SERVING') {
     const href: string | null = chris.url !== null && /^https?:\/\//.test(chris.url) ? chris.url : null;
-    return { ...NEXT_IDLE, word: 'DONE', said: `ChRIS is up${href === null ? '' : ` at ${new URL(href).host}`}. ADD USERS opens CHRIS, where the people who use it are added.`, label: href === null ? null : 'OPEN CHRIS', href, users: true };
+    return { ...NEXT_IDLE, word: 'DONE', said: `ChRIS is up${href === null ? '' : ` at ${new URL(href).host}`}. Use ADD USERS to create accounts.`, label: href === null ? null : 'OPEN CHRIS', href, users: true };
   }
-  const failed = chris.phases.find((phase): boolean => phase.state === 'failed');
-  const at: string = (failed ?? chris.phases.find((phase): boolean => phase.state !== 'done'))?.name ?? 'deploy';
-  const why: string = failed?.note != null ? `: ${failed.note}.` : '.';
-  return { ...NEXT_IDLE, word: 'STOPPED', said: `The ChRIS deploy ${failed === undefined ? 'has not finished: it stopped before' : 'stopped at'} ${at}${why} What it installed stays. RESUME DEPLOY goes on from ${at}.`, label: 'RESUME DEPLOY', line: deployLine };
+  return chrisStopped_derive(chris, deployLine);
 }
 
 /**
@@ -379,14 +418,14 @@ function chrisNext_derive(cluster: ClusterSummary, deployLine: string): RouteNex
  */
 export function routeNext_derive(cluster: ClusterSummary, deployLine: string): RouteNext | null {
   if (cluster.running != null || cluster.asking != null || cluster.condition === 'PARTLY TORN') return null;
-  if (cluster.condition === 'GONE') return cluster.origin === 'found' || cluster.spec == null ? null : { ...NEXT_IDLE, word: 'NEXT', said: `${cluster.name} was torn down. Its spec is kept: BUILD AGAIN opens SIZE with it as it was, and nothing is made until BUILD there.`, label: 'BUILD AGAIN', view: 'size' };
+  if (cluster.condition === 'GONE') return cluster.origin === 'found' || cluster.spec == null ? null : { ...NEXT_IDLE, word: 'NEXT', said: `${cluster.name} was torn down. Its spec is saved. BUILD AGAIN opens it in SIZE. Nothing is created until you press BUILD.`, label: 'BUILD AGAIN', view: 'size' };
   if (cluster.origin !== 'built') return null;
   const verified: boolean = cluster.steps.some((step): boolean => step.name === CHECK_STEP && step.state === 'done');
   if (!verified) return buildNext_derive(cluster);
   // An older session deployed ChRIS as the build's own last steps, and names no ChRIS here: its build goes on through them.
   if (cluster.steps.some((step): boolean => CHRIS_STEPS.includes(step.name ?? ''))) return cluster.next == null ? null : buildNext_derive(cluster);
   const failing: string[] = checksFailed_list(cluster);
-  if (failing.length > 0) return { ...NEXT_IDLE, word: 'STOPPED', said: `The last checks found a fault: ${failing.join(', ')}. CLUSTER says what each one found. VERIFY AGAIN runs them all again.`, label: 'VERIFY AGAIN', line: LINES.verify(cluster.name) };
+  if (failing.length > 0) return { ...NEXT_IDLE, word: 'STOPPED', said: `Failed checks: ${failing.join(', ')}. Details are in CLUSTER. VERIFY AGAIN reruns every check.`, label: 'VERIFY AGAIN', line: LINES.verify(cluster.name) };
   return chrisNext_derive(cluster, deployLine);
 }
 
@@ -405,5 +444,5 @@ export function runningSaid_render(cluster: ClusterSummary): string {
   if (cluster.running != null) return cluster.running.step ?? 'between steps';
   const chris: FoundationChris | null = chrisOn_get(cluster);
   if (chris?.condition !== 'DEPLOYING') return 'nothing';
-  return `chris deploy · ${chris.phases.find((phase): boolean => phase.state === 'running')?.name ?? 'between steps'}`;
+  return `chris deploy · ${chris.phases.find((phase): boolean => phase.state === 'running' || phase.state === 'pending')?.name ?? 'between steps'}`;
 }

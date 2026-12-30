@@ -27,7 +27,7 @@
 import * as path from 'path';
 
 import { xdgDir_resolve } from '@fnndsc/fond';
-import { studiesPlaceSchema, type ChrisCondition, type FoundationChris, type StudiesPlace } from '@fnndsc/menu';
+import { chrisPartSchema, studiesPlaceSchema, type ChrisCondition, type ChrisPart, type FoundationChris, type StudiesPlace } from '@fnndsc/menu';
 import { z } from 'zod';
 
 import { ACME_ISSUERS, type AcmeAsk } from './acme.js';
@@ -83,6 +83,8 @@ export interface ChrisRecord {
   acme?: AcmeAsk;
   /** Where Orthanc keeps its studies on a cluster, once a deploy placed them; it outlives a profile without Orthanc. */
   studies?: StudiesPlace;
+  /** Its parts on a cluster, as its last deploy saw them come up. */
+  parts?: ChrisPart[];
   /** Each phase's history, by name. */
   phases: Partial<Record<ChrisPhase, StepRecord>>;
 }
@@ -102,6 +104,7 @@ export const chrisStoreRecordSchema = z.looseObject({
   cubeHost: z.string().optional(),
   acme: z.looseObject({ email: z.string(), issuer: z.enum(ACME_ISSUERS) }).optional(),
   studies: studiesPlaceSchema.optional(),
+  parts: z.array(chrisPartSchema).optional(),
   phases: z.record(z.string(), phaseSchema),
 });
 
@@ -230,6 +233,23 @@ export function chrisPhaseNext_find(record: ChrisRecord): ChrisPhase | null {
 }
 
 /**
+ * The phase a deploy goes on from: the first not done, but the first of all
+ * when the smoke failed. A smoke finds what the deploy left wrong, and only
+ * the deploy, which changes nothing that is right, puts it right.
+ *
+ * @param record - The ChRIS.
+ * @returns The phase, or null when every phase is done.
+ *
+ * @example
+ * ```ts
+ * chrisResume_find(record); // 'deploy'
+ * ```
+ */
+export function chrisResume_find(record: ChrisRecord): ChrisPhase | null {
+  return record.phases.smoke?.state === 'failed' ? CHRIS_PHASES[0] : chrisPhaseNext_find(record);
+}
+
+/**
  * Where a ChRIS stands, from its phases.
  *
  * @param record - The ChRIS.
@@ -266,6 +286,7 @@ export function foundationChris_model(record: ChrisRecord): FoundationChris {
     condition: chrisCondition_derive(record),
     profile: record.profile,
     ...(record.studies !== undefined ? { studies: record.studies } : {}),
+    ...(record.parts !== undefined ? { parts: record.parts } : {}),
     phases: CHRIS_PHASES.map((phase: ChrisPhase) => {
       const kept: StepRecord | undefined = record.phases[phase];
       return { name: phase, state: kept?.state ?? 'not done', started: kept?.started ?? null, ended: kept?.ended ?? null, note: kept?.note ?? null };

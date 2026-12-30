@@ -42,17 +42,18 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { StudiesPlace } from '@fnndsc/menu';
+import type { ChrisPart, StudiesPlace } from '@fnndsc/menu';
 import { z } from 'zod';
 
 import { CUBE_TLS_SECRET } from './certManager.js';
 import { KubeError, type KubeApi } from './kube.js';
 import { object_find, pause_wait, project_ensure } from './objects.js';
 import { PACS_DEPLOYMENTS, pacs_prepare, pacsHelm_args, pacsJourney_run } from './pacs.js';
+import { oxidicom_restart, parts_derive } from './parts.js';
 import { storebase_prepare } from './storebase.js';
 import { cubeAddress_check, cubeAddress_ensure, type CubeAddress, type CubeAddressCheck } from '../chris/address.js';
 import { profilePacs_is } from '../chris/profiles.js';
-import { CUBE_PYTHON_PROGRAM, userAddProgram_render, userAnswer_parse, type UserAnswer } from '../chris/users.js';
+import { adminHome_say, adminHomeProgram_render, CUBE_PYTHON_PROGRAM, userAddProgram_render, userAnswer_parse, type UserAnswer } from '../chris/users.js';
 import { storebaseStorage_ensure, type FilesHandle, type StorebaseStorage } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
 import { cpuFree_read } from '../cluster/verify.js';
@@ -160,6 +161,8 @@ export interface ChrisCall {
   readonly profile: string;
   /** Where Orthanc keeps its studies, when the profile has one. */
   readonly studies: StudiesPlace;
+  /** Keeps which parts run, as the deploy sees them come up; absent, nothing is kept. */
+  readonly parts_keep?: (parts: ChrisPart[]) => void;
   readonly release: ChrisRelease;
   /** The cluster's kept file system, when its build mounted one: the storebase claim goes on it. */
   readonly files?: FilesHandle;
@@ -339,7 +342,8 @@ interface Workload {
 
 /**
  * Whether a workload has rolled out: its generation seen, every replica
- * updated and ready.
+ * updated and ready, and none of the older ones left. While an older one is
+ * left the ready count may be its, and the new one failing.
  *
  * @param workload - The deployment or stateful set.
  * @returns True when done.
@@ -349,29 +353,33 @@ export function rollout_done(workload: Workload | null): boolean {
   const want: number = workload.spec?.replicas ?? 1;
   const status = workload.status ?? {};
   return (status.observedGeneration ?? 0) >= (workload.metadata?.generation ?? 1)
-    && (status.updatedReplicas ?? 0) >= want && (status.readyReplicas ?? 0) >= want;
+    && (status.updatedReplicas ?? 0) >= want && (status.readyReplicas ?? 0) >= want
+    && (status.replicas ?? 0) <= (status.updatedReplicas ?? 0);
 }
 
 /**
- * Waits for heart, then every other workload, to roll out.
+ * Waits for every workload to roll out, saying each as it does and keeping which parts run.
  *
  * @param call - The step.
  */
 async function rollouts_wait(call: ChrisCall): Promise<void> {
   const base: string = `/apis/apps/v1/namespaces/${call.release.namespace}`;
-  const pending: string[] = [
-    ...[...DEPLOYMENTS, ...(profilePacs_is(call.profile) ? PACS_DEPLOYMENTS : [])].map((name: string): string => `deployments/${call.release.release}-${name}`),
-    ...STATEFULSETS.map((name: string): string => `statefulsets/${call.release.release}-${name}`),
-  ];
+  const pending: Map<string, string> = new Map([
+    ...[...DEPLOYMENTS, ...(profilePacs_is(call.profile) ? PACS_DEPLOYMENTS : [])].map((name: string): [string, string] => [name, 'deployments']),
+    ...STATEFULSETS.map((name: string): [string, string] => [name, 'statefulsets']),
+  ]);
+  const parts_say = (): void => { call.parts_keep?.(parts_derive(call.profile, (name: string): boolean => !pending.has(name))); };
+  parts_say();
   const deadline: number = Date.now() + call.waits.rolloutWaitMs;
-  while (pending.length > 0 && !call.signal.aborted) {
-    const next: string = pending[0] as string;
-    if (rollout_done(await object_find(call.kube, `${base}/${next}`) as Workload | null)) {
-      call.log(`${next.split('/')[1] ?? next} rolled out`);
-      pending.shift();
-      continue;
+  while (!call.signal.aborted) {
+    for (const [name, kind] of [...pending]) {
+      if (!rollout_done(await object_find(call.kube, `${base}/${kind}/${call.release.release}-${name}`) as Workload | null)) continue;
+      pending.delete(name);
+      parts_say();
+      call.log(`${call.release.release}-${name} rolled out`);
     }
-    if (Date.now() >= deadline) throw new Error(`${pending.map((entry: string): string => entry.split('/')[1] ?? entry).join(', ')} not rolled out after ${Math.round(call.waits.rolloutWaitMs / 60_000)} minutes`);
+    if (pending.size === 0) return;
+    if (Date.now() >= deadline) throw new Error(`${[...pending.keys()].map((name: string): string => `${call.release.release}-${name}`).join(', ')} not rolled out after ${String(Math.round(call.waits.rolloutWaitMs / 60_000))} minutes`);
     await pause_wait(call.waits.pollMs * 2, call.signal);
   }
 }
@@ -724,13 +732,16 @@ export const chrisWork_cluster: ChrisWork = {
     await host_need(call, 'helm', helmInstall_args(call, node, storage.args), { line: (text: string): void => call.log(`helm: ${text}`) });
     call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion}; waiting for the rollouts (the first pulls images and migrates the database)`);
     await rollouts_wait(call);
+    if (profilePacs_is(call.profile)) await oxidicom_restart(call);
     const trusted: string = await trustedAddress_confirm(call);
-    return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/, ${node === null ? 'on any node' : `pinned to ${node}`}${trusted}`;
+    return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/, ${node === null ? 'on any node' : `pinned to ${node}`}${trusted}${profilePacs_is(call.profile) ? ', with Orthanc, PFDCM and oxidicom' : ''}`;
   },
 
   async seed(call: ChrisCall): Promise<string> {
     const { namespace, release } = call.release;
     await testUser_ensure(call, testPassword_ensure(call));
+    // CUBE makes its admin with no groups and no home folder.
+    call.log(adminHome_say(await call.host('kubectl', cubePython_args(call), { signal: call.signal, stdin: adminHomeProgram_render() })));
     const config: string = chrisomaticConfig_render({
       cubeUrl: `http://${release}-server.${namespace}.svc:8000/api/v1/`,
       superuserPassword: await secretValue_read(call.kube, namespace, `${release}-chris-backend`, 'CHRIS_SUPERUSER_PASSWORD'),

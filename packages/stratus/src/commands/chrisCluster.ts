@@ -34,7 +34,7 @@ import { chrisClusterRun_make, chrisCubeHost_resolve, chrisPhases_reset, cluster
 import { CHRIS_JOBS } from '../chris/deploy.js';
 import { chrisPlan_words, type ChrisPlan } from '../chris/plan.js';
 import { CLUSTER_PROFILES, profilePacs_is } from '../chris/profiles.js';
-import { CHRIS_PHASES, chrisOn_list, chrisPhaseNext_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from '../chris/store.js';
+import { CHRIS_PHASES, chrisOn_list, chrisResume_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from '../chris/store.js';
 import type { CloudBuilder } from '../cloud/builder.js';
 import type { ClusterRecord, ClusterStore } from '../cluster/state.js';
 import type { BuildDeps } from '../cluster/steps.js';
@@ -328,7 +328,9 @@ function chrisRecord_prepare(store: ChrisStore, name: string, checked: ClusterDe
     return;
   }
   store.record_update(name, asked_write);
-  if (!plan.first && plan.asks) chrisPhases_reset(store, name);
+  const kept: ChrisRecord | null = store.record_read(name);
+  const again: boolean = kept !== null && chrisResume_find(kept) === CHRIS_PHASES[0];
+  if ((!plan.first && plan.asks) || again) chrisPhases_reset(store, name);
 }
 
 /**
@@ -345,7 +347,7 @@ async function clusterDeploy_follow(checked: ClusterDeployChecked, name: string,
   const ran = await job_runFollowed(CHRIS_JOBS.deploy(name), `deploy ChRIS ${name} on ${cluster}`, chrisClusterRun_make(name, checked.deps), shown, shown);
   const done: ChrisRecord | null = checked.deps.chris.record_read(name);
   if ('error' in ran) {
-    const at: ChrisPhase | null = done === null ? null : chrisPhaseNext_find(done);
+    const at: ChrisPhase | null = done === null ? null : chrisResume_find(done);
     return envelope_error('', undefined, `chris deploy: ${ran.error}${at !== null ? ` (${line} resumes at ${at})` : ''}\n`);
   }
   return envelope_ok(`${name}: ChRIS ${checked.profile} on ${cluster} at ${done?.url ?? '?'}; ${CHRIS_PHASES.join(', ')} done; the admin is chris (its password is the chart's, saved with the ChRIS and never shown)\n`);
@@ -373,7 +375,7 @@ export async function chrisClusterDeploy_try(context: ChrisClusterCommandContext
   const line: string = `chris deploy ${name} --on ${cluster}`;
   const kept: ChrisRecord | null = checked.deps.chris.record_read(name);
   const plan: ChrisPlan = clusterChrisPlan_derive(kept, checked.record, { profile: checked.profile, cluster, cubeHost: checked.cubeHost, acme: checked.acme, studies: checked.studies });
-  const next: ChrisPhase | null = kept === null ? CHRIS_PHASES[0] : chrisPhaseNext_find(kept);
+  const next: ChrisPhase | null = kept === null ? CHRIS_PHASES[0] : chrisResume_find(kept);
   const words: string = clusterPlan_words(line, plan, next);
   if (planOnly) return envelope_ok(`${words}\n`, { kind: STRATUS_CHRIS_PLAN_MODEL_KIND, data: { vm: name, target: { kind: 'cluster', name: cluster }, ...plan } });
   if (!plan.asks && next === null) return envelope_ok(`${line}: as deployed, ${CHRIS_PHASES.join(', ')} done; nothing changed\n`);

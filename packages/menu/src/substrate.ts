@@ -84,6 +84,9 @@ export const CHRIS_CONDITIONS = ['NOT DEPLOYED', 'DEPLOYING', 'PARTLY DEPLOYED',
 /** Where Orthanc keeps its studies on a cluster: beside CUBE's files (`shared`), or on a disk of its own, by its GiB. */
 export const studiesPlaceSchema = z.union([z.literal('shared'), z.number()]);
 
+/** One part of a ChRIS on a cluster (`Orthanc`), what it does in plain words, and whether it runs. */
+export const chrisPartSchema = z.object({ name: z.string(), what: z.string(), up: z.boolean() });
+
 /** One ChRIS that stands on a foundation, by its own name, with its deploy's phases (`deploy`, `seed`, `smoke`) in the order they run. */
 export const foundationChrisSchema = z.object({
   name: z.string(),
@@ -94,6 +97,8 @@ export const foundationChrisSchema = z.object({
   profile: z.string().optional(),
   /** Where its Orthanc keeps the studies; absent before a deploy placed them, and from an older daemon. */
   studies: studiesPlaceSchema.optional(),
+  /** Its parts, as its last deploy saw them come up; absent before one, and from an older daemon. */
+  parts: z.array(chrisPartSchema).optional(),
   phases: z.array(teardownStepSchema),
 });
 
@@ -398,6 +403,8 @@ export type ClusterSummary = z.infer<typeof clusterSummarySchema>;
 export type ChrisCondition = typeof CHRIS_CONDITIONS[number];
 /** One ChRIS on a foundation, as a foundation's status carries it. */
 export type FoundationChris = z.infer<typeof foundationChrisSchema>;
+/** One part of a ChRIS on a cluster. */
+export type ChrisPart = z.infer<typeof chrisPartSchema>;
 /** Where Orthanc keeps its studies on a cluster. */
 export type StudiesPlace = z.infer<typeof studiesPlaceSchema>;
 export type ClustersModel = z.infer<typeof clustersModelSchema>;

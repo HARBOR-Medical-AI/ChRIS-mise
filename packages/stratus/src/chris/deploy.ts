@@ -26,7 +26,7 @@ import { z } from 'zod';
 import { apiUrl_derive, BERTH_DIR, caddyfile_render, CHRIS_DIR, compose_render, cubeEnv_render, LAUNCHER_CONTAINER, launcherEnv_render, PFCON_HOST, PFCON_USER, pfconEnv_render, PORTER_IMAGE, PORTER_IMAGE_LABEL, PORTER_UID, porterEnv_render, type ChrisSecrets, type ChrisTarget } from './compose.js';
 import { berthLimits_equal } from './plan.js';
 import { BERTH_LIMITS_DEFAULT, CHRIS_IMAGES, type ChrisProfile } from './profiles.js';
-import { adminHomeProgram_render, CUBE_PYTHON_LINE, HOME_MARK } from './users.js';
+import { adminHome_say, adminHomeProgram_render, CUBE_PYTHON_LINE } from './users.js';
 import type { BuildCall, CloudBuilder } from '../cloud/builder.js';
 import type { NetStore } from '../net/state.js';
 import { json_read } from '../read.js';
@@ -360,11 +360,7 @@ async function cubeUp_wait(remote: VmRemote, tick: number, context: JobContext):
  * @throws {Error} When the program fails or says nothing of the home.
  */
 async function adminHome_give(remote: VmRemote, context: JobContext): Promise<void> {
-  const home: RemoteAnswer = await remote.run(CUBE_PYTHON_LINE, adminHomeProgram_render());
-  const homeLine: string | undefined = home.stdout.split('\n').find((line: string): boolean => line.startsWith(`${HOME_MARK} `));
-  if (home.code !== 0 || homeLine === undefined) throw new Error(`setting up chris's home in CUBE: exit ${home.code}: ${(home.stderr || home.stdout).trim().split('\n').slice(-3).join(' / ')}`);
-  const homeMade: string = homeLine.slice(HOME_MARK.length + 1);
-  context.log_write(homeMade === 'there' ? 'chris\'s home is already set up (/home/chris/feeds, uploads)' : `made chris's home: ${homeMade}`);
+  context.log_write(adminHome_say(await remote.run(CUBE_PYTHON_LINE, adminHomeProgram_render())));
 }
 
 /** pfcon's address, as CUBE keeps it for the compute resource. */

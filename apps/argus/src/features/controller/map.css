@@ -99,6 +99,13 @@
 .tdc-setting > .tdc-prose { grid-column: 2; font-size: 0.78rem; }
 .tdc-setting-stacked { grid-template-columns: minmax(0, 1fr); }
 .tdc-setting-stacked > .tdc-prose { grid-column: 1; }
+/* The parts a deploy puts up, two abreast: which run, and which are still to. */
+.tdc-parts { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.15rem 1.2rem; }
+.tdc-part { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr) auto; gap: 0.6rem; align-items: baseline; color: var(--orange); }
+.tdc-part-name { color: var(--butter); }
+.tdc-part-what { font-size: 0.8rem; }
+.tdc-part-word { font-size: 0.8rem; letter-spacing: 0.06em; color: var(--tdc-bill); }
+.tdc-part-up > .tdc-part-word { color: var(--butter); }
 .tdc-studies-gib { width: 5.5rem; }
 .tdc-studies-gib + .tdc-prose { text-transform: none; }
 .tdc-chris-step > .alive-row { border: 0; }
