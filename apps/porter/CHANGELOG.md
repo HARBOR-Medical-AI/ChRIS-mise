@@ -1,5 +1,31 @@
 # @fnndsc/porter
 
+## 0.16.0
+
+### Minor Changes
+
+- 62c4be4: Get a terminal and a private folder of your own when you sign in to a ChRIS on a cluster. Each person's session runs in its own pod, which reaches CUBE and the internet but no other person's, and files are kept in the cluster's shared file store. A ChRIS deployed earlier is offered ADD BERTHS, and `chris deploy --berths off` goes without them.
+
+### Patch Changes
+
+- Updated dependencies [9d5c724]
+- Updated dependencies [62c4be4]
+- Updated dependencies [d07f5bf]
+- Updated dependencies [96952eb]
+- Updated dependencies [c1f1134]
+- Updated dependencies [f541ca6]
+- Updated dependencies [3b24732]
+- Updated dependencies [e44519d]
+- Updated dependencies [2536b03]
+- Updated dependencies [7270c14]
+- Updated dependencies [a8e2b39]
+- Updated dependencies [fb77e70]
+  - @fnndsc/stratus@0.27.0
+  - @fnndsc/menu@0.46.0
+  - @fnndsc/calypso@0.31.1
+  - @fnndsc/chell@5.21.4
+  - @fnndsc/cumin@3.33.1
+
 ## 0.15.2
 
 ### Patch Changes

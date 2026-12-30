@@ -1,6 +1,6 @@
 {
   "name": "@fnndsc/chell",
-  "version": "5.21.3",
+  "version": "5.21.4",
   "description": "ChELL Executes Layered Logic - Interactive ChRIS REPL Shell",
   "repository": {
     "type": "git",
@@ -38,8 +38,8 @@
   "author": "FNNDSC <dev@babyMRI.org>",
   "license": "MIT",
   "dependencies": {
-    "@fnndsc/brasa": "^0.59.0",
-    "@fnndsc/calypso": "^0.31.0",
+    "@fnndsc/brasa": "^0.59.1",
+    "@fnndsc/calypso": "^0.31.1",
     "@fnndsc/fond": "^0.7.0",
     "chalk": "^4.1.2",
     "cli-progress": "^3.12.0",
@@ -50,11 +50,11 @@
     "marked-terminal": "^7.3.0",
     "minimatch": "^10.1.1",
     "ws": "^8.21.0",
-    "@fnndsc/menu": "^0.45.0",
-    "@fnndsc/argus": "^0.61.0"
+    "@fnndsc/menu": "^0.46.0",
+    "@fnndsc/argus": "^0.62.0"
   },
   "devDependencies": {
-    "@fnndsc/cumin": "^3.33.0",
+    "@fnndsc/cumin": "^3.33.1",
     "@fnndsc/salsa": "^4.7.0",
     "@types/cli-progress": "^3.11.6",
     "@types/jest": "^30.0.0",
