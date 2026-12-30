@@ -61,6 +61,8 @@ describe('the PACS side on a cluster', () => {
     expect(parts.slice(0, 3).map((one) => [one.name, one.up])).toEqual([['Orthanc', true], ['PFDCM', true], ['oxidicom', false]]);
     expect(parts.find((one) => one.name === 'CUBE')?.up).toBe(false);
     expect(parts_derive('minimal', (): boolean => true).map((one) => one.name)).not.toContain('Orthanc');
+    expect(parts.map((one) => one.name)).not.toContain('Berths');
+    expect(parts_derive('minimal', (): boolean => true, false)[0]).toMatchObject({ name: 'Berths', up: false });
   });
 
   it('starts oxidicom again when RabbitMQ is newer than it, and only then', async () => {

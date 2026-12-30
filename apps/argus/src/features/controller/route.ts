@@ -121,7 +121,7 @@ function phaseWhat_say(phase: string, profile: string | undefined): string {
 }
 
 /** What a part is called in a sentence, where its own name says nothing to a person who has not met it. */
-const PART_SAID: Readonly<Record<string, string>> = Object.freeze({ porter: 'the web interface' });
+const PART_SAID: Readonly<Record<string, string>> = Object.freeze({ porter: 'the web interface', Berths: 'berths' });
 
 /** The part people sign in through; a ChRIS deployed before it existed has none in its list. */
 const PORTER_PART: string = 'porter';

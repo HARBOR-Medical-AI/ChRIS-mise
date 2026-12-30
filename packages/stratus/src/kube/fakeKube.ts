@@ -228,7 +228,7 @@ export function fakeChrisWork_make(cube: VmRemote): ChrisWork {
   return {
     deploy(call: ChrisCall): Promise<string> {
       call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion} (fake)`);
-      call.parts_keep?.(parts_derive(call.profile, (): boolean => true));
+      call.parts_keep?.(parts_derive(call.profile, (): boolean => true, call.berths ? true : null));
       call.porter_keep?.({ url: `https://${porterHost_derive(call.address.appsDomain)}/`, version: '0.0.0' });
       return Promise.resolve(`fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/ (fake)`);
     },
