@@ -1,5 +1,21 @@
 # @fnndsc/brasa
 
+## 0.59.1
+
+### Patch Changes
+
+- Updated dependencies [62c4be4]
+- Updated dependencies [d07f5bf]
+- Updated dependencies [96952eb]
+- Updated dependencies [c1f1134]
+- Updated dependencies [f541ca6]
+- Updated dependencies [e44519d]
+- Updated dependencies [2536b03]
+- Updated dependencies [7270c14]
+  - @fnndsc/menu@0.46.0
+  - @fnndsc/chili@3.10.5
+  - @fnndsc/cumin@3.33.1
+
 ## 0.59.0
 
 ### Minor Changes

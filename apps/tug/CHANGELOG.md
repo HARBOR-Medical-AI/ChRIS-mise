@@ -1,5 +1,12 @@
 # @fnndsc/tug
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [62c4be4]
+  - @fnndsc/porter@0.16.0
+
 ## 0.1.1
 
 ### Patch Changes

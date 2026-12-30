@@ -1,5 +1,38 @@
 # @fnndsc/argus
 
+## 0.62.0
+
+### Minor Changes
+
+- 62c4be4: Get a terminal and a private folder of your own when you sign in to a ChRIS on a cluster. Each person's session runs in its own pod, which reaches CUBE and the internet but no other person's, and files are kept in the cluster's shared file store. A ChRIS deployed earlier is offered ADD BERTHS, and `chris deploy --berths off` goes without them.
+- d07f5bf: Put a PACS beside ChRIS on an OpenShift cluster: Orthanc, PFDCM and oxidicom. Choose COMPLETE for PROFILE on the TD controller's CHRIS, or type `chris deploy --profile complete`. Orthanc asks for a login, and is reached from inside the cluster only; the deploy's smoke test sends one made-up image from Orthanc to CUBE. A cluster's ChRIS now goes up with the chart fnndsc/chris 1.3.0, which runs pfcon 7.0.0.
+- 96952eb: Sign in to a ChRIS on a cluster from a browser: every deploy there now installs the web interface beside CUBE. OPEN CHRIS leads to it, the deploy's smoke test signs in through it, and a ChRIS deployed earlier is offered ADD WEB INTERFACE. Sessions on a cluster share one pod, so they have no terminal and start no programs there.
+- c1f1134: Add, change and delete the users of a ChRIS on an OpenShift cluster. The TD controller's CHRIS view does it, as do `chris user` and `chris passwd`. `chris status` lists a cluster's ChRIS with its accounts. The deploy's card no longer says STOPPED in the pause between two steps, and RUNNING names the step it is on.
+- e44519d: See each part of ChRIS start while it is deployed on a cluster: Orthanc, PFDCM, oxidicom, CUBE and the rest. A deploy also waits until no older pod is left before it calls a part running, starts oxidicom again when RabbitMQ restarted after it, and after a failed smoke test goes on from the deploy, which puts right what the test found. ADD USER offers the groups CUBE holds as buttons, a step that has not started says PENDING, and the admin of a cluster's ChRIS gets its groups and home folder.
+- 2ab19f2: The log on the cluster, VM and script screens now opens, shuts and resizes. Press the rounded end of its bar to open or shut it, and drag the bar to size it; ARGUS keeps your choice.
+- 2536b03: Choose where Orthanc keeps its studies on a cluster: with CUBE's files, or on a disk of its own. On the TD controller's CHRIS, COMPLETE brings ORTHANC STORAGE; in a line it is `chris deploy --studies shared` or `--studies <GiB>`. Sharing is the default and has no size; a disk of its own can grow later and never shrinks. Where ChRIS's files are on a file store, DATA now says that it grows as files arrive instead of showing a size.
+- f400f1f: Change the PROFILE of a running ChRIS on an OpenShift cluster from the screen. On the TD controller's CHRIS, choose another PROFILE and press SWITCH TO COMPLETE; the plan is shown and asked about before anything changes.
+- 7270c14: The cluster screen now shows a route map from sizing to an open ChRIS, and one card with what to do next. Press a stop to see its steps. The card deploys ChRIS on a finished cluster and resumes a build or a deploy that stopped. CHRIS sets the name, address and certificate. The screen works on a phone.
+
+  ChRIS deploys now show each phase as it moves, a deploy whose session ended says so, and the script + NEW runs no longer stops when a cluster passes more than ten checks.
+
+### Patch Changes
+
+- 3f67f53: ARGUS says when it loses its connection, and reconnects by itself. A page left on a sleeping tablet no longer shows old state as if it were current.
+- f541ca6: A Trusted Domain shows what it will cost once built until billing starts, at the same price BUILD asks with.
+- 3b24732: A deploy that adds to a running ChRIS says what it is adding, such as the web interface.
+- 3b24732: Signing in no longer shows a token dialog for a moment. The page says it is loading, then connecting, until your session is on the screen. If the session cannot be reached, it offers to try again or to sign in again.
+- f541ca6: The step tiles of a Trusted Domain fit their text on any screen: no name, state or count is cut.
+- Updated dependencies [62c4be4]
+- Updated dependencies [d07f5bf]
+- Updated dependencies [96952eb]
+- Updated dependencies [c1f1134]
+- Updated dependencies [f541ca6]
+- Updated dependencies [e44519d]
+- Updated dependencies [2536b03]
+- Updated dependencies [7270c14]
+  - @fnndsc/menu@0.46.0
+
 ## 0.61.0
 
 ### Minor Changes

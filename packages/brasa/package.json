@@ -1,6 +1,6 @@
 {
   "name": "@fnndsc/brasa",
-  "version": "0.59.0",
+  "version": "0.59.1",
   "description": "BRASA Runs Abstracted Shell Actions - the hostable ChRIS shell engine (kernel)",
   "repository": {
     "type": "git",
@@ -50,9 +50,9 @@
   "author": "FNNDSC <dev@babyMRI.org>",
   "license": "MIT",
   "dependencies": {
-    "@fnndsc/chili": "^3.10.4",
+    "@fnndsc/chili": "^3.10.5",
     "@fnndsc/fond": "^0.7.0",
-    "@fnndsc/cumin": "^3.33.0",
+    "@fnndsc/cumin": "^3.33.1",
     "@fnndsc/salsa": "^4.7.0",
     "bsd-trek": "^0.4.2",
     "chalk": "^4.1.2",
@@ -61,7 +61,7 @@
     "minimatch": "^10.1.1",
     "ws": "^8.21.0",
     "zod": "^4.6.7",
-    "@fnndsc/menu": "^0.45.0",
+    "@fnndsc/menu": "^0.46.0",
     "@fnndsc/orrery": "^0.7.1"
   },
   "devDependencies": {
