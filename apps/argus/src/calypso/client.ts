@@ -155,6 +155,8 @@ export interface AttachInfo {
   backend?: string;
   /** Whether the daemon offers terminals (a console that is a terminal); absent from older daemons, which do not. */
   terminals?: boolean;
+  /** Why it offers none; absent from older daemons. */
+  terminalsOff?: 'setting' | 'missing';
 }
 
 /**
@@ -710,6 +712,7 @@ export class ArgusClient {
         ...(message.elevationBy !== undefined ? { elevationBy: message.elevationBy } : {}),
         ...(message.stale !== undefined ? { stale: message.stale } : {}),
         ...(message.terminals !== undefined ? { terminals: message.terminals } : {}),
+        ...(message.terminalsOff !== undefined ? { terminalsOff: message.terminalsOff } : {}),
         ...(message.surface !== undefined ? { surface: message.surface } : {}),
         ...(message.backend !== undefined ? { backend: message.backend } : {}),
       });

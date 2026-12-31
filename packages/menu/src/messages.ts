@@ -541,6 +541,8 @@ export const attachedMessageSchema = z.object({
   elevationBy: z.enum(['password', 'confirm']).optional(),
   /** Whether the daemon offers terminals (`terminalOpen`); absent from older daemons, which do not. */
   terminals: z.boolean().optional(),
+  /** Why it offers none: turned off by its `setting`, or node-pty `missing` on its machine; absent from older daemons. */
+  terminalsOff: z.enum(['setting', 'missing']).optional(),
 });
 
 /** The final result of one executed line: one envelope per command. */

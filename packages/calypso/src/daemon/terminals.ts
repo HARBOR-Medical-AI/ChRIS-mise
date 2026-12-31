@@ -61,6 +61,9 @@ export interface TerminalViewer {
   owner?: () => unknown;
 }
 
+/** Why a daemon offers no terminals: turned off by its setting, or node-pty missing on its machine. */
+export type TerminalsOff = 'setting' | 'missing';
+
 /** How terminals are kept. */
 export interface TerminalsOptions {
   /** Starts a pty. */

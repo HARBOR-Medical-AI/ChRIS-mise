@@ -48,7 +48,7 @@ jest.unstable_mockModule('@xterm/xterm/css/xterm.css', () => ({}));
 
 const { TerminalScreen, ctrl_apply, terminalTheme_build } = await import('../../src/console/terminalScreen.js');
 const { terminalState_parse } = await import('@fnndsc/menu/ansi');
-const { consoleMode_wire } = await import('../../src/app/consoleMode.js');
+const { consoleMode_wire, fallback_say } = await import('../../src/app/consoleMode.js');
 
 /** The wire, recording what the screen sends. */
 function wire_make(): { open: jest.Mock; input: jest.Mock; resize: jest.Mock } {
@@ -183,7 +183,11 @@ describe('the console switch', () => {
     const control = consoleMode_wire({ client: client as never, terminal: terminal as never, offered: false, screen_set: () => undefined });
     expect(control.terminal_is()).toBe(false);
     expect(client.terminal_open).not.toHaveBeenCalled();
-    expect(terminal.line_note).toHaveBeenCalledWith(expect.stringMatching(/^console: the transcript, deprecated: this host offers no pseudo-terminal/));
+    expect(terminal.line_note).toHaveBeenCalledWith('No terminal here. Commands still work, but full-screen programs such as editors do not.');
+    // Only a machine that is missing something is told to install it.
+    expect(fallback_say('setting')).toMatch(/turned off for this session/);
+    expect(fallback_say('setting')).not.toMatch(/install/);
+    expect(fallback_say('missing')).toMatch(/install python, make and g\+\+ on that machine/);
   });
 
   it('is the terminal wherever one is offered, whatever a device once chose, and mirrors what the page runs', () => {

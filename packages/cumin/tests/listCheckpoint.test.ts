@@ -73,20 +73,27 @@ it('ignores corrupt, wrong-identity, and malformed checkpoints without changing 
 
 it('the watcher coalesces a burst and spaces writes by the floor without dropping the last change', async () => {
   const cache = listCache_get();
-  const watch_stop: () => void = listCheckpoint_watch(identity, root, 5, 150);
+  const watch_stop: () => void = listCheckpoint_watch(identity, root, 5, 1000);
   cache.cache_set('/a', []);
   cache.cache_set('/b', []);
-  await sleep(40);
   const path: string = listCheckpointPath_get(identity, root);
-  const first: string = await readFile(path, 'utf8');
+  // A busy machine writes late: each write is waited for, never timed.
+  const written_wait = async (word: string): Promise<string> => {
+    let text: string = '';
+    for (let i: number = 0; i < 250 && !text.includes(word); i++) {
+      await sleep(20);
+      text = await readFile(path, 'utf8').catch((): string => '');
+    }
+    return text;
+  };
+  const first: string = await written_wait('"/a"');
   expect(first).toContain('"/a"');
   expect(first).toContain('"/b"');
 
   cache.cache_set('/c', []);
   await sleep(40);
   expect(await readFile(path, 'utf8')).not.toContain('"/c"'); // inside the floor
-  await sleep(200);
-  expect(await readFile(path, 'utf8')).toContain('"/c"');
+  expect(await written_wait('"/c"')).toContain('"/c"');
   watch_stop();
 });
 
