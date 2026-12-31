@@ -4,3 +4,4 @@
  * @module
  */
 export * from './orrery.js';
+export type { SceneStanding } from './standing.js';

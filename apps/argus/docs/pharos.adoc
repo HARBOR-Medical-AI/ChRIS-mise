@@ -32,7 +32,7 @@ The filled corner is a sign and not the target: the title's whole row presses fo
 
 == The screen is a page too
 
-The head is what is folded behind the screen's own top left corner. The strip along the top carries that corner and one line: who is signed in, what is moving, whether the line is up. Folded or not, that line stays.
+The head is what is folded behind the screen's own top left corner. The strip along the top carries that corner and one line: who is signed in, what is moving, whether the line is up. Folded or not, that line stays. Out, the head is near black like a pane, with a line at its foot, and the strip alone wears the back's colour.
 
 == The ruled edge
 

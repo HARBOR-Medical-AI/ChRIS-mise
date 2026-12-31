@@ -66,6 +66,7 @@ import { PulseWave } from './wave.js';
 import { ReplayTrack, type ReplayStanding } from './replayTrack.js';
 import { GrabSession } from './grab.js';
 import { HoverTip } from './hover.js';
+import { CanvasStanding, type SceneStanding } from './standing.js';
 import { pageWide_gather, renderer_release } from '../draw/release.js';
 
 export type { SpaceNode } from './node.js';
@@ -117,6 +118,12 @@ export interface OrreryHandlers<N extends SpaceNode = SpaceNode> {
    * still plays; called each frame it advances and once when it stops.
    */
   replay?: (at: number, playing: boolean) => void;
+  /**
+   * The browser took the canvas's graphics away (`lost`, a redraw is on its
+   * way), gave them back or a new canvas took over (`drawn`), or would not
+   * (`failed`: a host offers {@link Orrery.canvas_renew}).
+   */
+  standing_hear?: (standing: SceneStanding) => void;
 }
 
 /** The terms a settle honours: orrery's own, re-exported for the panes. */
@@ -194,7 +201,10 @@ export class Orrery<N extends SpaceNode = SpaceNode> {
   private readonly handlers: OrreryHandlers<N>;
   private readonly paletteOf: () => Palette;
   private readonly ambient: boolean;
-  private readonly renderer: THREE.WebGLRenderer;
+  /** The renderer; a new one when the browser took the canvas's graphics away and kept them. */
+  private renderer: THREE.WebGLRenderer;
+  /** Whether the canvas can be drawn on. */
+  private readonly standing: CanvasStanding;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly group: THREE.Group = new THREE.Group();
@@ -314,14 +324,7 @@ export class Orrery<N extends SpaceNode = SpaceNode> {
     this.paletteOf = options.palette ?? palette_default;
     this.hierarchy = new HierarchySettle<N>(options.layoutWorker, (): number => this.rebuildGen);
     this.ambient = options.ambient === true;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(window.devicePixelRatio);
-    // The renderer sizes its canvas in DEVICE pixels and never writes the
-    // CSS size (`setSize(w, h, false)` below); the class pins the canvas to
-    // its mount so a HiDPI display cannot spill it sideways — one rule for
-    // every mount (a pane, a /bin diagram, the header's cycler), not a
-    // per-host stylesheet that a new host forgets.
-    this.renderer.domElement.classList.add('dag-scene-canvas');
+    this.renderer = this.renderer_make();
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
     this.camera.position.set(0, 0, 14);
@@ -364,10 +367,63 @@ export class Orrery<N extends SpaceNode = SpaceNode> {
     this.scene.add(key);
     this.scene.add(this.group);
     container.appendChild(this.renderer.domElement);
+    this.standing = new CanvasStanding(this.renderer.domElement, {
+      canvas_make: (): HTMLCanvasElement => this.renderer_renew(),
+      standing_say: (standing: SceneStanding): void => { this.handlers.standing_hear?.(standing); },
+    });
     this.size_fit();
     if (!this.ambient) this.hover = this.pointer_wire(container);
     // The frames and the box's observer: drawn while the box has a size, refitted when it changes.
     this.frames = new SceneFrames(container, { frame_step: (): void => { this.tick(); }, size_fit: (): void => { this.size_fit(); } });
+  }
+
+  /**
+   * Makes a renderer and its canvas.
+   *
+   * @returns The renderer.
+   * @throws {Error} When the browser gives no WebGL context.
+   */
+  private renderer_make(): THREE.WebGLRenderer {
+    const renderer: THREE.WebGLRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    // The renderer sizes its canvas in DEVICE pixels and never writes the
+    // CSS size (`setSize(w, h, false)` below); the class pins the canvas to
+    // its mount so a HiDPI display cannot spill it sideways — one rule for
+    // every mount (a pane, a /bin diagram, the header's cycler), not a
+    // per-host stylesheet that a new host forgets.
+    renderer.domElement.classList.add('dag-scene-canvas');
+    return renderer;
+  }
+
+  /**
+   * Puts a new renderer and canvas in place of ones whose context is gone.
+   * What is drawn stays: the scene's meshes are uploaded again as they are.
+   *
+   * @returns The new canvas.
+   * @throws {Error} When the browser gives no WebGL context; the old canvas stays, hidden.
+   */
+  private renderer_renew(): HTMLCanvasElement {
+    const made: THREE.WebGLRenderer = this.renderer_make();
+    const gone: THREE.WebGLRenderer = this.renderer;
+    Object.assign(made.domElement.dataset, gone.domElement.dataset);
+    this.container.insertBefore(made.domElement, gone.domElement);
+    pageWide_gather(gone, this.scene);
+    this.renderer = made;
+    this.picker.canvas_set(made.domElement);
+    renderer_release(gone);
+    if (this.hover !== null) this.gestures_wire(this.hover);
+    this.size_fit();
+    return made.domElement;
+  }
+
+  /**
+   * Makes a new canvas now, when the last one was lost and the browser kept it: the person asked.
+   *
+   * @example
+   * space.canvas_renew();
+   */
+  public canvas_renew(): void {
+    if (!this.disposed) this.standing.canvas_renew();
   }
 
   /**
@@ -380,7 +436,7 @@ export class Orrery<N extends SpaceNode = SpaceNode> {
   private pointer_wire(container: HTMLElement): HoverTip<N> {
     const hover: HoverTip<N> = new HoverTip<N>(container, {
       picker: this.picker,
-      canvas: this.renderer.domElement,
+      canvas_get: (): HTMLElement => this.renderer.domElement,
       nodes: (): ReadonlyArray<N> => this.graph.nodes,
       pressKind: (): string | undefined => this.gestures?.pressKind(),
       fingersDown: (): number => this.gestures?.fingersDown() ?? 0,
@@ -393,6 +449,17 @@ export class Orrery<N extends SpaceNode = SpaceNode> {
       ...(this.handlers.activate !== undefined ? { activate: this.handlers.activate } : {}),
       ...(this.handlers.deselect !== undefined ? { deselect: this.handlers.deselect } : {}),
     });
+    this.gestures_wire(hover);
+    return hover;
+  }
+
+  /**
+   * Hears the pointer on the canvas that stands now.
+   *
+   * @param hover - The tip the gestures tell.
+   */
+  private gestures_wire(hover: HoverTip<N>): void {
+    this.gestures?.detach();
     this.gestures = new PointerGestures(this.renderer.domElement, this.rig, {
       grab_begin: (event: PointerEvent): boolean => this.grab.begin(event),
       grab_move: (event: PointerEvent): void => { if (this.grab.move(event)) this.positions_sync(); },
@@ -407,12 +474,11 @@ export class Orrery<N extends SpaceNode = SpaceNode> {
       // Census is a place: the camera parks off the focus.
       untethered: (): boolean => this.census,
     });
-    return hover;
   }
 
   /** One frame: the motions stepped, the scene rendered. The next is asked for by {@link SceneFrames}. */
   private tick(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.standing_lost()) return;
     if (this.ambient) {
       this.rig.tumble_step();
       this.wave.animate();
@@ -822,6 +888,11 @@ export class Orrery<N extends SpaceNode = SpaceNode> {
     this.rebuild(true, 'hold');
   }
 
+  /** @returns Whether there is no canvas to draw on. */
+  private standing_lost(): boolean {
+    return this.standing.standing_get() !== 'drawn';
+  }
+
   /** Fits the renderer to the container's current box. */
   public size_fit(): void {
     const width: number = Math.max(1, this.container.clientWidth);
@@ -845,6 +916,7 @@ export class Orrery<N extends SpaceNode = SpaceNode> {
 
   /** What dispose lets go, whatever the reading before it met: the fields, then the renderer and its context. */
   private scene_teardown(): void {
+    this.standing.standing_dispose();
     this.hierarchy.dispose();
     this.frames.frames_dispose();
     this.gestures?.detach();

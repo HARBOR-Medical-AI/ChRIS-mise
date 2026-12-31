@@ -272,7 +272,7 @@
   },
   "packages/orrery": {
     "@typescript-eslint/explicit-function-return-type": 1,
-    "@typescript-eslint/naming-convention": 279,
+    "@typescript-eslint/naming-convention": 278,
     "@typescript-eslint/no-confusing-void-expression": 20,
     "@typescript-eslint/no-non-null-assertion": 34,
     "@typescript-eslint/no-unnecessary-condition": 23,
@@ -281,11 +281,10 @@
     "@typescript-eslint/no-unused-vars": 1,
     "@typescript-eslint/restrict-template-expressions": 9,
     "import/order": 49,
-    "jsdoc/check-param-names": 1,
     "jsdoc/check-tag-names": 128,
     "jsdoc/require-example": 313,
     "jsdoc/require-jsdoc": 461,
-    "jsdoc/require-param": 120,
+    "jsdoc/require-param": 119,
     "jsdoc/require-returns": 48,
     "local/file-overview-sections": 164
   },

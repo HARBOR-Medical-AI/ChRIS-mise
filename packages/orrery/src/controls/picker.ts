@@ -72,10 +72,22 @@ export class Picker {
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
     private readonly world: THREE.Object3D,
-    private readonly element: { getBoundingClientRect(): DOMRect },
+    private element: Pick<Element, 'getBoundingClientRect'>,
     private readonly sources: PickSources,
     private readonly starGlow: number,
   ) {}
+
+  /**
+   * Picks against another canvas: the last one's context was lost.
+   *
+   * @param canvas - The canvas that stands now.
+   *
+   * @example
+   * picker.canvas_set(renderer.domElement);
+   */
+  public canvas_set(canvas: Pick<Element, 'getBoundingClientRect'>): void {
+    this.element = canvas;
+  }
 
   /**
    * Aims the ray from the eye through the pointer, the world current.

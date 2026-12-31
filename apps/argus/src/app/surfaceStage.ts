@@ -335,10 +335,11 @@ export function surfaceLayout_wire(s: Pick<SurfaceState, 'dagShown' | 'filesPrim
   // drag) refits the measured canvases once the DOM has settled; a
   // reparented WebGL canvas otherwise keeps its old pixel size.
   s.layout.renderObserver_set((): void => {
-    // The dashboard alone on the screen lasts only while it holds the
-    // stage: whatever takes the stage (a gutter, a numeral, a typed verb)
-    // gets the full surface back.
-    if (document.body.dataset['zoom'] === 'launcher' && !s.layout.panes_shown().includes('launcher')) consoleZoom_set(null);
+    // A pane alone on the screen lasts only while it holds the stage:
+    // closed, or displaced by a gutter, a numeral or a typed verb, it gives
+    // the full surface back. The console is no pane of the tree.
+    const zoomed: string | undefined = document.body.dataset['zoom'];
+    if (zoomed !== undefined && zoomed !== 'console' && !s.layout.panes_shown().includes(zoomed)) consoleZoom_set(null);
     // The seat you are on is read from the stage after every change to it, never set by the press that asked.
     gutterSeats_mark(s.layout, document);
     window.requestAnimationFrame((): void => {

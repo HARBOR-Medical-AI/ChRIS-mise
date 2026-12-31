@@ -1011,6 +1011,7 @@ body[data-zoom='console'] #drawer .lcars-bar-zoom {
  * traits do. Order: fold, patient, mrn, study, PROGRESS, date, accession,
  * modality, server, series, verbs. */
 #pacs-workspace {
+  container: pacs-pane / inline-size;
   /* The STUDY tracks, which the form also stands on: fold, patient, MRN,
      study, PROGRESS, date, accession, modality, SERVER, series, verbs.
      The list is positional — it gains a track wherever the traits gain a
@@ -1564,6 +1565,31 @@ main {
   padding: 0 calc(var(--roster-pad) + var(--elbow-clear) + var(--spine-w) + 0.5rem) 0 var(--roster-pad);
   margin: 0.3rem 0 0.5rem;
   font-size: 0.8rem;
+}
+
+/* A pane too narrow for the study grid cannot keep each term over its column,
+ * and kept trying: SERVER was cut and QUERY stood past the pane's edge. There
+ * the terms stand in a row of their own, wrapping, every one of them in view. */
+@container pacs-pane (max-width: 78rem) {
+  #pacs-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem var(--roster-gap);
+    padding-right: var(--roster-pad);
+  }
+
+  #pacs-form > :is(label, .pacs-form-field) {
+    flex: 1 1 7rem;
+  }
+
+  #pacs-form > .pacs-form-gutter,
+  #pacs-form > .pacs-form-blank:not(:has(#pacs-provenance:not([hidden]))) {
+    display: none;
+  }
+
+  #pacs-form #pacs-run {
+    flex: 0 0 auto;
+  }
 }
 
 /* A label sits above its field, where a cap sits above its cell. */
@@ -2147,6 +2173,28 @@ main {
 .wait-progress-indeterminate .wait-progress-fill {
   width: 30%;
   animation: wait-progress-run 1.2s ease-in-out infinite;
+}
+
+/* A 3D field the browser would not draw again: the words, and the press that asks once more. */
+.drawing-lost {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  padding: 1rem 2rem;
+  color: var(--butter);
+  font-family: var(--face-label);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.drawing-lost p {
+  max-width: 34rem;
+  margin: 0;
 }
 
 @keyframes wait-progress-run {
