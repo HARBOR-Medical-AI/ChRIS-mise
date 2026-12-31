@@ -768,6 +768,15 @@ export class CalypsoDaemon {
   }
 
   /**
+   * What an attaching surface is told about terminals: whether there are any, and why when there are none.
+   *
+   * @returns The fields of the attach message.
+   */
+  private terminalsOffer_describe(): { terminals: boolean; terminalsOff?: TerminalsOff } {
+    return this.terminals !== null ? { terminals: true } : { terminals: false, terminalsOff: this.terminalsOff };
+  }
+
+  /**
    * The terminals a surface draws.
    *
    * @param surface - The surface.
@@ -908,8 +917,7 @@ export class CalypsoDaemon {
       // says CALYPSO DAEMON OUT OF DATE only on this, never on its own
       // build alone (an ARGUS-only release changes no daemon code).
       stale: this.stale,
-      terminals: this.terminals !== null,
-      ...(this.terminals === null ? { terminalsOff: this.terminalsOff } : {}),
+      ...this.terminalsOffer_describe(),
     });
     this.codeCheck?.();
     this.scrollback_replay(socket);
