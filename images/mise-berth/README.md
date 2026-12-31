@@ -11,7 +11,7 @@ The container one ChRIS user works in on a spoke: their own calypso and chell, s
 - starship, atuin, broot, lsd, zsh-autosuggestions and zsh-syntax-highlighting, for a prompt a person brings in their dotfiles; fortune, cal, finger, figlet, toilet, cpufetch and fastfetch.
 - dcmtk and dcm2niix, DataLad with git-annex, sqlite3 and the PostgreSQL client.
 - PyTorch and torchvision, built for the processor: a berth has no GPU.
-- R, Julia, Go, Rust (cargo, clippy, rustfmt) and Java. Packages a person adds go in their home.
+- R. Packages a person adds go in their home, and so can whole toolchains the image leaves out for their size, such as Rust, Go and Julia.
 - ffmpeg, ImageMagick, pandoc, and LaTeX (pdflatex, xelatex, latexmk).
 - ping, dig, traceroute, nc and ip; gdb and strace.
 - Claude Code and Codex. Each person signs in with their own account. An agent sends what it reads to its vendor's service, patient data included.
@@ -22,7 +22,7 @@ It holds no Docker or podman, no cluster or cloud CLI, and no key. The only secr
 
 ## Versions
 
-Nothing is pinned: every build takes what is latest, and the launcher runs the image by the tag `latest`. `pins.mjs` reads the versions for one build: the calypso and chell npm names as latest (`npm view <package> version`), the latest Node of the line a stratus deploy runs porter on (`CHRIS_IMAGES.node` in `packages/stratus/src/chris/profiles.ts`), and the latest Neovim, Go and Julia releases with their digests. Rust's stable toolchain comes from rustup, and the two agents from npm. It prints them as exact versions, one build argument a line, so an image records what it was made from. The Dockerfile has no defaults: a build without them fails.
+Nothing is pinned: every build takes what is latest, and the launcher runs the image by the tag `latest`. `pins.mjs` reads the versions for one build: the calypso and chell npm names as latest (`npm view <package> version`), the latest Node of the line a stratus deploy runs porter on (`CHRIS_IMAGES.node` in `packages/stratus/src/chris/profiles.ts`), and the latest Neovim release with its digests. The two agents come from npm, as latest. It prints them as exact versions, one build argument a line, so an image records what it was made from. The Dockerfile has no defaults: a build without them fails.
 
 ```sh
 docker build $(node images/mise-berth/pins.mjs | sed 's/^/--build-arg /') -t mise-berth images/mise-berth
