@@ -927,23 +927,23 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(await read('net new scratch --cidr 10.40.0.0/16')).toBe('done (unchanged)');
     expect(await read('net new scratch --cidr 10.50.0.0/16')).toBe('changed (cidr 10.40.0.0/16 → 10.50.0.0/16; a new CIDR on a built network replaces its VCN and subnet, and every machine on them: net build refuses it unless --allow-alter)');
     expect(await read('net new other --cidr 10.60.0.0/16')).toBe('ready');
-    expect(await read('net build other')).toBe('not yet (other: not declared (net new other))');
+    expect(await read('net build other')).toBe('not yet (run net new other first)');
     expect(await read('net build scratch')).toMatch(/^done \(built \d{4}-\d\d-\d\d\)$/);
     expect(await read('vm new store --net scratch --open 80,443 --vcpu 2 --memory 8 --disk 50 --data 50 --os ubuntu-26.04')).toBe('done (unchanged)');
-    expect(await read('vm new blt --net nowhere --vcpu 2 --memory 8 --disk 50 --data 50 --os ubuntu-26.04')).toBe('not yet (the network nowhere is not declared (net new nowhere))');
-    expect(await read('vm build blt')).toBe('not yet (blt: not declared (vm new blt))');
+    expect(await read('vm new blt --net nowhere --vcpu 2 --memory 8 --disk 50 --data 50 --os ubuntu-26.04')).toBe('not yet (run net new nowhere first)');
+    expect(await read('vm build blt')).toBe('not yet (run vm new blt first)');
     expect(await read('vm build store')).toMatch(/^done \(built /);
     expect(await read('vm cost store --memory 16')).toBe('—');
     expect(await read('chris deploy store --profile minimal --compute NERC')).toBe('ready');
     expect(await read('chris deploy store --profile huge')).toBe('ready (--profile huge: one of minimal)');
-    expect(await read('chris user add jorge --email j@example.org')).toBe('not yet (no ChRIS deployed (chris deploy))');
+    expect(await read('chris user add jorge --email j@example.org')).toBe('not yet (run chris deploy first)');
     surface.answers = ['y', 'admin-password'];
     await chris_run(context, ['deploy', 'store', '--profile', 'minimal', '--compute', 'NERC']);
     expect(await read('chris deploy store --profile minimal --compute NERC')).toMatch(/^done \(deployed /);
     expect(await read('chris deploy store --profile minimal --compute NERC --host cube.example.org')).toBe('changed (host none → cube.example.org)');
     expect(await read('chris deploy store --profile minimal')).toBe('changed (compute NERC → store)');
     expect(await read('chris user add jorge --email j@example.org')).toBe('ready (checks CUBE when it runs; an existing user is left unchanged)');
-    expect(await read('chris user add jorge --email j@example.org --on blt')).toBe('not yet (no ChRIS on blt (chris deploy blt))');
+    expect(await read('chris user add jorge --email j@example.org --on blt')).toBe('not yet (run chris deploy for blt first)');
     // The spec moves under what was built: the build and the deploy have a change to plan.
     await vm_run(vmContext, ['new', 'store', '--memory', '16']);
     expect(await read('vm new store --net scratch --open 80,443 --vcpu 2 --memory 16 --disk 50 --data 50 --os ubuntu-26.04')).toBe('done (unchanged)');
@@ -952,7 +952,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(await read('vm build store')).toBe('changed (declared, not built: memory 8 → 16 GiB; the build plans and asks)');
     // A record from before builds kept their spec, and not read from the tenancy, says only that it was declared again.
     vms.record_update('store', (record): void => { delete record.builtSpec; delete record.stands; });
-    expect(await read('vm build store')).toBe('changed (declared again since it was built; the build plans and asks)');
+    expect(await read('vm build store')).toBe('changed (its settings changed since it was built; the build plans and asks)');
     // Declaring the VM again changes nothing of its ChRIS (the operator, 2026-11-07).
     expect(await read('chris deploy store --profile minimal --compute NERC')).toMatch(/^done \(deployed /);
     // With a host whose DNS has not caught up, the deploy is ready to resume.
@@ -964,7 +964,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(await read('net new scratch')).toBe('ready (--cidr <range> is needed)');
     expect(await read('net new scratch --cidr 10.0.0.0/8')).toBe('ready (--cidr 10.0.0.0/8: a network is /16 to /24)');
     context.nets.record_update('scratch', (rec): void => { rec.declared = '2099-01-01T00:00:00Z'; });
-    expect(await read('net build scratch')).toBe('changed (declared again since it was built)');
+    expect(await read('net build scratch')).toBe('changed (its settings changed since it was built)');
     context.nets.record_update('scratch', (rec): void => { delete rec.built; });
     expect(await read('net build scratch')).toBe('ready');
     context.nets.record_update('scratch', (rec): void => { rec.gone = '2026-11-01T00:00:00Z'; });
@@ -976,23 +976,23 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(await read('vm new store --disk 10')).toBe('ready (--disk 10: a whole number from 50 to 32768)');
     expect(await read('vm new blt2 --net scratch --vcpu 2 --memory 8 --disk 50 --data 50 --os ubuntu-26.04')).toBe('ready');
     expect(await read('vm new store --net scratch --open 80,443 --vcpu 4 --memory 16 --disk 50 --data 50 --os ubuntu-26.04')).toBe('changed (vcpu 2 → 4)');
-    expect(await read('vm protect nowhere on')).toBe('not yet (nowhere: not declared (vm new nowhere))');
+    expect(await read('vm protect nowhere on')).toBe('not yet (run vm new nowhere first)');
     expect(await read('vm protect store invalid')).toBe('—');
     expect(await read('vm protect store on')).toMatch(/^done \(protected /);
-    expect(await read('vm teardown nowhere')).toBe('not yet (nowhere: not declared (vm new nowhere))');
+    expect(await read('vm teardown nowhere')).toBe('not yet (run vm new nowhere first)');
     expect(await read('vm teardown store --all')).toMatch(/^not yet \(its machine and data remain/);
     vms.record_update('store', (rec): void => { delete rec.stands; delete rec.lockKept; delete rec.protectedAt; rec.protected = false; });
     expect(await read('vm protect store on')).toMatch(/^ready \(unprotected now \(this host only, set .* UTC\); this line protects it\)$/);
     vms.record_update('store', (rec): void => { delete rec.built; delete rec.dataOutputs; });
     expect(await read('vm teardown store --all')).toBe('done (nothing to remove)');
     vms.record_update('store', (rec): void => { rec.built = '2026-11-01T00:00:00Z'; rec.declared = '2026-11-02T00:00:00Z'; rec.builtSpec = vms.spec_read('store') && 'spec' in vms.spec_read('store')! ? (vms.spec_read('store') as { spec: never }).spec : undefined; });
-    expect(await read('vm build store')).toBe('done (built 2026-11-01; declared again with no change)');
+    expect(await read('vm build store')).toBe('done (built 2026-11-01; its settings are the same)');
     const origVmRecordRead = vms.record_read.bind(vms);
     vms.record_read = ((name: string) => {
       const rec = origVmRecordRead(name);
       return rec === null ? null : { ...rec, builtSpec: undefined, stands: undefined, built: 100 as unknown as string, declared: 200 as unknown as string };
     }) as typeof vms.record_read;
-    expect(await read('vm build store')).toBe('changed (declared again since it was built; the build plans and asks)');
+    expect(await read('vm build store')).toBe('changed (its settings changed since it was built; the build plans and asks)');
     vms.record_read = origVmRecordRead;
     vms.record_update('store', (rec): void => { delete rec.built; });
     expect(await read('vm build store')).toBe('ready');
@@ -1001,12 +1001,12 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     vms.record_update('store', (rec): void => { rec.gone = '2026-11-01T00:00:00Z'; });
     expect(await read('vm build store')).toBe('ready (torn down; a build makes it again, empty)');
     context.nets.record_update('scratch', (rec): void => { delete rec.built; });
-    expect(await read('vm build store')).toBe('not yet (the network scratch is not built (net build scratch))');
+    expect(await read('vm build store')).toBe('not yet (run net build scratch first)');
     context.nets.record_update('scratch', (rec): void => { rec.built = '2026-11-01T00:00:00Z'; });
     expect(await read('chris deploy')).toBe('—');
     expect(await read('chris constructor')).toBe('—');
-    expect(await read('chris deploy blt --profile minimal')).toBe('not yet (blt: not declared (vm new blt))');
-    expect(await read('chris deploy store --profile minimal')).toBe('not yet (store: not built (vm build store))');
+    expect(await read('chris deploy blt --profile minimal')).toBe('not yet (run vm new blt first)');
+    expect(await read('chris deploy store --profile minimal')).toBe('not yet (run vm build store first)');
     vms.record_update('store', (rec): void => { delete rec.gone; delete rec.machineGone; rec.built = '2026-11-01T00:00:00Z'; });
     expect(await read('chris deploy store --unknown')).toBe('ready');
     expect(await read('chris user add')).toBe('ready (checks CUBE when it runs; an existing user is left unchanged)');
@@ -1016,7 +1016,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(await read('chris plugin sync')).toBe('ready (stratus runs 2 ChRIS; add --on to say which)');
     vms.record_update('store', (rec): void => { delete rec.chris; });
     vms.record_update('blt', (rec): void => { delete rec.chris; });
-    expect(await read('chris plugin sync')).toBe('not yet (no ChRIS deployed (chris deploy))');
+    expect(await read('chris plugin sync')).toBe('not yet (run chris deploy first)');
   });
 
   it('names the task running a line now beside its state, and only that line\'s', async () => {

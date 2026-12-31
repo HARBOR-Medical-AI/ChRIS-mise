@@ -32,6 +32,8 @@ export const lineStandingSchema = z.object({
   detail: z.string(),
   /** The task running this line now, as it is mounted (`/proc/steps/<id>`); absent when none does. */
   running: z.string().optional(),
+  /** For a line that makes an account: whether its password is saved beforehand, or will be asked when the line runs. Absent when a file gives it, or no account is made. */
+  password: z.enum(['saved', 'asked']).optional(),
 });
 
 /** What `play --status` answers: the manifest's name and a row per line. */
@@ -327,7 +329,7 @@ export const STRATUS_ACTING_VERBS = [
   'cluster build', 'cluster grow', 'cluster adopt', 'cluster teardown', 'cluster protect',
   'net build', 'net teardown',
   'vm build', 'vm teardown', 'vm new', 'vm protect',
-  'chris deploy', 'chris user add', 'chris user mod', 'chris user rm', 'chris passwd', 'chris plugin sync',
+  'chris deploy', 'chris user add', 'chris user mod', 'chris user rm', 'chris user password', 'chris passwd', 'chris plugin sync',
   'play',
 ] as const;
 

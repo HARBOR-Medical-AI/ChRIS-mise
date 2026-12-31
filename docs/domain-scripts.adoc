@@ -100,7 +100,7 @@ include::scripts/vm-domain.mise[]
 | `chris plugin sync` | As on a cluster. | The same `chell`, in porter's container.
 |===
 
-`--admin-password-file` is there because a VM's first deploy asks for the admin's password, and `--yes` does not type passwords.
+A VM's first deploy needs the admin's password too, and `--yes` does not type passwords: see <<passwords>>.
 
 == The two compared
 
@@ -124,7 +124,30 @@ include::scripts/vm-domain.mise[]
 
 The last lines of both scripts are the same but for a name. `chris user add` and `chris plugin sync` take `--on`, look up what that name stands on, and reach it the right way: `ssh` for a VM, `kubectl` for a cluster.
 
-== Reading and running one
+== Running one from ARGUS
+
+Open the script from SCRIPTS. A script with settings (`@param` lines) opens on its SETTINGS step:
+
+. Fill in the fields. Each says what its script's author wrote above it. The ones that must be given say `needed`.
+. Set a password for each new account. It is typed hidden, twice.
+. Press RUN THE SCRIPT. Lines marked `--yes` do not ask, and the screen names the ones that start billing.
+
+Each line has its own step too, shown with the values in it. RUN there sends that line alone and leaves off `--yes`, so it asks first, with the plan and the price.
+
+The script goes on if the page is closed. Opened again, the steps show where it is. STOP THE SCRIPT stops it before the next line; a step already started finishes.
+
+The values are kept by the browser, not written into the script.
+
+[#passwords]
+== Passwords
+
+`chris user password <name> --on <chris>` asks for a password before its account exists, and keeps it on the stratus host in a folder only its owner can read. The line that makes the account uses it, and it is then removed. `--forget` removes one early. SET PASSWORD in ARGUS sends this same line. For a VM's admin the name is `chris`.
+
+An account whose password is not saved is asked for when its line runs, and the script waits there.
+
+Away from ARGUS, `--param PASSWORDS=<folder>` names a folder of files instead, one a person. Reading files of the host needs a session started with the `files` tier.
+
+== Reading and running one at a console
 
 `play <script> --status`:: Says where each line stands (done, ready, changed, not yet) from the host's records, and runs nothing.
 `play <script> --dry-run`:: Prints the lines with their parameters filled in, and runs nothing.

@@ -28,6 +28,8 @@ What a thing shows is on its face. What can be done to it is folded behind. At r
 | *Turned over* | They are out. The same press folds them away. | Either corner.
 |===
 
+The log of a screen that takes over (the script screen, the VM and Trusted Domain controllers) is a pane of its own under the steps. Its top left corner folds the whole log: turned over while the log is open, filled while it is folded to its title row. The corner and the name beside it press; the rest of the row drags its height. In LCARS the round end of the log's bar does this.
+
 The filled corner is a sign and not the target: the title's whole row presses for the one, and 40 pixels of corner for the other.
 
 == The screen is a page too

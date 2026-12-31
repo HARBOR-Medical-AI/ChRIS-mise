@@ -49,10 +49,11 @@ import { BUILD_PHASES, buildQuestion_plain, chrisQuestion_plain, type BuildQuest
 import { VmServices } from './services.js';
 import { VmTeardown } from './teardown.js';
 import type { Listed, ParsedModel } from '../../calypso/answerModel.js';
+import { aliveSeat_set } from '../../lcars/alive.js';
 import { HOURS_PER_MONTH } from '../controller/model.js';
 import { saveLine_compose } from '../edit/line.js';
 import type { QuietAnswer, ScriptHooks, VmRunsRead, ChrisAbsence } from '../script/hooks.js';
-import { ASK_UNNAMED, line_parse, lines_build, rate_words, runningStep_find, script_render, steps_build, workingCopy_derive, type BuildWould, type ScriptLine, type ScriptStep, type AskAbout } from '../script/model.js';
+import { ASK_UNNAMED, line_parse, lineLook_make, lines_build, rate_words, runningStep_find, SCRIPT_HEARD_KEY, script_render, steps_build, workingCopy_derive, type BuildWould, type ScriptLine, type ScriptStep, type AskAbout } from '../script/model.js';
 import { ScriptScreen } from '../script/screen.js';
 import { el } from '../takeover/el.js';
 import { modeAway_show, type TakeoverView } from '../takeover/frame.js';
@@ -576,6 +577,15 @@ export class VmScreen extends ScriptScreen {
     return false;
   }
 
+  /**
+   * A machine's values are changed in its own fields, line by line.
+   *
+   * @returns False: it has no settings seat.
+   */
+  protected override settings_offered(): boolean {
+    return false;
+  }
+
   /** On a machine's own screen BUILD is the one commit: a declaration that builds nothing is not offered beside it (a-change-is-a-loop, clause 3). */
   protected override declareOffered(): boolean {
     return false;
@@ -738,7 +748,7 @@ export class VmScreen extends ScriptScreen {
   }
 
   /**
-   * Updates `data-state` and `.ss-seat-running` on each view button in the rail.
+   * Updates `data-state` on, and sets breathing while its step runs, each view button in the rail.
    */
   private railStates_mark(): void {
     for (const step of this.steps) {
@@ -746,7 +756,7 @@ export class VmScreen extends ScriptScreen {
       if (seat === undefined) continue;
       seat.dataset['state'] = step.state ?? 'none';
       const running: boolean = step.running !== null || (this.busy !== null && this.busy.step === step.key);
-      seat.classList.toggle('ss-seat-running', running);
+      aliveSeat_set(seat, running ? lineLook_make(false) : null, SCRIPT_HEARD_KEY);
     }
   }
 

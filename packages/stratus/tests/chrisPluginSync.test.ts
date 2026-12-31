@@ -153,7 +153,7 @@ describe('chris plugin sync, by the chell porter runs beside CUBE', () => {
     const providers: Map<string, LineStatusProvider> = new Map(lineStatusProviders_make({ nets: context.nets, vms }).map((provider: LineStatusProvider): [string, LineStatusProvider] => [provider.verb, provider]));
     const read = async (line: string): Promise<string> => { const answer = await (providers.get('chris') as LineStatusProvider).read(line.split(' ')); return answer === null ? '—' : `${answer.state}${answer.detail === '' ? '' : ` (${answer.detail})`}`; };
     expect(await read('chris plugin sync --on store')).toBe('ready (reads the plan there when it runs; asks only if there is something to add)');
-    expect(await read('chris plugin sync --on blt')).toBe('not yet (no ChRIS on blt (chris deploy blt))');
+    expect(await read('chris plugin sync --on blt')).toBe('not yet (run chris deploy for blt first)');
     vms.record_update('store', (record): void => { if (record.chris !== undefined) delete record.chris.porter; });
     expect(await read('chris plugin sync --ref 8c9a1f6')).toBe("not yet (no porter on store; plugin sync needs porter's chell (chris deploy --porter))");
   });

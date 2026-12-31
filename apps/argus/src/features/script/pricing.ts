@@ -257,7 +257,7 @@ export class ScreenPricing {
     const key: string = `${row.name}@${runs.at}`;
     if (this.runsCost?.key !== key) this.runsCost_ask(key, step, runs);
     const running: VmCostRate | null = this.runsCost?.key === key ? this.runsCost.row?.cost ?? null : null;
-    ratePair_append(rows, 'AS IT RUNS', running);
+    ratePair_append(rows, 'RUNNING NOW', running);
     changeRate_append(rows, row.cost, running);
   }
 
@@ -277,7 +277,7 @@ export class ScreenPricing {
     if (row.before !== null && runs === null) ratePair_append(rows, 'AS DECLARED', row.before);
     box.append(costSummary_pairs(row, this.pricesRead), rows);
     const subjectRuns: boolean = this.face.runs_get(line_parse(step.lines[0]?.text ?? '').subject ?? '') !== null;
-    const billClause: string = subjectRuns ? '; AS IT RUNS is what bills now' : '; nothing here bills until BUILD applies';
+    const billClause: string = subjectRuns ? '; RUNNING NOW is what bills now' : '; nothing here bills until BUILD applies';
     box.append(el('p', 'tdc-prose tdc-quiet', `A plain teardown keeps the data volume, so its cost is shown separately. List price${billClause}.`));
   }
 

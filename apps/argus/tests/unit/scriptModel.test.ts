@@ -69,8 +69,8 @@ describe('the script screen model', () => {
     expect(stepBuildLine_get(steps[1] as ScriptStep)?.text).toBe('vm build store');
     expect(stepBuildLine_get(steps[0] as ScriptStep)).toBeUndefined();
     expect(steps[3]?.lines.map((line) => line.number)).toEqual([5, 6]);
-    expect(counts_words(states_count(lines))).toBe('3 DONE · 1 READY · 1 CHANGED · 1 NOT YET');
-    expect(counts_words(states_count([]))).toBe('NOTHING READ');
+    expect(counts_words(states_count(lines))).toBe('3 DONE · 1 CAN RUN · 1 CHANGED · 1 LATER');
+    expect(counts_words(states_count([]))).toBe('NO LINES');
     expect(script_render(lines, '').split('\n').length).toBe(7);
     // No standings: every line stands unread.
     expect(lines_build(STORE, []).every((line) => line.state === null)).toBe(true);

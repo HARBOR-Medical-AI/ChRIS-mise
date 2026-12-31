@@ -157,7 +157,7 @@ export class ScriptEdits {
     note.append(el('span', 'tdc-note-title', 'EDITED · NOT SAVED'), el('span', 'tdc-prose', `A line was edited. Its pills run the line as shown. SAVE writes the whole script to ${workingCopy_derive(this.face.path)} (a copy on this host; nothing is built or billed) and opens it from there.`));
     // What changed, line by line, against the copy as it was read: the offer as a difference (a-change-is-a-loop, clause 2).
     const before: string[] = this.face.readText.split('\n').filter(scriptLine_plays);
-    const changed: Array<[string, string]> = this.face.lines.map((line: ScriptLine, index: number): [string, string] => [before[index] ?? '', line.text]).filter(([was, now]): boolean => was !== now).slice(0, 4);
+    const changed: Array<[string, string]> = this.face.lines.map((line: ScriptLine, index: number): [string, string] => [before[index] ?? '', line.written ?? line.text]).filter(([was, now]): boolean => was !== now).slice(0, 4);
     for (const [was, now] of changed) note.append(el('span', 'tdc-mono ss-edit-was', `− ${was === '' ? '(no line)' : was}`), el('span', 'tdc-mono ss-edit-now', `+ ${now}`));
     // loop: ss-save
     const save: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', 'SAVE');

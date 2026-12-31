@@ -97,7 +97,7 @@ function porterSessions_note(plan: ChrisPlanModel): HTMLElement | null {
  * @param lineText - The deploy command line text.
  */
 function planChanges_append(note: HTMLElement, plan: ChrisPlanModel, lineText: string): void {
-  note.append(el('span', 'tdc-note-title', 'DEPLOY WOULD'));
+  note.append(el('span', 'tdc-note-title', 'WHAT DEPLOY WILL DO'));
   for (const change of plan.changes) note.append(el('span', 'tdc-prose', change));
   for (const restart of plan.restarts) note.append(el('span', 'tdc-prose ss-would-reboot', `restarts ${restart}`));
   const sessionsNote: HTMLElement | null = porterSessions_note(plan);
@@ -188,7 +188,7 @@ export class ChrisSeat {
    */
   public chrisSide_make(step: ScriptStep, chris: ChrisStatusRow): HTMLElement {
     const aside: string = chris.live === null ? 'NOT READ' : `READ ${chris.live.at.slice(11, 16)} UTC`;
-    const side: HTMLElement = section_make('THE CHRIS · AS IT RUNS', 'ss-col-side', aside);
+    const side: HTMLElement = section_make('CHRIS NOW', 'ss-col-side', aside);
     const running: HTMLElement | null = this.face.runningNote_make(step);
     if (running !== null) side.append(running);
     side.append(pairs_make(chrisPairs_build(chris)));
@@ -215,7 +215,7 @@ export class ChrisSeat {
    * ```
    */
   public chrisFirstSide_make(step: ScriptStep, vm: string, absent: ChrisAbsence): HTMLElement {
-    const side: HTMLElement = section_make('THE CHRIS · AS IT RUNS', 'ss-col-side', absent.at === null ? 'READ' : `READ ${absent.at.slice(11, 16)} UTC`);
+    const side: HTMLElement = section_make('CHRIS NOW', 'ss-col-side', absent.at === null ? 'READ' : `READ ${absent.at.slice(11, 16)} UTC`);
     const running: HTMLElement | null = this.face.runningNote_make(step);
     if (running !== null) side.append(running);
     side.append(pairs_make([['CUBE', `none deployed on ${vm}`], ['PORTER', 'none deployed'], ['ACCOUNTS', 'none: no CUBE yet']]));
@@ -241,7 +241,7 @@ export class ChrisSeat {
     const plan: ChrisPlanModel | null | undefined = this.chrisPlans.get(line.text);
     const note: HTMLElement = el('div', `tdc-note ss-note-deploy${plan?.asks === true ? ' tdc-note-bill' : ''}`);
     if (plan === null || plan === undefined) {
-      note.append(el('span', 'tdc-note-title', 'DEPLOY WOULD'), el('span', 'tdc-prose tdc-quiet', 'reading what a deploy would do: chris deploy … --plan'));
+      note.append(el('span', 'tdc-note-title', 'WHAT DEPLOY WILL DO'), el('span', 'tdc-prose tdc-quiet', 'reading what the deploy will do: chris deploy … --plan'));
       return note;
     }
     if (!plan.asks) {

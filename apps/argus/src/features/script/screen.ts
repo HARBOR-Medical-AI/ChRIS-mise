@@ -26,16 +26,18 @@ import type { ScriptFace } from './face.js';
 import { LIBRARY_VIEW, type OpenAsk, type QuietAnswer, type ScreenLook, type ScriptDraft, type ScriptHooks, type LineBusy, type LineRefusal, type LineStandings, type StepLogFrom, type DraftRestored, type VmRunsRead, type ChrisAbsence } from './hooks.js';
 import { ScriptLibrary } from './library.js';
 import { ScriptLog } from './log.js';
-import { ANSWERED_GOING, ASK_UNNAMED, conditionWhy_text, counts_words, line_parse, lineAppearance_derive, lineOption_get, lines_build, rate_words, refusalWhy_derive, runOutcome_normalize, runningRows_derive, runningStep_find, words_split, script_render, scriptChip_text, scriptName_derive, scriptSource_derive, seatMark_derive, standingWord_derive, states_count, stepKind_derive, stepKind_isTask, steps_build, workingCopy_derive, type AskAbout, type ScriptLine, type ScriptStep, type StateCounts } from './model.js';
+import { ANSWERED_GOING, ASK_UNNAMED, conditionShown_words, conditionWhy_text, counts_words, line_parse, lineAppearance_derive, lineLook_make, lineSent_is, lineOption_get, lines_build, rate_words, refusalWhy_derive, runOutcome_normalize, runningRows_derive, runningStep_find, words_split, script_render, scriptChip_text, scriptName_derive, scriptSource_derive, standingWord_derive, SCRIPT_HEARD_KEY, STATE_WORDS, states_count, stepKind_derive, stepKind_isTask, steps_build, workingCopy_derive, type AskAbout, type ScriptLine, type ScriptStep, type StateCounts } from './model.js';
 import { NetSeat } from './netSeat.js';
 import { type ScreenParts, screenParts_build } from './parts.js';
 import { ScreenPricing } from './pricing.js';
 import { LineRows } from './rows.js';
+import { ScriptSettings, SETTINGS_VIEW } from './settings.js';
 import { ScreenStrip } from './strip.js';
 import { ScreenTimers } from './timers.js';
 import { UsersSeat } from './usersSeat.js';
 import { VmSeat } from './vmSeat.js';
 import { answerListings_extract, answerModel_extract, answerText_extract, type Listed } from '../../calypso/answerModel.js';
+import { aliveSeat_set, aliveValue_make } from '../../lcars/alive.js';
 import { HOURS_PER_MONTH } from '../controller/model.js';
 import { saveLine_compose } from '../edit/line.js';
 import { el } from '../takeover/el.js';
@@ -87,6 +89,8 @@ export class ScriptScreen {
   protected readonly rows: LineRows = new LineRows(this.face);
   /** What is typed in the edit session under way, and the note an edit is not saved. */
   protected readonly edits: ScriptEdits = new ScriptEdits(this.face);
+  /** SETTINGS: the script's parameters, its accounts' passwords, and RUN THE SCRIPT. */
+  protected readonly scriptSettings: ScriptSettings = new ScriptSettings(this.face);
 
   /**
    * The face a screen's owners reach it through: each read a getter over the
@@ -139,6 +143,10 @@ export class ScriptScreen {
       screen_draw: (): void => { screen.draw(); },
       script_open: (path: string): Promise<void> => screen.open(path),
       side_make: (step: ScriptStep): HTMLElement => screen.side_make(step),
+      get scriptSettings(): ScriptFace['scriptSettings'] { return screen.scriptSettings; },
+      get log(): ScriptFace['log'] { return screen.log; },
+      rail_draw: (): void => { screen.rail_draw(); },
+      standings_refresh: (): Promise<void> => screen.standings_refresh(),
       status_read: (...args: Parameters<ScriptFace['status_read']>): Promise<LineStandings | null> => screen.status_read(...args),
       get stepLogFrom(): ScriptFace['stepLogFrom'] { return screen.stepLogFrom; },
       get stepLogs(): ScriptFace['stepLogs'] { return screen.stepLogs; },
@@ -347,19 +355,60 @@ export class ScriptScreen {
     if (session !== this.edits.editSession || mine !== this.opening) return;
     // The operator chose a seat meanwhile: it stands, if the script that has now been read has it (the
     // library always is; a step of the script before may not be), and the script is drawn under it.
-    if (chose !== this.chosen && (this.view === LIBRARY_VIEW || this.steps.some((step: ScriptStep): boolean => step.key === this.view))) {
+    if (chose !== this.chosen && this.view_stands()) {
       this.draw();
       void this.standing_read();
       this.running_follow();
       return;
     }
-    // The rail opens on the step running now, else on the first that needs the operator.
-    const first: ScriptStep | undefined = runningStep_find(this.steps) ?? this.steps.find((step: ScriptStep): boolean => step.state === 'changed' || step.state === 'ready') ?? this.steps[0];
-    this.view = first?.key ?? LIBRARY_VIEW;
+    this.view = this.viewFirst_derive();
     this.draw();
     void this.standing_read();
     if (this.steps.some((step: ScriptStep): boolean => step.kind === 'vm new')) void this.pricing.limits_need();
     this.running_follow();
+  }
+
+  /**
+   * A step's state as the strip over the body says it, after its name: what it is doing now, else where its line stands.
+   *
+   * @param step - The step.
+   * @returns The words, led by their dot, or `''` when nothing is known.
+   */
+  private stepState_words(step: ScriptStep): string {
+    if (this.stepRuns_is(step)) return ` · ${lineLook_make(false).word}`;
+    return step.state === null ? '' : ` · ${STATE_WORDS[step.state]}`;
+  }
+
+  /**
+   * Whether a step runs now: its task does, or a line of its own holds the lane.
+   *
+   * @param step - The step.
+   * @returns True while it runs.
+   */
+  private stepRuns_is(step: ScriptStep): boolean {
+    return step.running !== null || this.busy?.step === step.key;
+  }
+
+  /**
+   * Whether the seat chosen is one the script read now has.
+   *
+   * @returns True when it stands.
+   */
+  private view_stands(): boolean {
+    return this.view === LIBRARY_VIEW || (this.view === SETTINGS_VIEW && this.scriptSettings.shown_is()) || this.steps.some((step: ScriptStep): boolean => step.key === this.view);
+  }
+
+  /**
+   * The seat a script opens on: the step running now, else its settings when it has any, else the first step that needs the operator.
+   *
+   * @returns The seat's key.
+   */
+  private viewFirst_derive(): string {
+    const running: ScriptStep | undefined = runningStep_find(this.steps);
+    if (running !== undefined) return running.key;
+    if (this.scriptSettings.shown_is()) return SETTINGS_VIEW;
+    const first: ScriptStep | undefined = this.steps.find((step: ScriptStep): boolean => step.state === 'changed' || step.state === 'ready') ?? this.steps[0];
+    return first?.key ?? LIBRARY_VIEW;
   }
 
   /** The door's answer changed (the session was raised): drawn again with it. */
@@ -549,9 +598,10 @@ export class ScriptScreen {
       if (session === this.edits.editSession) this.log_add(`cat ${path}: ${error instanceof Error ? error.message : String(error)}`, 'note');
     }
     if (session !== this.edits.editSession) return;
+    this.scriptSettings.script_set(path, this.settings_offered() ? text : '');
     const standings = await this.status_read(path);
     if (session !== this.edits.editSession) return;
-    this.lines = this.accountsHeld_apply(lines_build(text, standings?.lines ?? []));
+    this.lines = this.accountsHeld_apply(lines_build(text, standings?.lines ?? [], this.scriptSettings.shown_is()));
     this.readText = text;
     this.stoodFor = new Map(this.lines.map((line: ScriptLine): [number, string] => [line.number, line.text]));
     this.draftRestored = null;
@@ -561,7 +611,7 @@ export class ScriptScreen {
       this.draftOffered = null;
       const edited = await this.status_read(this.path, draft.text);
       if (session !== this.edits.editSession) return;
-      this.lines = this.accountsHeld_apply(lines_build(draft.text, edited?.lines ?? []));
+      this.lines = this.accountsHeld_apply(lines_build(draft.text, edited?.lines ?? [], this.scriptSettings.shown_is()));
       this.edited = true;
       this.draftRestored = { at: new Date().toISOString(), edits: draft.edits, moved: draft.read !== text };
     }
@@ -622,9 +672,14 @@ export class ScriptScreen {
    * @returns The model, or null when the session did not answer it.
    */
   protected async status_read(path: string, text: string | null = null): Promise<LineStandings | null> {
+    // A setting still to be given: play would refuse, so nothing is asked and every line stands unread, in the script's own words.
+    if (this.scriptSettings.missing_list().length > 0) return { lines: [] };
+    const words: string = this.scriptSettings.words_get();
     try {
       // A script not written yet is read from the screen's own lines (`--text`), so its seats wear their states before the first act.
-      const answer: QuietAnswer = await this.hooks.ask(`play ${path_write(path)} --status${text === null ? '' : ` --text=${arg_quote(text)}`}`);
+      const answer: QuietAnswer = await this.hooks.ask(`play ${path_write(path)} --status${text === null ? '' : ` --text=${arg_quote(text)}`}${words}`);
+      // The values moved on while it was read: what it says is of others, and the read after this one says it.
+      if (words !== this.scriptSettings.words_get()) return null;
       return answerModel_extract(answer, MANIFEST_STATUS_MODEL_KIND, (data: unknown) => manifestStatusModelSchema.safeParse(data));
     } catch (error: unknown) {
       this.log_add(`play ${path} --status: ${error instanceof Error ? error.message : String(error)}`, 'note');
@@ -660,6 +715,20 @@ export class ScriptScreen {
     return true;
   }
 
+  /**
+   * Whether the script's settings are a seat here (the script screen); a machine's own screen writes its values into its lines.
+   *
+   * @returns True where they are.
+   *
+   * @example
+   * ```ts
+   * if (this.settings_offered()) this.scriptSettings.script_set(path, text);
+   * ```
+   */
+  protected settings_offered(): boolean {
+    return true;
+  }
+
   /** The script's text when it is not on the host yet, to read its standing from; null when the file is the script. */
   protected statusText_get(): string | null {
     // An edit not saved is the screen's own text: the standing is read of what the screen shows, so a difference is said
@@ -672,7 +741,7 @@ export class ScriptScreen {
     if (this.path === '') return;
     const standings = await this.status_read(this.path, this.statusText_get());
     if (standings === null) return;
-    let fresh: ScriptLine[] = lines_build(script_render(this.lines, this.readText), standings.lines);
+    let fresh: ScriptLine[] = lines_build(script_render(this.lines, this.readText), standings.lines, this.scriptSettings.shown_is());
     // A line answered yes here stays RUNNING until its task is named, its state moves, or the bound passes (a-change-is-a-loop, clause 5c).
     let follow: boolean = false;
     const going = this.answeredGoing;
@@ -792,6 +861,7 @@ export class ScriptScreen {
     this.log_add(`stratus> ${line}`, 'sent');
     if (step !== null && !keepLog) this.stepLogs.set(step, []);
     if (step !== null) this.stepLogFrom.set(step, { line, at: new Date().toISOString() });
+    if (line.startsWith('play ')) this.scriptSettings.play_follow();
     this.draw();
     // The line's own kind, not its seat's: a seat that declares and builds starts a task only with its build.
     if (step !== null && stepKind_isTask(stepKind_derive(line)) && !line.startsWith('wait ')) this.refresh_schedule(line);
@@ -925,7 +995,7 @@ export class ScriptScreen {
     this.frame.view_mark(this.view);
     const step: ScriptStep | undefined = this.steps.find((each: ScriptStep): boolean => each.key === this.view);
     this.frame.stageTitle.textContent = this.stageTitle_get();
-    this.frame.stageNote.textContent = step === undefined ? (this.view === LIBRARY_VIEW ? 'SCRIPTS' : '') : `${step.label}${step.state === null ? '' : ` · ${step.state.toUpperCase()}`}`;
+    this.frame.stageNote.textContent = step === undefined ? (this.view === LIBRARY_VIEW ? 'SCRIPTS' : this.view === SETTINGS_VIEW ? 'SETTINGS' : '') : `${step.label}${this.stepState_words(step)}`;
     this.body_draw();
     this.strip_draw();
     this.parts.promptLabel.textContent = this.path === '' ? 'stratus ›' : `stratus ${scriptName_derive(this.path)} ›`;
@@ -944,20 +1014,17 @@ export class ScriptScreen {
     if (seat === undefined) return;
     seat.dataset['state'] = step.state ?? 'none';
     // The seat runs when its task does, followed or not, and while a line of its own holds the lane.
-    const running: boolean = step.running !== null || this.busy?.step === step.key;
+    const running: boolean = this.stepRuns_is(step);
     // A seat whose line's question stands reads ASKING, never its last standing.
-    const asking: boolean = this.ask !== null && this.askLine !== null && step.lines.some((line: ScriptLine): boolean => line.text === this.askLine);
-    seat.classList.toggle('ss-seat-running', running || asking);
-    seat.querySelector('.ss-seat-mark')?.remove();
-    const { glyph, label } = seatMark_derive(step, running, asking);
-    const mark: HTMLElement = el('span', 'ss-seat-mark', glyph);
-    mark.setAttribute('aria-label', label);
-    seat.append(mark);
+    const asking: boolean = this.ask !== null && this.askLine !== null && step.lines.some((line: ScriptLine): boolean => lineSent_is(line, this.askLine));
+    // The one running breathes, as every busy thing here does; the colour says the rest.
+    aliveSeat_set(seat, running || asking ? lineLook_make(asking) : null, SCRIPT_HEARD_KEY);
+    seat.title = running || asking || step.state === null ? '' : STATE_WORDS[step.state].toLowerCase();
   }
 
   /** The rail: LIBRARY, then a seat per step wearing its state. */
   protected rail_draw(): void {
-    const views: TakeoverView[] = [{ key: LIBRARY_VIEW, label: 'LIBRARY' }, ...this.steps.map((step: ScriptStep): TakeoverView => ({ key: step.key, label: step.label }))];
+    const views: TakeoverView[] = [{ key: LIBRARY_VIEW, label: 'LIBRARY' }, ...(this.scriptSettings.shown_is() ? [{ key: SETTINGS_VIEW, label: 'SETTINGS' }] : []), ...this.steps.map((step: ScriptStep): TakeoverView => ({ key: step.key, label: step.label }))];
     const shown: string[] = [...this.frame.views.keys()];
     if (shown.length !== views.length || views.some((view: TakeoverView, index: number): boolean => shown[index] !== view.key)) this.frame.views_set(views);
     for (const step of this.steps) this.railSeat_update(step);
@@ -975,11 +1042,11 @@ export class ScriptScreen {
     const header: HTMLElement = this.parts.header;
     header.replaceChildren();
     const counts: StateCounts = states_count(this.lines);
-    const standingWord: string = standingWord_derive(this.path, this.ask !== null, this.busy !== null, runningStep_find(this.steps), counts);
+    const standingWord: string = standingWord_derive(this.path, this.ask !== null, this.busy !== null, runningStep_find(this.steps), counts, this.scriptSettings.missing_list().length > 0);
     const condition: HTMLElement = el('section', 'tdc-head-condition');
     const pill: HTMLElement = el('div', 'tdc-condition');
     pill.dataset['condition'] = standingWord;
-    pill.append(el('span', 'tdc-condition-label', 'THE SCRIPT'), el('span', 'tdc-condition-name', standingWord));
+    pill.append(el('span', 'tdc-condition-label', 'THE SCRIPT'), el('span', 'tdc-condition-name', conditionShown_words(standingWord, counts)));
     const mode: HTMLElement | null = modeReadout_make(this.hooks.manage_is(), this.hooks.elevate_ask !== null);
     // The head rolled away takes this pill with it: the frame wears its own at the top while it is away.
     modeAway_show(this.frame, this.hooks.manage_is(), this.hooks.elevate_ask !== null);
@@ -988,22 +1055,22 @@ export class ScriptScreen {
     if (this.path !== '') chips.append(el('span', 'tdc-chip', scriptChip_text(this.path, this.edited)));
     condition.append(chips);
     const scriptRows: Array<[string, string]> = this.path === '' ? [['LIBRARY', '/scripts'], ['MINE', '/scripts/mine']] : [['NAME', scriptName_derive(this.path)], ['SOURCE', scriptSource_derive(this.path) || '—'], ['PATH', this.path]];
-    header.append(condition, headSection_make('SCRIPT', scriptRows), this.costSection_make(), this.runningSection_make(), headSection_make('STANDING', [['DONE', String(counts.done)], ['READY', String(counts.ready)], ['CHANGED', String(counts.changed)], ['NOT YET', String(counts.notYet)]]));
+    header.append(condition, headSection_make('SCRIPT', scriptRows), ...(this.costScope_get()?.length === 0 ? [] : [this.costSection_make()]), this.runningSection_make(), headSection_make('LINES', [['DONE', String(counts.done)], ['CAN RUN', String(counts.ready)], ['CHANGED', String(counts.changed)], ['LATER', String(counts.notYet)]]));
   }
 
-  /** The cost section: what stands now, and what the VM NEW step shown would add. */
+  /** The cost section, for a script with a machine to price: what stands now, and what the VM NEW step shown would add. */
   protected costSection_make(): HTMLElement {
-    const standing: string = this.pricing.standingAt === null ? 'NOT READ FROM THE TENANCY' : this.pricing.standing === null ? 'NOT PRICED' : `${rate_words(this.pricing.standing, HOURS_PER_MONTH)} · READ ${this.pricing.standingAt.slice(11, 16)}`;
+    const standing: string = this.pricing.standingAt === null ? 'NOT READ YET' : this.pricing.standing === null ? 'NOT PRICED' : `${rate_words(this.pricing.standing, HOURS_PER_MONTH)} · READ ${this.pricing.standingAt.slice(11, 16)}`;
     const stepRate: VmCostRate | null = this.pricing.stepCost?.cost ?? null;
-    const costRows: Array<[string, string]> = [['STANDS NOW', standing]];
+    const costRows: Array<[string, string]> = [['NOW', standing]];
     // What is declared, apart, when it is not what stands: declared, not built, it bills nothing yet.
     const declared: string = rate_words(this.pricing.declaredRate, HOURS_PER_MONTH);
     if (this.pricing.declaredRate !== null && declared !== rate_words(this.pricing.standing, HOURS_PER_MONTH)) costRows.push(['AS DECLARED', `${declared} · DIFFERS FROM WHAT RUNS`]);
     const stepShown: ScriptStep | undefined = this.steps.find((each: ScriptStep): boolean => each.key === this.view);
-    if (stepShown?.kind === 'vm new') costRows.push([this.pricing.stepCost?.declared === true ? 'THIS STEP' : 'WOULD ADD', stepRate === null ? '…' : rate_words(stepRate, HOURS_PER_MONTH)]);
+    if (stepShown?.kind === 'vm new') costRows.push([this.pricing.stepCost?.declared === true ? 'THIS STEP' : 'THIS STEP ADDS', stepRate === null ? '…' : rate_words(stepRate, HOURS_PER_MONTH)]);
     // Whose cost it is, named: the machine shown, the script's own machines, or every machine the tenancy runs.
     const scope: ReadonlyArray<string> | null = this.costScope_get();
-    const whose: string = scope === null ? 'EVERY MACHINE' : scope.length === 0 ? 'NO MACHINE IN THIS SCRIPT' : scope.join(', ').toUpperCase();
+    const whose: string = scope === null ? 'EVERY MACHINE' : scope.join(', ').toUpperCase();
     return headSection_make(`COST · LIST PRICE · ${whose}`, costRows, 0);
   }
 
@@ -1013,11 +1080,12 @@ export class ScriptScreen {
     const running: Array<[string, string]> = runningRows_derive(this.busy, this.ask !== null, runningStep, this.answeredGoing?.line);
     const lanePills: HTMLElement[] = [];
     // While a question stands, the strip's STOP is the answer; the follow's stop waits for the line to go on.
-    if (this.busy !== null && this.ask === null && this.following_is()) {
-      const stop: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', 'STOP FOLLOWING');
+    const playing: boolean = this.busy?.line.startsWith('play ') === true;
+    if (this.busy !== null && this.ask === null && (playing || this.following_is())) {
+      const stop: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-quiet', playing ? 'STOP THE SCRIPT' : 'STOP FOLLOWING');
       stop.type = 'button';
-      stop.title = 'Sends Ctrl-C: stops following; the task keeps running';
-      stop.addEventListener('click', (): void => { this.hooks.voice.pill('STOP FOLLOWING'); this.log_add('^C (stops following, not the task)', 'note'); this.hooks.stop(); });
+      stop.title = playing ? 'Sends Ctrl-C: the lines after this one do not run; a task already started keeps running' : 'Sends Ctrl-C: stops following; the task keeps running';
+      stop.addEventListener('click', (): void => { this.hooks.voice.pill(playing ? 'STOP THE SCRIPT' : 'STOP FOLLOWING'); this.log_add(playing ? '^C (the lines after this one do not run)' : '^C (stops following, not the task)', 'note'); this.hooks.stop(); });
       lanePills.push(stop);
     } else if (this.busy === null && runningStep?.running != null && runningStep.running !== ANSWERED_GOING) {
       const follow: HTMLButtonElement = el('button', 'tdc-pill tdc-pill-plain', 'FOLLOW');
@@ -1041,6 +1109,13 @@ export class ScriptScreen {
       return;
     }
     const step: ScriptStep | undefined = this.steps.find((each: ScriptStep): boolean => each.key === this.view);
+    if (this.view === SETTINGS_VIEW && this.scriptSettings.shown_is()) {
+      body.dataset['view'] = 'step';
+      body.append(...this.scriptSettings.settings_make());
+      this.refusal_place();
+      this.strip.errand_place();
+      return;
+    }
     if (step === undefined) {
       body.dataset['view'] = 'library';
       body.append(empty_make('NO STEP', 'Open a script from the LIBRARY to see its steps.'));
@@ -1117,7 +1192,7 @@ export class ScriptScreen {
       users: (): HTMLElement[] => this.usersSeat.users_make(step),
       other: (): HTMLElement[] => this.other_make(step),
     };
-    form.append(...bodies[step.kind]());
+    form.append(...(this.scriptSettings.shown_is() ? this.rows.settled_make(step) : bodies[step.kind]()));
     const side: HTMLElement = this.side_make(step);
     const log: HTMLElement = this.log.stepLog_make(step);
     return [form, side, log];
@@ -1163,13 +1238,14 @@ export class ScriptScreen {
   /** The line as it will run, and its state. */
   protected lineBox_make(line: ScriptLine): HTMLElement {
     // A line whose task runs, or the line in the lane, is RUNNING: its last standing waits for the run to end.
-    const running: boolean = line.running !== null || this.busy?.line === line.text;
-    const asking: boolean = this.ask !== null && this.askLine === line.text;
+    const running: boolean = line.running !== null || lineSent_is(line, this.busy?.line);
+    const asking: boolean = this.ask !== null && lineSent_is(line, this.askLine);
     // A line edited since its standing was read: its old standing is not its own; said as such.
     const edited: boolean = this.stoodFor.has(line.number) && this.stoodFor.get(line.number) !== line.text;
     const { suffix, stateText } = lineAppearance_derive(line, running, asking, edited);
     const box: HTMLElement = el('div', `ss-line ss-line-${suffix}`);
-    box.append(el('span', 'ss-line-state', stateText), el('code', 'tdc-mono ss-line-text', line.text));
+    const state: HTMLElement = running || asking ? aliveValue_make(lineLook_make(asking), { tag: 'span', className: 'ss-line-state', key: SCRIPT_HEARD_KEY }) : el('span', 'ss-line-state', stateText);
+    box.append(state, el('code', 'tdc-mono ss-line-text', line.text));
     // An edited line's standing was read for its text before the edit: never said under it (it would read unchanged).
     if (line.detail !== '' && !edited) box.append(el('span', 'tdc-prose tdc-quiet ss-line-detail', line.detail));
     return box;
@@ -1177,17 +1253,18 @@ export class ScriptScreen {
 
   /** The step's state and what it says, as a side column. */
   protected state_make(step: ScriptStep): HTMLElement {
-    const side: HTMLElement = section_make('WHERE IT STANDS', 'ss-col-side');
+    const side: HTMLElement = section_make('STATE', 'ss-col-side');
     const words: Readonly<Record<LineState, string>> = {
-      'not yet': 'What this line needs is not built yet. Run the step before it first.',
-      ready: 'Ready to run. Everything it needs is in place.',
+      'not yet': 'This line needs something an earlier step makes. Run that step first.',
+      ready: 'Everything this line needs is in place. It can run now.',
       done: 'Done. Running it again would change nothing.',
-      changed: 'Something this line depends on has changed. Running it again shows the plan and price, and asks before anything is made.',
+      changed: 'Something changed since this line last ran. Running it again shows the plan and price, and asks before anything is made.',
     };
     const declares: boolean = step.kind === 'net new' || step.kind === 'vm new';
-    side.append(el('p', 'tdc-prose', step.state === null ? 'This line has no tracked state. It runs when you send it.'
-      : declares && step.state === 'changed' ? 'This line differs from what is declared. DECLARE records it as shown; BUILD shows the plan and asks before anything is made.' : words[step.state]));
-    if (step.lines.length === 1 && (step.lines[0]?.detail ?? '') !== '') side.append(pairs_make([['DETAIL', step.lines[0]?.detail ?? '']]));
+    const missing: string[] = this.scriptSettings.missing_list();
+    side.append(el('p', 'tdc-prose', this.stepRuns_is(step) ? 'This line is running now.' : missing.length > 0 ? `Not read yet. Fill in ${missing.join(' and ')} on SETTINGS first.` : step.state === null ? 'This line has no state to show. It runs each time the script does.'
+      : declares && step.state === 'changed' ? 'This line differs from what is saved. DECLARE saves it as shown; BUILD shows the plan and asks before anything is made.' : words[step.state]));
+    if (!this.stepRuns_is(step) && step.lines.length === 1 && (step.lines[0]?.detail ?? '') !== '') side.append(pairs_make([['WHY', step.lines[0]?.detail ?? '']]));
     const running: HTMLElement | null = this.runningNote_make(step);
     if (running !== null) side.append(running);
     side.append(this.edits.editedSlot_make());

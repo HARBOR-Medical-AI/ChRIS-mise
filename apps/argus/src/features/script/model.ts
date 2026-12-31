@@ -16,7 +16,7 @@
  * @module
  */
 import type { LineStandingModel, LineState, VmCostRate, VmLimitsModel, VmSpecModel } from '@fnndsc/menu';
-import { arg_quote, line_split, line_tokens, type PromptKind, path_write, word_write, home_path, promptEffect_get, type StratusPrompt } from '@fnndsc/menu';
+import { ACTIVITY_IDLE, activity_derive, type ActivityLook, arg_quote, line_split, line_tokens, type PromptKind, path_write, word_write, home_path, promptEffect_get, type StratusPrompt } from '@fnndsc/menu';
 
 /** A line of the script, with what `play --status` said of it. */
 export interface ScriptLine {
@@ -29,6 +29,10 @@ export interface ScriptLine {
   readonly detail: string;
   /** The task running this line now (`/proc/steps/<id>`), or null: the state is what the records hold, the run is what is happening to them. */
   readonly running: string | null;
+  /** The line as the file has it, when `text` is it with the script's settings filled in: what a save writes. */
+  readonly written?: string;
+  /** For a line that makes an account: whether its password is saved beforehand or asked when it runs. */
+  readonly password?: 'saved' | 'asked';
 }
 
 /** The kinds of step the screen draws a body for. */
@@ -295,6 +299,9 @@ export function stepLabel_derive(text: string): string {
   const kind: StepKind = stepKind_derive(text);
   if (kind === 'users') return 'USERS';
   if (kind !== 'other') return kind.toUpperCase();
+  // A line that keeps an answer (`DOMAIN=$(cluster hub)`) is named by what it keeps it as.
+  const kept: RegExpMatchArray | null = text.match(/^([A-Za-z_]\w*)=\$\(/);
+  if (kept !== null) return (kept[1] ?? '').toUpperCase();
   const words: string[] = words_split(text);
   return words.slice(0, 2).join(' ').toUpperCase() || '—';
 }
@@ -381,6 +388,21 @@ export function stepKind_isTask(kind: StepKind): boolean {
 }
 
 /**
+ * A line without `--yes`: it asks its own questions again.
+ *
+ * @param text - The line.
+ * @returns The line, `--yes` or `-y` taken out.
+ *
+ * @example
+ * ```ts
+ * lineYes_drop('cluster build hub --yes'); // 'cluster build hub'
+ * ```
+ */
+export function lineYes_drop(text: string): string {
+  return text.replace(/\s(?:--yes|-y)(?=\s|$)/g, '');
+}
+
+/**
  * Whether a line of the file plays: not blank, not a comment, and not of the
  * header that says what the script is and needs (`@name`, `@param` …).
  *
@@ -405,13 +427,17 @@ export function scriptLine_plays(line: string): boolean {
  *
  * @param text - The file's text.
  * @param standings - The standings, in the script's order; empty when the status did not answer.
+ * @param filled - Whether the script has settings: each line then stands with their values in it, its own words kept beside.
  * @returns The lines.
  */
-export function lines_build(text: string, standings: ReadonlyArray<LineStandingModel>): ScriptLine[] {
+export function lines_build(text: string, standings: ReadonlyArray<LineStandingModel>, filled: boolean = false): ScriptLine[] {
   const played: string[] = text.split('\n').filter(scriptLine_plays).map((line: string): string => line.trim());
   return played.map((line: string, index: number): ScriptLine => {
     const standing: LineStandingModel | undefined = standings[index];
-    return { number: index + 1, text: line, state: standing?.state ?? null, detail: standing?.detail ?? '', running: standing?.running ?? null };
+    return {
+      number: index + 1, text: filled ? standing?.text ?? line : line, state: standing?.state ?? null, detail: standing?.detail ?? '', running: standing?.running ?? null,
+      ...(filled ? { written: line } : {}), ...(standing?.password !== undefined ? { password: standing.password } : {}),
+    };
   });
 }
 
@@ -439,15 +465,15 @@ export function states_count(lines: ReadonlyArray<ScriptLine>): StateCounts {
  * The counts in a phrase, as `play --status` says them.
  *
  * @param counts - The counts.
- * @returns `5 DONE · 1 READY`, the zero states left out; `NOTHING READ` for none.
+ * @returns `5 DONE · 1 CAN RUN`, the zero states left out; `NO LINES` for none.
  */
 export function counts_words(counts: StateCounts): string {
   const parts: string[] = [];
   if (counts.done > 0) parts.push(`${counts.done} DONE`);
-  if (counts.ready > 0) parts.push(`${counts.ready} READY`);
+  if (counts.ready > 0) parts.push(`${String(counts.ready)} CAN RUN`);
   if (counts.changed > 0) parts.push(`${counts.changed} CHANGED`);
-  if (counts.notYet > 0) parts.push(`${counts.notYet} NOT YET`);
-  return parts.length === 0 ? (counts.total === 0 ? 'NOTHING READ' : `${counts.total} LINES`) : parts.join(' · ');
+  if (counts.notYet > 0) parts.push(`${String(counts.notYet)} LATER`);
+  return parts.length === 0 ? (counts.total === 0 ? 'NO LINES' : `${counts.total} LINES`) : parts.join(' · ');
 }
 
 /**
@@ -494,7 +520,7 @@ export function script_render(lines: ReadonlyArray<ScriptLine>, read: string): s
   const file: string[] = read.split('\n');
   const first: number = file.findIndex(scriptLine_plays);
   const head: string[] = first === -1 ? [] : file.slice(0, first);
-  return `${[...head, ...lines.map((line: ScriptLine): string => line.text)].join('\n')}\n`;
+  return `${[...head, ...lines.map((line: ScriptLine): string => line.written ?? line.text)].join('\n')}\n`;
 }
 
 /** What a `vm new` line declares, read for the sliders; null where the line says nothing. */
@@ -916,42 +942,43 @@ export function askForm_derive(about: AskAbout, kind: PromptKind): 'yes-no' | 'n
 /** What a line answered yes here reads while its task is not yet named. */
 export const ANSWERED_GOING: string = 'answered yes; waiting for its task to start';
 
-/** The word a seat wears for each state. */
-export const STATE_MARKS: Readonly<Record<LineState, string>> = { 'not yet': '·', ready: '▸', done: '✓', changed: '~' };
+/** What a line's state is called on screen. `play --status`'s own names (`not yet`, `ready`) are for the engine: they say nothing to a reader. */
+export const STATE_WORDS: Readonly<Record<LineState, string>> = { 'not yet': 'NEEDS AN EARLIER STEP', ready: 'CAN RUN NOW', done: 'DONE', changed: 'CHANGED SINCE IT RAN' };
+
+/** What the work of a script's lines is heard by: the page clock turns its marks stale when nothing is heard of it. */
+export const SCRIPT_HEARD_KEY: string = 'script';
 
 /**
- * The glyph and aria-label a seat wears on the rail.
+ * What a script's running or asking line is doing, for the marks that show it alive.
+ *
+ * @param asking - Whether its question stands: it waits then, and does not run.
+ * @returns The look.
  *
  * @example
  * ```ts
- * const mark: SeatMark = { glyph: '✓', label: 'done' };
+ * aliveSeat_set(seat, lineLook_make(false), SCRIPT_HEARD_KEY);
  * ```
  */
-export interface SeatMark {
-  /** The mark glyph. */
-  glyph: string;
-  /** The accessible label. */
-  label: string;
+export function lineLook_make(asking: boolean): ActivityLook {
+  const now: number = Date.now();
+  return activity_derive({ ...ACTIVITY_IDLE, state: asking ? 'waiting' : 'running', heardAt: now }, now, { waiting: 'WAITING FOR YOUR ANSWER' });
 }
 
 /**
- * The mark glyph and aria-label a step's seat wears on the rail.
+ * Whether a line is the one sent: as it stands, or without its `--yes`, as
+ * RUN sends a line of a script with settings.
  *
- * @param step - The step.
- * @param running - Whether the step runs now.
- * @param asking - Whether a question for one of the step's lines stands.
- * @returns The glyph text and aria-label.
+ * @param line - The line.
+ * @param sentText - The line sent, or null.
+ * @returns True when it is.
  *
  * @example
  * ```ts
- * const { glyph, label } = seatMark_derive(step, running, asking);
+ * lineSent_is(line, 'cluster build hub'); // true for `cluster build hub --yes`
  * ```
  */
-export function seatMark_derive(step: ScriptStep, running: boolean, asking: boolean): SeatMark {
-  if (asking) return { glyph: '?', label: 'asking' };
-  if (running) return { glyph: '▶', label: 'running' };
-  if (step.state === null) return { glyph: '', label: '' };
-  return { glyph: STATE_MARKS[step.state], label: step.state };
+export function lineSent_is(line: ScriptLine, sentText: string | null | undefined): boolean {
+  return sentText === line.text || sentText === lineYes_drop(line.text);
 }
 
 /**
@@ -962,6 +989,7 @@ export function seatMark_derive(step: ScriptStep, running: boolean, asking: bool
  * @param isBusy - Whether a line holds the lane.
  * @param runningStep - The step whose task runs now, if any.
  * @param counts - The line state counts.
+ * @param needsSettings - Whether a setting the script needs is not given.
  * @returns The standing word.
  *
  * @example
@@ -975,16 +1003,37 @@ export function standingWord_derive(
   isBusy: boolean,
   runningStep: ScriptStep | undefined,
   counts: StateCounts,
+  needsSettings: boolean = false,
 ): string {
   if (path === '') return 'LIBRARY';
   if (hasAsk) return 'ASKING';
   if (isBusy || runningStep !== undefined) return 'RUNNING';
+  if (needsSettings) return 'NEEDS SETTINGS';
   if (counts.changed > 0) return 'CHANGED';
   if (counts.notYet > 0) return 'NOT YET';
   if (counts.ready > 0) return 'READY';
   if (counts.done > 0) return 'DONE';
   // Lines and no standing for any: the status did not answer, which is not done.
   return counts.total > 0 ? 'NOT READ' : 'READING';
+}
+
+/**
+ * What the header says of the script, in a reader's words.
+ *
+ * @param standing - Its standing word.
+ * @param counts - The line state counts.
+ * @returns The words shown.
+ *
+ * @example
+ * ```ts
+ * conditionShown_words('NOT YET', counts); // '2 OF 6 DONE'
+ * ```
+ */
+export function conditionShown_words(standing: string, counts: StateCounts): string {
+  const tracked: number = counts.done + counts.ready + counts.changed + counts.notYet;
+  const progress: string = counts.done === 0 ? 'NOT STARTED' : `${String(counts.done)} OF ${String(tracked)} DONE`;
+  const words: Readonly<Record<string, string>> = { ASKING: 'WAITING FOR YOUR ANSWER', CHANGED: 'CHANGED SINCE IT RAN', 'NOT YET': progress, READY: progress, DONE: 'ALL DONE', 'NOT READ': 'STATE UNKNOWN' };
+  return words[standing] ?? standing;
 }
 
 /**
@@ -1020,7 +1069,7 @@ export function conditionWhy_text(path: string, scriptCount: number, sourceCount
  */
 export function scriptChip_text(path: string, edited: boolean): string {
   if (edited) return 'EDITED · NOT SAVED';
-  return scriptSource_derive(path) === 'mine' ? 'WORKING COPY' : 'FROM GIT · READ-ONLY';
+  return scriptSource_derive(path) === 'mine' ? 'YOUR COPY' : 'FROM GIT · READ-ONLY';
 }
 
 /**
@@ -1132,7 +1181,7 @@ export function runningRows_derive(
  *
  * @example
  * ```ts
- * const appearance: LineAppearance = { suffix: 'ready', stateText: '▸ READY' };
+ * const appearance: LineAppearance = { suffix: 'ready', stateText: 'CAN RUN NOW' };
  * ```
  */
 export interface LineAppearance {
@@ -1163,11 +1212,10 @@ export function lineAppearance_derive(
   edited: boolean,
 ): LineAppearance {
   const suffix: string = asking ? 'asking' : running ? 'running' : (line.state ?? 'none').replace(' ', '-');
-  if (asking) return { suffix, stateText: '? ASKING · ANSWER ABOVE' };
-  if (running) return { suffix, stateText: '▶ RUNNING' };
-  if (edited) return { suffix, stateText: '~ EDITED · NOT DECLARED (BUILD declares and builds it)' };
+  if (asking || running) return { suffix, stateText: lineLook_make(asking).word };
+  if (edited) return { suffix, stateText: 'EDITED · NOT SAVED YET (BUILD saves and builds it)' };
   if (line.state === null) return { suffix, stateText: '—' };
-  return { suffix, stateText: `${STATE_MARKS[line.state]} ${line.state.toUpperCase()}` };
+  return { suffix, stateText: STATE_WORDS[line.state] };
 }
 
 /**

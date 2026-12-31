@@ -205,7 +205,7 @@ describe('the VM controller', () => {
       // Each lever's value is typed too: a number box in step with its slider, its range in its title.
       expect((screen.root.querySelector('#vm-number-disk') as HTMLInputElement).value).toBe('50');
       expect((screen.root.querySelector('#vm-number-disk') as HTMLInputElement).step).toBe('10');
-      // The offer moved off what runs: the mark lights, and BUILD WOULD says the change and what it means.
+      // The offer moved off what runs: the mark lights, and WHAT BUILD WILL DO says the change and what it means.
       const disk: HTMLInputElement = screen.root.querySelector('#ss-slider-disk') as HTMLInputElement;
       disk.value = '180';
       disk.dispatchEvent(new Event('input'));

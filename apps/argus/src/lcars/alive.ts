@@ -11,6 +11,7 @@
  *
  * Key components:
  * - `aliveTile_make`, `aliveRow_make`, `alivePill_make`, `aliveValue_make`, `aliveText_make`, `aliveBar_make`: the forms.
+ * - `aliveSeat_set`: a rail's seat, breathing while its work goes on.
  * - `aliveState_set`: a mark moved to a new look in place (a terminal word drawn the moment it arrives).
  * - `aliveClock`, `aliveClock_subscribe`: the page's one clock, and a surface's logic on its tick.
  * - `aliveHeard_mark`, `aliveHeard_get`: when each piece of work was last heard, by key.
@@ -314,6 +315,30 @@ export function aliveState_set(node: HTMLElement, look: ActivityLook): void {
   if (look.detail !== null) part_write('.alive-detail', look.detail);
   const fill: HTMLElement | null = node.querySelector('.alive-fill');
   if (fill !== null) fill.style.width = look.fraction === null ? '' : `${String(Math.round(look.fraction * 100))}%`;
+}
+
+/**
+ * Makes a rail's seat breathe while its work goes on, and stand still when it
+ * does not. The seat keeps its own word, shape and colour: nothing is added to it.
+ *
+ * @param seat - The seat, a button of the rail.
+ * @param look - What its work is doing now, or null for none.
+ * @param key - What the work is heard by.
+ *
+ * @example
+ * ```ts
+ * aliveSeat_set(seat, running ? look : null, 'script');
+ * ```
+ */
+export function aliveSeat_set(seat: HTMLElement, look: ActivityLook | null, key: string): void {
+  seat.classList.toggle('alive', look !== null);
+  seat.classList.toggle('alive-pill', look !== null);
+  if (look !== null) {
+    aliveFacts_set(seat, look, { key });
+    aliveClock.clock_start();
+    return;
+  }
+  for (const fact of ['alive', 'alive-heard', 'alive-since', 'alive-followed', 'alive-key']) seat.removeAttribute(`data-${fact}`);
 }
 
 /**

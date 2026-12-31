@@ -664,9 +664,9 @@ describe('building a cluster over the fakes', () => {
     const read = async (line: string): Promise<string> => { const answer = await (providers.get('cluster') as LineStatusProvider).read(line.split(' ')); return answer === null ? '—' : `${answer.state}${answer.detail === '' ? '' : ` (${answer.detail})`}${answer.running === undefined ? '' : ` [${answer.running}]`}`; };
     expect(await read('cluster status')).toBe('—');
     expect(await read('cluster new trial --data 100')).toBe('ready');
-    expect(await read('cluster plan trial')).toBe('not yet (trial: not declared (cluster new trial))');
-    expect(await read('cluster build trial')).toBe('not yet (trial: not declared (cluster new trial))');
-    expect(await read('cluster verify trial')).toBe('not yet (trial: not declared (cluster new trial))');
+    expect(await read('cluster plan trial')).toBe('not yet (run cluster new trial first)');
+    expect(await read('cluster build trial')).toBe('not yet (run cluster new trial first)');
+    expect(await read('cluster verify trial')).toBe('not yet (run cluster new trial first)');
     await cluster_run(context, ['new', 'trial', '--data', '100']);
     expect(await read('cluster new trial --data 100')).toBe('done (unchanged)');
     expect(await read('cluster new trial')).toBe('done (unchanged)');
@@ -674,7 +674,7 @@ describe('building a cluster over the fakes', () => {
     expect(await read('cluster new trial --base-domain other.example')).toBe('ready (--base-domain other.example: its names are under fake.example, so this line is refused)');
     expect(await read('cluster plan trial')).toBe('ready');
     expect(await read('cluster build trial')).toBe('ready (next: compartment)');
-    expect(await read('cluster verify trial')).toBe('not yet (trial: not installed (cluster build trial))');
+    expect(await read('cluster verify trial')).toBe('not yet (run cluster build trial first)');
     // Built through the install in the fake cloud: plan done, build done, verify ready; then declared again, each has a change.
     surface.answers = ['y', 'y'];
     await cluster_run(context, ['build', 'trial', '--through', 'run']);
@@ -692,9 +692,9 @@ describe('building a cluster over the fakes', () => {
     expect(await read('cluster build trial')).toBe('done (every step done)');
     expect(await read('cluster verify trial')).toMatch(/^done \(/);
     await cluster_run(context, ['new', 'trial', '--data', '200']);
-    expect(await read('cluster plan trial')).toBe('changed (declared again since it was planned)');
-    expect(await read('cluster build trial')).toBe('changed (declared again since it was built; the build plans and asks)');
-    expect(await read('cluster verify trial')).toBe('changed (declared again since it was verified)');
+    expect(await read('cluster plan trial')).toBe('changed (its settings changed since it was planned)');
+    expect(await read('cluster build trial')).toBe('changed (its settings changed since it was built; the build plans and asks)');
+    expect(await read('cluster verify trial')).toBe('changed (its settings changed since it was verified)');
     // An adopted cluster reads done through what was done before it was adopted, and its build is refused by name.
     store.record_update('trial', (record: ClusterRecord): void => { record.adopted = { from: '/co', at: 'now' }; delete record.declared; delete record.steps['verify']; });
     expect(await read('cluster build trial')).toBe('ready (adopted from /co: stratus does not build on an adopted cluster)');
@@ -716,7 +716,7 @@ describe('building a cluster over the fakes', () => {
       const rec = origClusterRecordRead(name);
       return rec === null ? null : { ...rec, declared: 200 as unknown as string, steps: { ...rec.steps, 'infra-plan': { state: 'done', ended: 100 as unknown as string } } };
     }) as typeof store.record_read;
-    expect(await read('cluster plan trial')).toBe('changed (declared again since it was planned)');
+    expect(await read('cluster plan trial')).toBe('changed (its settings changed since it was planned)');
     store.record_read = origClusterRecordRead;
     expect(await read('cluster build trial')).toBe('ready (next: infra-apply (bills; asks first))');
     store.record_update('trial', (record: ClusterRecord): void => {

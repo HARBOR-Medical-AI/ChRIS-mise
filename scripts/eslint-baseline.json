@@ -21,7 +21,7 @@
     "@typescript-eslint/prefer-as-const": 1,
     "@typescript-eslint/require-await": 6,
     "@typescript-eslint/restrict-plus-operands": 1,
-    "@typescript-eslint/restrict-template-expressions": 675,
+    "@typescript-eslint/restrict-template-expressions": 673,
     "@typescript-eslint/typedef": 3,
     "@typescript-eslint/unbound-method": 10,
     "eslint/unused-disable-directive": 1,
@@ -35,7 +35,7 @@
     "jsdoc/require-param": 464,
     "jsdoc/require-returns": 326,
     "jsdoc/require-throws": 8,
-    "local/file-overview-sections": 448
+    "local/file-overview-sections": 446
   },
   "apps/porter": {
     "@typescript-eslint/naming-convention": 141,
@@ -82,9 +82,9 @@
     "jsdoc/check-param-names": 57,
     "jsdoc/check-tag-names": 255,
     "jsdoc/no-multi-asterisks": 1,
-    "jsdoc/require-example": 688,
+    "jsdoc/require-example": 687,
     "jsdoc/require-file-overview": 1,
-    "jsdoc/require-jsdoc": 1049,
+    "jsdoc/require-jsdoc": 1047,
     "jsdoc/require-param": 209,
     "jsdoc/require-returns": 111,
     "jsdoc/require-returns-check": 1,
@@ -268,7 +268,7 @@
     "jsdoc/require-jsdoc": 266,
     "jsdoc/require-param": 30,
     "jsdoc/require-returns": 16,
-    "local/file-overview-sections": 83
+    "local/file-overview-sections": 81
   },
   "packages/orrery": {
     "@typescript-eslint/explicit-function-return-type": 1,
@@ -315,7 +315,7 @@
   },
   "packages/stratus": {
     "@typescript-eslint/explicit-function-return-type": 52,
-    "@typescript-eslint/naming-convention": 461,
+    "@typescript-eslint/naming-convention": 459,
     "@typescript-eslint/no-base-to-string": 5,
     "@typescript-eslint/no-confusing-void-expression": 22,
     "@typescript-eslint/no-dynamic-delete": 2,
@@ -341,7 +341,7 @@
     "jsdoc/require-returns": 81,
     "jsdoc/require-throws": 1,
     "jsdoc/require-throws-type": 28,
-    "local/file-overview-sections": 260
+    "local/file-overview-sections": 258
   },
   "packages/trek": {
     "@typescript-eslint/naming-convention": 233,

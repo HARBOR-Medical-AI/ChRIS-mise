@@ -116,7 +116,7 @@ describe('the plugins of a ChRIS on a cluster', () => {
     expect(await standing_read('chris deploy blt --on harbor --profile minimal --cube-host cube')).toMatchObject({ state: 'done' });
     expect(await standing_read('chris deploy blt --on nowhere --profile minimal')).toMatchObject({ state: 'not yet' });
     expect(await standing_read('chris deploy other --on harbor --profile minimal')).toMatchObject({ state: 'ready' });
-    expect(await standing_read('chris user add jorge --email j@example.org --groups pacs_users --on harbor')).toEqual({ state: 'ready', detail: 'checks CUBE when it runs; an existing user is left unchanged' });
+    expect(await standing_read('chris user add jorge --email j@example.org --groups pacs_users --on harbor')).toEqual({ state: 'ready', detail: 'checks CUBE when it runs; an existing user is left unchanged', password: 'asked' });
     expect(await standing_read('chris plugin sync --on harbor --yes')).toMatchObject({ state: 'ready' });
   });
 });

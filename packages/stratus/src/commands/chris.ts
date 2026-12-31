@@ -54,6 +54,7 @@ import { berthLimits_words, chrisPlan_derive, chrisPlan_words, type ChrisPlan } 
 import { chrisPluginApplyRun_make, chrisPluginPlanRun_make, type PluginRunnerMaker, PLUGIN_JOBS, PLUGIN_REF, PLUGIN_SOURCE, PLUGIN_SYNC_CHELL_MIN, pluginPlanAdds_count, pluginPlanStanding_words, pluginSyncQuestion_words, type PluginApplyResult, type PluginPlanRead, type PluginPlanResult, type PluginSyncAsk } from '../chris/plugins.js';
 import { BERTH_LIMITS_DEFAULT, CHRIS_PROFILES, floor_short, type ChrisProfile } from '../chris/profiles.js';
 import { host_split, point_plan, pointPlan_words, POINT_TTL, type Registrar } from '../chris/registrar.js';
+import type { SavedPasswords } from '../chris/savedPasswords.js';
 import { launcherSecret_ensure, porterSecret_ensure, secret_make, secrets_ensure, secrets_read } from '../chris/secrets.js';
 import type { ChrisRecord } from '../chris/store.js';
 import { ALL_USERS, chrisUserAddRun_make, chrisUserModRun_make, chrisUserPasswdRun_make, USER_JOBS, type UserAddResult, type UserAnswer, type UserModAsk } from '../chris/users.js';
@@ -87,6 +88,8 @@ export interface ChrisCommandContext {
   readonly clusters?: ClusterChrisContext;
   /** The CUBEs running on declared hosts, read now; absent, `chris status` lists none. */
   readonly hostCubes_read?: () => Promise<FoundCube[]>;
+  /** The passwords saved for accounts not made yet; absent, none is. */
+  readonly passwords?: SavedPasswords;
 }
 
 /**
@@ -285,6 +288,17 @@ async function adminPassword_get(file: string | undefined): Promise<{ password: 
 }
 
 /**
+ * Why a password cannot be an account's, by its length.
+ *
+ * @param password - The password.
+ * @returns The reason, or null when it fits.
+ */
+function password_wrong(password: string): string | null {
+  if (password.length < 8) return 'shorter than eight characters';
+  return password.length > 100 ? 'longer than a hundred characters' : null;
+}
+
+/**
  * A new account's password: the file's, the operator's typed one, or a new one.
  *
  * @param username - Whose, for the question.
@@ -292,14 +306,13 @@ async function adminPassword_get(file: string | undefined): Promise<{ password: 
  * @returns The password and whether it was generated, or why not.
  */
 async function userPassword_get(username: string, file: string | undefined): Promise<{ password: string; generated: boolean } | { error: string }> {
-  const fits = (password: string): string | null => password.length < 8 ? 'shorter than eight characters' : password.length > 100 ? 'longer than a hundred characters' : null;
   if (file !== undefined) {
     // The file is on the disk of the machine this session runs on.
     const refused: string | null = hostDisk_refusal(`--password-file ${file}`);
     if (refused !== null) return { error: refused };
     try {
       const password: string = fs.readFileSync(file, 'utf-8').trim();
-      const wrong: string | null = fits(password);
+      const wrong: string | null = password_wrong(password);
       return wrong === null ? { password, generated: false } : { error: `--password-file ${file}: ${wrong}` };
     } catch (error: unknown) {
       return { error: `--password-file ${file}: ${error instanceof Error ? error.message : String(error)}` };
@@ -307,7 +320,7 @@ async function userPassword_get(username: string, file: string | undefined): Pro
   }
   const typed: string = (await repl_questionHidden(`${username}'s password (empty: generate one):`)).trim();
   if (typed === '') return { password: secret_make(), generated: true };
-  const wrong: string | null = fits(typed);
+  const wrong: string | null = password_wrong(typed);
   return wrong === null ? { password: typed, generated: false } : { error: `the password is ${wrong}` };
 }
 
@@ -321,14 +334,79 @@ async function userPassword_get(username: string, file: string | undefined): Pro
  */
 async function newPassword_get(username: string, file: string | undefined, vm: string): Promise<{ password: string; generated: boolean } | { error: string }> {
   if (file !== undefined) return await userPassword_get(username, file);
-  const fits = (password: string): string | null => password.length < 8 ? 'shorter than eight characters' : password.length > 100 ? 'longer than a hundred characters' : null;
   const about = { purpose: STRATUS_PROMPT_PURPOSES.chrisPasswordNew, subject: { vm, account: username } };
   const typed: string = (await repl_questionHidden(`${username}'s new password (empty: generate one):`, about)).trim();
   if (typed === '') return { password: secret_make(), generated: true };
-  const wrong: string | null = fits(typed);
+  const wrong: string | null = password_wrong(typed);
   if (wrong !== null) return { error: `the password is ${wrong}` };
   const again: string = (await repl_questionHidden(`${username}'s new password, again:`, about)).trim();
   return again === typed ? { password: typed, generated: false } : { error: 'the two passwords do not match; nothing changed' };
+}
+
+/**
+ * The password saved beforehand for an account, under the name its line
+ * gives the ChRIS or the ChRIS's own.
+ *
+ * @param context - The session.
+ * @param name - The ChRIS's name.
+ * @param on - `--on`, when given: a cluster's name may stand for its ChRIS.
+ * @param username - The account.
+ * @returns The password, or null.
+ */
+function savedPassword_find(context: ChrisCommandContext, name: string, on: string | undefined, username: string): string | null {
+  return context.passwords?.password_read(on ?? name, username) ?? context.passwords?.password_read(name, username) ?? null;
+}
+
+/**
+ * Removes an account's saved password: the account stands, and holds its own.
+ *
+ * @param context - The session.
+ * @param name - The ChRIS's name.
+ * @param on - `--on`, when given.
+ * @param username - The account.
+ */
+function savedPassword_forget(context: ChrisCommandContext, name: string, on: string | undefined, username: string): void {
+  for (const place of new Set([name, on ?? name])) context.passwords?.password_forget(place, username);
+}
+
+/**
+ * `chris user password <name> --on <chris>`: asks, hidden and twice, for the
+ * password an account will be made with, and saves it on this host until the
+ * line that makes the account takes it. The ChRIS need not stand yet. With
+ * `--forget`, removes the one saved and asks nothing.
+ *
+ * @param context - The session.
+ * @param username - The account; `chris` for a VM's admin.
+ * @param options - Its options given, by flag.
+ * @param forget - `--forget`.
+ * @returns The envelope; the password is in no part of it.
+ */
+async function chrisUserPassword_run(context: ChrisCommandContext, username: string, options: ReadonlyMap<string, string>, forget: boolean): Promise<CommandEnvelope> {
+  const verb = 'chris user password' as const;
+  const on: string | undefined = options.get('--on');
+  const other: string | undefined = [...options.keys()].find((word: string): boolean => word !== '--on');
+  if (other !== undefined) return refusal_make(verb, `${other}: it takes --on alone`).envelope;
+  if (!USER_NAME.test(username)) return refusal_make(verb, `${username}: a user name is 4 to 32 letters, digits or . @ + - _, not beginning with - or @`).envelope;
+  if (on === undefined) return refusal_make(verb, `say which ChRIS the account will be on: --on <name>`).envelope;
+  if (context.passwords === undefined) return refusal_make(verb, 'this session keeps no passwords').envelope;
+  const refused: CommandEnvelope | null = tierRefusal_get(verb);
+  if (refused !== null) return refused;
+  if (forget) {
+    context.passwords.password_forget(on, username);
+    return envelope_ok(`${on}: no password is saved for ${username}; it is asked when the account is made\n`);
+  }
+  const typed: string = (await repl_questionHidden(`${username}'s password on ${on}, saved until the account is made (empty: change nothing):`)).trim();
+  if (typed === '') return envelope_ok(`${on}: nothing changed for ${username}\n`);
+  const wrong: string | null = password_wrong(typed);
+  if (wrong !== null) return refusal_make(verb, `the password is ${wrong}`).envelope;
+  const again: string = (await repl_questionHidden(`${username}'s password, again:`)).trim();
+  if (again !== typed) return refusal_make(verb, 'the two passwords do not match; nothing saved').envelope;
+  try {
+    context.passwords.password_save(on, username, typed);
+  } catch (error: unknown) {
+    return refusal_make(verb, error instanceof Error ? error.message : String(error)).envelope;
+  }
+  return envelope_ok(`${on}: ${username}'s password is saved on this host until the account is made, then removed\n`);
 }
 
 /** A resolved account password. */
@@ -441,6 +519,7 @@ function userAddLive_check(
  * @param target - The ChRIS.
  * @param live - What was read from CUBE, or null.
  * @param file - `--password-file`, when given.
+ * @param saved - Whether its password was saved beforehand.
  * @returns The question and the group-join clause.
  */
 function userAddQuestion_compose(
@@ -450,12 +529,13 @@ function userAddQuestion_compose(
   target: UserTarget,
   live: AccountsHeld | null,
   file: string | undefined,
+  saved: boolean,
 ): { /** The confirmation question. */ question: string; /** The group-join clause. */ joins: string } {
   const counted: string = live?.accounts === null || live === null
     ? `its accounts could not be read${live?.accountsWhy ? `: ${live.accountsWhy}` : ''}`
     : `${live.accounts.length} account${live.accounts.length === 1 ? '' : 's'} there now, read ${live.at.slice(11, 16)} UTC`;
   const joins: string = groups.length === 0 ? '' : `, in ${['all_users', ...groups].join(', ')}`;
-  const passwordFrom: string = file !== undefined ? `read from ${file}` : 'asked next (hidden)';
+  const passwordFrom: string = file !== undefined ? `read from ${file}` : saved ? 'the one saved for it' : 'asked next (hidden)';
   const question: string = `chris user add ${username}: makes the account ${username} (${email}${joins}) on the ChRIS at ${target.url}, on ${target.where} (${counted}); its password ${passwordFrom}. A NO makes nothing. Continue? [y/N]`;
   return { question, joins };
 }
@@ -505,21 +585,27 @@ async function chrisUserAdd_run(context: ChrisCommandContext, username: string, 
   // What CUBE holds, read before the question (AEGIS a-change-is-a-loop, clauses 1 and 4): an account already there is left as it is, unasked.
   const live: AccountsHeld | null = await accountsHeld_read(context, target);
   const liveCheck: CommandEnvelope | null = userAddLive_check(live, target.where, username, email, groups);
-  if (liveCheck !== null) return liveCheck;
+  if (liveCheck !== null) {
+    if (liveCheck.status === 'ok') savedPassword_forget(context, target.name, options.get('--on'), username);
+    return liveCheck;
+  }
   const file: string | undefined = options.get('--password-file');
   // A file's password is read before the question, so a bad file refuses without asking.
   const filed = file === undefined ? null : await userPassword_get(username, file);
   if (filed !== null && 'error' in filed) return envelope_error('', undefined, `chris user add: ${filed.error}\n`);
-  const { question, joins } = userAddQuestion_compose(username, email, groups, target, live, file);
+  const saved: string | null = file === undefined ? savedPassword_find(context, target.name, options.get('--on'), username) : null;
+  const { question, joins } = userAddQuestion_compose(username, email, groups, target, live, file, saved !== null);
   if (!await repl_confirm(question)) {
     return envelope_ok(`${chalk.gray(`stopped before ${username} was made; nothing changed on ${target.where} (chris user add ${username} asks again)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line: `chris user add ${username}`, kept: 'nothing made' } });
   }
-  const password = filed ?? await userPassword_get(username, undefined);
+  const password = filed ?? (saved !== null ? { password: saved, generated: false } : await userPassword_get(username, undefined));
   if ('error' in password) return envelope_error('', undefined, `chris user add: ${password.error}\n`);
   const result: UserAddResult = {};
   const ran = await job_runFollowed(USER_JOBS.add(target.name), `add ${username} to the ChRIS on ${target.where}`, chrisUserAddRun_make(target.where, { username, email, password: password.password, ...(groups.length > 0 ? { groups } : {}) }, target.runner, result));
   if ('error' in ran) return envelope_error('', undefined, `chris user add: ${ran.error}\n`);
-  return userAddAnswer_envelope(target, username, email, joins, password, result.answer);
+  const answered: CommandEnvelope = userAddAnswer_envelope(target, username, email, joins, password, result.answer);
+  if (answered.status === 'ok') savedPassword_forget(context, target.name, options.get('--on'), username);
+  return answered;
 }
 
 /**
@@ -1008,10 +1094,13 @@ async function deploySecrets_prepare(
 ): Promise<{ /** Prepared secrets. */ secrets: NonNullable<ReturnType<typeof secrets_read>>; /** Generated password line. */ shown: string } | { /** Refusal envelope. */ envelope: CommandEnvelope }> {
   let generated: string | null = null;
   if (secrets_read(context.vms, name) === null) {
-    const admin = await adminPassword_get(options.get('--admin-password-file'));
+    const file: string | undefined = options.get('--admin-password-file');
+    const saved: string | null = file === undefined ? savedPassword_find(context, name, undefined, CHRIS_ADMIN) : null;
+    const admin = saved !== null ? { password: saved, generated: false } : await adminPassword_get(file);
     if ('error' in admin) return { envelope: envelope_error('', undefined, `chris deploy: ${admin.error}\n`) };
     if (admin.generated) generated = admin.password;
     secrets_ensure(context.vms, name, admin.password);
+    savedPassword_forget(context, name, undefined, CHRIS_ADMIN);
   }
   const kept = secrets_read(context.vms, name);
   if (kept === null) return { envelope: envelope_error('', undefined, `chris deploy: ${name}: its secrets could not be saved\n`) };
@@ -1175,7 +1264,7 @@ const CHRIS_GRAMMAR = {
     user: {
       summary: 'Make an account on a ChRIS this stratus deployed, change its email or groups, or delete it',
       operands: [
-        { name: 'action', kind: 'enum', values: ['add', 'mod', 'rm'], summary: 'add makes the account; mod changes its email or groups; rm deletes it, and what it owns' },
+        { name: 'action', kind: 'enum', values: ['add', 'mod', 'rm', 'password'], summary: 'add makes the account; mod changes its email or groups; rm deletes it, and what it owns; password saves, before the account is made, the password add will give it' },
         { name: 'name', kind: 'word', summary: 'The account: 4 to 32 letters, digits or . @ + - _, not beginning with - or @' },
       ],
       options: {
@@ -1183,6 +1272,7 @@ const CHRIS_GRAMMAR = {
         groups: { long: 'groups', summary: 'Its groups, comma-separated', value: { name: 'group,…', kind: 'word' } },
         passwordFile: { ...PASSWORD_FILE_OPTION, summary: 'With add, read the password from this file on this host; without it, you are asked' },
         on: ON_OPTION,
+        forget: { long: 'forget', summary: 'With password, remove the one saved' },
         force: { long: 'force', summary: 'With rm, delete without asking; every refusal still holds' },
         yes: { ...YES_OPTION, summary: 'With add or mod, answer yes to the question, which is printed; a password is still asked' },
       },
@@ -1228,6 +1318,8 @@ async function chrisLine_run(context: ChrisCommandContext, args: CommandArgument
       if (args.operands.action === 'rm' && args.options.yes) return envelope_error('', undefined, 'chris user rm: --yes: rm takes --force\n');
       if (args.operands.action === 'rm') return await chrisUserRm_run(context, args.operands.name, options, args.options.force);
       if (args.options.force) return envelope_error('', undefined, `chris user ${args.operands.action}: --force: only rm takes it\n`);
+      if (args.operands.action === 'password') return await chrisUserPassword_run(context, args.operands.name, options, args.options.forget);
+      if (args.options.forget) return envelope_error('', undefined, `chris user ${args.operands.action}: --forget: only password takes it\n`);
       return args.operands.action === 'add' ? await chrisUserAdd_run(context, args.operands.name, options) : await chrisUserMod_run(context, args.operands.name, options);
     }
     case 'passwd': return await chrisPasswd_run(context, args.operands.user, flags_map(args.options, USER_FLAGS));

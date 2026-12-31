@@ -3,6 +3,17 @@
  * kernel's `edit` (which refuses the rest by name) and by every surface that
  * offers EDIT on a file, so the offer and the refusal cannot disagree.
  *
+ * Key components:
+ * - `EDIT_BINARY_EXTENSIONS`, `path_isEditable`: which paths open as text.
+ * - `EDIT_CONFIRM_BYTES`: the size a surface asks at.
+ *
+ * Typical usage:
+ * ```ts
+ * path_isEditable('/home/ana/notes.txt'); // true
+ * ```
+ *
+ * Dependencies: none.
+ *
  * @module
  */
 

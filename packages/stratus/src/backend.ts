@@ -21,6 +21,7 @@ import { httpGet_default } from './chris/live.js';
 import { publicAddresses_resolve, publicNameservers_get, urlStatus_get } from './chris/outside.js';
 import { CHRIS_PROFILES, CLUSTER_PROFILES } from './chris/profiles.js';
 import { goDaddy_make } from './chris/registrar.js';
+import { savedPasswords_beside } from './chris/savedPasswords.js';
 import { chrisStore_beside, type ChrisRecord, type ChrisStore } from './chris/store.js';
 import type { CloudBuilder } from './cloud/builder.js';
 import type { CloudDriver } from './cloud/driver.js';
@@ -373,7 +374,7 @@ function commandContext_make(
     net: { store: nets, driver: options.driver, builder, region, clientCidr_read: options.clientCidr_read ?? ((): Promise<string> => clientCidr_read()) },
     vm: { store: vms, nets, driver: options.driver, builder, region, ...(options.chrisReach?.remote_open !== undefined ? { remote_open: options.chrisReach.remote_open } : {}) },
     chris: {
-      vms, nets, builder,
+      vms, nets, builder, passwords: savedPasswords_beside(store.root),
       // The ChRIS kept by name stand beside the clusters (`stratus/chris` by `stratus/clusters`).
       clusters: { clusters: store, chris: chrisStore_beside(store.root), deps, cluster_show: (name: string): void => { clusterState_show(build, name); } },
       hostCubes_read: (): ReturnType<typeof hostCubes_read> => hostCubes_read(host),
@@ -458,7 +459,7 @@ export function stratusBackend_make(options: StratusBackendOptions): StratusBack
     // What a tenant's manifest can claim about its cluster (`expect cluster …`).
     expectSubjects: [clusterExpectSubject_make({ store, driver: options.driver, now: (): Date => new Date() })],
     // Where a script's lines stand, for `play --status` (D17), from the kept records alone.
-    lineStatuses: lineStatusProviders_make({ nets, vms, clusters: store, chris: chrisStore_beside(store.root) }),
+    lineStatuses: lineStatusProviders_make({ nets, vms, clusters: store, chris: chrisStore_beside(store.root), passwords: savedPasswords_beside(store.root) }),
     prompt: backendPrompt_make(session),
   };
   return { backend, session, tenancy, clusters, store, nets, vms, hosts };

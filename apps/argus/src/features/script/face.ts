@@ -23,10 +23,12 @@ import type { ChrisStatusRow } from '@fnndsc/menu';
 
 import { ScriptEdits } from './edits.js';
 import type { OpenAsk, ScriptHooks, LineBusy, LineStandings, StepLogFrom, DraftRestored, VmRunsRead } from './hooks.js';
+import type { ScriptLog } from './log.js';
 import type { ScriptLine, ScriptStep } from './model.js';
 import type { ScreenParts } from './parts.js';
 import { ScreenPricing } from './pricing.js';
 import { LineRows } from './rows.js';
+import type { ScriptSettings } from './settings.js';
 import { ScreenTimers } from './timers.js';
 import { VmSeat } from './vmSeat.js';
 import type { ReadHold } from '../takeover/tier.js';
@@ -120,6 +122,14 @@ export interface ScriptFace {
   readonly screen_draw: () => void;
   /** The screen's script_open. */
   readonly script_open: (path: string) => Promise<void>;
+  /** The script's settings and their values. */
+  readonly scriptSettings: ScriptSettings;
+  /** The screen's log. */
+  readonly log: ScriptLog;
+  /** The rail, drawn again. */
+  readonly rail_draw: () => void;
+  /** Reads the script's standing again. */
+  readonly standings_refresh: () => Promise<void>;
   /** The screen's side_make. */
   readonly side_make: (step: ScriptStep) => HTMLElement;
   /** The screen's status_read. */
