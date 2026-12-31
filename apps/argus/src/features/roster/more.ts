@@ -72,6 +72,7 @@ export const MORE_FIELDS: ReadonlyArray<string> = [
   'dag-facts-immersed', // the same readout's immersed rule
   'mode-frame',      // every mode frame's blocks (app/main.ts)
   'pacs-workspace',  // the PACS pane whole, by id (app/main.ts)
+  'ask-bar-shown',   // a question longer than half the page (features/ask/paneAsk.ts)
 ];
 
 /** The one scrolling field that keeps the terminal's own idiom: the console's scrollback. */

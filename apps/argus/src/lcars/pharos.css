@@ -60,6 +60,10 @@
   --pharos-crease: #2c669c;
   --pharos-near: #6db3da;
   --pharos-out: #8fcdea;
+  --pharos-heading: #8db4c9;
+  --pharos-tick: #4d86b8;
+  --pharos-tick-minor: #33618d;
+  --pharos-on-out: #04152b;
   --pharos-ear: 18px;
   --pharos-title: 32px;
   --pharos-ground: #000;
@@ -107,7 +111,7 @@
 /* The page's words are written in capitals for the imported look. Here a
  * label reads as a word does, its first letter alone a capital; what the
  * session says keeps its own case, because README.md is not readme.md. */
-[data-theme='pharos'] :is(button, .lcars-title, .gutter-word, .telemetry-label, .roster-cap, .launcher-name, .launcher-verb, .launcher-figure, #status-strip .readout, .drawer-label, .pane-mode, .pane-state, .lcars-terminal-status) {
+[data-theme='pharos'] :is(button:not(.takeover-seat-pill, .tdc-user-form .tdc-family), a.tdc-pill, .lcars-title, .gutter-word, .telemetry-label, .roster-cap, .launcher-name, .launcher-verb, .launcher-figure, #status-strip .readout, .drawer-label, .pane-mode, .pane-state, .lcars-terminal-status) {
   text-transform: lowercase;
 }
 
@@ -127,7 +131,7 @@
   line-height: var(--pharos-seat);
 }
 
-[data-theme='pharos'] :is(button:not(.launcher-row, .listing-action-name), .lcars-title, .gutter-word, .telemetry-label, .launcher-name, .launcher-verb, .drawer-label, .pane-mode, .pane-state, .lcars-terminal-status)::first-letter {
+[data-theme='pharos'] :is(button:not(.launcher-row, .listing-action-name, .takeover-seat-pill, .tdc-user-form .tdc-family), a.tdc-pill, .lcars-title, .gutter-word, .telemetry-label, .launcher-name, .launcher-verb, .drawer-label, .pane-mode, .pane-state, .lcars-terminal-status)::first-letter {
   text-transform: uppercase;
 }
 
@@ -587,7 +591,7 @@
 [data-theme='pharos'] :is(.layout-leaf > .workspace-pane, #drawer:not(.drawer-closed)) {
   --edge: var(--pharos-edge);
   --ear: var(--pharos-crease);
-  --title: #8db4c9;
+  --title: var(--pharos-heading);
   position: relative;
   border: 1px solid var(--edge);
   background: var(--pharos-front);
@@ -654,8 +658,8 @@
   pointer-events: none;
   background:
     linear-gradient(var(--title), var(--title)) 0 0 / 100% 3px no-repeat,
-    repeating-linear-gradient(to right, #4d86b8 0 1px, transparent 1px 10%) 0 0 / 100% 8px no-repeat,
-    repeating-linear-gradient(to right, #33618d 0 1px, transparent 1px 2%) 0 0 / 100% 5px no-repeat;
+    repeating-linear-gradient(to right, var(--pharos-tick) 0 1px, transparent 1px 10%) 0 0 / 100% 8px no-repeat,
+    repeating-linear-gradient(to right, var(--pharos-tick-minor) 0 1px, transparent 1px 2%) 0 0 / 100% 5px no-repeat;
   /* The lit stretch is cut out of the full bar; the ticks below it stay whole. */
   --lit: linear-gradient(to right, transparent var(--scale-from), #000 var(--scale-from) var(--scale-to), transparent var(--scale-to));
   mask: var(--lit) 0 0 / 100% 3px no-repeat, linear-gradient(#000, #000) 0 3px / 100% 5px no-repeat;
@@ -790,7 +794,7 @@
   position: absolute;
   left: calc(var(--pharos-ear) + 8px);
   line-height: calc(var(--pharos-title) - 2px);
-  color: #8db4c9;
+  color: var(--pharos-heading);
   font-size: 0.86rem;
   font-weight: 600;
 }
@@ -965,7 +969,7 @@
   line-height: 1.2;
   padding: 0 0.5rem;
   background-color: var(--pharos-out);
-  color: #04152b;
+  color: var(--pharos-on-out);
   font-weight: 500;
   text-align: center;
   clip-path: var(--pharos-pill);
@@ -1227,7 +1231,7 @@
 [data-theme='pharos'] .pane-drawer :is(.drawer-mode-selected, .drawer-bind-selected, .drawer-destructive),
 [data-theme='pharos'] .pane-zoomed .pane-drawer .drawer-zoom {
   background-color: var(--pharos-ink);
-  color: #04152b;
+  color: var(--pharos-on-out);
 }
 
 /* The outline a pill would lose with its corners is drawn inside it. */
@@ -1350,7 +1354,7 @@
 
 [data-theme='pharos'] .pacs-server-segment.pacs-server-chosen {
   background: var(--pharos-out);
-  color: #04152b;
+  color: var(--pharos-on-out);
 }
 
 [data-theme='pharos'] :is(.pacs-server-strip, .pacs-server-cell) {

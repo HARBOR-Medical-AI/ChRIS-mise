@@ -61,7 +61,49 @@ The theme, the fold, the speed and push or cover are the person's, chosen by pil
 
 Graded blues on black: `--pharos-front` is the page, `--pharos-back` its other side, `--pharos-tint-3` a pill, `--pharos-out` what is lit. Amber is one thing, the act that changes the world. Labels are Chakra Petch, a capital and then lower case; data is JetBrains Mono, in the case it came in. Both are vendored under the OFL.
 
+A session over the cloud wears the Lower Decks orange that it wears under LCARS, in the same places and at the same depths: a dark fill for a pill, near black for the page, one hairline for an edge. It is told apart from a ChRIS session at a glance. `src/lcars/pharos-stratus.css` holds that palette, taken up from the page's `data-composition`, and draws the cloud's own screens (a Trusted Domain, a VM, a script) in this language: what presses is cut, what is only read is square, and the map keeps its round stops.
+
 The pills of a column share its whole height evenly: the sections down the left, the head's column, and a pane's column when it is out. Equal shares keep any one from looking more important than the next. Each has a least height, and a column too short for them scrolls. In a row a pill keeps its one height.
+
+=== The tokens
+
+`src/lcars/pharos.css` declares them on the root and is their one home; the table says what each is for. A session over the cloud replaces the colours alone (`src/lcars/pharos-stratus.css`).
+
+[cols="2,1,1,3"]
+|===
+| Token | ChRIS | Cloud | For
+
+| `--pharos-front` | `#04101f` | `#140800` | The page: a pane, the head.
+| `--pharos-back` | `#205a92` | `#9a4a10` | The page's other side, seen as a corner turns.
+| `--pharos-crease` | `#2c669c` | `#b5561a` | A filled corner on a pane without the keys, and the pale line that runs ahead of a fold.
+| `--pharos-strip` | `#17497f` | `#7a2e00` | The strip along the top.
+| `--pharos-head` | `#1d7bb9` | `#b84400` | The block that carries the mark, and the line under what is current.
+| `--pharos-edge` | `#28598c` | `#8f4310` | An outline, one pixel.
+| `--pharos-rule` | `#1d5f95` | `#8a3c00` | A line between two things on one page.
+| `--pharos-tint-1` to `-4` | `#30619d` `#17497f` `#0f3566` `#0a2548` | `#9a3a00` `#7a2e00` `#5e2400` `#3a1700` | Four fills, light to dark. `-3` is a pill, `-4` a pill that is quiet.
+| `--pharos-lit` | `#dff5fd` | `#ffeecc` | The brightest words: a title, the lit pane.
+| `--pharos-ink` | `#b9e6f7` | `#ffcc99` | Words.
+| `--pharos-dim` | `#6f9fb8` | `#c08a60` | Captions.
+| `--pharos-heading` | `#8db4c9` | `#d9a679` | A heading, and the title of a pane without the keys.
+| `--pharos-action` | `#7edcf7` | `#ffaa44` | A figure or word that stands out.
+| `--pharos-near` | `#6db3da` | `#f0a050` | A filled corner under the pointer.
+| `--pharos-out`, `--pharos-on-out` | `#8fcdea`, `#04152b` | `#ffc080`, `#1c0b00` | What is lit or chosen, and the words on it.
+| `--pharos-tick`, `--pharos-tick-minor` | `#4d86b8`, `#33618d` | `#b5651d`, `#7d4413` | The ruled edge.
+| `--pharos-act` | `#ffb52e` | `#ffb52e` | The act that changes the world, and nothing else.
+| `--pharos-cut` | 7px | | How much of a pill's corner is cut.
+| `--pharos-ear` | 18px | | A filled corner's size.
+| `--pharos-joint` | 3px | | Between two pills.
+| `--pharos-seat` | 42px | | A pill's least height in a column.
+| `--pharos-title` | 32px | | A pane's title row.
+| `--look-t` | 0.42s | | A fold: 0.2s quick, 0.9s slow, none for a system that asks for less motion.
+| `--face-label`, `--face-data` | Chakra Petch, JetBrains Mono | | Labels, and data.
+|===
+
+A pill is cut at its top left and its bottom right (`--pharos-pill`). No corner is round.
+
+== In another application
+
+What a second application takes is the grammar and the tokens, and not ARGUS's frame. It takes what a corner says, the outline of one pixel, the pill, amber for the act alone, the two faces and their case, and the lit thing that has the keys. It takes the folds only where it has controls that can be out of sight until asked for. It leaves the column of sections, the head behind the screen's corner and the split panes, which are what ARGUS has to show; an application with one thing to show has one page. A ruler goes only on an edge that measures something.
 
 == How a theme plugs in
 
@@ -70,6 +112,13 @@ A theme is one declaration: `data-theme` on the root element, cycled by the head
 == What the rounds taught
 
 The first build re-seated colour tokens and cut corners on the imported frame, and read as the imported look in beige. The second drew cards on a dark ground, and read as a generic dashboard. The third was a tower of flat stone. The fourth was an instrument: rulers everywhere, and most of them measured nothing. Each had a style and no idea. The fifth began from what a corner says, was drawn as a working page the operator could press, and lost its weight in that page: triangles that stood over the content, then a band down every pane's side, both gone by the end of a day.
+
+== Decided so far
+
+* The label face is Chakra Petch. Saira Condensed stood in the mocks alone.
+* A label is a word, its first letter a capital. The all lower case of 2026-09-11 went with the September look.
+* The lit band, the room walls, the lens, the flank, the inset stone and the pointed bar are gone. The row the keys are on is outlined in `--pharos-action`, two pixels, and keeps its ground.
+* A session's kind has its colours: blue for ChRIS, orange for the cloud.
 
 == Open
 
@@ -82,6 +131,8 @@ The first build re-seated colour tokens and cut corners on the imported frame, a
 
 [cols="1,3"]
 |===
+| 2026-12-31 (for a second application) | Another of the operator's applications wears PHAROS from an early skin and is to follow this one. The tokens are listed here with what each is for, with what a second application takes and leaves and what has been decided; the contrast of both palettes is measured in `WCAG-AA.adoc`.
+| 2026-12-31 (the cloud's colours) | The operator: "Show the stratus Pharos in lower deck colors just like LCARS". The cloud's screens were in blue, their buttons round and their cards rounded, because nothing here had drawn them.
 | 2026-12-31 (a page with a back) | Settled with the operator over a working mock and built the same day: the outline at rest, the two corners, the head behind the screen's corner, the ruled edge, the lit pane, three folds and the look that follows a person home. It replaces the stone grammar of 2026-09-08 (stone, cut, inset, lens, flank, course), which stands in this file's history.
 | 2026-09-08 (PHAROS, slice 1, work in progress) | Five rounds of mocks (medical side-by-side, three mass studies, the tower flat, the binder with inset, lens and flank) settled the grammar above; built as `data-theme='pharos'` on the existing frame, CSS-only but for the body's `data-focus` declaration. The imported look stays the default in MEDICAL. Chakra Petch and JetBrains Mono vendored under the OFL. `data-lcars` renamed `data-theme` with the remembered choice migrated. A smoke scenario walks the pill to PHAROS and reads the cut and the face back off the caps.
 |===

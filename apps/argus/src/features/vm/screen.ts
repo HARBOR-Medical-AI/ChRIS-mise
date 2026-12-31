@@ -56,6 +56,7 @@ import { ASK_UNNAMED, line_parse, lines_build, rate_words, runningStep_find, scr
 import { ScriptScreen } from '../script/screen.js';
 import { el } from '../takeover/el.js';
 import { modeAway_show, type TakeoverView } from '../takeover/frame.js';
+import { seatList_draw } from '../takeover/seatList.js';
 import { headSection_make } from '../takeover/sections.js';
 import { modeReadout_make, type ReadHold } from '../takeover/tier.js';
 
@@ -712,11 +713,7 @@ export class VmScreen extends ScriptScreen {
   protected override rail_draw(): void {
     this.railViews_sync();
     this.railStates_mark();
-    const seat: HTMLElement = this.frame.seat;
-    seat.replaceChildren();
-    for (const name of [...this.vms.map((row: VmStatusRow): string => row.name), NEW_KEY]) {
-      seat.append(this.seatPill_make(name));
-    }
+    seatList_draw(this.frame.seat, this.vms.map((row: VmStatusRow): HTMLElement => this.seatPill_make(row.name)), this.seatPill_make(NEW_KEY));
   }
 
   /**

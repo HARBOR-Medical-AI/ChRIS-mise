@@ -38,6 +38,7 @@ import { ASK_UNNAMED, askEffect_derive, askForm_derive, type AskAbout, type AskE
 import { el } from '../takeover/el.js';
 import { modeAway_show, takeoverFrame_build, type TakeoverFrame, type TakeoverView } from '../takeover/frame.js';
 import { raiseBar_make } from '../takeover/raise.js';
+import { seatList_draw } from '../takeover/seatList.js';
 import { empty_make, headSection_make, readingNote_make, section_make } from '../takeover/sections.js';
 import { modeReadout_make, READ_ASKS, READ_HELD, readHold_derive, type ReadHold } from '../takeover/tier.js';
 
@@ -546,25 +547,31 @@ export class TdController {
   }
 
   private pills_draw(): void {
-    const pills: HTMLElement = this.parts.pills;
-    pills.replaceChildren();
-    for (const name of [...this.clusters.keys(), NEW_KEY]) {
-      const cluster: ClusterSummary | undefined = this.clusters.get(name);
-      const pill: HTMLButtonElement = el('button', 'tdc-cluster takeover-seat-pill', name === NEW_KEY ? '+ NEW' : name.toUpperCase());
-      pill.type = 'button';
-      pill.dataset['condition'] = cluster?.condition ?? 'SIZING';
-      if (cluster?.billing === true) pill.classList.add('tdc-billing');
-      pill.setAttribute('aria-current', name === this.current ? 'true' : 'false');
-      pill.addEventListener('click', (): void => {
-        this.hooks.voice.pill(pill.textContent ?? '');
-        if (name === NEW_KEY) { this.current = NEW_KEY; this.view_show('size'); return; }
-        // A cluster's pill sends its line, as typing it would.
-        this.current = name;
-        if (this.view === 'size' && this.sizing.levers !== null) this.sizing.levers_forget();
-        void this.line_send(LINES.status(name));
-      });
-      pills.append(pill);
-    }
+    seatList_draw(this.parts.pills, [...this.clusters.keys()].map((name: string): HTMLElement => this.pill_make(name)), this.pill_make(NEW_KEY));
+  }
+
+  /**
+   * One cluster's pill, or + NEW.
+   *
+   * @param name - The cluster, or `NEW_KEY`.
+   * @returns The pill.
+   */
+  private pill_make(name: string): HTMLButtonElement {
+    const cluster: ClusterSummary | undefined = this.clusters.get(name);
+    const pill: HTMLButtonElement = el('button', 'tdc-cluster takeover-seat-pill', name === NEW_KEY ? '+ NEW' : name.toUpperCase());
+    pill.type = 'button';
+    pill.dataset['condition'] = cluster?.condition ?? 'SIZING';
+    if (cluster?.billing === true) pill.classList.add('tdc-billing');
+    pill.setAttribute('aria-current', name === this.current ? 'true' : 'false');
+    pill.addEventListener('click', (): void => {
+      this.hooks.voice.pill(pill.textContent ?? '');
+      if (name === NEW_KEY) { this.current = NEW_KEY; this.view_show('size'); return; }
+      // A cluster's pill sends its line, as typing it would.
+      this.current = name;
+      if (this.view === 'size' && this.sizing.levers !== null) this.sizing.levers_forget();
+      void this.line_send(LINES.status(name));
+    });
+    return pill;
   }
 
   /**

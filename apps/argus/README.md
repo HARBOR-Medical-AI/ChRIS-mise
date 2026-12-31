@@ -39,7 +39,7 @@ The look is switched in the page and remembered per browser. There are two kinds
 | **CERRITOS GOLD** | Gold and orange. |
 | **NEMESIS** | Cool and dark. |
 
-**PHAROS** is not a scheme but a theme of its own on the same tokens: ARGUS's own visual language, the lighthouse, flat. Square corners, one curve in one seat, set in Chakra Petch. Owing nothing to anyone.
+**PHAROS** is not a scheme but a theme of its own on the same tokens: ARGUS's own visual language. A pane is a plain outline, and its controls are folded behind two of its corners until they are asked for; what presses has its corners cut, what does not is square. Blue in a ChRIS session, orange in a cloud session, set in Chakra Petch. Owing nothing to anyone. [docs/pharos.adoc](docs/pharos.adoc) defines it.
 
 The chrome is borrowed fiction; the design under it is not. [docs/aegis.adoc](docs/aegis.adoc) (AEGIS) is the interface standard every pane answers to, and both looks are held to a **canon**, the computed style of every element of the frame, committed under `tests/smoke/canon/`, so neither drifts by accident. A change to the frame either matches the canon exactly, or says out loud that it meant to change it.
 

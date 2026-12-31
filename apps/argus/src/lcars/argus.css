@@ -7076,8 +7076,9 @@ button.launcher-row:hover {
    it — and it leaves with its answer. */
 .ask-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.35rem 0.6rem;
   padding: 0 0.6rem;
   flex: none;
   max-height: 0;
@@ -7086,19 +7087,12 @@ button.launcher-row:hover {
   transition: max-height 0.16s ease-out, padding 0.16s ease-out;
 }
 
-/* A choose question may offer more pills than one line holds (a user in
-   fourteen groups): it wraps, and grows to show them all with its field. */
-.ask-bar-choose {
-  flex-wrap: wrap;
-  row-gap: 0.35rem;
-}
-
-.ask-bar-choose.ask-bar-shown {
-  max-height: 14rem;
-}
-
+/* A question is read whole before it is answered: one too long for its line
+   (what a build makes and what it bills) wraps, its answers beneath it, as a
+   choose question's pills do. Past half the page it scrolls. */
 .ask-bar-shown {
-  max-height: 3rem;
+  max-height: 50vh;
+  overflow-y: auto;
   padding: 0.35rem 0.6rem;
   margin-bottom: 0.3rem;
 }
@@ -7117,8 +7111,13 @@ button.launcher-row:hover {
   font-family: var(--face-label);
   font-size: 0.7rem;
   letter-spacing: 0.1em;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   align-self: center;
+}
+
+.question-sheet:not(.raise-sheet) > .ask-bar {
+  order: 1;
 }
 
 .ask-bar-field {

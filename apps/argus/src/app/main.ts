@@ -36,6 +36,7 @@ import '../features/trek/trek.css';
 import '../features/controller/controller.css';
 import '../features/controller/map.css';
 import '../features/script/script.css';
+import '../lcars/pharos-stratus.css';
 import { headMenuPill_wire, cascade_build, cascade_set, headerBand_wire, headerFaces_wire } from './headerChrome.js';
 import { look, lookHome_wire, lookPills_wire, look_set, type LookAnswer } from './look.js';
 import { audioPill_wire } from './sounds.js';

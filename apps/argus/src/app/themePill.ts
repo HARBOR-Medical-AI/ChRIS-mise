@@ -19,7 +19,7 @@ import { element_require } from '../frame/dom.js';
 
 /**
  * The themes the pill cycles through: four schemes of the imported look,
- * and PHAROS, the house visual language in its clinical palette (docs/pharos.adoc),
+ * and PHAROS, the house visual language (docs/pharos.adoc),
  * which is not a scheme of that look but a theme of its own on the same
  * tokens.
  */
