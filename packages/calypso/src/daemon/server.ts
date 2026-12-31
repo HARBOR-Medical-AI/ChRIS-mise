@@ -772,7 +772,7 @@ export class CalypsoDaemon {
    *
    * @returns The fields of the attach message.
    */
-  private terminalsOffer_describe(): { terminals: boolean; terminalsOff?: TerminalsOff } {
+  private terminalsOffer_describe(): Pick<Extract<ServerMessage, { type: 'attached' }>, 'terminals' | 'terminalsOff'> {
     return this.terminals !== null ? { terminals: true } : { terminals: false, terminalsOff: this.terminalsOff };
   }
 
