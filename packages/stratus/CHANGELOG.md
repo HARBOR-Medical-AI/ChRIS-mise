@@ -1,5 +1,11 @@
 # @fnndsc/stratus
 
+## 0.27.1
+
+### Patch Changes
+
+- e44fdc5: See berths start while a deploy adds them to a cluster. The deploy screen listed the parts of the deploy before it, all UP, until the last minute, and berths were in no list. Parts are now read as a deploy begins, with Berths among them.
+
 ## 0.27.0
 
 ### Minor Changes

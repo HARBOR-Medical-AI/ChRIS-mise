@@ -1,5 +1,12 @@
 # @fnndsc/argus
 
+## 0.62.1
+
+### Patch Changes
+
+- 7de79cb: See ADD BERTHS as the next step on a cluster's screen when its ChRIS is up without berths. The screen said DONE and offered only OPEN CHRIS, so the button was easy to miss. A deploy over a running ChRIS now says it updates the web interface.
+- e44fdc5: See berths start while a deploy adds them to a cluster. The deploy screen listed the parts of the deploy before it, all UP, until the last minute, and berths were in no list. Parts are now read as a deploy begins, with Berths among them.
+
 ## 0.62.0
 
 ### Minor Changes
