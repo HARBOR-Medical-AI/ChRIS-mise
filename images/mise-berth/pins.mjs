@@ -3,10 +3,10 @@
  * @file What one build of the berth image is made from, read at the build:
  * the calypso and chell latest published on npm (the ones the latest porter
  * brings, so a berth and the porter a deploy installs speak the same wire),
- * the Node image a stratus deploy runs porter on (`CHRIS_IMAGES.node` in
- * packages/stratus/src/chris/profiles.ts), and the latest upstream Neovim
- * with the SHA-256 GitHub records for each Linux tarball, checked against
- * the download in the build. Nothing here is a version kept in source: each
+ * the latest Node of the line a stratus deploy runs porter on
+ * (`CHRIS_IMAGES.node` in packages/stratus/src/chris/profiles.ts), and the
+ * latest upstream Neovim with the SHA-256 GitHub records for each Linux
+ * tarball, checked against the download in the build. Nothing here is a version kept in source: each
  * build takes what is latest, and names it exactly so the image records it.
  *
  * Prints `NAME=value` lines, one build argument each, for `--build-arg` or
@@ -48,8 +48,22 @@ function versionLatest_read(name) {
 }
 
 const nodeImage = profileValue_read(/node: '([^']+)'/, 'CHRIS_IMAGES.node');
-const nodeTag = /:([0-9.]+)-/.exec(nodeImage)?.[1];
-if (nodeTag === undefined) throw new Error(`pins: no Node version in ${nodeImage}`);
+const nodeLine = /:([0-9]+)\.[0-9.]+-/.exec(nodeImage)?.[1];
+if (nodeLine === undefined) throw new Error(`pins: no Node version in ${nodeImage}`);
+
+/**
+ * A JSON document at an address.
+ *
+ * @param url - The address.
+ * @returns What it holds.
+ */
+function json_fetch(url) {
+  return JSON.parse(execFileSync('curl', ['-fsSL', url], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 }));
+}
+
+const nodeVersion = json_fetch('https://nodejs.org/dist/index.json').find((one) => one.version.startsWith(`v${nodeLine}.`))?.version.slice(1);
+if (nodeVersion === undefined) throw new Error(`pins: nodejs.org lists no Node ${nodeLine}`);
+
 const calypsoVersion = versionLatest_read('@fnndsc/calypso');
 const chellVersion = versionLatest_read('@fnndsc/chell');
 // A token, when the environment has one (CI's), keeps GitHub's API from rate-limiting a shared runner.
@@ -71,6 +85,6 @@ function nvimDigest_read(name) {
   return digest;
 }
 
-for (const [name, value] of [['NODE_VERSION', nodeTag], ['CALYPSO_VERSION', calypsoVersion], ['CHELL_VERSION', chellVersion], ['NVIM_VERSION', nvimVersion], ['NVIM_SHA256_X86_64', nvimDigest_read('nvim-linux-x86_64.tar.gz')], ['NVIM_SHA256_ARM64', nvimDigest_read('nvim-linux-arm64.tar.gz')]]) {
+for (const [name, value] of [['NODE_VERSION', nodeVersion], ['CALYPSO_VERSION', calypsoVersion], ['CHELL_VERSION', chellVersion], ['NVIM_VERSION', nvimVersion], ['NVIM_SHA256_X86_64', nvimDigest_read('nvim-linux-x86_64.tar.gz')], ['NVIM_SHA256_ARM64', nvimDigest_read('nvim-linux-arm64.tar.gz')]]) {
   process.stdout.write(`${name}=${value}\n`);
 }

@@ -49,10 +49,23 @@ RUN rm -f /etc/dpkg/dpkg.cfg.d/docker \
        starship atuin broot zsh-autosuggestions zsh-syntax-highlighting \
        fortune-mod fortunes-min ncal finger figlet toilet cpufetch fastfetch \
        dcmtk dcm2niix \
+       iputils-ping bind9-dnsutils traceroute netcat-openbsd iproute2 \
+       gdb strace sqlite3 postgresql-client git-annex \
+       ffmpeg imagemagick pandoc \
+       r-base-core \
        libnss-wrapper tini \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd \
     && ln -s /usr/bin/batcat /usr/local/bin/bat \
     && rm -rf /var/lib/apt/lists/*
+
+# LaTeX, enough for a paper and for pandoc's and Jupyter's PDFs; a layer of its own for its size.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-xetex texlive-science lmodern latexmk \
+    && rm -rf /var/lib/apt/lists/*
+
+# R installs into a person's own library, but only when the folder already stands: made as R starts.
+RUN printf '%s\n' 'local({ own <- Sys.getenv("R_LIBS_USER"); if (nzchar(own)) { dir.create(own, recursive = TRUE, showWarnings = FALSE); .libPaths(own) } })' >> /etc/R/Rprofile.site
 
 # GitHub's CLI, the latest from GitHub's own package archive (Debian's copy trails it).
 RUN curl -fsSL -o /usr/share/keyrings/githubcli-archive-keyring.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -70,7 +83,11 @@ RUN rm -f /usr/lib/python3*/EXTERNALLY-MANAGED \
     && uv pip install --system --no-cache \
        numpy scipy pandas matplotlib scikit-image scikit-learn \
        nibabel pydicom SimpleITK nilearn chris_plugin \
-       ipython jupyterlab \
+       ipython jupyterlab datalad \
+    && rm -rf /root/.cache
+
+# PyTorch for the processor: a berth has no GPU, and the default build carries gigabytes of CUDA.
+RUN uv pip install --system --no-cache --index-url https://download.pytorch.org/whl/cpu torch torchvision \
     && rm -rf /root/.cache
 
 # Python 3.12, 3.13 and 3.14 by name. Debian's own is 3.13, the one `python3` runs and the
@@ -95,6 +112,13 @@ RUN case "${TARGETARCH:-amd64}" in \
     && tar -xzf /tmp/nvim.tar.gz -C /opt \
     && ln -s "/opt/nvim-linux-${arch}/bin/nvim" /usr/local/bin/nvim \
     && rm /tmp/nvim.tar.gz
+
+# The coding agents. Each person signs in with their own account, kept in their home; the image
+# is read-only, so the agents do not update themselves.
+ENV DISABLE_AUTOUPDATER=1
+RUN npm install -g --no-fund --no-audit @anthropic-ai/claude-code@latest @openai/codex@latest \
+    && npm cache clean --force \
+    && rm -rf /root/.cache /root/.npm
 
 # calypso and chell, the latest published when the image was built, installed as porter
 # installs them: one tree, so the session's chell and the calypso it starts share one brasa

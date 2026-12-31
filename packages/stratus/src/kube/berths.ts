@@ -531,7 +531,7 @@ export async function berths_ensure(call: ChrisCall, files: FilesHandle, version
     if (['Namespace', 'PersistentVolume', 'PersistentVolumeClaim'].includes(one.object.kind) && await object_find(call.kube, `${one.collection}/${one.object.metadata.name}`) !== null) continue;
     await object_apply(call.kube, one.collection, one.object);
   }
-  call.log(`starting the berth launcher and downloading the berth image ${image} to every worker (about 900 MB each, the first time)`);
+  call.log(`starting the berth launcher and downloading the berth image ${image} to every worker (several GB each, the first time)`);
   const workloads: string = `/apis/apps/v1/namespaces/${namespace}`;
   await holds_wait(call, 'the berth launcher did not start in time', async (): Promise<boolean> => rolled_check(await object_find(call.kube, `${workloads}/deployments/${LAUNCHER}`) as Rolled | null));
   await holds_wait(call, 'the berth image did not reach every worker in time', async (): Promise<boolean> => rolled_check(await object_find(call.kube, `${workloads}/daemonsets/berth-image`) as Rolled | null));
