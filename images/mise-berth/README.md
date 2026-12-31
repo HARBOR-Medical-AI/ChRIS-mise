@@ -9,15 +9,20 @@ The container one ChRIS user works in on a spoke: their own calypso and chell, s
 - bash and zsh, bash-completion, tmux, manual pages.
 - ripgrep, fd, fzf, jq, bat, tree, htop, file, zip and unzip, rsync, wget.
 - starship, atuin, broot, lsd, zsh-autosuggestions and zsh-syntax-highlighting, for a prompt a person brings in their dotfiles; fortune, cal, finger, figlet, toilet, cpufetch and fastfetch.
-- dcmtk and dcm2niix.
+- dcmtk and dcm2niix, DataLad with git-annex, sqlite3 and the PostgreSQL client.
+- PyTorch and torchvision, built for the processor: a berth has no GPU.
+- R, Julia, Go, Rust (cargo, clippy, rustfmt) and Java. Packages a person adds go in their home.
+- ffmpeg, ImageMagick, pandoc, and LaTeX (pdflatex, xelatex, latexmk).
+- ping, dig, traceroute, nc and ip; gdb and strace.
+- Claude Code and Codex. Each person signs in with their own account. An agent sends what it reads to its vendor's service, patient data included.
 - gcc, g++, make, just, cmake, pkg-config, git with git-lfs, GitHub's CLI `gh`, curl, the OpenSSH client (no key and no login in the image).
 - The latest upstream Neovim (its tarball checked against the SHA-256 GitHub records), emacs-nox, vim, nano.
 
-It holds no Docker, no cloud CLI and no key. The only secret it ever sees is the user's CUBE token, which the launcher writes to `/run/mise/token` and the session reads on stdin.
+It holds no Docker or podman, no cluster or cloud CLI, and no key. The only secret it ever sees is the user's CUBE token, which the launcher writes to `/run/mise/token` and the session reads on stdin.
 
 ## Versions
 
-Nothing is pinned: every build takes what is latest, and the launcher runs the image by the tag `latest`. `pins.mjs` reads the versions for one build: the calypso and chell npm names as latest (`npm view <package> version`), the Node image a stratus deploy runs porter on (`CHRIS_IMAGES.node` in `packages/stratus/src/chris/profiles.ts`), and the latest Neovim release with its digests. It prints them as exact versions, one build argument a line, so an image records what it was made from. The Dockerfile has no defaults: a build without them fails.
+Nothing is pinned: every build takes what is latest, and the launcher runs the image by the tag `latest`. `pins.mjs` reads the versions for one build: the calypso and chell npm names as latest (`npm view <package> version`), the latest Node of the line a stratus deploy runs porter on (`CHRIS_IMAGES.node` in `packages/stratus/src/chris/profiles.ts`), and the latest Neovim, Go and Julia releases with their digests. Rust's stable toolchain comes from rustup, and the two agents from npm. It prints them as exact versions, one build argument a line, so an image records what it was made from. The Dockerfile has no defaults: a build without them fails.
 
 ```sh
 docker build $(node images/mise-berth/pins.mjs | sed 's/^/--build-arg /') -t mise-berth images/mise-berth

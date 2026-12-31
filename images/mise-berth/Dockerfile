@@ -15,9 +15,17 @@ ARG CHELL_VERSION
 ARG NVIM_VERSION
 ARG NVIM_SHA256_X86_64
 ARG NVIM_SHA256_ARM64
+ARG GO_VERSION
+ARG GO_SHA256_X86_64
+ARG GO_SHA256_ARM64
+ARG JULIA_VERSION
+ARG JULIA_SHA256_X86_64
+ARG JULIA_SHA256_ARM64
 ARG TARGETARCH
 
 RUN test -n "${CALYPSO_VERSION}" && test -n "${CHELL_VERSION}" \
+    && test -n "${GO_VERSION}" && test -n "${GO_SHA256_X86_64}" && test -n "${GO_SHA256_ARM64}" \
+    && test -n "${JULIA_VERSION}" && test -n "${JULIA_SHA256_X86_64}" && test -n "${JULIA_SHA256_ARM64}" \
     && test -n "${NVIM_VERSION}" && test -n "${NVIM_SHA256_X86_64}" && test -n "${NVIM_SHA256_ARM64}" \
     || { echo 'mise-berth: build with the arguments images/mise-berth/pins.mjs prints' >&2; exit 1; }
 
@@ -49,9 +57,19 @@ RUN rm -f /etc/dpkg/dpkg.cfg.d/docker \
        starship atuin broot zsh-autosuggestions zsh-syntax-highlighting \
        fortune-mod fortunes-min ncal finger figlet toilet cpufetch fastfetch \
        dcmtk dcm2niix \
+       iputils-ping bind9-dnsutils traceroute netcat-openbsd iproute2 \
+       gdb strace sqlite3 postgresql-client git-annex \
+       ffmpeg imagemagick pandoc \
+       r-base-core default-jdk-headless \
        libnss-wrapper tini \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd \
     && ln -s /usr/bin/batcat /usr/local/bin/bat \
+    && rm -rf /var/lib/apt/lists/*
+
+# LaTeX, enough for a paper and for pandoc's and Jupyter's PDFs; a layer of its own for its size.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-xetex texlive-science lmodern latexmk \
     && rm -rf /var/lib/apt/lists/*
 
 # GitHub's CLI, the latest from GitHub's own package archive (Debian's copy trails it).
@@ -70,7 +88,11 @@ RUN rm -f /usr/lib/python3*/EXTERNALLY-MANAGED \
     && uv pip install --system --no-cache \
        numpy scipy pandas matplotlib scikit-image scikit-learn \
        nibabel pydicom SimpleITK nilearn chris_plugin \
-       ipython jupyterlab \
+       ipython jupyterlab datalad \
+    && rm -rf /root/.cache
+
+# PyTorch for the processor: a berth has no GPU, and the default build carries gigabytes of CUDA.
+RUN uv pip install --system --no-cache --index-url https://download.pytorch.org/whl/cpu torch torchvision \
     && rm -rf /root/.cache
 
 # Python 3.12, 3.13 and 3.14 by name. Debian's own is 3.13, the one `python3` runs and the
@@ -95,6 +117,36 @@ RUN case "${TARGETARCH:-amd64}" in \
     && tar -xzf /tmp/nvim.tar.gz -C /opt \
     && ln -s "/opt/nvim-linux-${arch}/bin/nvim" /usr/local/bin/nvim \
     && rm /tmp/nvim.tar.gz
+
+# Go and Julia, the latest upstream, each tarball checked against the SHA-256 its project records.
+RUN case "${TARGETARCH:-amd64}" in \
+      amd64) go_arch=amd64; go_sum="${GO_SHA256_X86_64}"; jl_dir=x64; jl_arch=x86_64; jl_sum="${JULIA_SHA256_X86_64}" ;; \
+      arm64) go_arch=arm64; go_sum="${GO_SHA256_ARM64}"; jl_dir=aarch64; jl_arch=aarch64; jl_sum="${JULIA_SHA256_ARM64}" ;; \
+      *) echo "mise-berth: no Go or Julia for ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-${go_arch}.tar.gz" \
+    && echo "${go_sum}  /tmp/go.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/go.tar.gz -C /opt \
+    && ln -s /opt/go/bin/go /opt/go/bin/gofmt /usr/local/bin/ \
+    && curl -fsSL -o /tmp/julia.tar.gz "https://julialang-s3.julialang.org/bin/linux/${jl_dir}/${JULIA_VERSION%.*}/julia-${JULIA_VERSION}-linux-${jl_arch}.tar.gz" \
+    && echo "${jl_sum}  /tmp/julia.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/julia.tar.gz -C /opt \
+    && ln -s "/opt/julia-${JULIA_VERSION}/bin/julia" /usr/local/bin/julia \
+    && rm /tmp/go.tar.gz /tmp/julia.tar.gz
+
+# Rust's stable toolchain, by rustup, which checks what it downloads. The tools are linked past
+# rustup's own shims, which want a writable home for settings; cargo keeps its crates in ~/.cargo.
+RUN export RUSTUP_HOME=/opt/rust/rustup CARGO_HOME=/opt/rust/cargo \
+    && curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --component clippy,rustfmt \
+    && ln -s "$(ls -d /opt/rust/rustup/toolchains/stable-*)"/bin/* /usr/local/bin/ \
+    && chmod -R a+rX /opt/rust
+
+# The coding agents. Each person signs in with their own account, kept in their home; the image
+# is read-only, so the agents do not update themselves.
+ENV DISABLE_AUTOUPDATER=1
+RUN npm install -g --no-fund --no-audit @anthropic-ai/claude-code@latest @openai/codex@latest \
+    && npm cache clean --force \
+    && rm -rf /root/.cache /root/.npm
 
 # calypso and chell, the latest published when the image was built, installed as porter
 # installs them: one tree, so the session's chell and the calypso it starts share one brasa
