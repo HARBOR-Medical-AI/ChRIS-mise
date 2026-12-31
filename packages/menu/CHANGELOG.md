@@ -1,5 +1,11 @@
 # @fnndsc/menu
 
+## 0.46.1
+
+### Patch Changes
+
+- 3ba1be7: Read why a session has no terminal. The console told everyone to install python, make and g++, even where the terminal was turned off on purpose. It now says which it is, and what still works.
+
 ## 0.46.0
 
 ### Minor Changes

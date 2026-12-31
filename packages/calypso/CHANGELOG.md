@@ -1,5 +1,13 @@
 # @fnndsc/calypso
 
+## 0.31.2
+
+### Patch Changes
+
+- 3ba1be7: Read why a session has no terminal. The console told everyone to install python, make and g++, even where the terminal was turned off on purpose. It now says which it is, and what still works.
+- Updated dependencies [3ba1be7]
+  - @fnndsc/menu@0.46.1
+
 ## 0.31.1
 
 ### Patch Changes
