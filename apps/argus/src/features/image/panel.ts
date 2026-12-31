@@ -44,6 +44,7 @@ import {
   windowLevelPreset_find,
 } from './engine.js';
 import { pane_find } from '../../frame/dom.js';
+import { paneScale_clear, paneScale_set } from '../../frame/paneScale.js';
 
 /** Host callbacks. */
 export interface ImagePanelHandlers {
@@ -904,6 +905,18 @@ export class ImagePanel {
     if (!this.retryPill.disabled) this.retryPill.textContent = `RETRY ${refused}`;
   }
 
+  /**
+   * Draws the pane's scale from the bar's own words: the slice of the series, or how much of it has come in.
+   *
+   * @param text - The bar's words; any that count nothing take the scale away.
+   */
+  private scale_paint(text: string): void {
+    const counted: RegExpExecArray | null = /^(?:SLICE|LOADING) (\d+) OF (\d+)/.exec(text);
+    const total: number = Number(counted?.[2] ?? 0);
+    if (total === 0) paneScale_clear(this.stateSpan);
+    else paneScale_set(this.stateSpan, { from: 0, to: Number(counted?.[1]) / total });
+  }
+
   /** Asks again for the refused slices; one round at a time. */
   private async retry_press(): Promise<void> {
     if (this.engine?.refused_retry === undefined || this.retryPill.disabled) return;
@@ -936,6 +949,7 @@ export class ImagePanel {
       readout_set: (text: string): void => {
         if (host_stale()) return;
         this.stateSpan.textContent = text;
+        this.scale_paint(text);
         this.retryPill_paint();
         this.stopPill_paint();
       },

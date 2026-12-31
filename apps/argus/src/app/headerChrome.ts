@@ -361,6 +361,13 @@ export function headerFaces_wire(): void {
       // The strip belongs to the zoom while one is active.
       return;
     }
+    if (body.dataset['header'] !== 'away') {
+      // A theme that keeps the strip in view has the same press send the head away.
+      if (header !== null) headerHeight_track(header, body);
+      body.dataset['header'] = 'away';
+      sound_play('audio3');
+      return;
+    }
     delete body.dataset['header'];
     sound_play('audio3');
   };

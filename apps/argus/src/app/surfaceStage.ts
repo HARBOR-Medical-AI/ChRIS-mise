@@ -574,7 +574,7 @@ export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacity
   }, DASHBOARD_TICK_MS);
 
   // The desktop cards scroll without a scrollbar and say what they hold.
-  more_wire(pane_find(s.panesMount, '.panes-body'), { rows: '.panes-card' });
+  more_wire(pane_find(s.panesMount, '.panes-body'), { rows: '.panes-card', measures: true });
   s.panesPanel = new PanesPanel(s.panesMount, {
     list: (): GroupSnapshot[] => s.dormant.list(),
     restore: (id: string): void => { void s.group_restore(id); },

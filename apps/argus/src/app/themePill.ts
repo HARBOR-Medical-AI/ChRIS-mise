@@ -54,6 +54,12 @@ export const LCARS_RENAMED: Readonly<Record<string, string>> = { sickbay: 'medic
 export interface ThemePill {
   /** Paints the theme this session keeps (its own remembered choice, else its own default). */
   session_set(session: ThemeSession): void;
+  /** The theme on the page, by its key. */
+  scheme_get(): string;
+  /** Puts a theme on, by its key, and keeps it for this session; an unknown key changes nothing. */
+  scheme_set(key: string): void;
+  /** Hears each press that changes the theme. */
+  change_hear(heard: () => void): void;
 }
 
 /**
@@ -74,6 +80,7 @@ export function themePill_wire(): ThemePill {
   const pill: HTMLElement = element_require('theme-pill');
   let session: ThemeSession = 'chris';
   let index: number = 0;
+  const hearers: Array<() => void> = [];
   const index_read = (): number => {
     const fallback: number = Math.max(LCARS_SCHEMES.findIndex((scheme): boolean => scheme.key === LCARS_DEFAULT_KEYS[session]), 0);
     try {
@@ -100,16 +107,20 @@ export function themePill_wire(): ThemePill {
     }
     pill.textContent = scheme.label;
   };
-  index = index_read();
-  paint();
-  pill.addEventListener('click', (): void => {
-    index = (index + 1) % LCARS_SCHEMES.length;
-    paint();
+  const scheme_keep = (): void => {
     try {
       window.localStorage.setItem(LCARS_STORAGE_KEYS[session], LCARS_SCHEMES[index]?.key ?? 'lower-decks');
     } catch {
       // A browser without storage still gets the session-long choice.
     }
+  };
+  index = index_read();
+  paint();
+  pill.addEventListener('click', (): void => {
+    index = (index + 1) % LCARS_SCHEMES.length;
+    paint();
+    scheme_keep();
+    for (const hearer_call of hearers) hearer_call();
     sound_play('audio2');
   });
   return {
@@ -119,6 +130,15 @@ export function themePill_wire(): ThemePill {
       index = index_read();
       paint();
     },
+    scheme_get: (): string => LCARS_SCHEMES[index]?.key ?? LCARS_DEFAULT_KEYS[session],
+    scheme_set: (key: string): void => {
+      const found: number = LCARS_SCHEMES.findIndex((scheme): boolean => scheme.key === key);
+      if (found < 0 || found === index) return;
+      index = found;
+      paint();
+      scheme_keep();
+    },
+    change_hear: (heard: () => void): void => { hearers.push(heard); },
   };
 }
 

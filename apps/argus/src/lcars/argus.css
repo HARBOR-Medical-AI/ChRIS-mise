@@ -4578,6 +4578,12 @@ body[data-zoom] #header-restore {
   box-shadow: 0 0 8px color-mix(in srgb, var(--harvestgold) 60%, transparent);
 }
 
+/* How a fold moves is asked only where something folds: a theme that folds its
+ * controls shows these. */
+.look-pill {
+  display: none;
+}
+
 /* The stats face's control capsules. */
 .header-controls {
   column-span: all;

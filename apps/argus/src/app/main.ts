@@ -37,6 +37,7 @@ import '../features/controller/controller.css';
 import '../features/controller/map.css';
 import '../features/script/script.css';
 import { headMenuPill_wire, cascade_build, cascade_set, headerBand_wire, headerFaces_wire } from './headerChrome.js';
+import { look, lookHome_wire, lookPills_wire, look_set, type LookAnswer } from './look.js';
 import { audioPill_wire } from './sounds.js';
 import { startCard_wire, type StartCard } from './startCard.js';
 import { surfaceFocus_wire, surfaceRoutes_wire, surfaceModules_wire, surfaceGutter_wire, surfaceGutterDomains_wire, surfaceHost_wire, surfacePaletteWords_wire, surfacePaletteKeys_wire, surfaceTerminal_wire } from './surfaceFrame.js';
@@ -44,7 +45,7 @@ import { surfaceComposition_wire, surfaceContext_make, surfaceBrowser_wire, surf
 import { surfaceInstruments_wire, surfaceStreams_wire, surfaceAsks_wire, surfaceTells_wire, surfaceObserve_wire, surfaceAttach_apply, surfaceSession_begin, surfaceLinks_land } from './surfaceSession.js';
 import { surfacePanes_wire, surfaceMounts_wire, surfacePacs_wire, surfaceLayout_wire, surfaceDesktop_wire, surfaceLanding_wire, surfaceLauncher_wire, surfaceSpawn_wire } from './surfaceStage.js';
 import { type SurfaceState, surfaceState_make } from './surfaceState.js';
-import { themePill_wire, themePill_set } from './themePill.js';
+import { themePill_wire, themePill_set, type ThemePill } from './themePill.js';
 import { ArgusClient, type AttachedSession } from '../calypso/client.js';
 import { clusterClaims_set, vmClaims_set } from '../compositions/stratus/lang.js';
 import { claims_list } from '../console/argusLang.js';
@@ -128,6 +129,8 @@ function surface_wire(token: string, held: AttachedSession, backend: string): Su
   surfaceAttach_apply(s);
   surfaceSession_begin(s);
   surfaceLinks_land(s);
+  // The person's look follows them: a ChRIS session has a home to keep it in, the cloud's has not.
+  if (s.chris && look !== null) void lookHome_wire(look, (line: string): Promise<LookAnswer> => s.argusHost.session_run(line));
   // READY is said only once every part of the start has run, and what the session said meanwhile has been
   // handed over (surfaceStart_run).
   return { ready_show: (): void => { s.mode_show('READY'); } };
@@ -156,7 +159,9 @@ function page_boot(): void {
   headerBand_wire();
   headMenuPill_wire();
   audioPill_wire();
-  themePill_set(themePill_wire());
+  const theme: ThemePill = themePill_wire();
+  themePill_set(theme);
+  look_set(lookPills_wire(theme));
   doorPill_wire();
   const throughDoor: boolean = door_isPresent(window.location.search);
   const card: StartCard = startCard_wire(throughDoor ? doorUrl_build(window.location.pathname, 'login') : null);

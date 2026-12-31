@@ -93,7 +93,7 @@ export class LauncherPanel {
     this.grid = mount.querySelector<HTMLElement>('.launcher-grid') as HTMLElement;
     // The grid scrolls on a short screen without a scrollbar and says what
     // it holds; its chip sits after the grid, not in a cell of it.
-    more_wire(this.grid, { rows: '.launcher-tile', mount: this.grid.parentElement ?? this.grid });
+    more_wire(this.grid, { rows: '.launcher-tile', measures: true, mount: this.grid.parentElement ?? this.grid });
     // On a phone the tiles stand in one column and the body scrolls instead
     // of the grid (.launcher-body): wired too, and only the one that
     // overflows speaks.
