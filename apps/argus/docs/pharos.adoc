@@ -65,6 +65,8 @@ A session over the cloud wears the Lower Decks orange that it wears under LCARS,
 
 The pills of a column share its whole height evenly: the sections down the left, the head's column, and a pane's column when it is out. Equal shares keep any one from looking more important than the next. Each has a least height, and a column too short for them scrolls. In a row a pill keeps its one height.
 
+The rule holds for any column of pills, a list that grows and shrinks included: a script's steps, a chat's rooms. There is no most height, so a few pills are tall blocks. A heading between groups is a label and not a pill: it keeps the height of its text and stands outside the shares, and the pills of every group share what is left as one set. A phone's narrow column follows the same rule, with the same least height.
+
 === The tokens
 
 `src/lcars/pharos.css` declares them on the root and is their one home; the table says what each is for. A session over the cloud replaces the colours alone (`src/lcars/pharos-stratus.css`).
