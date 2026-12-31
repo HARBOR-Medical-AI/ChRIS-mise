@@ -381,8 +381,25 @@ export function stepKind_isTask(kind: StepKind): boolean {
 }
 
 /**
+ * Whether a line of the file plays: not blank, not a comment, and not of the
+ * header that says what the script is and needs (`@name`, `@param` …).
+ *
+ * @param line - The line.
+ * @returns True when `play` runs it.
+ *
+ * @example
+ * ```ts
+ * scriptLine_plays('@param NAME'); // false
+ * ```
+ */
+export function scriptLine_plays(line: string): boolean {
+  const said: string = line.trim();
+  return said !== '' && !said.startsWith('#') && !said.startsWith('@');
+}
+
+/**
  * The script's lines from its text and what `play --status` said: the file's
- * lines that play (not blank, not a comment) matched in order to the
+ * lines that play (see {@link scriptLine_plays}) matched in order to the
  * standings, so a working copy keeps the file's own words where the status
  * filled references.
  *
@@ -391,7 +408,7 @@ export function stepKind_isTask(kind: StepKind): boolean {
  * @returns The lines.
  */
 export function lines_build(text: string, standings: ReadonlyArray<LineStandingModel>): ScriptLine[] {
-  const played: string[] = text.split('\n').map((line: string): string => line.trim()).filter((line: string): boolean => line !== '' && !line.startsWith('#'));
+  const played: string[] = text.split('\n').filter(scriptLine_plays).map((line: string): string => line.trim());
   return played.map((line: string, index: number): ScriptLine => {
     const standing: LineStandingModel | undefined = standings[index];
     return { number: index + 1, text: line, state: standing?.state ?? null, detail: standing?.detail ?? '', running: standing?.running ?? null };
@@ -465,13 +482,19 @@ export function workingCopy_derive(path: string): string {
 }
 
 /**
- * The script's text from its lines, one a line, for the working copy.
+ * The script's text from its lines, one a line, for the working copy, under
+ * the head of the file it was read from: what stands above its first line
+ * that plays, so a save keeps the parameters the script needs.
  *
  * @param lines - The lines.
+ * @param read - The file as read; `''` for a script not written yet.
  * @returns The text, ending in a newline.
  */
-export function script_render(lines: ReadonlyArray<ScriptLine>): string {
-  return `${lines.map((line: ScriptLine): string => line.text).join('\n')}\n`;
+export function script_render(lines: ReadonlyArray<ScriptLine>, read: string): string {
+  const file: string[] = read.split('\n');
+  const first: number = file.findIndex(scriptLine_plays);
+  const head: string[] = first === -1 ? [] : file.slice(0, first);
+  return `${[...head, ...lines.map((line: ScriptLine): string => line.text)].join('\n')}\n`;
 }
 
 /** What a `vm new` line declares, read for the sliders; null where the line says nothing. */
@@ -959,7 +982,9 @@ export function standingWord_derive(
   if (counts.changed > 0) return 'CHANGED';
   if (counts.notYet > 0) return 'NOT YET';
   if (counts.ready > 0) return 'READY';
-  return counts.total > 0 ? 'DONE' : 'READING';
+  if (counts.done > 0) return 'DONE';
+  // Lines and no standing for any: the status did not answer, which is not done.
+  return counts.total > 0 ? 'NOT READ' : 'READING';
 }
 
 /**

@@ -27,7 +27,7 @@
  */
 import chalk from 'chalk';
 import { clusterConditionWord_render, envelope_error, envelope_ok, STRATUS_CLUSTERS_MODEL_KIND, type CommandEnvelope, type ClusterSummary, type ClustersModel } from '@fnndsc/menu';
-import { command_declare, type AnyCommandDeclaration, type CommandArguments, type CommandDeclaration, type CommandGrammar, type CommandGroup } from '@fnndsc/brasa/core';
+import { command_declare, YES_OPTION, type AnyCommandDeclaration, type CommandArguments, type CommandDeclaration, type CommandGrammar, type CommandGroup } from '@fnndsc/brasa/core';
 import { clusterGrow_run } from './grow.js';
 import { hostCommand_make, type HostCommandContext } from './host.js';
 import { clusterKeep_run, KEEPABLE_KINDS } from './keep.js';
@@ -538,12 +538,12 @@ const CLUSTER_GRAMMAR = {
     build: {
       summary: 'Run the steps from the first one not done, as a task, asking before the first that bills',
       operands: [ONLY_CLUSTER_OPERAND],
-      options: { through: { long: 'through', summary: 'Stop after this step', value: { name: 'step', kind: 'word' } } },
+      options: { through: { long: 'through', summary: 'Stop after this step', value: { name: 'step', kind: 'word' } }, yes: YES_OPTION },
     },
     grow: {
       summary: 'Add day-2 workers to an installed cluster, showing their cost and asking first',
       operands: [ONLY_CLUSTER_OPERAND],
-      options: { workers: { long: 'workers', summary: 'The workers it has once grown: a count (5), or count x vCPU / GiB (2x4/40)', value: { name: 'nodes', kind: 'word' } } },
+      options: { workers: { long: 'workers', summary: 'The workers it has once grown: a count (5), or count x vCPU / GiB (2x4/40)', value: { name: 'nodes', kind: 'word' } }, yes: YES_OPTION },
     },
     adopt: {
       summary: 'Add a cluster found in the tenancy by its tag to this host',

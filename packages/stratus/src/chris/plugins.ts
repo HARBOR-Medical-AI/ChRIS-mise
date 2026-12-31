@@ -11,6 +11,10 @@
  * token, which reaches the chell on stdin: it never leaves the VM and never
  * stands on a command line.
  *
+ * On a cluster porter's pod carries the same chell. The line runs there with
+ * `kubectl exec`, CUBE reached by its service, and the token is asked of
+ * CUBE in its own server pod.
+ *
  * The sync runs twice. First `plugin sync --plan`, its plan read back in
  * marked lines (the plan's model, field by field, through the chell's own
  * variables), so stratus asks on its own side with the plan's counts; then,
@@ -19,7 +23,9 @@
  *
  * Key components:
  * - PLUGIN_SYNC_LINE: the VM line every run uses; its script comes on stdin.
- * - pluginSyncScript_render: the script for a plan or an apply.
+ * - pluginPlanLine_make / pluginApplyLine_make: what the chell is asked.
+ * - pluginVmScript_render / pluginPodScript_render: the script that asks it, on a VM and in a cluster's pod.
+ * - pluginRunnerVm_make / pluginRunnerCluster_make: how it is reached there.
  * - pluginSyncPlan_parse / pluginSyncReceipt_parse: what the chell printed, read back.
  * - chrisPluginPlanRun_make / chrisPluginApplyRun_make: the two jobs.
  * - pluginSyncQuestion_words: the question a plan asks.
@@ -27,7 +33,7 @@
  * Typical usage:
  * ```ts
  * const read: PluginPlanResult = {};
- * await job_runFollowed(PLUGIN_JOBS.sync(vm), `read the plugin plan on ${vm}`, chrisPluginPlanRun_make(vm, ask, deps, read));
+ * await job_runFollowed(PLUGIN_JOBS.sync(vm), `read the plugin plan on ${vm}`, chrisPluginPlanRun_make(vm, ask, pluginRunnerVm_make(vm, url, deps), read));
  * ```
  *
  * Dependencies: the VM's remote (`sh` on the VM, `docker compose` in the
@@ -38,11 +44,15 @@
  */
 import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 import { ansi_strip, AnsiPlainStream, word_write } from '@fnndsc/menu';
-import type { BuildCall } from '../cloud/builder.js';
-import { shWord_quote } from '../vm/quoting.js';
-import { vmRemote_open, type RemoteAnswer, type VmRemote } from '../vm/remote.js';
-import type { DeployDeps } from './deploy.js';
+
+import { clusterChrisCall_make, type ClusterChrisDeps } from './clusterRun.js';
 import { CHRIS_DIR } from './compose.js';
+import type { DeployDeps } from './deploy.js';
+import type { BuildCall } from '../cloud/builder.js';
+import { chrisWork_cluster, type ChrisCall, type ChrisWork, type HostResult } from '../kube/chris.js';
+import { PORTER_APP } from '../kube/porterInstall.js';
+import { shWord_quote } from '../vm/quoting.js';
+import { vmRemote_open, type VmRemote } from '../vm/remote.js';
 
 /** The first chell with `plugin sync`. */
 export const PLUGIN_SYNC_CHELL_MIN: string = '5.20.0';
@@ -112,16 +122,18 @@ const NAMES_SHOWN: number = 5;
 
 /**
  * The node program, run in porter's container, that finds the chell porter
- * starts sessions with and says its version; it exits
+ * starts sessions with, in the global packages (a VM's image) or in a folder
+ * (a cluster's pod), and says its version; it exits
  * {@link EXIT_CHELL_OLD} when that chell is older than the least that has
  * `plugin sync`.
  *
+ * @param modules - The folder of packages porter's is in; the global one when absent.
  * @returns The program, with double quotes only, for a single-quoted shell word.
  */
-function chellLocateProgram_render(): string {
+function chellLocateProgram_render(modules?: string): string {
   return [
     'const path = require("path");',
-    'const root = require("child_process").execSync("npm root -g").toString().trim();',
+    modules === undefined ? 'const root = require("child_process").execSync("npm root -g").toString().trim();' : `const root = ${JSON.stringify(modules)};`,
     'const entry = require.resolve("@fnndsc/chell", { paths: [path.join(root, "@fnndsc/porter")] });',
     'const version = require(path.join(path.dirname(path.dirname(entry)), "package.json")).version;',
     'const at = (v) => v.split(".").map((part) => parseInt(part, 10) || 0);',
@@ -173,21 +185,83 @@ function applyLine_render(plan: PluginPlanRead): string {
 }
 
 /**
+ * One thing asked of porter's chell: a plan read, or a plan applied.
+ *
+ * @example
+ * ```ts
+ * const line: PluginLine = pluginPlanLine_make({ source: 'FNNDSC/chris-plugins' });
+ * ```
+ */
+export interface PluginLine {
+  /** A plan or an apply. */
+  readonly kind: 'plan' | 'apply';
+  /** The chell line. */
+  readonly line: string;
+  /** What the script's first line carries, so a fake can answer it. */
+  readonly carried: PluginSyncAsk;
+}
+
+/**
+ * The line that reads a plan.
+ *
+ * @param ask - The source and ref.
+ * @returns The line.
+ *
+ * @example
+ * ```ts
+ * pluginPlanLine_make({ ref: 'v1' }).kind; // 'plan'
+ * ```
+ */
+export function pluginPlanLine_make(ask: PluginSyncAsk): PluginLine {
+  return { kind: 'plan', line: planLine_render(ask), carried: ask };
+}
+
+/**
+ * The line that applies a plan, pinned to the commit it read.
+ *
+ * @param plan - The plan read.
+ * @returns The line.
+ *
+ * @example
+ * ```ts
+ * pluginApplyLine_make(plan).kind; // 'apply'
+ * ```
+ */
+export function pluginApplyLine_make(plan: PluginPlanRead): PluginLine {
+  return { kind: 'apply', line: applyLine_render(plan), carried: { source: plan.source, ...(plan.commit !== null ? { ref: plan.commit } : {}) } };
+}
+
+/** Runs the chell with a token on its stdin, in a home of its own that goes when it ends: `$1` the chell, `$2` the line, `$3` the target. */
+const CHELL_RUN: string = 'H=$(mktemp -d) && export HOME="$H" XDG_CONFIG_HOME="$H/config" XDG_STATE_HOME="$H/state" XDG_CACHE_HOME="$H/cache" XDG_RUNTIME_DIR="$H/run" && mkdir -p -m 700 "$XDG_RUNTIME_DIR" && node "$1" --no-door --auth-token-stdin -c "$2" "$3"; rc=$?; rm -rf "$H"; exit $rc';
+
+/**
+ * The script's first line, carrying what was asked.
+ *
+ * @param asked - The line.
+ * @returns A comment, to the shell.
+ */
+function scriptHead_render(asked: PluginLine): string {
+  return `# ${PLUGIN_MARK} ${asked.kind} ${Buffer.from(JSON.stringify(asked.carried), 'utf-8').toString('base64')}`;
+}
+
+/**
  * The script a plugin run sends to the VM's `sh`: find porter's chell (and
  * refuse one too old), take `chris`'s token from CUBE on the VM, and run the
  * chell line with the token on its stdin, in a home of its own that goes
  * when it ends. Its first line carries the ask, so a fake VM can answer it.
  *
- * @param kind - A plan or an apply.
- * @param line - The chell line.
- * @param target - `chris@<CUBE's URL>`.
- * @param carried - What the first line carries.
+ * @param asked - The line.
+ * @param url - CUBE's URL, as porter's sessions reach it.
  * @returns The script.
+ *
+ * @example
+ * ```ts
+ * pluginVmScript_render(pluginPlanLine_make({}), 'https://cube.example.org/api/v1/');
+ * ```
  */
-function script_render(kind: 'plan' | 'apply', line: string, target: string, carried: unknown): string {
-  const inner: string = 'H=$(mktemp -d) && export HOME="$H" XDG_CONFIG_HOME="$H/config" XDG_STATE_HOME="$H/state" XDG_CACHE_HOME="$H/cache" XDG_RUNTIME_DIR="$H/run" && mkdir -p -m 700 "$XDG_RUNTIME_DIR" && node "$1" --no-door --auth-token-stdin -c "$2" "$3"; rc=$?; rm -rf "$H"; exit $rc';
+export function pluginVmScript_render(asked: PluginLine, url: string): string {
   return [
-    `# ${PLUGIN_MARK} ${kind} ${Buffer.from(JSON.stringify(carried), 'utf-8').toString('base64')}`,
+    scriptHead_render(asked),
     `cd ${CHRIS_DIR} || exit 1`,
     `found=$(docker compose exec -T porter node -e ${shWord_quote(chellLocateProgram_render())}); located=$?`,
     `[ -n "$found" ] || { echo "${PLUGIN_MARK} no-porter"; exit ${EXIT_NO_PORTER}; }`,
@@ -196,31 +270,131 @@ function script_render(kind: 'plan' | 'apply', line: string, target: string, car
     `[ "$located" -eq 0 ] || exit ${EXIT_CHELL_OLD}`,
     'CHELL=$2',
     `TOKEN=$(docker compose exec -T chris python -c ${shWord_quote(tokenProgram_render())}) && [ -n "$TOKEN" ] || { echo "${PLUGIN_MARK} no-token"; exit ${EXIT_NO_TOKEN}; }`,
-    `printf '%s\\n' "$TOKEN" | docker compose exec -T porter sh -c ${shWord_quote(inner)} sh "$CHELL" ${shWord_quote(line)} ${shWord_quote(target)}`,
+    `printf '%s\\n' "$TOKEN" | docker compose exec -T porter sh -c ${shWord_quote(CHELL_RUN)} sh "$CHELL" ${shWord_quote(asked.line)} ${shWord_quote(`chris@${url}`)}`,
+    '',
+  ].join('\n');
+}
+
+/** What CUBE's answer to {@link clusterTokenProgram_render} starts with. */
+export const TOKEN_MARK: string = 'stratus-token';
+
+/**
+ * The Python program, run in CUBE's server pod with Django set up, that
+ * prints `chris`'s token, making it if CUBE has none. It asks CUBE itself
+ * and no password, so one changed since the deploy does not stop a sync.
+ *
+ * @returns The program.
+ *
+ * @example
+ * ```ts
+ * await program_run(clusterTokenProgram_render()); // stdout: 'stratus-token …'
+ * ```
+ */
+export function clusterTokenProgram_render(): string {
+  return [
+    'from django.contrib.auth import get_user_model',
+    'from rest_framework.authtoken.models import Token',
+    `print("${TOKEN_MARK} " + Token.objects.get_or_create(user=get_user_model().objects.get(username="chris"))[0].key)`,
     '',
   ].join('\n');
 }
 
 /**
- * The script that reads a plan.
+ * The script a plugin run sends to `sh` in porter's pod on a cluster: find
+ * porter's chell there and run the line with the token on its stdin. The
+ * script itself comes on stdin, so the token stands on no command line.
  *
- * @param ask - The source and ref.
- * @param url - CUBE's URL, as porter's sessions reach it.
+ * @param asked - The line.
+ * @param url - CUBE's URL inside the cluster.
+ * @param token - `chris`'s token.
  * @returns The script.
+ *
+ * @example
+ * ```ts
+ * pluginPodScript_render(pluginPlanLine_make({}), 'http://chris-server.chris.svc:8000/api/v1/', token);
+ * ```
  */
-export function pluginPlanScript_render(ask: PluginSyncAsk, url: string): string {
-  return script_render('plan', planLine_render(ask), `chris@${url}`, ask);
+export function pluginPodScript_render(asked: PluginLine, url: string, token: string): string {
+  return [
+    scriptHead_render(asked),
+    // The shell reads this script from stdin: nothing it starts may read it too.
+    `found=$(node -e ${shWord_quote(chellLocateProgram_render(`${PORTER_APP}/node_modules`))} </dev/null); located=$?`,
+    `[ -n "$found" ] || { echo "${PLUGIN_MARK} no-porter"; exit ${EXIT_NO_PORTER}; }`,
+    'set -- $found',
+    `echo "${PLUGIN_MARK} chell $1"`,
+    `[ "$located" -eq 0 ] || exit ${String(EXIT_CHELL_OLD)}`,
+    `printf '%s\\n' ${shWord_quote(token)} | sh -c ${shWord_quote(CHELL_RUN)} sh "$2" ${shWord_quote(asked.line)} ${shWord_quote(`chris@${url}`)}`,
+    '',
+  ].join('\n');
 }
 
 /**
- * The script that applies a plan, pinned to the commit it read.
+ * Runs one line in porter's chell, wherever it stands.
  *
- * @param plan - The plan read.
- * @param url - CUBE's URL, as porter's sessions reach it.
- * @returns The script.
+ * @example
+ * ```ts
+ * const answer: HostResult = await chell_run(pluginPlanLine_make({}));
+ * ```
  */
-export function pluginApplyScript_render(plan: PluginPlanRead, url: string): string {
-  return script_render('apply', applyLine_render(plan), `chris@${url}`, { source: plan.source, ...(plan.commit !== null ? { ref: plan.commit } : {}) });
+export type PluginLineRun = (asked: PluginLine, watch?: (chunk: string) => void) => Promise<HostResult>;
+
+/**
+ * Reaches porter's chell for a job: given the job's log and stop.
+ *
+ * @example
+ * ```ts
+ * const maker: PluginRunnerMaker = pluginRunnerVm_make('store', url, deps);
+ * ```
+ */
+export type PluginRunnerMaker = (call: BuildCall) => Promise<PluginLineRun>;
+
+/**
+ * porter's chell on a VM: `docker compose exec`, over the bastion.
+ *
+ * @param vm - The VM.
+ * @param url - CUBE's URL, as porter's sessions reach it.
+ * @param deps - What it runs over (the deploy's).
+ * @returns The runner's maker.
+ *
+ * @example
+ * ```ts
+ * pluginRunnerVm_make('store', 'https://cube.example.org/api/v1/', deps);
+ * ```
+ */
+export function pluginRunnerVm_make(vm: string, url: string, deps: DeployDeps): PluginRunnerMaker {
+  return async (call: BuildCall): Promise<PluginLineRun> => {
+    const remote: VmRemote = await remote_open(vm, deps, call);
+    return (asked: PluginLine, watch?: (chunk: string) => void): Promise<HostResult> => remote.run(PLUGIN_SYNC_LINE, pluginVmScript_render(asked, url), watch);
+  };
+}
+
+/**
+ * porter's chell on a cluster: `kubectl exec` in porter's pod, which reaches
+ * CUBE by its service.
+ *
+ * @param deps - What a cluster's ChRIS runs over.
+ * @param name - The ChRIS.
+ * @param cluster - The cluster it stands on.
+ * @returns The runner's maker.
+ *
+ * @example
+ * ```ts
+ * pluginRunnerCluster_make(deps, 'blt', 'harbor');
+ * ```
+ */
+export function pluginRunnerCluster_make(deps: ClusterChrisDeps, name: string, cluster: string): PluginRunnerMaker {
+  return (call: BuildCall): Promise<PluginLineRun> => {
+    const work: ChrisWork = deps.work ?? chrisWork_cluster;
+    const chrisCall: ChrisCall = clusterChrisCall_make(deps, name, cluster, call);
+    const { namespace, release } = chrisCall.release;
+    return Promise.resolve(async (asked: PluginLine, watch?: (chunk: string) => void): Promise<HostResult> => {
+      const said: HostResult = await work.cubePython_run(chrisCall, clusterTokenProgram_render());
+      const token: string | undefined = said.stdout.split('\n').find((line: string): boolean => line.startsWith(`${TOKEN_MARK} `))?.slice(TOKEN_MARK.length + 1).trim();
+      // What CUBE printed may hold the token: only its error channel is passed on.
+      if (said.code !== 0 || token === undefined || token === '') return { code: EXIT_NO_TOKEN, stdout: `${PLUGIN_MARK} no-token\n`, stderr: said.stderr };
+      return work.porterShell_run(chrisCall, pluginPodScript_render(asked, `http://${release}-server.${namespace}.svc:8000/api/v1/`, token), watch);
+    });
+  };
 }
 
 /**
@@ -345,7 +519,7 @@ export function pluginSyncQuestion_words(vm: string, plan: PluginPlanRead): stri
 }
 
 /** The plugin job's id. */
-export const PLUGIN_JOBS = { sync: (vm: string): string => `chris-${vm}-plugin-sync` } as const;
+export const PLUGIN_JOBS = { sync: (chris: string): string => `chris-${chris}-plugin-sync` } as const;
 
 /** Where the plan job leaves what it read. */
 export interface PluginPlanResult {
@@ -374,59 +548,57 @@ async function remote_open(vm: string, deps: DeployDeps, call: BuildCall): Promi
 /**
  * Why a run failed, in a line.
  *
- * @param vm - The VM.
+ * @param where - Where the ChRIS stands, in words.
  * @param answer - What the run answered.
  * @returns The reason.
  */
-function failure_words(vm: string, answer: RemoteAnswer): string {
+function failure_words(where: string, answer: HostResult): string {
   const marks: Map<string, string> = marks_read(answer.stdout);
-  if (marks.has('no-porter')) return `${vm}: porter's container does not answer (chris status ${vm})`;
-  if (marks.has('no-token')) return `${vm}: CUBE gave chris no token for the password in cube.env (reset it with chris passwd --on ${vm})`;
+  if (marks.has('no-porter')) return `${where}: porter does not answer (chris status)`;
+  if (marks.has('no-token')) return `${where}: CUBE gave no token for its admin, chris (on a VM, chris passwd sets the password again)`;
   const said: string = ansi_strip(answer.stderr || answer.stdout).trim().split('\n').filter((line: string): boolean => !line.startsWith(`${PLUGIN_MARK} `)).slice(-3).join(' / ');
-  return `${vm}: plugin sync exit ${answer.code}${said !== '' ? `: ${said}` : ''}`;
+  return `${where}: plugin sync exit ${answer.code}${said !== '' ? `: ${said}` : ''}`;
 }
 
 /**
- * The job that reads a sync's plan on a VM.
+ * The job that reads a sync's plan.
  *
- * @param vm - The VM.
- * @param url - CUBE's URL.
+ * @param where - Where the ChRIS stands, in words.
  * @param ask - The source and ref.
- * @param deps - What it runs over (the deploy's).
+ * @param runner - How porter's chell is reached.
  * @param result - Given the plan, or the too-old chell.
  * @returns The job's work.
  */
-export function chrisPluginPlanRun_make(vm: string, url: string, ask: PluginSyncAsk, deps: DeployDeps, result: PluginPlanResult): JobRun {
+export function chrisPluginPlanRun_make(where: string, ask: PluginSyncAsk, runner: PluginRunnerMaker, result: PluginPlanResult): JobRun {
   return async (context: JobContext): Promise<void> => {
     const call: BuildCall = { log: (line: string): void => context.log_write(line), signal: context.signal };
-    const remote: VmRemote = await remote_open(vm, deps, call);
-    context.log_write(`reading the plugin plan on ${vm} with porter's chell`);
-    const answer: RemoteAnswer = await remote.run(PLUGIN_SYNC_LINE, pluginPlanScript_render(ask, url));
+    const chell_run: PluginLineRun = await runner(call);
+    context.log_write(`reading the plugin plan on ${where} with porter's chell`);
+    const answer: HostResult = await chell_run(pluginPlanLine_make(ask));
     const chell: string | null = pluginChell_parse(answer.stdout);
-    if (answer.code === EXIT_CHELL_OLD && chell !== null) { result.old = chell; context.log_write(`porter's chell on ${vm} is ${chell}`); return; }
+    if (answer.code === EXIT_CHELL_OLD && chell !== null) { result.old = chell; context.log_write(`porter's chell on ${where} is ${chell}`); return; }
     const plan: PluginPlanRead | null = pluginSyncPlan_parse(answer.stdout);
-    if (plan === null) throw new Error(failure_words(vm, answer));
+    if (plan === null) throw new Error(failure_words(where, answer));
     result.plan = plan;
     context.log_write(`${plan.label}: ${pluginPlanAdds_count(plan)} to add (planned by chell ${plan.chell})`);
   };
 }
 
 /**
- * The job that applies a plan on a VM, its lines streamed into the log as
+ * The job that applies a plan, its lines streamed into the log as
  * each plugin lands.
  *
- * @param vm - The VM.
- * @param url - CUBE's URL.
+ * @param where - Where the ChRIS stands, in words.
  * @param plan - The plan read, whose commit pins the apply.
- * @param deps - What it runs over (the deploy's).
+ * @param runner - How porter's chell is reached.
  * @param result - Given the receipt.
  * @returns The job's work.
  */
-export function chrisPluginApplyRun_make(vm: string, url: string, plan: PluginPlanRead, deps: DeployDeps, result: PluginApplyResult): JobRun {
+export function chrisPluginApplyRun_make(where: string, plan: PluginPlanRead, runner: PluginRunnerMaker, result: PluginApplyResult): JobRun {
   return async (context: JobContext): Promise<void> => {
     const call: BuildCall = { log: (line: string): void => context.log_write(line), signal: context.signal };
-    const remote: VmRemote = await remote_open(vm, deps, call);
-    context.log_write(`syncing plugins on ${vm} from ${plan.label}${plan.commit !== null ? ` (${plan.commit})` : ''}`);
+    const chell_run: PluginLineRun = await runner(call);
+    context.log_write(`syncing plugins on ${where} from ${plan.label}${plan.commit !== null ? ` (${plan.commit})` : ''}`);
     // One stream for the run's output: a colour code cut across two chunks is read whole, never as words.
     const plain: AnsiPlainStream = new AnsiPlainStream();
     let pending: string = '';
@@ -436,10 +608,10 @@ export function chrisPluginApplyRun_make(vm: string, url: string, plan: PluginPl
       pending = lines.pop() ?? '';
       for (const line of lines) if (/^(added|failed)\s/.test(line.trim())) context.log_write(line.trim());
     };
-    const answer: RemoteAnswer = await remote.run(PLUGIN_SYNC_LINE, pluginApplyScript_render(plan, url), watch);
+    const answer: HostResult = await chell_run(pluginApplyLine_make(plan), watch);
     const receipt: PluginSyncReceipt | null = pluginSyncReceipt_parse(answer.stdout);
-    if (receipt === null && context.signal.aborted) throw new Error(`stopped; plugins already added on ${vm} stay, and chris plugin sync --on ${vm} adds only what is still missing`);
-    if (receipt === null) throw new Error(failure_words(vm, answer));
+    if (receipt === null && context.signal.aborted) throw new Error(`stopped; plugins already added on ${where} stay, and a replay adds only what is still missing`);
+    if (receipt === null) throw new Error(failure_words(where, answer));
     result.receipt = receipt;
     context.log_write(`${receipt.added} added, ${receipt.skipped} skipped, ${receipt.reported} reported, ${receipt.failed} failed${receipt.stopped ? ' (stopped)' : ''}`);
   };

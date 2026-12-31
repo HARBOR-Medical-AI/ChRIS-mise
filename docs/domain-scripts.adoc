@@ -1,0 +1,133 @@
+= A Trusted Domain as a script: what each line does
+Rudolph Pienaar <rudolph.pienaar@gmail.com>
+:doctype: article
+:toc: left
+:toclevels: 3
+:sectnums:
+:icons: font
+
+[abstract]
+Two scripts of about ten lines build a Trusted Domain: one on an OpenShift cluster, one on a single virtual machine. The lines are short because each names a verb that does a great deal. This page is for a developer who has not met those verbs: what a verb is, what each line does and calls, what it keeps, what it asks, and how the two scripts differ.
+
+== What a verb is
+
+A line such as `cluster build hub --yes` is neither a program nor a shell script. There is no `cluster` file on any `PATH`. It is a *command inside one running program*: `stratus`, a Node program written in TypeScript. The nearest comparison is a builtin of `bash`, or a subcommand of `git`.
+
+[cols="1,3",options="header"]
+|===
+| Layer | What it is
+
+| The script | A `.mise` file: lines of text, run in order. The first line refused stops it. It has parameters and one kind of check (`expect`), and no loops or conditions. <<manifest.adoc#,manifest.adoc>> is its language.
+| The verb | A TypeScript function with a declared grammar (its words, options and help), in `packages/stratus/src/commands/`: `cluster.ts`, `net.ts`, `vm.ts`, `chris.ts`. `play` and `expect` come from the shell every mise session has, in `packages/brasa`.
+| The task | The long work a verb starts, such as a build. It runs inside the stratus session, which outlives the window that started it, and its log is a file under `/proc/steps/`.
+| What the task calls | Other systems, over their own interfaces: Oracle's cloud API, Terraform run by Oracle, Red Hat's installer API, the Kubernetes API, `helm`, `kubectl`, `ssh`. The tables below say which.
+|===
+
+So no line hides a folder of shell scripts. Three things a verb sends elsewhere are not TypeScript: Terraform files, which Oracle's Resource Manager runs; a Helm chart; and short Python or shell programs, written by the TypeScript, that run inside a container or on the VM.
+
+`help cluster`, `help chris deploy` and so on, typed in a stratus session, give a verb's full words. The same verbs are behind the buttons in ARGUS: a button sends the line it shows.
+
+== Four rules every verb follows
+
+`new` declares, `build` makes:: `cluster new`, `net new` and `vm new` write down what should exist and make no machine. `cluster build`, `net build` and `vm build` make it.
+Running it again is safe:: Each verb compares what is asked with what stands, and does what is missing. A build that failed goes on from the step that failed. An account that exists is left as it is. The exception to know: `chris deploy` on a VM that has a porter restarts it on every run, to take the latest release, which ends open sessions.
+It asks before it changes something:: The question says what will be made and what it costs an hour. `--yes` (`-y`) answers it; the question is still printed, with its answer. `--yes` does not type a password, and nothing that tears down accepts it: a teardown asks for the name. A change to a built VM or network that would destroy something still needs `--allow-alter`.
+Records and secrets stay on the host:: What was asked, what was made and each step's result are files under `~/.local/state/stratus/` on the host that runs stratus, with passwords and keys readable by its user alone. A copy is kept in the tenancy, so another session finds what this one built.
+
+== On a cluster
+
+[source]
+----
+include::scripts/trusted-domain.mise[]
+----
+
+=== The lines
+
+[cols="2,4,3",options="header"]
+|===
+| Line | What it does | What it calls
+
+| `cluster new` | Writes the cluster's declaration: name, control plane and workers. Bills nothing. | Files on the host.
+| `cluster build` | Makes the machines and installs OpenShift on them, in fourteen steps (below). | Oracle's API, Terraform, Red Hat's API, the Kubernetes API.
+| `expect cluster … step verify eq done` | Checks a claim and changes nothing. A false claim stops the script, so ChRIS is never put on a cluster that did not pass its checks. | The host's record.
+| `chris deploy … --on <cluster>` | Puts ChRIS on the cluster in three phases. *deploy*: installs the chart, with the PACS side for the `complete` profile, then porter with ARGUS, and berths. *seed*: a test account, and the admin's home folder and groups. *smoke*: runs a test journey against the new ChRIS. | `helm`, `kubectl` and `uv` on the stratus host; the Kubernetes API.
+| `chris user add` | Makes one account, with its email, groups and password. | A short Python program run inside CUBE's own server.
+| `chris plugin sync` | Reads the plugin index from git, at the branch, tag or commit named, compares it with what this ChRIS has, and registers what is missing. It removes nothing. | porter's own shell (`chell`), run in porter's pod.
+| `DOMAIN=$(cluster …)` | Reads the finished cluster into the script's answer. | The host's record.
+|===
+
+=== The fourteen steps of `cluster build`
+
+[cols="1,4,2",options="header"]
+|===
+| Step | What it does | What it calls
+
+| `compartment` | Makes or finds the cluster's own compartment | Oracle
+| `preflight` | Checks limits, permissions and the DNS zone before anything is made | Oracle
+| `cluster` | Registers the cluster with the installer | Red Hat
+| `iso` | Copies the installer's boot image into the tenancy | Red Hat, Oracle
+| `infra-plan` | Works out the machines, network and load balancers. Stops if the plan would change something that exists. | Terraform, run by Oracle
+| `infra-apply` | Makes them. *Billing starts here*, and the question comes before it. | Terraform, run by Oracle
+| `files` | Makes the shared file store | Terraform, run by Oracle
+| `dns` | Writes the cluster's names | Oracle
+| `manifests` | Gives the installer the cloud's own settings | Red Hat
+| `hosts` | Waits for the machines to boot and register | Red Hat
+| `run` | Installs OpenShift | Red Hat
+| `postinstall` | Adds the storage class for the file store | Kubernetes
+| `workers` | Adds the workers the install could not take | Oracle, Red Hat, Kubernetes
+| `verify` | Checks the finished cluster: nodes, names, console, volumes | Kubernetes, DNS, HTTPS
+|===
+
+The Terraform for the cluster is Oracle's own release (`oci-openshift`), fetched and pinned by version. The Terraform for the file store, networks and VMs is part of stratus.
+
+== On one virtual machine
+
+[source]
+----
+include::scripts/vm-domain.mise[]
+----
+
+[cols="2,4,3",options="header"]
+|===
+| Line | What it does | What it calls
+
+| `net new` | Writes the network's declaration: a name and an address range. | Files on the host.
+| `net build` | Makes the network, its subnet and a bastion, the one door for SSH. Plans, asks, applies. No part of it bills. | Terraform, run by Oracle.
+| `vm new` | Writes the machine's declaration: cores, memory, disks, system, open ports. | Files on the host.
+| `vm build` | Makes two things in turn, and asks before each: the data (a volume and a fixed address, which outlive the machine), then the machine. Its first boot installs Docker and mounts the volume. | Terraform, run by Oracle; cloud-init on the machine.
+| `chris deploy` | Writes a compose file on the VM and starts it: CUBE, its workers and database, and porter with ARGUS and berths when `--porter` names an address. Then it waits for the DNS names and their certificates. | `ssh` through the bastion; `docker compose` on the VM.
+| `chris user add` | As on a cluster. | The same Python program, through `ssh` and `docker compose exec`.
+| `chris plugin sync` | As on a cluster. | The same `chell`, in porter's container.
+|===
+
+`--admin-password-file` is there because a VM's first deploy asks for the admin's password, and `--yes` does not type passwords.
+
+== The two compared
+
+[cols="2,3,3",options="header"]
+|===
+| | Virtual machine | OpenShift cluster
+
+| Declare and build | Four lines: a network, then a machine on it | Two lines: the cluster brings its own network
+| Who installs the system | The cloud's Ubuntu image and its first boot | Red Hat's installer, driven by stratus
+| Stops for a yes/no | Network, data, machine, deploy, each account, plugins | Build, deploy, each account, plugins
+| ChRIS arrives as | A compose file: one CUBE, one database, one disk | A Helm chart: pods across the workers, on shared storage
+| Plugins run | On that machine, so its size is the limit | As pods on the workers; `cluster grow` adds more
+| Address | `--host` and `--porter`, two names in your own DNS | Names under the cluster's own domain; `--cube-host` gives another
+| Certificates | Asked for by Caddy on the VM | The cluster's own; `--acme-email` asks for a trusted one
+| Berths | Containers on the VM | Pods in the cluster
+| PACS side (Orthanc, PFDCM, oxidicom) | Not offered | With `--profile complete`
+| Admin password | You give it, or one is made | Made by the chart
+| Needed on the stratus host | `ssh` | `helm`, `kubectl`, `uv`
+| Shell access, for repairs | `ssh` through the bastion | The kept `kubeconfig`
+|===
+
+The last lines of both scripts are the same but for a name. `chris user add` and `chris plugin sync` take `--on`, look up what that name stands on, and reach it the right way: `ssh` for a VM, `kubectl` for a cluster.
+
+== Reading and running one
+
+`play <script> --status`:: Says where each line stands (done, ready, changed, not yet) from the host's records, and runs nothing.
+`play <script> --dry-run`:: Prints the lines with their parameters filled in, and runs nothing.
+`play <script>`:: Runs it. Parameters are given as `--param NAME=hub`. A default is taken as written: it cannot name another parameter or `${HOME}`.
+
+To see what a line will do before it does it, leave off its `--yes`: the question carries the plan and the price.

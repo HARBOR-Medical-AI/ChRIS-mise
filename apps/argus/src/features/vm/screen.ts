@@ -296,6 +296,7 @@ export class VmScreen extends ScriptScreen {
       const standings = await this.status_read(this.path, text);
       if (!this.openSession_stands(session, mine)) return false;
       this.lines = lines_build(text, standings?.lines ?? []);
+      this.readText = '';
     }
     this.openedState_reset(name);
     return true;
@@ -588,7 +589,7 @@ export class VmScreen extends ScriptScreen {
 
   /** A script not on the host yet is read from the screen's lines. */
   protected override statusText_get(): string | null {
-    return this.unsaved || this.edited ? script_render(this.lines) : null;
+    return this.unsaved || this.edited ? script_render(this.lines, this.readText) : null;
   }
 
   /** The stage strip names the machine; before it is named, the new one. */
@@ -614,7 +615,7 @@ export class VmScreen extends ScriptScreen {
     this.templateLine_stage(line, step);
     if (this.workingCopy_saveNeeded(line)) {
       const target: string = this.unsaved ? this.path : workingCopy_derive(this.path);
-      if (!(await super.line_send(saveLine_compose(target, script_render(this.lines)), null))) return false;
+      if (!(await super.line_send(saveLine_compose(target, script_render(this.lines, this.readText)), null))) return false;
       this.workingCopy_markSaved(target);
       await this.script_read();
       this.steps = this.steps_derive(this.lines);
@@ -635,7 +636,7 @@ export class VmScreen extends ScriptScreen {
   private templateLine_stage(line: string, step: string | null): void {
     const shown: ScriptStep | undefined = this.steps.find((each: ScriptStep): boolean => each.key === step);
     if (shown?.template !== true || shown.key === TEARDOWN_KEY) return;
-    const text: string = vmScript_append(script_render(this.lines), this.vm, line);
+    const text: string = vmScript_append(script_render(this.lines, this.readText), this.vm, line);
     this.lines = lines_build(text, []);
     this.unsaved = true;
     this.edited = true;
@@ -693,6 +694,7 @@ export class VmScreen extends ScriptScreen {
     if (this.hold_derive(build) === 'asks' && this.hooks.elevate_ask !== null && !(await this.hooks.elevate_ask(build))) return;
     this.vm = name;
     this.path = `/scripts/mine/${name}.mise`;
+    this.readText = '';
     this.lines = lines_build(vmScript_complete(`${this.newMachine.newLine_text()}\n`, name), []);
     this.unsaved = true;
     this.steps = this.steps_derive(this.lines);

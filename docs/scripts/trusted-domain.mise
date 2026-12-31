@@ -1,0 +1,39 @@
+# A whole Trusted Domain as code: OpenShift, ChRIS with its file store, PACS
+# side, porter and berths, its people, and its plugins.
+#
+# Played in a stratus session that may start tasks:
+#   play /scripts/mine/trusted-domain.mise --param NAME=hub --param PASSWORDS=/root/passwords --param CUBE_HOST=cube.example.org --param ACME_EMAIL=ops@example.org
+#   play … --status   where each line stands; runs nothing
+#
+# Playing it again compares and does only what is missing. --yes answers
+# each line's yes/no, the one before billing starts included.
+@name         trusted-domain
+@description  Build OpenShift, put ChRIS on it, add its users and fill its plugins.
+@param        NAME
+@param        PLANE = 1x8/24
+@param        WORKERS = 2x8/32
+@param        PROFILE = complete
+@param        CUBE_HOST =
+@param        ACME_EMAIL =
+@param        PLUGINS = FNNDSC/chris-plugins
+@param        PLUGINS_REF = main
+# The folder of password files, one a person, on the host that plays this; never in git.
+@param        PASSWORDS
+@answers      DOMAIN
+
+# 1. The cluster.
+cluster new ${NAME} --plane ${PLANE} --workers ${WORKERS}
+cluster build ${NAME} --yes
+expect cluster ${NAME} step verify eq done
+
+# 2. ChRIS on it: file store, chart, PACS side, porter with ARGUS, berths, smoke run.
+chris deploy ${NAME} --on ${NAME} --profile ${PROFILE} --berths on ${CUBE_HOST:+--cube-host ${CUBE_HOST}} ${ACME_EMAIL:+--acme-email ${ACME_EMAIL}} --yes
+
+# 3. Its people, one line each. An account already there is left alone.
+chris user add rudolph --email rudolph@example.org --password-file ${PASSWORDS}/rudolph --on ${NAME} --yes
+chris user add sandip --email sandip@example.org --groups pacs_users --password-file ${PASSWORDS}/sandip --on ${NAME} --yes
+
+# 4. Its plugins, from the index in git, at the commit or branch named.
+chris plugin sync ${PLUGINS} --ref ${PLUGINS_REF} --on ${NAME} --yes
+
+DOMAIN=$(cluster ${NAME})

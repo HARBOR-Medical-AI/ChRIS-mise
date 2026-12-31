@@ -1,0 +1,18 @@
+# The same on one virtual machine: a network, a VM, ChRIS with porter, its people, its plugins.
+@name         vm-domain
+@description  Build a VM on its own network, put ChRIS on it, add its users and fill its plugins.
+@param        NAME
+@param        CIDR = 10.30.0.0/16
+@param        CUBE_HOST
+@param        PORTER_HOST
+@param        PLUGINS = FNNDSC/chris-plugins
+@param        PLUGINS_REF = main
+@param        PASSWORDS
+
+net new ${NAME}-net --cidr ${CIDR}
+net build ${NAME}-net --yes
+vm new ${NAME} --net ${NAME}-net --open 80,443 --vcpu 4 --memory 16 --disk 100 --data 200 --os ubuntu-26.04
+vm build ${NAME} --yes
+chris deploy ${NAME} --profile minimal --host ${CUBE_HOST} --porter ${PORTER_HOST} --admin-password-file ${PASSWORDS}/chris --yes
+chris user add rudolph --email rudolph@example.org --password-file ${PASSWORDS}/rudolph --on ${NAME} --yes
+chris plugin sync ${PLUGINS} --ref ${PLUGINS_REF} --on ${NAME} --yes

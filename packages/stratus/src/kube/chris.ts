@@ -215,6 +215,8 @@ export interface ChrisWork {
   adminPassword_read(call: ChrisCall): Promise<string>;
   /** Runs a program in CUBE's server pod with Django set up, the program on stdin (`cubePython_args`). */
   cubePython_run(call: ChrisCall, program: string): Promise<HostResult>;
+  /** Runs a shell script, given on stdin, in porter's pod; `watch` sees its output as it comes. */
+  porterShell_run(call: ChrisCall, script: string, watch?: (chunk: string) => void): Promise<HostResult>;
 }
 
 /**
@@ -857,5 +859,12 @@ export const chrisWork_cluster: ChrisWork = {
 
   cubePython_run(call: ChrisCall, program: string): Promise<HostResult> {
     return call.host('kubectl', cubePython_args(call), { signal: call.signal, stdin: program });
+  },
+
+  porterShell_run(call: ChrisCall, script: string, watch?: (chunk: string) => void): Promise<HostResult> {
+    const { namespace, release } = call.release;
+    const args: string[] = ['--kubeconfig', call.kubeconfigPath, '--namespace', namespace, 'exec', '-i', `deployment/${release}-${PORTER_DEPLOYMENT}`, '-c', 'porter', '--', 'sh', '-s'];
+    const line_pass = (text: string): void => { watch?.(`${text}\n`); };
+    return call.host('kubectl', args, { signal: call.signal, stdin: script, line: line_pass });
   },
 };

@@ -430,7 +430,7 @@ export class ScriptScreen {
     const pending: ScriptDraft | null = this.draftOffered;
     this.draftOffered = null;
     if (!this.edited || this.path === '') return pending;
-    const draft: ScriptDraft = { path: this.path, text: script_render(this.lines), read: this.readText, edits: this.lines.filter((line: ScriptLine): boolean => this.stoodFor.get(line.number) !== line.text).length };
+    const draft: ScriptDraft = { path: this.path, text: script_render(this.lines, this.readText), read: this.readText, edits: this.lines.filter((line: ScriptLine): boolean => this.stoodFor.get(line.number) !== line.text).length };
     this.edited = false;
     return draft;
   }
@@ -664,7 +664,7 @@ export class ScriptScreen {
   protected statusText_get(): string | null {
     // An edit not saved is the screen's own text: the standing is read of what the screen shows, so a difference is said
     // against what was declared in the operator's direction, never the file's.
-    return this.edited ? script_render(this.lines) : null;
+    return this.edited ? script_render(this.lines, this.readText) : null;
   }
 
   /** Reads the script's standing again, after a line ran. */
@@ -672,7 +672,7 @@ export class ScriptScreen {
     if (this.path === '') return;
     const standings = await this.status_read(this.path, this.statusText_get());
     if (standings === null) return;
-    let fresh: ScriptLine[] = lines_build(script_render(this.lines), standings.lines);
+    let fresh: ScriptLine[] = lines_build(script_render(this.lines, this.readText), standings.lines);
     // A line answered yes here stays RUNNING until its task is named, its state moves, or the bound passes (a-change-is-a-loop, clause 5c).
     let follow: boolean = false;
     const going = this.answeredGoing;
@@ -889,7 +889,7 @@ export class ScriptScreen {
   /** Writes the working copy under `/scripts/mine/`, as the editor saves: a line, echoed and run. */
   protected async save_send(): Promise<void> {
     const copy: string = workingCopy_derive(this.path);
-    if (!(await this.line_send(saveLine_compose(copy, script_render(this.lines)), null))) return;
+    if (!(await this.line_send(saveLine_compose(copy, script_render(this.lines, this.readText)), null))) return;
     this.saved = { path: copy, at: new Date().toISOString(), view: this.view };
     this.path = copy;
     this.edited = false;

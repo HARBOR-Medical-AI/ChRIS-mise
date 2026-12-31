@@ -10,6 +10,7 @@ import type { KubeApi } from './kube.js';
 import { KubeError } from './kube.js';
 import { parts_derive } from './parts.js';
 import { porterHost_derive } from '../chris/address.js';
+import { PLUGIN_SYNC_LINE } from '../chris/plugins.js';
 import { CUBE_PYTHON_LINE } from '../chris/users.js';
 import type { FakeBuildWorld } from '../cloud/fake/builder.js';
 import { FakeChrisVm } from '../cloud/fake/chris.js';
@@ -245,6 +246,9 @@ export function fakeChrisWork_make(cube: VmRemote): ChrisWork {
     },
     cubePython_run(_call: ChrisCall, program: string): Promise<HostResult> {
       return cube.run(CUBE_PYTHON_LINE, program);
+    },
+    porterShell_run(_call: ChrisCall, script: string, watch?: (chunk: string) => void): Promise<HostResult> {
+      return cube.run(PLUGIN_SYNC_LINE, script, watch);
     },
   };
 }

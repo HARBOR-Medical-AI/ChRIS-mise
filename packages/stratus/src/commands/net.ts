@@ -13,7 +13,7 @@
  *
  * @module
  */
-import { command_declare, repl_confirm, repl_question, type CommandArguments, type CommandDeclaration, type CommandGrammar } from '@fnndsc/brasa/core';
+import { command_declare, YES_OPTION, repl_confirm, repl_question, type CommandArguments, type CommandDeclaration, type CommandGrammar } from '@fnndsc/brasa/core';
 import { envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, RUNNING_WORD, STRATUS_NET_STATUS_MODEL_KIND, STRATUS_PROMPT_PURPOSES, TORN_DOWN_WORD, type CommandEnvelope, type NetStatusRow } from '@fnndsc/menu';
 import chalk from 'chalk';
 
@@ -476,7 +476,7 @@ const NET_GRAMMAR = {
     build: {
       summary: 'Plan as a task, show the changes and ask, then apply',
       operands: [{ ...NETWORK_OPERAND, optional: true, summary: 'The network; none, the only one' }],
-      options: { allowAlter: { long: 'allow-alter', summary: 'Let an apply change what exists' } },
+      options: { allowAlter: { long: 'allow-alter', summary: 'Let an apply change what exists' }, yes: YES_OPTION },
     },
     teardown: { summary: 'Remove a network nothing uses, after you type its name', operands: [NETWORK_OPERAND] },
   },

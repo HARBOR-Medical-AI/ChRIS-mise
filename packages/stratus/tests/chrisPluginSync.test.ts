@@ -27,7 +27,7 @@ import { type ChrisCommandContext } from '../src/commands/chris.js';
 import { lineStatusProviders_make } from '../src/commands/lineStatus.js';
 import { FAKE_INDEX_COMMIT, FakeChrisVm } from '../src/cloud/fake/chris.js';
 import {
-  chrisPluginApplyRun_make, PLUGIN_SYNC_LINE, pluginApplyScript_render, pluginPlanScript_render, pluginSyncPlan_parse, pluginSyncReceipt_parse, type PluginPlanRead,
+  chrisPluginApplyRun_make, PLUGIN_SYNC_LINE, pluginApplyLine_make, pluginPlanLine_make, pluginRunnerVm_make, pluginVmScript_render, pluginSyncPlan_parse, pluginSyncReceipt_parse, type PluginPlanRead,
 } from '../src/chris/plugins.js';
 import { shWord_quote } from '../src/vm/quoting.js';
 import type { DeployDeps } from '../src/chris/deploy.js';
@@ -119,10 +119,10 @@ describe('chris plugin sync, by the chell porter runs beside CUBE', () => {
 
   it('says why when porter does not answer or CUBE refuses chris\'s token', async () => {
     vm.tokenRefused = true;
-    expect((await chris_run(context, ['plugin', 'sync'])).renderedErr).toContain("store: CUBE gave chris no token for the password in cube.env (reset it with chris passwd --on store)");
+    expect((await chris_run(context, ['plugin', 'sync'])).renderedErr).toContain("store: CUBE gave no token for its admin, chris (on a VM, chris passwd sets the password again)");
     vm.tokenRefused = false;
     vm.porterRuns = false;
-    expect((await chris_run(context, ['plugin', 'sync'])).renderedErr).toContain("store: porter's container does not answer (chris status store)");
+    expect((await chris_run(context, ['plugin', 'sync'])).renderedErr).toContain("store: porter does not answer (chris status)");
     expect(surface.asked).toEqual([]);
   });
 
@@ -132,7 +132,7 @@ describe('chris plugin sync, by the chell porter runs beside CUBE', () => {
     expect((await chris_run(context, ['plugin', 'sync', "x';rm"])).renderedErr).toContain('an index is owner/repo[@ref], cube:<path> or host:<path>');
     expect((await chris_run(context, ['plugin', 'sync', '--ref', 'a b'])).renderedErr).toContain('--ref a b: a branch, a tag or a commit');
     expect((await chris_run(context, ['plugin', 'list'])).renderedErr).toContain("chris: plugin: invalid argument 'list' for <action> (valid: sync)");
-    expect((await chris_run(context, ['plugin', 'sync', '--on', 'nowhere'])).renderedErr).toBe('chris plugin sync: --on nowhere: no such VM\n');
+    expect((await chris_run(context, ['plugin', 'sync', '--on', 'nowhere'])).renderedErr).toBe('chris plugin sync: --on nowhere: no VM, cluster or ChRIS by that name has a ChRIS this stratus deployed\n');
     vms.record_update('store', (record): void => { record.takenFrom = 'the tenancy'; if (record.chris !== undefined) record.chris.porter = 'porter.example.org'; });
     rmSync(join(vms.folder_derive('store'), 'ssh'), { recursive: true, force: true });
     expect((await chris_run(context, ['plugin', 'sync', '--on', 'store'])).renderedErr).toContain('the tenancy has no SSH key for it');
@@ -152,7 +152,7 @@ describe('chris plugin sync, by the chell porter runs beside CUBE', () => {
   it('reads where a script\'s plugin sync line stands, from the records', async () => {
     const providers: Map<string, LineStatusProvider> = new Map(lineStatusProviders_make({ nets: context.nets, vms }).map((provider: LineStatusProvider): [string, LineStatusProvider] => [provider.verb, provider]));
     const read = async (line: string): Promise<string> => { const answer = await (providers.get('chris') as LineStatusProvider).read(line.split(' ')); return answer === null ? '—' : `${answer.state}${answer.detail === '' ? '' : ` (${answer.detail})`}`; };
-    expect(await read('chris plugin sync --on store')).toBe('ready (reads the plan on the VM when it runs; asks only if there is something to add)');
+    expect(await read('chris plugin sync --on store')).toBe('ready (reads the plan there when it runs; asks only if there is something to add)');
     expect(await read('chris plugin sync --on blt')).toBe('not yet (no ChRIS on blt (chris deploy blt))');
     vms.record_update('store', (record): void => { if (record.chris !== undefined) delete record.chris.porter; });
     expect(await read('chris plugin sync --ref 8c9a1f6')).toBe("not yet (no porter on store; plugin sync needs porter's chell (chris deploy --porter))");
@@ -165,26 +165,26 @@ describe('the plugin sync script and what it prints', () => {
   it('a source or a ref that holds shell grammar reaches chell as that one value: quoted in chell\'s line, and the line whole in the VM\'s sh', () => {
     const source: string = 'owner/re po;touch /tmp/x';
     const ref: string = "v1 $(id) 'q'";
-    const script: string = pluginPlanScript_render({ source, ref }, 'https://cube.example.org/api/v1/');
+    const script: string = pluginVmScript_render(pluginPlanLine_make({ source, ref }), 'https://cube.example.org/api/v1/');
     // The chell line as chell will read it: the two values each one word, the rest its own grammar.
     const line: string = `P=$(plugin sync 'owner/re po;touch /tmp/x' --ref 'v1 $(id) '\\''q'\\''' --plan)`;
     // And that line as the VM's sh is given it: inside single quotes, so nothing in it is the VM's to expand.
     expect(script).toContain(shWord_quote(line).slice(0, -1));
     const sh = spawnSync('sh', ['-c', `printf '%s' ${shWord_quote(line)}`], { encoding: 'utf8' });
     expect(sh.stdout).toBe(line);
-    const applied: string = pluginApplyScript_render({ ...PLAN, source, commit: ref }, 'https://cube.example.org/api/v1/');
+    const applied: string = pluginVmScript_render(pluginApplyLine_make({ ...PLAN, source, commit: ref }), 'https://cube.example.org/api/v1/');
     expect(applied).toContain(shWord_quote(`plugin sync 'owner/re po;touch /tmp/x' --ref 'v1 $(id) '\\''q'\\''' --yes`));
   });
 
   it('reads the password on the VM and hands chell a token on stdin, never a password on a line', () => {
-    const script: string = pluginPlanScript_render({ source: 'FNNDSC/chris-plugins', ref: 'v1' }, 'https://cube.example.org/api/v1/');
+    const script: string = pluginVmScript_render(pluginPlanLine_make({ source: 'FNNDSC/chris-plugins', ref: 'v1' }), 'https://cube.example.org/api/v1/');
     expect(script).toContain('os.environ["CHRIS_SUPERUSER_PASSWORD"]');
     expect(script).toContain("printf '%s\\n' \"$TOKEN\" | docker compose exec -T porter sh -c");
     expect(script).toContain('--auth-token-stdin');
     expect(script).toContain("'chris@https://cube.example.org/api/v1/'");
     expect(script).toContain('P=$(plugin sync FNNDSC/chris-plugins --ref v1 --plan)');
     expect(script).not.toMatch(/admin-password|admin-pass/);
-    expect(pluginApplyScript_render(PLAN, 'https://cube.example.org/api/v1/')).toContain(`'plugin sync FNNDSC/chris-plugins@main --ref ${FAKE_INDEX_COMMIT} --yes'`);
+    expect(pluginVmScript_render(pluginApplyLine_make(PLAN), 'https://cube.example.org/api/v1/')).toContain(`'plugin sync FNNDSC/chris-plugins@main --ref ${FAKE_INDEX_COMMIT} --yes'`);
     expect(PLUGIN_SYNC_LINE).toBe('cd /srv/data/chris && sh -s');
     expect(shWord_quote("it's")).toBe("'it'\\''s'");
   });
@@ -209,7 +209,7 @@ describe('the plugin sync script and what it prints', () => {
       const job: JobContext = { signal: new AbortController().signal, data: {}, progress_set: (): void => undefined, log_write: (line: string): void => { logged.push(line); }, data_set: (): void => undefined };
       const remote = { run: async (_line: string, _input?: string, watch?: (chunk: string) => void) => { for (const chunk of chunks) watch?.(chunk); return { code: 0, stdout: said, stderr: '' }; } };
       const deps = { remote_open: async (): Promise<VmRemote> => remote as unknown as VmRemote } as unknown as DeployDeps;
-      await chrisPluginApplyRun_make('store', 'https://cube.example.org/api/v1/', PLAN, deps, {})(job);
+      await chrisPluginApplyRun_make('store', PLAN, pluginRunnerVm_make('store', 'https://cube.example.org/api/v1/', deps), {})(job);
       expect(logged.slice(1)).toEqual(['added  pl-a😀 1.0', 'failed pl-b: refused', '1 added, 0 skipped, 0 reported, 1 failed']);
     }
   });
@@ -220,7 +220,7 @@ describe('the plugin sync script and what it prints', () => {
     const job: JobContext = { signal: new AbortController().signal, data: {}, progress_set: (): void => undefined, log_write: (line: string): void => { logged.push(line); }, data_set: (): void => undefined };
     const deps = { remote_open: async (): Promise<VmRemote> => vm } as unknown as DeployDeps;
     const result: { receipt?: unknown } = {};
-    await chrisPluginApplyRun_make('store', 'https://cube.example.org/api/v1/', PLAN, deps, result)(job);
+    await chrisPluginApplyRun_make('store', PLAN, pluginRunnerVm_make('store', 'https://cube.example.org/api/v1/', deps), result)(job);
     expect(logged).toContain('added  pl-dircopy 3.0.0');
     expect(logged.at(-1)).toBe('4 added, 0 skipped, 1 reported, 0 failed');
     expect(result.receipt).toEqual({ added: 4, skipped: 0, reported: 1, failed: 0, stopped: false });

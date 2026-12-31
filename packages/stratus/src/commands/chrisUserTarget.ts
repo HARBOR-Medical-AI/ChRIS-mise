@@ -1,6 +1,6 @@
 /**
  * @file Which ChRIS an account's line acts on, and how CUBE's container is
- * reached there: `chris user add`, `mod` and `rm` and `chris passwd` pick it
+ * reached there: `chris user add`, `mod` and `rm`, `chris passwd` and `chris plugin sync` pick it
  * the same way. `--on` names a VM, a ChRIS on a cluster or the cluster it
  * stands on; without it, the only ChRIS this stratus deployed.
  *
@@ -23,6 +23,8 @@ import { envelope_error, type CommandEnvelope } from '@fnndsc/menu';
 
 import { deployDeps_make, type ChrisCommandContext } from './chris.js';
 import type { ClusterChrisContext } from './chrisCluster.js';
+import type { DeployDeps } from '../chris/deploy.js';
+import { pluginRunnerCluster_make, pluginRunnerVm_make, type PluginRunnerMaker } from '../chris/plugins.js';
 import type { ChrisRecord } from '../chris/store.js';
 import { cubeRunnerCluster_make, cubeRunnerVm_make, type CubeRunnerMaker } from '../chris/userRm.js';
 import { VM_KEYLESS, vmKeyless_is } from '../vm/keep.js';
@@ -48,6 +50,10 @@ export interface UserTarget {
   readonly url: string;
   /** How its container is reached. */
   readonly runner: CubeRunnerMaker;
+  /** How the chell porter runs beside it is reached, or null when no porter runs there. */
+  readonly chell: PluginRunnerMaker | null;
+  /** The line that puts it up again, for a refusal to name. */
+  readonly deploy: string;
 }
 
 /**
@@ -162,7 +168,13 @@ export function userTarget_resolve(context: UserTargetContext, verb: string, on:
 function vmTarget_resolve(context: UserTargetContext, verb: string, record: VmRecord): UserTarget | Refused {
   if (vmKeyless_is(context.vms, record)) return refusal_make(verb, `${record.name}: ${VM_KEYLESS}`);
   if (context.builder === null) return refusal_make(verb, 'this cloud builds nothing yet');
-  return { kind: 'vm', name: record.name, where: record.name, url: record.chris?.url ?? '?', runner: cubeRunnerVm_make(record.name, deployDeps_make(context, context.builder)) };
+  const deps: DeployDeps = deployDeps_make(context, context.builder);
+  const url: string = record.chris?.url ?? '?';
+  return {
+    kind: 'vm', name: record.name, where: record.name, url, runner: cubeRunnerVm_make(record.name, deps),
+    chell: record.chris?.porter === undefined ? null : pluginRunnerVm_make(record.name, url, deps),
+    deploy: `chris deploy ${record.name}`,
+  };
 }
 
 /**
@@ -183,5 +195,9 @@ function clusterTarget_resolve(context: UserTargetContext, verb: string, record:
     ...(held.deps.chris !== undefined ? { work: held.deps.chris } : {}),
     ...(held.deps.host !== undefined ? { host: held.deps.host } : {}),
   };
-  return { kind: 'cluster', name: record.name, where: `${record.name} on the cluster ${cluster}`, url: record.url ?? '(no address yet)', runner: cubeRunnerCluster_make(deps, record.name, cluster) };
+  return {
+    kind: 'cluster', name: record.name, where: `${record.name} on the cluster ${cluster}`, url: record.url ?? '(no address yet)', runner: cubeRunnerCluster_make(deps, record.name, cluster),
+    chell: record.porter === undefined ? null : pluginRunnerCluster_make(deps, record.name, cluster),
+    deploy: `chris deploy ${record.name} --on ${cluster} --profile ${record.profile}`,
+  };
 }

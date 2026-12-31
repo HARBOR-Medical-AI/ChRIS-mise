@@ -14,8 +14,10 @@
  */
 import { runner_get, type JobRecord, type JobRunner, type LineStatus, type LineStatusProvider } from '@fnndsc/brasa/core';
 import { STRATUS_VALUE_OPTIONS, taskState_isOver } from '@fnndsc/menu';
+import { chrisCubeHost_resolve } from '../chris/clusterRun.js';
 import { CHRIS_JOBS } from '../chris/deploy.js';
 import { CHRIS_PROFILES } from '../chris/profiles.js';
+import { chrisPhaseNext_find, type ChrisRecord, type ChrisStore } from '../chris/store.js';
 import { USER_JOBS } from '../chris/users.js';
 import { PLUGIN_JOBS } from '../chris/plugins.js';
 import { clusterSpec_diff, fipsChange_check, fipsFixed_read, specOptions_apply, type ClusterSpec } from '../cluster/spec.js';
@@ -35,6 +37,8 @@ export interface LineStatusDeps {
   readonly vms: VmStore;
   /** The clusters kept here; absent, a `cluster` line has no state to read. */
   readonly clusters?: ClusterStore;
+  /** The ChRIS kept here, for those on a cluster; absent, only a VM's is read. */
+  readonly chris?: ChrisStore;
   /** The session's runner, for the step running now; the installed one when absent. */
   readonly runner?: () => JobRunner | null;
 }
@@ -296,10 +300,34 @@ async function vm_read(deps: LineStatusDeps, words: ReadonlyArray<string>): Prom
  * @param on - `--on`, when given.
  * @returns The VMs with ChRIS deployed.
  */
-function chrisDeployed_list(deps: LineStatusDeps, on: string | undefined): VmRecord[] {
+function chrisOnVms_list(deps: LineStatusDeps, on: string | undefined): VmRecord[] {
   return (on !== undefined ? [on] : deps.vms.names_list())
     .map((name: string): VmRecord | null => deps.vms.record_read(name))
     .filter((record): record is VmRecord => record !== null && record.chris !== undefined);
+}
+
+/** A ChRIS deployed, on a VM or a cluster, as these lines read it. */
+interface ChrisDeployed {
+  /** Its name, by which its jobs are known. */
+  readonly name: string;
+  /** Whether a porter runs beside it. */
+  readonly porter: boolean;
+}
+
+/**
+ * Every ChRIS deployed that `--on` may mean: a VM's, one on a cluster by its
+ * own name, or the one a cluster of that name carries; all of them without it.
+ *
+ * @param deps - The stores.
+ * @param on - `--on`, when given.
+ * @returns The ChRIS.
+ */
+function chrisDeployed_list(deps: LineStatusDeps, on: string | undefined): ChrisDeployed[] {
+  const vms: ChrisDeployed[] = chrisOnVms_list(deps, on).map((record: VmRecord): ChrisDeployed => ({ name: record.name, porter: record.chris?.porter !== undefined }));
+  const store: ChrisStore | undefined = deps.chris;
+  const kept: ChrisRecord[] = store === undefined ? [] : store.names_list().map((name: string): ChrisRecord | null => store.record_read(name))
+    .filter((record): record is ChrisRecord => record !== null && record.target.kind === 'cluster' && record.deployed !== undefined && (on === undefined || record.name === on || record.target.name === on));
+  return [...vms, ...kept.map((record: ChrisRecord): ChrisDeployed => ({ name: record.name, porter: record.porter !== undefined }))];
 }
 
 /**
@@ -310,12 +338,12 @@ function chrisDeployed_list(deps: LineStatusDeps, on: string | undefined): VmRec
  * @returns Its standing.
  */
 function chrisUserAdd_status(deps: LineStatusDeps, words: ReadonlyArray<string>): LineStatus {
-  const read = options_parse(words, 4, ['--email', '--password-file', '--on']);
+  const read = options_parse(words, 4, ['--email', '--groups', '--password-file', '--on']);
   const on: string | undefined = read?.options.get('--on');
   const username: string | undefined = words[3];
-  const deployed: VmRecord[] = chrisDeployed_list(deps, on);
+  const deployed: ChrisDeployed[] = chrisDeployed_list(deps, on);
   // One add job serves a VM's every user line; the job's label names the user it adds.
-  const running: string | undefined = username === undefined ? undefined : running_find(deps, (on !== undefined ? [on] : deps.vms.names_list()).map((name: string): string => USER_JOBS.add(name)), `add ${username} `);
+  const running: string | undefined = username === undefined ? undefined : running_find(deps, deployed.map((one: ChrisDeployed): string => USER_JOBS.add(one.name)), `add ${username} `);
   if (deployed.length === 0) return running_add({ state: 'not yet', detail: on !== undefined ? `no ChRIS on ${on} (chris deploy ${on})` : 'no ChRIS deployed (chris deploy)' }, running);
   if (on === undefined && deployed.length > 1) return running_add({ state: 'ready', detail: `stratus runs ${deployed.length} ChRIS; add --on to say which` }, running);
   return running_add({ state: 'ready', detail: 'checks CUBE when it runs; an existing user is left unchanged' }, running);
@@ -331,13 +359,13 @@ function chrisUserAdd_status(deps: LineStatusDeps, words: ReadonlyArray<string>)
 function chrisPluginSync_status(deps: LineStatusDeps, words: ReadonlyArray<string>): LineStatus {
   const read = options_parse(words.filter((word: string): boolean => word !== '--plan'), 3, ['--ref', '--on']);
   const on: string | undefined = read?.options.get('--on');
-  const deployed: VmRecord[] = chrisDeployed_list(deps, on);
-  const running: string | undefined = running_find(deps, deployed.map((record: VmRecord): string => PLUGIN_JOBS.sync(record.name)));
+  const deployed: ChrisDeployed[] = chrisDeployed_list(deps, on);
+  const running: string | undefined = running_find(deps, deployed.map((one: ChrisDeployed): string => PLUGIN_JOBS.sync(one.name)));
   if (deployed.length === 0) return running_add({ state: 'not yet', detail: on !== undefined ? `no ChRIS on ${on} (chris deploy ${on})` : 'no ChRIS deployed (chris deploy)' }, running);
   if (on === undefined && deployed.length > 1) return running_add({ state: 'ready', detail: `stratus runs ${deployed.length} ChRIS; add --on to say which` }, running);
   const [only] = deployed;
-  if (only?.chris?.porter === undefined) return running_add({ state: 'not yet', detail: `no porter on ${only?.name ?? on ?? '?'}; plugin sync needs porter's chell (chris deploy --porter)` }, running);
-  return running_add({ state: 'ready', detail: 'reads the plan on the VM when it runs; asks only if there is something to add' }, running);
+  if (only === undefined || !only.porter) return running_add({ state: 'not yet', detail: `no porter on ${only?.name ?? on ?? '?'}; plugin sync needs porter's chell (chris deploy --porter)` }, running);
+  return running_add({ state: 'ready', detail: 'reads the plan there when it runs; asks only if there is something to add' }, running);
 }
 
 /**
@@ -359,6 +387,86 @@ async function chris_read(deps: LineStatusDeps, words: ReadonlyArray<string>): P
 }
 
 /**
+ * Whether a deploy line's `--cube-host` is another than the one held: one
+ * label is a name under the cluster's apps domain.
+ *
+ * @param asked - `--cube-host`, when given.
+ * @param held - The host held.
+ * @returns True when it would change.
+ */
+function cubeHost_differs(asked: string | undefined, held: string): boolean {
+  if (asked === undefined || asked === held) return false;
+  return asked.includes('.') || !held.startsWith(`${asked}.`);
+}
+
+/**
+ * What a deploy line would change of a ChRIS on a cluster.
+ *
+ * @param options - The line's options.
+ * @param record - The ChRIS.
+ * @param cluster - The cluster.
+ * @returns Each change, as `profile minimal → complete`.
+ */
+function clusterDeployChanges_list(options: ReadonlyMap<string, string>, record: ChrisRecord, cluster: ClusterRecord): string[] {
+  const { email = 'none', issuer = 'none' }: { email?: string; issuer?: string } = record.acme ?? {};
+  const held: Array<[word: string, value: string]> = [
+    ['--profile', record.profile], ['--berths', record.berths === true ? 'on' : 'off'], ['--studies', String(record.studies ?? 'shared')],
+    ['--acme-email', email], ['--issuer', issuer],
+  ];
+  const changes: string[] = held.flatMap(([word, value]: [word: string, value: string]): string[] => {
+    const asked: string = options.get(word) ?? value;
+    return asked === value ? [] : [`${word.slice(2)} ${value} → ${asked}`];
+  });
+  const host: string | undefined = options.get('--cube-host');
+  const hostHeld: string = chrisCubeHost_resolve(record, cluster);
+  return cubeHost_differs(host, hostHeld) ? [...changes, `cube-host ${hostHeld} → ${host ?? ''}`] : changes;
+}
+
+/**
+ * A cluster's record, when this session keeps clusters and one by that name.
+ *
+ * @param deps - The stores.
+ * @param name - The cluster.
+ * @returns The record, or null.
+ */
+function clusterRecord_find(deps: LineStatusDeps, name: string): ClusterRecord | null {
+  return deps.clusters?.record_read(name) ?? null;
+}
+
+/**
+ * Whether a cluster stands built and checked.
+ *
+ * @param cluster - The cluster.
+ * @returns True when ChRIS may go on it.
+ */
+function clusterVerified_is(cluster: ClusterRecord): boolean {
+  return cluster.gone === undefined && cluster.steps['verify']?.state === 'done';
+}
+
+/**
+ * `chris deploy <name> --on <cluster> …`, or with a cluster's own name, from
+ * the records: which phase is next, or what the line would change.
+ *
+ * @param deps - The stores.
+ * @param words - The line's words.
+ * @param name - The ChRIS.
+ * @returns Its standing, or null when the line is a VM's.
+ */
+function chrisClusterDeploy_read(deps: LineStatusDeps, words: ReadonlyArray<string>, name: string): LineStatus | null {
+  const options: ReadonlyMap<string, string> = options_parse(words, 3, STRATUS_VALUE_OPTIONS['chris deploy'] ?? [])?.options ?? new Map<string, string>();
+  const on: string = options.get('--on') ?? name;
+  const cluster: ClusterRecord | null = clusterRecord_find(deps, on);
+  if (cluster === null) return options.has('--on') ? { state: 'not yet', detail: `${on}: no such cluster (cluster new ${on})` } : null;
+  if (!clusterVerified_is(cluster)) return { state: 'not yet', detail: `${on}: not built and verified (cluster build ${on})` };
+  const record: ChrisRecord | null = deps.chris?.record_read(name) ?? null;
+  if (record?.deployed === undefined) return { state: 'ready', detail: '' };
+  const changes: string[] = clusterDeployChanges_list(options, record, cluster);
+  if (changes.length > 0) return { state: 'changed', detail: changes.join(', ') };
+  const next: string | null = chrisPhaseNext_find(record);
+  return next === null ? { state: 'done', detail: `deployed ${record.deployed.slice(0, 10)}` } : { state: 'ready', detail: `goes on from ${next}` };
+}
+
+/**
  * `chris deploy <vm> …`, from the records.
  *
  * @param deps - The stores.
@@ -367,6 +475,8 @@ async function chris_read(deps: LineStatusDeps, words: ReadonlyArray<string>): P
  * @returns Its standing.
  */
 function chrisDeploy_read(deps: LineStatusDeps, words: ReadonlyArray<string>, third: string): LineStatus {
+  const onCluster: LineStatus | null = chrisClusterDeploy_read(deps, words, third);
+  if (onCluster !== null) return onCluster;
   const record: VmRecord | null = deps.vms.record_read(third);
   if (record === null) return { state: 'not yet', detail: `${third}: not declared (vm new ${third})` };
   if (record.built === undefined || record.gone !== undefined || record.machineGone !== undefined) return { state: 'not yet', detail: `${third}: not built (vm build ${third})` };
@@ -497,6 +607,17 @@ async function cluster_read(deps: LineStatusDeps, words: ReadonlyArray<string>):
 }
 
 /**
+ * A line's words without `--yes`: who answers its questions is no part of
+ * where the line stands.
+ *
+ * @param words - The line's words.
+ * @returns The rest.
+ */
+function yes_drop(words: ReadonlyArray<string>): string[] {
+  return words.filter((word: string): boolean => word !== '--yes' && word !== '-y');
+}
+
+/**
  * The providers `play --status` asks for stratus's verbs.
  *
  * @param deps - The stores.
@@ -504,9 +625,9 @@ async function cluster_read(deps: LineStatusDeps, words: ReadonlyArray<string>):
  */
 export function lineStatusProviders_make(deps: LineStatusDeps): LineStatusProvider[] {
   return [
-    { verb: 'net', read: (words: ReadonlyArray<string>): Promise<LineStatus | null> => net_read(deps, words) },
-    { verb: 'vm', read: (words: ReadonlyArray<string>): Promise<LineStatus | null> => vm_read(deps, words) },
-    { verb: 'chris', read: (words: ReadonlyArray<string>): Promise<LineStatus | null> => chris_read(deps, words) },
-    { verb: 'cluster', read: (words: ReadonlyArray<string>): Promise<LineStatus | null> => cluster_read(deps, words) },
+    { verb: 'net', read: (words: ReadonlyArray<string>): Promise<LineStatus | null> => net_read(deps, yes_drop(words)) },
+    { verb: 'vm', read: (words: ReadonlyArray<string>): Promise<LineStatus | null> => vm_read(deps, yes_drop(words)) },
+    { verb: 'chris', read: (words: ReadonlyArray<string>): Promise<LineStatus | null> => chris_read(deps, yes_drop(words)) },
+    { verb: 'cluster', read: (words: ReadonlyArray<string>): Promise<LineStatus | null> => cluster_read(deps, yes_drop(words)) },
   ];
 }

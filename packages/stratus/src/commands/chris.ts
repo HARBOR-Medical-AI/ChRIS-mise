@@ -36,14 +36,14 @@
  */
 import * as fs from 'fs';
 
-import { command_declare, hostDisk_refusal, repl_confirm, repl_questionHidden, type CommandArguments, type CommandDeclaration, type CommandGrammar, type JobRun } from '@fnndsc/brasa/core';
+import { command_declare, YES_OPTION, hostDisk_refusal, repl_confirm, repl_questionHidden, type CommandArguments, type CommandDeclaration, type CommandGrammar, type JobRun } from '@fnndsc/brasa/core';
 import { BERTH_CPUS, BERTH_MEMORY, berthCapacity_derive, CHRIS_PROFILE_OFFERS, EMAIL, envelope_error, GROUP_NAME, HOST_NAME, USER_NAME, envelope_ok, LINE_DECLINED_MODEL_KIND, STRATUS_CHRIS_PLAN_MODEL_KIND, STRATUS_CHRIS_STATUS_MODEL_KIND, type ChrisProfileOffer, type ChrisStatusRow, type CommandEnvelope, type FoundCube, STRATUS_PROMPT_PURPOSES } from '@fnndsc/menu';
 import chalk from 'chalk';
 
 import { job_runFollowed } from './build.js';
 import { chrisClusterDeploy_try, CLUSTER_ONLY_FLAGS, type ClusterChrisContext } from './chrisCluster.js';
 import { chrisUserRm_run } from './chrisUserRm.js';
-import { userTarget_resolve, type UserTarget } from './chrisUserTarget.js';
+import { refusal_make, userTarget_resolve, type Refused, type UserTarget } from './chrisUserTarget.js';
 import { flags_map } from './declared.js';
 import { foundCube_line } from './host.js';
 import { cubeAccounts_read, type AccountsHeld } from '../chris/accounts.js';
@@ -51,7 +51,7 @@ import { CHRIS_JOBS, chrisDeployRun_make, type DeployDeps } from '../chris/deplo
 import { chrisLive_read, type ChrisLive, type HttpGet } from '../chris/live.js';
 import { CHRIS_ADMIN, chrisPasswdRun_make, PASSWD_JOBS, type PasswdAsk, type PasswdResult } from '../chris/passwd.js';
 import { berthLimits_words, chrisPlan_derive, chrisPlan_words, type ChrisPlan } from '../chris/plan.js';
-import { chrisPluginApplyRun_make, chrisPluginPlanRun_make, PLUGIN_JOBS, PLUGIN_REF, PLUGIN_SOURCE, PLUGIN_SYNC_CHELL_MIN, pluginPlanAdds_count, pluginPlanStanding_words, pluginSyncQuestion_words, type PluginApplyResult, type PluginPlanRead, type PluginPlanResult, type PluginSyncAsk } from '../chris/plugins.js';
+import { chrisPluginApplyRun_make, chrisPluginPlanRun_make, type PluginRunnerMaker, PLUGIN_JOBS, PLUGIN_REF, PLUGIN_SOURCE, PLUGIN_SYNC_CHELL_MIN, pluginPlanAdds_count, pluginPlanStanding_words, pluginSyncQuestion_words, type PluginApplyResult, type PluginPlanRead, type PluginPlanResult, type PluginSyncAsk } from '../chris/plugins.js';
 import { BERTH_LIMITS_DEFAULT, CHRIS_PROFILES, floor_short, type ChrisProfile } from '../chris/profiles.js';
 import { host_split, point_plan, pointPlan_words, POINT_TTL, type Registrar } from '../chris/registrar.js';
 import { launcherSecret_ensure, porterSecret_ensure, secret_make, secrets_ensure, secrets_read } from '../chris/secrets.js';
@@ -331,36 +331,6 @@ async function newPassword_get(username: string, file: string | undefined, vm: s
   return again === typed ? { password: typed, generated: false } : { error: 'the two passwords do not match; nothing changed' };
 }
 
-/**
- * The ChRIS a user verb acts on: the one `--on` names, or the only one this
- * stratus deployed.
- *
- * @param context - The session.
- * @param on - `--on`, when given.
- * @returns The VM and its ChRIS's URL, or why not.
- */
-function chrisTarget_pick(context: ChrisCommandContext, on: string | undefined): { vm: string; url: string } | { error: string } {
-  if (on !== undefined) {
-    const record: VmRecord | null = context.vms.record_read(on);
-    if (record === null) return { error: `--on ${on}: no such VM` };
-    if (record.chris === undefined) return { error: `--on ${on}: no ChRIS deployed there (chris deploy ${on} --profile minimal)` };
-    return { vm: on, url: record.chris.url };
-  }
-  const deployed: VmRecord[] = context.vms.names_list().map((name: string): VmRecord | null => context.vms.record_read(name)).filter((record): record is VmRecord => record !== null && record.chris !== undefined);
-  const [only] = deployed;
-  if (only === undefined || only.chris === undefined) return { error: 'no ChRIS deployed (chris deploy <vm> --profile minimal)' };
-  if (deployed.length > 1) return { error: `stratus runs ${deployed.length} ChRIS (${deployed.map((record: VmRecord): string => record.name).join(', ')}); say which with --on` };
-  return { vm: only.name, url: only.chris.url };
-}
-
-/** A target VM and its deployed ChRIS URL. */
-interface ChrisTarget {
-  /** The VM name. */
-  readonly vm: string;
-  /** The ChRIS URL. */
-  readonly url: string;
-}
-
 /** A resolved account password. */
 interface ResolvedPassword {
   /** The password text. */
@@ -468,7 +438,7 @@ function userAddLive_check(
  * @param username - The account.
  * @param email - Its email.
  * @param groups - Its additional groups.
- * @param target - The target VM and URL.
+ * @param target - The ChRIS.
  * @param live - What was read from CUBE, or null.
  * @param file - `--password-file`, when given.
  * @returns The question and the group-join clause.
@@ -493,7 +463,7 @@ function userAddQuestion_compose(
 /**
  * Formats the closing envelope after the `chris user add` job finishes.
  *
- * @param target - The target VM and URL.
+ * @param target - The ChRIS.
  * @param username - The account.
  * @param email - Its email.
  * @param joins - The group-join clause.
@@ -654,7 +624,7 @@ function userModDiff_words(
 /**
  * Formats the closing envelope after the `chris user mod` job finishes.
  *
- * @param target - The target VM and URL.
+ * @param target - The ChRIS.
  * @param username - The account.
  * @param email - The requested email, when given.
  * @param said - The change clauses.
@@ -708,54 +678,55 @@ async function chrisUserMod_run(context: ChrisCommandContext, username: string, 
   return userModAnswer_envelope(target, username, email, said, result.answer);
 }
 
+/** The ChRIS a sync fills, and how the chell beside it is reached. */
+interface PluginSyncTarget {
+  /** The ChRIS. */
+  readonly target: UserTarget;
+  /** porter's chell there. */
+  readonly chell: PluginRunnerMaker;
+}
+
 /**
- * Validates the source, ref, target VM, porter, SSH key, and session tier for
- * `chris plugin sync`.
+ * Checks a `chris plugin sync` line before anything is read: the index and
+ * the ref, the ChRIS and the porter beside it, the session's tier.
  *
  * @param context - The session.
  * @param source - The index, if named.
  * @param options - The options given, by flag.
- * @returns The target and deploy dependencies, or the refusal envelope.
+ * @returns The ChRIS and its chell, or the refusal.
  */
-function pluginSyncTarget_prepare(
-  context: ChrisCommandContext,
-  source: string | undefined,
-  options: ReadonlyMap<string, string>,
-): { /** Target ChRIS. */ target: ChrisTarget; /** Deploy dependencies. */ deps: DeployDeps } | { /** Refusal envelope. */ envelope: CommandEnvelope } {
-  if (source !== undefined && !PLUGIN_SOURCE.test(source)) return { envelope: envelope_error('', undefined, `chris plugin sync: ${source}: an index is owner/repo[@ref], cube:<path> or host:<path>\n`) };
+function pluginSyncTarget_prepare(context: ChrisCommandContext, source: string | undefined, options: ReadonlyMap<string, string>): PluginSyncTarget | Refused {
+  const verb = 'chris plugin sync' as const;
+  if (source !== undefined && !PLUGIN_SOURCE.test(source)) return refusal_make(verb, `${source}: an index is owner/repo[@ref], cube:<path> or host:<path>`);
   const ref: string | undefined = options.get('--ref');
-  if (ref !== undefined && !PLUGIN_REF.test(ref)) return { envelope: envelope_error('', undefined, `chris plugin sync: --ref ${ref}: a branch, a tag or a commit\n`) };
-  const target = chrisTarget_pick(context, options.get('--on'));
-  if ('error' in target) return { envelope: envelope_error('', undefined, `chris plugin sync: ${target.error}\n`) };
-  const record: VmRecord | null = context.vms.record_read(target.vm);
-  if (record?.chris?.porter === undefined) return { envelope: envelope_error('', undefined, `chris plugin sync: ${target.vm}: no porter runs there, and plugin sync needs porter's chell (chris deploy ${target.vm} --host <name> --porter <name>)\n`) };
-  if (vmKeyless_is(context.vms, record)) return { envelope: envelope_error('', undefined, `chris plugin sync: ${target.vm}: ${VM_KEYLESS}\n`) };
-  const refused: CommandEnvelope | null = tierRefusal_get('chris plugin sync');
-  if (refused !== null) return { envelope: refused };
-  if (context.builder === null) return { envelope: envelope_error('', undefined, 'chris plugin sync: this cloud builds nothing yet\n') };
-  return { target, deps: deployDeps_make(context, context.builder) };
+  if (ref !== undefined && !PLUGIN_REF.test(ref)) return refusal_make(verb, `--ref ${ref}: a branch, a tag or a commit`);
+  const target: UserTarget | Refused = userTarget_resolve(context, verb, options.get('--on'));
+  if ('envelope' in target) return target;
+  if (target.chell === null) return refusal_make(verb, `${target.name}: no porter runs there, and plugin sync needs porter's chell (${target.deploy}${target.kind === 'vm' ? ' --host <name> --porter <name>' : ''})`);
+  const refused: CommandEnvelope | null = tierRefusal_get(verb);
+  return refused !== null ? { envelope: refused } : { target, chell: target.chell };
 }
 
 /**
  * Formats the closing envelope from a `chris plugin sync` apply receipt.
  *
- * @param target - The target VM and URL.
+ * @param target - The ChRIS.
  * @param plan - The plugin plan that was applied.
  * @param line - The command line for replay notes.
  * @param receipt - The receipt read from the apply run.
  * @returns The envelope.
  */
 function pluginReceipt_envelope(
-  target: ChrisTarget,
+  target: UserTarget,
   plan: PluginPlanRead,
   line: string,
   receipt: PluginApplyResult['receipt'],
 ): CommandEnvelope {
-  if (receipt === undefined) return envelope_error('', undefined, `chris plugin sync: ${target.vm}: no receipt was read\n`);
+  if (receipt === undefined) return envelope_error('', undefined, `chris plugin sync: ${target.name}: no receipt was read\n`);
   const summary: string = `${receipt.added} added, ${receipt.skipped} skipped, ${receipt.reported} reported, ${receipt.failed} failed`;
-  if (receipt.stopped) return envelope_error('', undefined, `chris plugin sync: ${target.vm}: stopped: ${summary}; plugins already added stay, and ${line} picks up from there\n`);
-  if (receipt.failed > 0) return envelope_error('', undefined, `chris plugin sync: ${target.vm}: ${summary} from ${plan.label} (the task's log lists each)\n`);
-  return envelope_ok(`${target.vm}: ${summary} from ${plan.label} at ${target.url}\n`);
+  if (receipt.stopped) return envelope_error('', undefined, `chris plugin sync: ${target.name}: stopped: ${summary}; plugins already added stay, and ${line} picks up from there\n`);
+  if (receipt.failed > 0) return envelope_error('', undefined, `chris plugin sync: ${target.name}: ${summary} from ${plan.label} (the task's log lists each)\n`);
+  return envelope_ok(`${target.name}: ${summary} from ${plan.label} at ${target.url}\n`);
 }
 
 /**
@@ -773,25 +744,25 @@ function pluginReceipt_envelope(
 async function chrisPlugin_run(context: ChrisCommandContext, source: string | undefined, options: ReadonlyMap<string, string>, planOnly: boolean): Promise<CommandEnvelope> {
   const prepared = pluginSyncTarget_prepare(context, source, options);
   if ('envelope' in prepared) return prepared.envelope;
-  const { target, deps } = prepared;
+  const { target } = prepared;
   const ref: string | undefined = options.get('--ref');
   const ask: PluginSyncAsk = { ...(source !== undefined ? { source } : {}), ...(ref !== undefined ? { ref } : {}) };
-  const line: string = `chris plugin sync${source !== undefined ? ` ${source}` : ''}${options.has('--on') ? ` --on ${target.vm}` : ''}`;
-  // What the index holds against what CUBE holds, read on the VM before the question (AEGIS a-change-is-a-loop, clauses 1, 2 and 4).
+  const line: string = `chris plugin sync${source !== undefined ? ` ${source}` : ''}${options.has('--on') ? ` --on ${target.name}` : ''}`;
+  // What the index holds against what CUBE holds, read there before the question (AEGIS a-change-is-a-loop, clauses 1, 2 and 4).
   const planned: PluginPlanResult = {};
-  const readRun = await job_runFollowed(PLUGIN_JOBS.sync(target.vm), `read the plugin plan on ${target.vm}`, chrisPluginPlanRun_make(target.vm, target.url, ask, deps, planned));
+  const readRun = await job_runFollowed(PLUGIN_JOBS.sync(target.name), `read the plugin plan on ${target.where}`, chrisPluginPlanRun_make(target.where, ask, prepared.chell, planned));
   if ('error' in readRun) return envelope_error('', undefined, `chris plugin sync: ${readRun.error}\n`);
-  if (planned.old !== undefined) return envelope_error('', undefined, `chris plugin sync: the chell on ${target.vm} is ${planned.old}; plugin sync needs ${PLUGIN_SYNC_CHELL_MIN} (replay chris deploy ${target.vm})\n`);
+  if (planned.old !== undefined) return envelope_error('', undefined, `chris plugin sync: the chell on ${target.name} is ${planned.old}; plugin sync needs ${PLUGIN_SYNC_CHELL_MIN} (replay ${target.deploy})\n`);
   const plan: PluginPlanRead | undefined = planned.plan;
-  if (plan === undefined) return envelope_error('', undefined, `chris plugin sync: ${target.vm}: no plan was read\n`);
+  if (plan === undefined) return envelope_error('', undefined, `chris plugin sync: ${target.name}: no plan was read\n`);
   const adds: number = pluginPlanAdds_count(plan);
-  if (adds === 0) return envelope_ok(`${target.vm}: nothing to add from ${plan.label}; ${pluginPlanStanding_words(plan)}\n`);
-  if (planOnly) return envelope_ok(`chris plugin sync ${target.vm}: would add ${adds} from ${plan.label}, ${pluginPlanStanding_words(plan)}; --plan: nothing was registered\n`);
-  if (!await repl_confirm(pluginSyncQuestion_words(target.vm, plan))) {
-    return envelope_ok(`${chalk.gray(`stopped before any plugin was registered; nothing changed on ${target.vm} (${line} plans and asks again)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line, kept: 'nothing registered' } });
+  if (adds === 0) return envelope_ok(`${target.name}: nothing to add from ${plan.label}; ${pluginPlanStanding_words(plan)}\n`);
+  if (planOnly) return envelope_ok(`chris plugin sync ${target.name}: would add ${adds} from ${plan.label}, ${pluginPlanStanding_words(plan)}; --plan: nothing was registered\n`);
+  if (!await repl_confirm(pluginSyncQuestion_words(target.name, plan))) {
+    return envelope_ok(`${chalk.gray(`stopped before any plugin was registered; nothing changed on ${target.name} (${line} plans and asks again)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line, kept: 'nothing registered' } });
   }
   const applied: PluginApplyResult = {};
-  const applyRun = await job_runFollowed(PLUGIN_JOBS.sync(target.vm), `sync plugins on ${target.vm} from ${plan.label}`, chrisPluginApplyRun_make(target.vm, target.url, plan, deps, applied));
+  const applyRun = await job_runFollowed(PLUGIN_JOBS.sync(target.name), `sync plugins on ${target.where} from ${plan.label}`, chrisPluginApplyRun_make(target.where, plan, prepared.chell, applied));
   if ('error' in applyRun) return envelope_error('', undefined, `chris plugin sync: ${applyRun.error}\n`);
   return pluginReceipt_envelope(target, plan, line, applied.receipt);
 }
@@ -1198,6 +1169,7 @@ const CHRIS_GRAMMAR = {
         issuer: { long: 'issuer', summary: 'With --acme-email, Let\'s Encrypt staging (a trial) or production (the default, or the saved value on a redeploy)', value: { name: 'staging|production', kind: 'word' } },
         studies: { long: 'studies', summary: 'On a cluster, with a profile that has Orthanc, where its studies go: shared (with CUBE\'s files, the default) or a disk of its own, by its GiB, which can grow and never shrink', value: { name: 'shared|GiB', kind: 'word' } },
         plan: { long: 'plan', summary: 'Say what the deploy would do, and do nothing' },
+        yes: YES_OPTION,
       },
     },
     user: {
@@ -1212,12 +1184,13 @@ const CHRIS_GRAMMAR = {
         passwordFile: { ...PASSWORD_FILE_OPTION, summary: 'With add, read the password from this file on this host; without it, you are asked' },
         on: ON_OPTION,
         force: { long: 'force', summary: 'With rm, delete without asking; every refusal still holds' },
+        yes: { ...YES_OPTION, summary: 'With add or mod, answer yes to the question, which is printed; a password is still asked' },
       },
     },
     passwd: {
       summary: 'Change an account\'s password on that ChRIS',
       operands: [{ name: 'user', kind: 'word', optional: true, summary: 'The account; none, the admin\'s (chris)' }],
-      options: { passwordFile: PASSWORD_FILE_OPTION, on: ON_OPTION },
+      options: { passwordFile: PASSWORD_FILE_OPTION, on: ON_OPTION, yes: YES_OPTION },
     },
     plugin: {
       summary: 'Register plugins on that ChRIS from a plugin index, using the chell porter runs beside it',
@@ -1227,8 +1200,9 @@ const CHRIS_GRAMMAR = {
       ],
       options: {
         ref: { long: 'ref', summary: 'Pin the index at a branch, a tag or a commit', value: { name: 'ref', kind: 'word' } },
-        on: { ...ON_OPTION, summary: 'The VM running the ChRIS; with none, the only one deployed' },
+        on: { ...ON_OPTION, summary: 'The VM, or the ChRIS on a cluster; with none, the only one deployed' },
         plan: { long: 'plan', summary: 'Read the plan and stop' },
+        yes: YES_OPTION,
       },
     },
   },
@@ -1251,6 +1225,7 @@ async function chrisLine_run(context: ChrisCommandContext, args: CommandArgument
     }
     case 'user': {
       const options: Map<string, string> = flags_map(args.options, USER_FLAGS);
+      if (args.operands.action === 'rm' && args.options.yes) return envelope_error('', undefined, 'chris user rm: --yes: rm takes --force\n');
       if (args.operands.action === 'rm') return await chrisUserRm_run(context, args.operands.name, options, args.options.force);
       if (args.options.force) return envelope_error('', undefined, `chris user ${args.operands.action}: --force: only rm takes it\n`);
       return args.operands.action === 'add' ? await chrisUserAdd_run(context, args.operands.name, options) : await chrisUserMod_run(context, args.operands.name, options);
