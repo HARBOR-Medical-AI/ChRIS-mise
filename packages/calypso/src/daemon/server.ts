@@ -60,7 +60,7 @@ import { DaemonHttp } from './httpRoutes.js';
 import type { InstanceFacts } from './instance.js';
 import { surfaceFromAttach_build, surface_isBrowser, type Surface } from './surface.js';
 import { SurfaceReplies, type DeliverOutcome, type EditOutcome } from './surfaceReplies.js';
-import type { PtySpawn, Terminals, TerminalViewer } from './terminals.js';
+import type { PtySpawn, Terminals, TerminalsOff, TerminalViewer } from './terminals.js';
 import { token_matches } from './token.js';
 import { uploadCeiling_read } from './uploadHold.js';
 
@@ -247,6 +247,8 @@ export class CalypsoDaemon {
   private stale: boolean = false;
   /** The terminals this daemon offers, or null when it offers none (no pty here). */
   private terminals: Terminals | null = null;
+  /** Why it offers none, when it does not. */
+  private terminalsOff: TerminalsOff = 'missing';
   /** The `!` commands running on host ptys of the daemon's own (hostPtyRelay.ts). */
   private readonly hostPtyRelay: HostPtyRelay;
   private readonly codeCheck: (() => void) | undefined;
@@ -330,9 +332,11 @@ export class CalypsoDaemon {
    * (terminals.ts). Set once the daemon knows its own address.
    *
    * @param terminals - The terminals, or null to offer none.
+   * @param off - Why none, when null.
    */
-  public terminals_set(terminals: Terminals | null): void {
+  public terminals_set(terminals: Terminals | null, off: TerminalsOff = 'missing'): void {
     this.terminals = terminals;
+    this.terminalsOff = off;
   }
 
   /**
@@ -634,7 +638,7 @@ export class CalypsoDaemon {
   private terminalMessage_route(socket: WebSocket, viewer: TerminalViewer, value: ClientMessage): boolean {
     if (value.type === 'terminalOpen') {
       if (this.terminals === null) {
-        this.send(socket, { type: 'terminalOpened', terminalId: '', replay: '', refused: 'this daemon offers no terminals (node-pty is not built here)' });
+        this.send(socket, { type: 'terminalOpened', terminalId: '', replay: '', refused: this.terminalsOff === 'setting' ? 'terminals are turned off for this session' : 'this daemon offers no terminals (node-pty is not built here)' });
       } else {
         const opened = this.terminals.open(viewer, value.cols, value.rows, value.terminalId);
         this.send(socket, { type: 'terminalOpened', terminalId: opened.terminalId, replay: opened.replay });
@@ -905,6 +909,7 @@ export class CalypsoDaemon {
       // build alone (an ARGUS-only release changes no daemon code).
       stale: this.stale,
       terminals: this.terminals !== null,
+      ...(this.terminals === null ? { terminalsOff: this.terminalsOff } : {}),
     });
     this.codeCheck?.();
     this.scrollback_replay(socket);

@@ -321,7 +321,7 @@ describe('a porter restarted', () => {
     expect(killed).toEqual(['SIGTERM']);
     // A restart says it on its boot record, and starts nothing.
     host.restart_begin(IDENTITY, 'chris', 'https://cube.example.org/api/v1/');
-    await new Promise((r) => setTimeout(r, 120));
+    for (let i = 0; i < 200 && host.boot_follow(IDENTITY, { line: (): void => undefined, done: (): void => undefined })?.report.state === 'booting'; i++) await new Promise((r) => setTimeout(r, 20));
     expect(host.boot_follow(IDENTITY, { line: (): void => undefined, done: (): void => undefined })?.report).toMatchObject({ state: 'failed', reason: expect.stringContaining('was not killed') });
     expect(killed).toEqual(['SIGTERM', 'SIGTERM']);
     expect(spawnCalls).toEqual([]);

@@ -481,9 +481,9 @@ try {
     const chosen = await evalIn(`
       for (let i = 0; i < 120 && terminal_mode() && !console_quiet(); i++) await sleep(250);
       const first = document.querySelector('#terminal .argus-output')?.textContent ?? '';
-      return { mode: window.__argusConsole?.mode?.() ?? 'transcript', state: document.getElementById('terminal')?.dataset.terminalState ?? null, deprecated: /the transcript, deprecated: this host offers no pseudo-terminal/.test(first) };`);
+      return { mode: window.__argusConsole?.mode?.() ?? 'transcript', state: document.getElementById('terminal')?.dataset.terminalState ?? null, deprecated: /No terminal here: it is turned off for this session/.test(first) };`);
     check(`the console is the ${consoleWanted} the suite asked for`, chosen.mode === consoleWanted, JSON.stringify(chosen));
-    if (consoleWanted === 'transcript') check('the transcript says it is the deprecated fallback, and why', chosen.deprecated, JSON.stringify(chosen));
+    if (consoleWanted === 'transcript') check('the transcript says there is no terminal, and why', chosen.deprecated, JSON.stringify(chosen));
   }
   suiteConsole = await evalIn('return window.__argusConsole?.mode?.() ?? "transcript";');
   console.log(`console: ${suiteConsole}`);

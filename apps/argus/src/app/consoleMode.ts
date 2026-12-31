@@ -4,8 +4,8 @@
  *
  * The terminal is the console wherever the daemon offers one; nothing chooses
  * otherwise. The transcript is a deprecated fallback, frozen: it is the
- * console only on a daemon that offers no terminal (node-pty did not build on
- * its host), and its first line says so and why.
+ * console only on a daemon that offers no terminal (turned off by its setting,
+ * or node-pty missing on its machine), and its first line says so and why.
  *
  * In terminal mode the transcript keeps its record behind the terminal and
  * hands the terminal what this surface itself runs or says (its echoes, notes,
@@ -30,8 +30,24 @@ export type ConsoleMode = 'terminal' | 'transcript';
 /** Where a device once kept a choice of console (there is none now). */
 const MODE_KEY: string = 'argus.consoleMode';
 
-/** The transcript's first line, where it is the console. */
-const FALLBACK_NOTE: string = 'console: the transcript, deprecated: this host offers no pseudo-terminal (node-pty did not build). Install python, make and g++ and reinstall for the terminal console.';
+/**
+ * The transcript's first line, where it is the console: that there is no
+ * terminal, why, and what to do about it when there is something to do.
+ *
+ * @param off - Why the daemon offers none; absent from an older daemon.
+ * @returns The line.
+ *
+ * @example
+ * ```ts
+ * fallback_say('setting'); // 'No terminal here: it is turned off for this session. …'
+ * ```
+ */
+export function fallback_say(off?: 'setting' | 'missing'): string {
+  const still: string = 'Commands still work, but full-screen programs such as editors do not.';
+  if (off === 'setting') return `No terminal here: it is turned off for this session. ${still}`;
+  if (off === 'missing') return `No terminal here: node-pty is not installed on the machine this session runs on. ${still} To get the terminal, install python, make and g++ on that machine, then reinstall.`;
+  return `No terminal here. ${still}`;
+}
 
 /** What the wiring needs. */
 export interface ConsoleModeWiring {
@@ -39,6 +55,8 @@ export interface ConsoleModeWiring {
   terminal: ArgusTerminal;
   /** Whether the daemon offers terminals. */
   offered: boolean;
+  /** Why it offers none, when it says. */
+  off?: 'setting' | 'missing' | undefined;
   /** Keeps the screen where the client's terminal messages find it. */
   screen_set: (screen: TerminalScreen | null) => void;
 }
@@ -119,7 +137,7 @@ export function consoleMode_wire(wiring: ConsoleModeWiring): ConsoleModeControl 
 
   mode_forget();
   apply(offered ? 'terminal' : 'transcript');
-  if (!offered) terminal.line_note(FALLBACK_NOTE);
+  if (!offered) terminal.line_note(fallback_say(wiring.off));
 
   // The smoke's hold on the console, whichever it is: which one shows, keys
   // typed into the terminal as the keyboard would, its text as it reads, and

@@ -111,6 +111,7 @@ describe('daemon_launch', () => {
     const info = await daemon_launch(engine, undefined, options as never);
     stops.push((): Promise<void> => info.daemon.stop());
     expect(reads()).toBe(0);
+    expect((info.daemon as unknown as { terminalsOff: string }).terminalsOff).toBe('setting');
     expect(afterBerth).toEqual({ note: true, sigterm: true });
   });
 

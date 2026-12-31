@@ -470,7 +470,9 @@ export async function daemon_launch(
   const displayHost: string = bindHost === '0.0.0.0' ? await hostFqdn_get() : bindHost;
   const url: string = `ws://${displayHost}:${String(port)}`;
   const booted: string = launchBerth_publish(daemon, identity, url, token);
-  const ptySpawn: PtySpawn | null = process.env[NO_PTY_ENV] === '1' ? null : await ptySpawn_load();
+  const ptyOff: boolean = process.env[NO_PTY_ENV] === '1';
+  const ptySpawn: PtySpawn | null = ptyOff ? null : await ptySpawn_load();
+  daemon.terminals_set(null, ptyOff ? 'setting' : 'missing');
   launchTerminals_offer(daemon, ptySpawn, identity, port, token, bindHost, options);
 
   const notePath: string | null = launchSignals_install(daemon, identity, booted);

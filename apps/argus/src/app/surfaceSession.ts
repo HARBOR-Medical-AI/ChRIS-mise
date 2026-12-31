@@ -436,6 +436,7 @@ export function surfaceAttach_apply(s: Pick<SurfaceState, 'attached' | 'backend'
     client: s.client,
     terminal: s.terminal,
     offered: s.attached.attach.terminals === true,
+    off: s.attached.attach.terminalsOff,
     screen_set: (screen: TerminalScreen | null): void => { s.consoleScreen = screen; },
   });
 
