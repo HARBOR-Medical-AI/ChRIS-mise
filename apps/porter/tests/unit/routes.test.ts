@@ -1957,7 +1957,8 @@ describe('door tokens (chell auth)', () => {
     const { code } = (await door.app.inject({ method: 'POST', url: '/auth/device', payload: { host: 'titan' } })).json() as { code: string };
     hold = true;
     const login = door.app.inject({ method: 'POST', url: '/login', headers: { 'content-type': 'application/json', origin: DOOR_ORIGIN }, payload: { username: 'chris', password: 'right', code } });
-    await new Promise((resolve) => { setTimeout(resolve, 30); });
+    // Held once the store has taken `hold`: released any sooner, the release is lost and the login never ends.
+    while (hold) await new Promise((resolve) => { setTimeout(resolve, 5); });
     // The code runs out while the mint is held, and the drop that follows fails once.
     clock += 11 * 60 * 1000;
     fail = 1;
