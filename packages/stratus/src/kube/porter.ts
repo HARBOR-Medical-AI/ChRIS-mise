@@ -40,8 +40,8 @@ import { CUBE_TLS_SECRET, type PlacedObject } from './certManager.js';
 import type { ChrisCall, HostResult } from './chris.js';
 import { object_apply, object_find, type KubeObject } from './objects.js';
 import { PORTER_APP, porterInstaller_build } from './porterInstall.js';
-import { porterHost_derive } from '../chris/address.js';
 import { CHRIS_IMAGES, PORTER_DIST_TAG } from '../chris/profiles.js';
+import { DEPLOY_TASKS } from '../chris/tasks.js';
 import { json_read } from '../read.js';
 
 /** The workload porter adds, after `<release>-`. */
@@ -317,12 +317,14 @@ async function podNetworks_read(call: ChrisCall): Promise<string[]> {
  * ```
  */
 export async function porter_ensure(call: ChrisCall): Promise<void> {
-  const host: string = porterHost_derive(call.address.appsDomain);
+  const host: string = call.porterHost;
   const version: string = await call.porterLatest_read();
   await porterClaim_ensure(call);
   const berths: boolean = call.berths && call.files !== undefined;
+  if (berths) call.tasks?.task_start(DEPLOY_TASKS.berths);
   const launcherSecret: string | null = berths && call.files !== undefined ? await berths_ensure(call, call.files, version) : null;
   const ask: PorterAsk = { release: call.release, host, version, secret: porterSecret_ensure(call), trusted: call.address.acme !== null, podNetworks: await podNetworks_read(call), launcherSecret };
+  call.tasks?.task_start(DEPLOY_TASKS.signIn);
   for (const one of porterObjects_build(ask)) await object_apply(call.kube, one.collection, one.object);
   // Once porter no longer asks for them.
   if (!berths) await berths_remove(call);
@@ -411,7 +413,7 @@ print("${PORTER_MARK} " + json.dumps({"failed": failed, "why": why, "berth": ber
  * ```
  */
 export async function porterJourney_run(call: ChrisCall, python: string, env: Readonly<Record<string, string>>): Promise<string> {
-  const host: string = porterHost_derive(call.address.appsDomain);
+  const host: string = call.porterHost;
   call.log(`porter: the test user signs in at https://${host}/`);
   const answer: HostResult = await call.host(python, ['-'], { cwd: call.folder, signal: call.signal, stdin: JOURNEY_PROGRAM, env: { ...env, PORTER_URL: `https://${host}/` } });
   const line: string | undefined = answer.stdout.split('\n').find((each: string): boolean => each.startsWith(`${PORTER_MARK} `));

@@ -42,7 +42,7 @@ import { ReadRefusal } from '../read.js';
 export { VERIFY_FILE, type VerifyKept };
 
 /** The parts of a summary the controller draws, beyond the tile's glance. */
-export type ClusterReadout = Required<Pick<ClusterSummary, 'condition' | 'billing' | 'origin' | 'protected' | 'lock' | 'teardownRefused' | 'folder' | 'refused' | 'region' | 'compartment' | 'gone' | 'teardown' | 'spec' | 'next' | 'billingStep' | 'running' | 'plan' | 'verify' | 'asking' | 'chris' | 'cubeHost' | 'fileStore' | 'filesKept'>>;
+export type ClusterReadout = Required<Pick<ClusterSummary, 'condition' | 'billing' | 'origin' | 'protected' | 'lock' | 'teardownRefused' | 'folder' | 'refused' | 'region' | 'compartment' | 'gone' | 'teardown' | 'spec' | 'next' | 'billingStep' | 'running' | 'plan' | 'verify' | 'asking' | 'chris' | 'cubeHost' | 'porterHost' | 'fileStore' | 'filesKept'>>;
 
 /**
  * Whether a teardown stopped part way: steps done, the record not yet gone, no task running.
@@ -356,21 +356,33 @@ function clusterIdentity_read(
 }
 
 /**
+ * The name a deploy gave CUBE, or the sign-in page, beyond the cluster's own.
+ *
+ * @param record - The cluster's state on the host, or null.
+ * @param porter - Whether the sign-in page's is asked for, else CUBE's.
+ * @returns The name, or null.
+ */
+function hostKept_find(record: ClusterRecord | null, porter: boolean): string | null {
+  return record?.cubeRecords?.find((kept): boolean => (kept.porter === true) === porter)?.name ?? null;
+}
+
+/**
  * Reads a cluster's region, compartment, gone timestamp and CUBE's own host from its host record and cloud view.
  *
  * @param cluster - The cluster.
  * @param record - Its state on the host, or null.
- * @returns The region, compartment, gone and CUBE host fields of the readout.
+ * @returns The region, compartment, gone, CUBE host and sign-in host fields of the readout.
  */
 function clusterLocation_read(
   cluster: ShownCluster,
   record: ClusterRecord | null,
-): Pick<ClusterReadout, 'region' | 'compartment' | 'gone' | 'cubeHost' | 'fileStore' | 'filesKept'> {
+): Pick<ClusterReadout, 'region' | 'compartment' | 'gone' | 'cubeHost' | 'porterHost' | 'fileStore' | 'filesKept'> {
   return {
     region: record?.region ?? cluster.settings['OCI_REGION'] ?? null,
     compartment: record?.compartmentId ?? cluster.settings['OCI_COMPARTMENT_OCID'] ?? null,
     gone: record?.gone ?? null,
-    cubeHost: record?.cubeRecords?.[0]?.name ?? null,
+    cubeHost: hostKept_find(record, false),
+    porterHost: hostKept_find(record, true),
     fileStore: record !== null && filesHandle_read(record) !== undefined,
     filesKept: filesKept_read(record),
   };

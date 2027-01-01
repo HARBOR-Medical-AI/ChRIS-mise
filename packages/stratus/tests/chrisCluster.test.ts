@@ -6,6 +6,7 @@
  * nothing, a failure that resumes at its phase, the refusals, `--plan`, and
  * the cluster's status naming the ChRIS on it.
  */
+import type { Registrar, RegistrarRecord } from '../src/chris/registrar.js';
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ import { join } from 'node:path';
 import { BufferSink, HeadlessSurface, JobRunner, runner_get, runner_install, sink_set, surface_set, type PromptRequest } from '@fnndsc/brasa/core';
 import { ansi_strip, STRATUS_CHRIS_PLAN_MODEL_KIND, type ChrisPlanModel } from '@fnndsc/menu';
 import { FakeBuildWorld, FakeCloudBuilder, FakeInstaller } from '../src/cloud/fake/builder.js';
-import { cubeDns_ensure } from '../src/chris/address.js';
+import { cubeDns_ensure, hostDns_ensure } from '../src/chris/address.js';
 import { CHRIS_ADMIN_FILE } from '../src/chris/clusterRun.js';
 import { chrisKeepName_derive, chrisKept_merge, type ChrisKept } from '../src/chris/keep.js';
 import { ChrisStore, chrisRoot_derive, chrisStore_beside, type ChrisRecord } from '../src/chris/store.js';
@@ -235,7 +236,7 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(surface.asked.at(-1)).toMatch(/^chris deploy blt --on harbor: porter at https:\/\/porter\.apps\..*; nothing restarts; deploy, seed, smoke run again/);
     expect(chris.record_read('blt')).toMatchObject({ porter: 'https://porter.apps.harbor.oci.chrisproject.org/', porterVersion: '0.0.0' });
     // Its name is not CUBE's to take.
-    expect((await chris_run(context, [...line, '--cube-host', 'porter'])).renderedErr).toContain('porter.apps.harbor.oci.chrisproject.org is where people sign in; CUBE needs another name');
+    expect((await chris_run(context, [...line, '--cube-host', 'porter'])).renderedErr).toContain('CUBE and the sign-in page need different names, and both would be porter.apps.harbor.oci.chrisproject.org');
   });
 
   it('puts the PACS side up with the complete profile, saying what it adds and bills, and keeps the studies when it goes back to minimal', async () => {
@@ -317,7 +318,7 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect((await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: harbor is not built: its verify has not passed (cluster build harbor)\n');
     expect((await chris_run(context, ['deploy', 'blt', '--on', 'nope', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: --on nope: no such cluster (cluster new nope declares one)\n');
     verified();
-    expect((await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--host', 'cube.example.org', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: --host: this option is for VMs; on a cluster the chart sets CUBE\'s compute and admin, and --cube-host sets its address\n');
+    expect((await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--host', 'cube.example.org', '--profile', 'minimal'])).renderedErr).toBe('chris deploy: --host: this option is for VMs; on a cluster the chart sets CUBE\'s compute and admin, and --cube-host and --porter-host set its addresses\n');
     expect((await chris_run(context, ['deploy', 'blt', '--on', 'harbor', '--profile', 'huge'])).renderedErr).toBe('chris deploy: --profile huge: one of minimal, complete\n');
     expect((await chris_run(context, ['deploy', 'Blt', '--on', 'harbor', '--profile', 'minimal'])).renderedErr).toContain('chris deploy: Blt: a ChRIS\'s name is');
     surface.answers = ['y'];
@@ -355,6 +356,51 @@ describe('chris deploy <name> --on <cluster>', () => {
     expect(work.seen.at(-1)?.cubeHost).toBe('cube.apps.harbor.oci.chrisproject.org');
   });
 
+  it('keeps a chosen sign-in name, asks when it changes, and refuses one that is CUBE\'s or that no certificate would cover', async () => {
+    verified();
+    const line: string[] = ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal'];
+    surface.answers = ['y'];
+    await chris_run(context, line);
+    expect(work.seen[0]?.porterHost).toBe('porter.apps.harbor.oci.chrisproject.org');
+    expect((await chris_run(context, [...line, '--porter-host', 'hub.example.org'])).renderedErr).toContain('--porter-host hub.example.org needs --acme-email');
+    expect((await chris_run(context, [...line, '--porter-host', 'cube'])).renderedErr).toBe('chris deploy: --porter-host cube: CUBE and the sign-in page need different names, and both would be cube.apps.harbor.oci.chrisproject.org\n');
+    expect((await chris_run(context, [...line, '--porter-host', 'Hub..org'])).renderedErr).toContain('--porter-host Hub..org: a host name');
+    chris.record_update('blt', (record: ChrisRecord): void => { record.porter = 'https://porter.apps.harbor.oci.chrisproject.org/'; });
+    surface.answers = ['y'];
+    await chris_run(context, [...line, '--porter-host', 'hub.example.org', '--acme-email', 'ops@example.org']);
+    expect(surface.asked.at(-1)).toContain('people sign in at https://hub.example.org/, no longer at https://porter.apps.harbor.oci.chrisproject.org/');
+    expect(surface.asked.at(-1)).toContain('porter, which ends the sessions open in it');
+    expect(work.seen.at(-1)?.porterHost).toBe('hub.example.org');
+    expect(chris.record_read('blt')).toMatchObject({ porterHost: 'hub.example.org', acme: { email: 'ops@example.org' } });
+    // A replay without the option keeps it and changes nothing; the cluster's own name again is a change, and leaves nothing kept.
+    expect(plain((await chris_run(context, line)).rendered)).toContain('nothing changed');
+    surface.answers = ['y'];
+    await chris_run(context, [...line, '--porter-host', 'porter']);
+    expect(chris.record_read('blt')?.porterHost).toBeUndefined();
+  });
+
+  it('points a name outside the zone at the cluster through the registrar, asked first, and keeps that it did', async () => {
+    verified();
+    clusters.record_update('harbor', (record: ClusterRecord): void => { record.ids['appsIp'] = '192.0.2.7'; });
+    const acts: string[] = [];
+    const registrar: Registrar = {
+      id: 'GoDaddy', serves: (): boolean => true,
+      records_list: async (): Promise<RegistrarRecord[]> => [{ id: 'r-1', type: 'CNAME', name: 'hub', data: 'old.example.net.', ttl: 3600 }],
+      record_delete: async (zone: string, id: string): Promise<void> => { acts.push(`delete ${zone} ${id}`); },
+      record_create: async (zone: string, record): Promise<void> => { acts.push(`create ${zone} ${record.type} ${record.name} ${record.data}`); },
+    };
+    const line: string[] = ['deploy', 'blt', '--on', 'harbor', '--profile', 'minimal', '--porter-host', 'hub.example.org', '--acme-email', 'ops@example.org'];
+    surface.answers = ['y', 'y'];
+    const answer = await chris_run({ ...context, registrar }, line);
+    expect(surface.asked.at(-1)).toBe('chris deploy: at GoDaddy, in example.org: remove CNAME hub → old.example.net., add A hub → 192.0.2.7 (TTL 600)? [y/N]');
+    expect(acts).toEqual(['delete example.org r-1', 'create example.org A hub 192.0.2.7']);
+    expect(plain(answer.rendered)).toContain('hub.example.org points at 192.0.2.7 at GoDaddy');
+    expect(clusters.record_read('harbor')?.cubeRecords).toEqual([{ name: 'hub.example.org', type: 'A', target: '192.0.2.7', written: false, registrar: 'GoDaddy', porter: true }]);
+    // The run finds it written: it asks nobody to add it.
+    const call: ChrisCall = work.seen[0] as ChrisCall;
+    expect(await hostDns_ensure({ ...call, address: { ...call.address, addresses_resolve: async (): Promise<string[]> => ['192.0.2.7'] }, log: (): void => {} }, { host: 'hub.example.org', serves: 'porter' })).toBe('hub.example.org A 192.0.2.7 at GoDaddy');
+  });
+
   it('writes the record of a host in the cluster\'s own zone through the cloud, and none for one outside it', async () => {
     verified();
     clusters.record_update('harbor', (record: ClusterRecord): void => { record.ids['appsIp'] = '10.0.0.12'; });
@@ -364,7 +410,7 @@ describe('chris deploy <name> --on <cluster>', () => {
     const silent = { ...call, log: (): void => {} };
     expect(await cubeDns_ensure(silent)).toBe('blt.oci.chrisproject.org A 10.0.0.12');
     expect(world.records.get('blt.oci.chrisproject.org')).toBe('10.0.0.12');
-    expect(await cubeDns_ensure({ ...silent, cubeHost: 'blt.chrisproject.org' })).toBe('blt.chrisproject.org outside oci.chrisproject.org: you manage its record');
+    expect(await cubeDns_ensure({ ...silent, cubeHost: 'blt.chrisproject.org' })).toBe('blt.chrisproject.org outside oci.chrisproject.org, pointing at the cluster');
     expect(world.records.has('blt.chrisproject.org')).toBe(false);
     // The cluster keeps both, once each however often the deploy runs, so its teardown removes the one written and names the other.
     expect(await cubeDns_ensure(silent)).toBe('blt.oci.chrisproject.org A 10.0.0.12');

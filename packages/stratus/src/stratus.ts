@@ -26,7 +26,7 @@ import { stratusArgs_parse, type StratusArgs } from './args.js';
 import { keptStores_settle, stratusBackend_make, type StratusBackend, type StratusBackendOptions } from './backend.js';
 import type { CloudDriver } from './cloud/driver.js';
 import { FakeBuildWorld, FakeCloudBuilder, FakeInstaller } from './cloud/fake/builder.js';
-import { FakeChrisFleet, chrisReach_fake } from './cloud/fake/chris.js';
+import { FakeChrisFleet, FakeChrisVm, chrisReach_fake } from './cloud/fake/chris.js';
 import { FakeDriver, fakeCloud_foundAdd, fakeCloud_sample } from './cloud/fake/driver.js';
 import { hostReach_fake } from './cloud/fake/host.js';
 import { ociApi_make } from './cloud/oci/api.js';
@@ -39,7 +39,10 @@ import { rmApi_make } from './cloud/oci/rmApi.js';
 import { SPEC_DEFAULT } from './cluster/spec.js';
 import { fileAccount_make } from './installer/account.js';
 import { AssistedInstaller, serviceAccount_read } from './installer/assisted.js';
-import { fakeChrisWork, worldReach_make } from './kube/fakeKube.js';
+import { fakeChrisWork_make, worldReach_make } from './kube/fakeKube.js';
+
+/** How long each job of a pretend deploy takes, so its screen can be watched. */
+const FAKE_JOB_MS: number = 3_000;
 
 const USAGE: string = [
   'stratus: a mise session over the cloud substrate a Trusted Domain runs on.',
@@ -124,7 +127,7 @@ async function stratus_start(): Promise<void> {
     ...(parsed.args.fake
       ? {
         builder: new FakeCloudBuilder(world), installer: new FakeInstaller(world), baseDomain: 'fake.example', waits: { pollMs: tickMs, hostsWaitMs: tickMs * 60, installWaitMs: tickMs * 120, verifyWaitMs: tickMs * 30, chrisWaits: { pollMs: 0, rolloutWaitMs: 0, seedWaitMs: 0, dnsWaitMs: 0, operatorWaitMs: 0, certificateWaitMs: 0 } },
-        chris: fakeChrisWork,
+        chris: fakeChrisWork_make(new FakeChrisVm(), FAKE_JOB_MS),
         // ChRIS on a fake VM: the VM answers the deploy's lines, CUBE's API its accounts; no DNS is written.
         chrisReach: chrisReach_fake(new FakeChrisFleet(tickMs), tickMs),
         // Declared hosts answer as lab boxes running miniChRIS would; one whose address names it unreachable does not.

@@ -6,6 +6,17 @@
  * Personal Access Token (`domains.dns:update`, `domains.domain:read`) kept
  * on this host in `~/.config/stratus/godaddy`, mode 600, one line.
  *
+ * Key components:
+ * - `goDaddy_make`: GoDaddy's records, when this host holds its token.
+ * - `host_split`, `point_plan`, `pointPlan_words`: a name's zone, and what pointing it changes.
+ *
+ * Typical usage:
+ * ```ts
+ * const plan = point_plan(await registrar.records_list('example.org', 'hub'), '192.0.2.7');
+ * ```
+ *
+ * Dependencies: `@fnndsc/fond` (the token's folder), `zod` (GoDaddy's answers).
+ *
  * @module
  */
 import * as fs from 'fs';

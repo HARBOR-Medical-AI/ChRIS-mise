@@ -141,7 +141,7 @@ describe('what still refuses', () => {
 
 describe('tenant.mise\'s deploy line', () => {
   /** The line as packages/stratus/manifests/tenant.mise holds it. */
-  const TENANT_DEPLOY: string = 'chris deploy ${NAME} --on ${NAME} --profile minimal ${CUBE_HOST:+--cube-host ${CUBE_HOST}} ${ACME_EMAIL:+--acme-email ${ACME_EMAIL}} ${ISSUER:+--issuer ${ISSUER}}';
+  const TENANT_DEPLOY: string = 'chris deploy ${NAME} --on ${NAME} --profile minimal ${CUBE_HOST:+--cube-host ${CUBE_HOST}} ${PORTER_HOST:+--porter-host ${PORTER_HOST}} ${ACME_EMAIL:+--acme-email ${ACME_EMAIL}} ${ISSUER:+--issuer ${ISSUER}}';
 
   /**
    * Expands the line with the parameters a play would hold.
@@ -150,7 +150,7 @@ describe('tenant.mise\'s deploy line', () => {
    * @returns The words.
    */
   async function tenant_expand(given: Record<string, string>): Promise<string[] | null> {
-    const params: Map<string, string> = new Map([['NAME', 'blt'], ['CUBE_HOST', ''], ['ACME_EMAIL', ''], ['ISSUER', ''], ...Object.entries(given)]);
+    const params: Map<string, string> = new Map([['NAME', 'blt'], ['CUBE_HOST', ''], ['PORTER_HOST', ''], ['ACME_EMAIL', ''], ['ISSUER', ''], ...Object.entries(given)]);
     return await variableScope_run(params, async (): Promise<string[] | null> => {
       const expanded = await shellWords_referencesExpand(shellWords_tokenize(TENANT_DEPLOY), reference_resolve);
       return expanded.ok ? expanded.words.map((word): string => word.value) : null;

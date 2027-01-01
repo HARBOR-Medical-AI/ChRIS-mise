@@ -66,7 +66,7 @@ describe('CUBE\'s public address', () => {
     ...over,
   });
   const call_make = (cubeHost: string, address: CubeAddress, kube: KubeApi = new MemoryKube()): ChrisCall => ({
-    kube, host: async () => ({ code: 0, stdout: '', stderr: '' }), kubeconfigPath: '/k', folder: '/f', cubeHost, address,
+    kube, host: async () => ({ code: 0, stdout: '', stderr: '' }), kubeconfigPath: '/k', folder: '/f', cubeHost, porterHost: `porter.${APPS}`, address,
     spec: SPEC_DEFAULT, release: CHRIS_RELEASE, waits: WAITS,
     secret_read: (): null => null, secret_write: (): void => {}, secret_path: (file: string): string => file,
     log: (line: string): void => { log.push(line); }, signal: new AbortController().signal,
@@ -170,7 +170,7 @@ describe('CUBE\'s public address', () => {
     answers.set('blt.chrisproject.org', [APPS_IP]);
     const acme = { email: 'ops@example.org', issuer: 'staging' } as const;
     const note: string = await cubeAddress_ensure(call_make('blt.chrisproject.org', address_make({ acme }), kube));
-    expect(note).toBe('blt.chrisproject.org outside oci.chrisproject.org: you manage its record; a Let\'s Encrypt staging certificate for blt.chrisproject.org in secret cube-tls');
+    expect(note).toBe('blt.chrisproject.org outside oci.chrisproject.org, pointing at the cluster; a Let\'s Encrypt staging certificate for blt.chrisproject.org in secret cube-tls');
     expect(kube.made).toEqual([
       '/apis/project.openshift.io/v1/projectrequests',
       '/apis/operators.coreos.com/v1/namespaces/cert-manager-operator/operatorgroups',
@@ -200,6 +200,23 @@ describe('CUBE\'s public address', () => {
     };
     answers.set('blt.chrisproject.org', [APPS_IP]);
     await expect(cubeAddress_ensure(call_make('blt.chrisproject.org', address_make({ acme: { email: 'ops@example.org', issuer: 'staging' } }), stuck))).rejects.toThrow('the certificate was not issued after 0 minutes: DoesNotExist: Issuing certificate as Secret does not exist');
+  });
+
+  it('makes the sign-in name ready as CUBE\'s is: its record kept as porter\'s, and both names on the one certificate', async () => {
+    const kube: MemoryKube = new MemoryKube();
+    certManager_answer(kube);
+    kube.objects.set('/api/v1/namespaces/chris', {});
+    kube.react = (path: string, body: unknown): void => {
+      if (path.endsWith('/certificates')) kube.objects.set('/apis/cert-manager.io/v1/namespaces/chris/certificates/cube', { ...(body as object), status: { conditions: [{ type: 'Ready', status: 'True' }] } });
+    };
+    answers.set(`cube.${APPS}`, [APPS_IP]);
+    answers.set('hub.example.org', [APPS_IP]);
+    const kept: unknown[] = [];
+    const address: CubeAddress = address_make({ acme: { email: 'ops@example.org', issuer: 'production' }, record_keep: (record): void => { kept.push(record); } });
+    const note: string = await cubeAddress_ensure({ ...call_make(`cube.${APPS}`, address, kube), porterHost: 'hub.example.org' });
+    expect(note).toContain('hub.example.org outside oci.chrisproject.org, pointing at the cluster');
+    expect(kept).toEqual([{ name: 'hub.example.org', type: 'CNAME', target: `cube.${APPS}`, written: false, porter: true }]);
+    expect((kube.objects.get('/apis/cert-manager.io/v1/namespaces/chris/certificates/cube') as { spec: { dnsNames: string[] } }).spec.dnsNames).toEqual([`cube.${APPS}`, 'hub.example.org']);
   });
 
   it('asks nothing of cert-manager without a certificate: the router\'s own stays', async () => {

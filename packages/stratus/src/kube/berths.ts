@@ -506,6 +506,23 @@ export function rolled_check(found: Rolled | null): boolean {
 }
 
 /**
+ * How many workers hold the newest berth image, in words. A worker that
+ * is still downloading it is the one whose pod is not ready.
+ *
+ * @param found - What puts the image on every worker, or null.
+ * @returns The words.
+ *
+ * @example
+ * ```ts
+ * imageReach_words({ status: { desiredNumberScheduled: 3, updatedNumberScheduled: 2, numberReady: 2 } }); // '… 1 of 3 done'
+ * ```
+ */
+export function imageReach_words(found: Rolled | null): string {
+  const { desiredNumberScheduled: machines = 0, updatedNumberScheduled: updated = 0, numberReady: ready = 0 } = found?.status ?? {};
+  return `Downloading the berth image to each machine, several GB each: ${String(Math.max(0, updated - (machines - ready)))} of ${String(machines)} done`;
+}
+
+/**
  * Puts berths up beside a ChRIS: the folder in its store, the namespace and
  * what is in it, then waits until the launcher runs and every worker holds the image.
  *
@@ -533,8 +550,13 @@ export async function berths_ensure(call: ChrisCall, files: FilesHandle, version
   }
   call.log(`starting the berth launcher and downloading the berth image ${image} to every worker (several GB each, the first time)`);
   const workloads: string = `/apis/apps/v1/namespaces/${namespace}`;
+  call.tasks?.wait_say('Starting the launcher, which makes each person\'s pod');
   await holds_wait(call, 'the berth launcher did not start in time', async (): Promise<boolean> => rolled_check(await object_find(call.kube, `${workloads}/deployments/${LAUNCHER}`) as Rolled | null));
-  await holds_wait(call, 'the berth image did not reach every worker in time', async (): Promise<boolean> => rolled_check(await object_find(call.kube, `${workloads}/daemonsets/berth-image`) as Rolled | null));
+  await holds_wait(call, 'the berth image did not reach every worker in time', async (): Promise<boolean> => {
+    const found = await object_find(call.kube, `${workloads}/daemonsets/berth-image`) as Rolled | null;
+    call.tasks?.wait_say(imageReach_words(found));
+    return rolled_check(found);
+  });
   call.log(`berths are up: each person who signs in gets a pod of their own, ${String(BERTH_LIMITS_DEFAULT.cpus)} CPU and ${String(BERTH_LIMITS_DEFAULT.memoryGib)} GiB`);
   return secret;
 }

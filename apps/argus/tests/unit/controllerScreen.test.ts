@@ -457,7 +457,7 @@ describe('the TD controller screen', () => {
     controller.root.remove();
   });
 
-  it('offers CUBE ADDRESS beside NAME, the cluster\'s own host its placeholder, and plays the tenant with the host given', async () => {
+  it('offers SIGN-IN ADDRESS beside NAME, the cluster\'s own host its placeholder, and plays the tenant with the address and its certificate\'s email', async () => {
     const { controller, sent, hooks } = controller_make();
     controller.clusters_take([cluster_make('harbor')]);
     const run = hooks.run;
@@ -468,22 +468,27 @@ describe('the TD controller screen', () => {
     button_named(controller.root, '+ NEW')?.click();
     await flush();
     const name: HTMLInputElement = controller.root.querySelector('#tdc-new-name') as HTMLInputElement;
-    const cubeHost: HTMLInputElement = controller.root.querySelector('#tdc-new-cube-host') as HTMLInputElement;
-    expect(cubeHost.closest('.tdc-name-row')?.querySelector('label')?.textContent).toBe('CUBE ADDRESS');
+    const signIn: HTMLInputElement = controller.root.querySelector('#tdc-new-sign-in') as HTMLInputElement;
+    const email: HTMLInputElement = controller.root.querySelector('#tdc-new-email') as HTMLInputElement;
+    expect(controller.root.querySelector('#tdc-new-cube-host')).toBeNull();
+    expect(signIn.closest('.tdc-name-row')?.querySelector('label')?.textContent).toBe('SIGN-IN ADDRESS');
     name.value = 'blt';
     name.dispatchEvent(new Event('input'));
-    expect(cubeHost.placeholder).toMatch(/^cube\.apps\.blt\./);
+    expect(signIn.placeholder).toMatch(/^porter\.apps\.blt\./);
     const commit = (): HTMLButtonElement | undefined => [...controller.root.querySelectorAll('.takeover-actions button')].find((b) => (b.textContent ?? '').startsWith('BUILD')) as HTMLButtonElement | undefined;
-    cubeHost.value = 'blt';
-    cubeHost.dispatchEvent(new Event('input'));
-    expect(commit()?.textContent).toBe('BUILD · CUBE ADDRESS MUST BE A HOST NAME, SUCH AS blt.chrisproject.org');
-    cubeHost.value = 'blt.chrisproject.org';
-    cubeHost.dispatchEvent(new Event('input'));
-    expect([...controller.root.querySelectorAll('.tdc-commit-line')].map((line) => line.textContent)).toEqual(['cluster new blt --workers 3x8/40', 'play ~/tenant.mise --param NAME=blt --param CUBE_HOST=blt.chrisproject.org']);
+    signIn.value = 'blt';
+    signIn.dispatchEvent(new Event('input'));
+    expect(commit()?.textContent).toBe('BUILD · SIGN-IN ADDRESS MUST BE A HOST NAME, SUCH AS hub.example.org');
+    signIn.value = 'blt.chrisproject.org';
+    signIn.dispatchEvent(new Event('input'));
+    expect(commit()?.textContent).toBe('BUILD · ENTER A CERTIFICATE EMAIL');
+    email.value = 'ops@example.org';
+    email.dispatchEvent(new Event('input'));
+    expect([...controller.root.querySelectorAll('.tdc-commit-line')].map((line) => line.textContent)).toEqual(['cluster new blt --workers 3x8/40', 'play ~/tenant.mise --param NAME=blt --param PORTER_HOST=blt.chrisproject.org --param ACME_EMAIL=ops@example.org']);
     commit()?.click();
     await flush();
     await flush();
-    expect(sent).toEqual(['cluster new blt --workers 3x8/40', 'play ~/tenant.mise --param NAME=blt --param CUBE_HOST=blt.chrisproject.org']);
+    expect(sent).toEqual(['cluster new blt --workers 3x8/40', 'play ~/tenant.mise --param NAME=blt --param PORTER_HOST=blt.chrisproject.org --param ACME_EMAIL=ops@example.org']);
     controller.dispose();
     controller.root.remove();
   });

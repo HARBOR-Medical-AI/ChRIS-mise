@@ -14,7 +14,7 @@
  */
 import { runner_get, type JobRecord, type JobRunner, type LineStatus, type LineStatusProvider } from '@fnndsc/brasa/core';
 import { STRATUS_VALUE_OPTIONS, taskState_isOver } from '@fnndsc/menu';
-import { chrisCubeHost_resolve } from '../chris/clusterRun.js';
+import { chrisCubeHost_resolve, chrisPorterHost_resolve } from '../chris/clusterRun.js';
 import { CHRIS_JOBS } from '../chris/deploy.js';
 import { CHRIS_PROFILES } from '../chris/profiles.js';
 import type { SavedPasswords } from '../chris/savedPasswords.js';
@@ -390,10 +390,10 @@ async function chris_read(deps: LineStatusDeps, words: ReadonlyArray<string>): P
 }
 
 /**
- * Whether a deploy line's `--cube-host` is another than the one held: one
+ * Whether a deploy line's `--cube-host` or `--porter-host` is another than the one held: one
  * label is a name under the cluster's apps domain.
  *
- * @param asked - `--cube-host`, when given.
+ * @param asked - The option, when given.
  * @param held - The host held.
  * @returns True when it would change.
  */
@@ -420,9 +420,11 @@ function clusterDeployChanges_list(options: ReadonlyMap<string, string>, record:
     const asked: string = options.get(word) ?? value;
     return asked === value ? [] : [`${word.slice(2)} ${value} → ${asked}`];
   });
-  const host: string | undefined = options.get('--cube-host');
-  const hostHeld: string = chrisCubeHost_resolve(record, cluster);
-  return cubeHost_differs(host, hostHeld) ? [...changes, `cube-host ${hostHeld} → ${host ?? ''}`] : changes;
+  for (const [flag, hostHeld] of [['--cube-host', chrisCubeHost_resolve(record, cluster)], ['--porter-host', chrisPorterHost_resolve(record, cluster)]] as Array<[string, string]>) {
+    const host: string | undefined = options.get(flag);
+    if (cubeHost_differs(host, hostHeld)) changes.push(`${flag.slice(2)} ${hostHeld} → ${host ?? ''}`);
+  }
+  return changes;
 }
 
 /**

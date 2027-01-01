@@ -150,6 +150,17 @@ export function partsAdded_say(chris: FoundationChris): string | null {
 }
 
 /**
+ * What a deploy under way is doing now: its running job, and what that waits for or does.
+ *
+ * @param chris - The ChRIS.
+ * @returns The words, or null when no job says.
+ */
+function taskRunning_say(chris: FoundationChris): string | null {
+  const task: FoundationChris['phases'][number] | undefined = chris.tasks?.find((one): boolean => one.state === 'running');
+  return task === undefined ? null : `${task.name}: ${task.waiting ?? task.note ?? ''}`;
+}
+
+/**
  * What a phase says beside its word: its own note, what it is adding while it installs, else what such a phase does.
  *
  * @param phase - The phase.
@@ -157,6 +168,8 @@ export function partsAdded_say(chris: FoundationChris): string | null {
  * @returns The words.
  */
 function phaseNote_say(phase: FoundationChris['phases'][number], chris: FoundationChris | null): string {
+  const job: string | null = chris !== null && phase.name === 'deploy' && phase.state === 'running' ? taskRunning_say(chris) : null;
+  if (job !== null) return job;
   const adding: string | null = chris !== null && phase.name === 'deploy' && phase.state === 'running' ? partsAdded_say(chris) : null;
   return phase.note !== null ? noteShort_format(phase.note) : adding ?? phaseWhat_say(phase.name, chris?.profile);
 }
@@ -209,18 +222,47 @@ export function chrisLooks_build(cluster: ClusterSummary, heard: ClusterHeard = 
   const older: StepLook[] = chris === null ? stepLooks_build(cluster, heard).filter((look: StepLook): boolean => CHRIS_STEPS.includes(look.name)) : [];
   if (older.length > 0) return older;
   const gone: boolean = cluster.condition === 'GONE';
-  return (gone ? PHASES_UNSTARTED : chris?.phases ?? PHASES_UNSTARTED).map((phase, index: number): StepLook => {
-    const [word, tone, state] = Object.hasOwn(PHASE_LOOKS, phase.state) ? PHASE_LOOKS[phase.state] as typeof PHASE_LATER : PHASE_LATER;
-    const running: boolean = state === 'running';
-    return {
-      n: String(index + 1).padStart(2, '0'), name: phase.name, word, tone,
-      note: phaseNote_say(phase, chris), billFrom: false, held: null, unheld: false, cluster: cluster.name,
-      activity: {
-        ...ACTIVITY_IDLE, what: phase.name, heardAt: heard.heardAt, followed: heard.followed, state,
-        since: running ? phase.started : null, waiting: running ? phase.waiting ?? null : null, reason: state === 'failed' ? phase.note : null,
-      },
-    };
-  });
+  return (gone ? PHASES_UNSTARTED : chris?.phases ?? PHASES_UNSTARTED).map((phase, index: number): StepLook => phaseLook_build(phase, index, phaseNote_say(phase, chris), cluster.name, heard));
+}
+
+/**
+ * The jobs of a deploy as steps, each with what it does as its note.
+ *
+ * @param cluster - The cluster.
+ * @param chris - The ChRIS.
+ * @param heard - When the cluster was last heard, and whether its task is followed.
+ * @returns The jobs, in order; none from an older session.
+ *
+ * @example
+ * ```ts
+ * taskLooks_build(cluster, chris).map((look: StepLook): string => look.name); // ['Addresses', 'Certificate', …]
+ * ```
+ */
+export function taskLooks_build(cluster: ClusterSummary, chris: FoundationChris, heard: ClusterHeard = HEARD_FOLLOWED): StepLook[] {
+  return (chris.tasks ?? []).map((task, index: number): StepLook => phaseLook_build(task, index, task.note ?? '', cluster.name, heard));
+}
+
+/**
+ * A phase, or a job of one, as a step is drawn.
+ *
+ * @param phase - It.
+ * @param index - Its place.
+ * @param note - What it says.
+ * @param cluster - The cluster's name, what it is heard by.
+ * @param heard - When the cluster was last heard, and whether its task is followed.
+ * @returns The step.
+ */
+function phaseLook_build(phase: FoundationChris['phases'][number], index: number, note: string, cluster: string, heard: ClusterHeard): StepLook {
+  const [word, tone, state] = Object.hasOwn(PHASE_LOOKS, phase.state) ? PHASE_LOOKS[phase.state] as typeof PHASE_LATER : PHASE_LATER;
+  const running: boolean = state === 'running';
+  return {
+    n: String(index + 1).padStart(2, '0'), name: phase.name, word, tone,
+    note, billFrom: false, held: null, unheld: false, cluster,
+    activity: {
+      ...ACTIVITY_IDLE, what: phase.name, heardAt: heard.heardAt, followed: heard.followed, state,
+      since: running ? phase.started : null, waiting: running ? phase.waiting ?? null : null, reason: state === 'failed' ? phase.note : null,
+    },
+  };
 }
 
 /**

@@ -293,7 +293,8 @@ describe('SIZE with tiers', () => {
     // Off its SIZE, its name and CUBE address are not left as the next new cluster's.
     ([...controller.root.querySelectorAll<HTMLButtonElement>('.tdc-cluster')].find((one: HTMLButtonElement): boolean => one.textContent === '+ NEW'))?.click();
     expect((body.querySelector('#tdc-new-name') as HTMLInputElement).value).toBe('');
-    expect((body.querySelector('#tdc-new-cube-host') as HTMLInputElement).value).toBe('');
+    expect(body.querySelector('#tdc-new-cube-host')).toBeNull();
+    expect((body.querySelector('#tdc-new-sign-in') as HTMLInputElement).value).toBe('');
     controller.dispose(); controller.root.remove();
   });
 });

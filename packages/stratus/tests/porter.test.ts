@@ -78,7 +78,7 @@ describe('porter on a cluster', () => {
         },
         json_post: (path: string, body: unknown): Promise<unknown> => { made.push(`${path.split('/').at(-1) ?? ''} ${JSON.stringify(body)}`); return Promise.resolve({}); },
       } as unknown as KubeApi,
-      release: CHRIS_RELEASE, address: { appsDomain: APPS, acme: null },
+      release: CHRIS_RELEASE, porterHost: `porter.${APPS}`, address: { appsDomain: APPS, acme: null },
       porterLatest_read: (): Promise<string> => Promise.resolve('0.16.0'), porter_keep: (porter: PorterKept): void => { kept.push(porter); },
       secret_read: (file: string): string | null => secrets.get(file) ?? null, secret_write: (file: string, text: string): void => { secrets.set(file, text); },
       log: (line: string): void => { log.push(line); },
@@ -136,7 +136,7 @@ describe('porter on a cluster', () => {
       child.on('close', (code: number | null): void => { resolve({ code: code ?? 1, stdout, stderr }); });
       child.stdin.end(options.stdin);
     });
-    const call = { host, folder, address: { appsDomain: APPS }, log: (): void => undefined, ...(berths ? { berths, files: { volumeHandle: 'f:1:/f' } } : {}) } as unknown as ChrisCall;
+    const call = { host, folder, porterHost: `porter.${APPS}`, address: { appsDomain: APPS }, log: (): void => undefined, ...(berths ? { berths, files: { volumeHandle: 'f:1:/f' } } : {}) } as unknown as ChrisCall;
     return { said: porterJourney_run(call, 'python3', { CHRIS_SMOKE_USER: 'smoke', CHRIS_SMOKE_PASSWORD_FILE: join(folder, 'pw') }), asked };
   };
 

@@ -110,6 +110,12 @@
 .tdc-studies-gib { width: 5.5rem; }
 .tdc-studies-gib + .tdc-prose { text-transform: none; }
 .tdc-chris-step > .alive-row { border: 0; }
+/* The jobs of a deploy: a row each, its name, what it does or waits for, where it stands. */
+.tdc-jobs { display: grid; gap: 0.2rem; margin: 0.4rem 0 0; }
+.tdc-job { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: 0.6rem; align-items: baseline; border: 0; color: var(--orange); }
+.tdc-job-name { color: var(--butter); }
+.tdc-job-what, .tdc-job-word { font-size: 0.8rem; }
+.tdc-job.tdc-step-later { opacity: 0.6; }
 
 /* CHRIS's users: one row an account, its acts beside it, and the form that adds one under them. */
 .tdc-user { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; border-left: 0.5rem solid var(--harvestgold); padding: 0.2rem 0 0.2rem 0.9rem; }

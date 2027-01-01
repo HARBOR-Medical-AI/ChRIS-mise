@@ -17,7 +17,7 @@ import { CLUSTER_NODE_MINIMUMS, wallClock_text, type ClusterSizeModel, type Clus
 
 import type { TdFace } from './face.js';
 import { NEW_KEY } from './hooks.js';
-import { CLUSTER_TIERS, cubeHostRefusal_derive, fipsPill_text, HOURS_PER_MONTH, LINES, money_text, nameRefusal_derive, newLine_build, sizeCost_compute, spec_copy, sizeFit_compute, tier_apply, TIER_CUSTOM, tierKey_derive, tierShape_render, TIER_START, zoneShort_format, type ClusterTier, type ZoneFitLook } from './model.js';
+import { CLUSTER_TIERS, cubeHostRefusal_derive, signInRefusal_derive, fipsPill_text, HOURS_PER_MONTH, LINES, money_text, nameRefusal_derive, newLine_build, sizeCost_compute, spec_copy, sizeFit_compute, tier_apply, TIER_CUSTOM, tierKey_derive, tierShape_render, TIER_START, zoneShort_format, type ClusterTier, type ZoneFitLook } from './model.js';
 import { unbuilt_is } from './sections.js';
 import { el } from '../takeover/el.js';
 import { pairs_make, readingNote_make, section_make } from '../takeover/sections.js';
@@ -191,6 +191,10 @@ export class TdSizing {
 
   /** CUBE's public host for a new Trusted Domain, as CUBE ADDRESS holds it; empty, the cluster's own `cube.apps.<name>.<zone>`. */
   public newCubeHost: string = '';
+  /** What SIGN-IN ADDRESS holds: where people sign in; empty for the cluster's own. */
+  public newSignIn: string = '';
+  /** What CERTIFICATE EMAIL holds: the Let's Encrypt account. */
+  public newEmail: string = '';
 
   /** The DNS zone a new cluster's names go under: the session's default until another is pressed. */
   public zone: string | null = null;
@@ -477,7 +481,7 @@ export class TdSizing {
   }
 
   /**
-   * What stands over the levers: a standing cluster's note, a torn-down one's with CUBE ADDRESS, or a new one's NAME and CUBE ADDRESS.
+   * What stands over the levers: a standing cluster's note, a torn-down one's with its addresses, or a new one's NAME and addresses.
    *
    * @param existing - Whether the cluster stands.
    * @param rebuild - The torn-down cluster's name when SIZE sizes it again, else null.
@@ -485,9 +489,9 @@ export class TdSizing {
    */
   private leversHead_make(existing: boolean, rebuild: string | null): HTMLElement[] {
     if (existing) return [el('p', 'tdc-prose tdc-quiet', 'A cluster\'s spec is written once, by cluster new. These are its sizes, against the region now; + NEW sizes another.')];
-    if (rebuild !== null && this.rebuildBase !== null) return [el('p', 'tdc-prose tdc-quiet', `${rebuild}'s spec is written and nothing is built. Change anything here; BUILD saves the change and builds it.`), this.cubeHostRow_make()];
-    if (rebuild !== null) return [el('p', 'tdc-prose tdc-quiet', `${rebuild} was torn down. Everything is as it was: its sizes, FIPS and CUBE address. Change anything here. BUILD makes it again under the same name and mounts the file system its teardown kept.`), this.cubeHostRow_make()];
-    return [this.nameRow_make(), this.cubeHostRow_make()];
+    if (rebuild !== null && this.rebuildBase !== null) return [el('p', 'tdc-prose tdc-quiet', `${rebuild}'s spec is written and nothing is built. Change anything here; BUILD saves the change and builds it.`), ...this.addressRows_make()];
+    if (rebuild !== null) return [el('p', 'tdc-prose tdc-quiet', `${rebuild} was torn down. Everything is as it was: its sizes, FIPS and addresses. Change anything here. BUILD makes it again under the same name and mounts the file system its teardown kept.`), ...this.addressRows_make()];
+    return [this.nameRow_make(), ...this.addressRows_make()];
   }
 
   /**
@@ -519,6 +523,8 @@ export class TdSizing {
     if (this.rebuildOf === null) return;
     if (this.newName === this.rebuildOf) this.newName = '';
     this.newCubeHost = '';
+    this.newSignIn = '';
+    this.newEmail = '';
     this.rebuildOf = null;
   }
 
@@ -539,6 +545,8 @@ export class TdSizing {
     this.rebuildBase = cluster.condition !== 'GONE' && cluster.spec != null ? spec_copy(cluster.spec) : null;
     this.rebuildFips = cluster.spec?.fips === true;
     this.newCubeHost = cluster.cubeHost ?? '';
+    this.newSignIn = cluster.porterHost ?? '';
+    this.newEmail = '';
     this.tier = tierKey_derive(this.levers);
   }
 
@@ -558,8 +566,10 @@ export class TdSizing {
     input.spellcheck = false;
     input.addEventListener('input', (): void => {
       this.newName = input.value.trim();
-      const cubeHost: HTMLInputElement | null = this.face.parts.body.querySelector('#tdc-new-cube-host');
-      if (cubeHost !== null) cubeHost.placeholder = this.cubeHostDefault_derive();
+      for (const [id, part] of [['#tdc-new-sign-in', 'porter'], ['#tdc-new-cube-host', 'cube']] as Array<[string, string]>) {
+        const field: HTMLInputElement | null = this.face.parts.body.querySelector(id);
+        if (field !== null) field.placeholder = this.hostDefault_derive(part);
+      }
       this.sized_redraw();
     });
     nameRow.append(label, input);
@@ -567,30 +577,49 @@ export class TdSizing {
   }
 
   /**
-   * CUBE's host when CUBE ADDRESS is left empty: the cluster's own, under its apps domain.
+   * A part's host when its address is left empty: the cluster's own, under its apps domain.
    *
-   * @returns `cube.apps.<name>.<zone>`, with what is not chosen yet in brackets.
+   * @param part - `porter` or `cube`.
+   * @returns `<part>.apps.<name>.<zone>`, with what is not chosen yet in brackets.
    */
-  private cubeHostDefault_derive(): string {
-    return `cube.apps.${this.newName || '<name>'}.${this.zone ?? '<zone>'}`;
+  private hostDefault_derive(part: string): string {
+    return `${part}.apps.${this.newName || '<name>'}.${this.zone ?? '<zone>'}`;
   }
 
   /**
-   * Builds the CUBE ADDRESS input row beside NAME, in NAME's markup: the
-   * public host the tenant's ChRIS answers at, its placeholder the cluster's own.
+   * The addresses beside NAME: where people sign in and the email its certificate needs; CUBE's only for a cluster
+   * sized again that had one.
    *
+   * @returns The rows.
+   */
+  private addressRows_make(): HTMLElement[] {
+    return [
+      this.addressRow_make('SIGN-IN ADDRESS', 'tdc-new-sign-in', this.newSignIn, this.hostDefault_derive('porter'), (value: string): void => { this.newSignIn = value; }),
+      this.addressRow_make('CERTIFICATE EMAIL', 'tdc-new-email', this.newEmail, 'you@example.org', (value: string): void => { this.newEmail = value; }),
+      ...(this.newCubeHost === '' ? [] : [this.addressRow_make('CUBE ADDRESS', 'tdc-new-cube-host', this.newCubeHost, this.hostDefault_derive('cube'), (value: string): void => { this.newCubeHost = value; })]),
+    ];
+  }
+
+  /**
+   * One address's row, in NAME's markup.
+   *
+   * @param name - Its label.
+   * @param id - Its field's id.
+   * @param value - What it holds.
+   * @param placeholder - What empty stands for.
+   * @param take - Takes what is typed.
    * @returns The row element.
    */
-  private cubeHostRow_make(): HTMLElement {
+  private addressRow_make(name: string, id: string, value: string, placeholder: string, take: (value: string) => void): HTMLElement {
     const row: HTMLElement = el('div', 'tdc-name-row');
-    const label: HTMLElement = el('label', 'tdc-pair-label', 'CUBE ADDRESS');
+    const label: HTMLElement = el('label', 'tdc-pair-label', name);
     const input: HTMLInputElement = el('input', 'tdc-name-input');
-    input.id = 'tdc-new-cube-host';
+    input.id = id;
     label.setAttribute('for', input.id);
-    input.value = this.newCubeHost;
-    input.placeholder = this.cubeHostDefault_derive();
+    input.value = value;
+    input.placeholder = placeholder;
     input.spellcheck = false;
-    input.addEventListener('input', (): void => { this.newCubeHost = input.value.trim(); this.sized_redraw(); });
+    input.addEventListener('input', (): void => { take(input.value.trim()); this.sized_redraw(); });
     row.append(label, input);
     return row;
   }
@@ -790,11 +819,11 @@ export class TdSizing {
     // A torn-down cluster's own name is free to it: BUILD starts it over.
     const taken: string[] = this.face.names_get().filter((known: string): boolean => known !== this.rebuildOf);
     const fipsHeld: string | null = this.levers.fips && this.size.fipsRefused !== undefined ? 'FIPS ON IS REFUSED' : null;
-    const refusal: string | null = this.reading !== null ? 'READING' : nameRefusal_derive(this.newName, taken) ?? fipsHeld ?? cubeHostRefusal_derive(this.newCubeHost) ?? (this.zone === null ? 'NO ZONE' : null);
+    const refusal: string | null = this.reading !== null ? 'READING' : nameRefusal_derive(this.newName, taken) ?? fipsHeld ?? signInRefusal_derive(this.newSignIn, this.newEmail) ?? cubeHostRefusal_derive(this.newCubeHost) ?? (this.zone === null ? 'NO ZONE' : null);
     // The zone goes on the line only when it is not the one the session would take.
     // A spec kept and not built changes over itself (cluster new replays); anything else starts from the session's start spec.
     const line: string = newLine_build(this.newName || '<name>', this.levers, this.rebuildBase ?? this.size.start, this.zone !== this.size.baseDomain ? this.zone : null);
-    return { refusal, line, tenant: LINES.tenant(this.newName || '<name>', this.newCubeHost) };
+    return { refusal, line, tenant: LINES.tenant(this.newName || '<name>', { signIn: this.newSignIn, cubeHost: this.newCubeHost, email: this.newEmail }) };
   }
 
   /**
@@ -857,6 +886,8 @@ export class TdSizing {
         this.face.current = name;
         this.newName = '';
         this.newCubeHost = '';
+        this.newSignIn = '';
+        this.newEmail = '';
         // The build's first question stands over what was sized (the offer it answers); a YES moves to BUILD, where the steps run.
         this.face.view = 'size';
         this.face.screen_draw();
