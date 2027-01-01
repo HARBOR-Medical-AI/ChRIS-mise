@@ -48,6 +48,8 @@ ARGUS reads the files of a series through mise from CUBE's file API, not through
 | Panes tile, and are not linked.
 |===
 
+*The model is OHIF* (settled 2027-01-01, with the operator: "we want to start with effectively an ohif adjacent clone"). A reader who knows OHIF finds the same things in ARGUS: a list of studies, then a study with its series as thumbnails down the side, one large view with a series in it, a grid of more views when asked for, the tools along the top and the measurements in a list. Where a choice of behaviour is open, OHIF's default is taken. The look is ARGUS's own.
+
 [[list]]
 == The list of studies
 
@@ -120,7 +122,6 @@ Each is shown on a running ChRIS before the next begins.
 . Whether Orthanc stays in the `complete` profile. PFDCM has nothing to query on a cluster without it, and the deploy's own image test goes through it. Without it a site also has no DICOMweb server until CUBE's serves pixels.
 . Whether the Orthanc viewers, Explorer 2 and OHIF, still get a route in porter for an operator's use. Reading does not need one.
 . Whether studies may wait on a disk of porter's, and for how long at most.
-. What opens first when a study is opened: one series, or a layout chosen from its modality.
 . How scrolling is linked between two studies: by slice number, or by position in the body, which needs the two to share a frame of reference or be lined up by hand.
 . Whether a reader must be able to open a study from a link.
 . Whether measurements are kept with the study for everyone, or belong to the person who drew them.
