@@ -1,5 +1,30 @@
 # @fnndsc/stratus
 
+## 0.28.0
+
+### Minor Changes
+
+- 1434d92: A ChRIS on an OpenShift cluster can be filled with plugins by `chris plugin sync`, as one on a VM can. `play --status` also says where a script's ChRIS lines stand on a cluster.
+- b670db3: An account's password can be given before the account is made: `chris user password <name> --on <chris>`. It is typed hidden, kept on this host for its owner alone, used by the line that makes the account, then removed. A VM's first deploy takes the admin's the same way.
+- 6522490: People can sign in to a ChRIS on a cluster at an address of your own, with a certificate browsers trust.
+
+  `chris deploy <name> --on <cluster> --porter-host <address>` sets it and the ChRIS keeps it. ARGUS has SIGN-IN ADDRESS on a new Trusted Domain, on CHRIS before its first deploy, and on CHRIS once it is up, with the DNS record to add.
+
+  A deploy on a cluster adds that record itself when the domain is at GoDaddy and this host holds its key (`~/.config/stratus/godaddy`). It asks first, or takes `--yes` in a script.
+
+  A deploy on a cluster says what it is doing: its jobs are listed on CHRIS, with the one that is running and what it waits for, such as Let's Encrypt checking the addresses.
+
+- 1434d92: A build, a deploy or an account line can answer its own question with `--yes`, so a script runs unattended. The question and its cost are still printed; a password is still asked, and no teardown takes it.
+
+### Patch Changes
+
+- Updated dependencies [b670db3]
+- Updated dependencies [6522490]
+- Updated dependencies [1434d92]
+  - @fnndsc/menu@0.47.0
+  - @fnndsc/brasa@0.60.0
+  - @fnndsc/calypso@0.31.3
+
 ## 0.27.2
 
 ### Patch Changes

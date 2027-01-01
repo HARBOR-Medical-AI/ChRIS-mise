@@ -1,5 +1,22 @@
 # @fnndsc/brasa
 
+## 0.60.0
+
+### Minor Changes
+
+- b670db3: A script's status says whether a new account's password is saved or will be asked. `scriptParams_read` gives a script's settings with the comment above each. A line printed with its values quotes any that need it.
+- 1434d92: A build, a deploy or an account line can answer its own question with `--yes`, so a script runs unattended. The question and its cost are still printed; a password is still asked, and no teardown takes it.
+
+### Patch Changes
+
+- Updated dependencies [4fea673]
+- Updated dependencies [b670db3]
+- Updated dependencies [6522490]
+  - @fnndsc/orrery@0.8.0
+  - @fnndsc/menu@0.47.0
+  - @fnndsc/chili@3.10.6
+  - @fnndsc/cumin@3.33.2
+
 ## 0.59.1
 
 ### Patch Changes

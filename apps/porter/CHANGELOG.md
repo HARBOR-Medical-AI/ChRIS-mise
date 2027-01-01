@@ -1,5 +1,20 @@
 # @fnndsc/porter
 
+## 0.16.1
+
+### Patch Changes
+
+- Updated dependencies [1434d92]
+- Updated dependencies [b670db3]
+- Updated dependencies [b670db3]
+- Updated dependencies [6522490]
+- Updated dependencies [1434d92]
+  - @fnndsc/stratus@0.28.0
+  - @fnndsc/menu@0.47.0
+  - @fnndsc/chell@5.21.5
+  - @fnndsc/calypso@0.31.3
+  - @fnndsc/cumin@3.33.2
+
 ## 0.16.0
 
 ### Minor Changes

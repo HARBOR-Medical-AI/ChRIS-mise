@@ -1,5 +1,11 @@
 # @fnndsc/orrery
 
+## 0.8.0
+
+### Minor Changes
+
+- 4fea673: See a graph draw itself again when the browser drops its 3D, instead of a white pane. If the browser refuses, the pane says so and offers a button. Closing a zoomed pane now brings the rest of the page back, and the PACS form keeps its QUERY button in view in a narrower window.
+
 ## 0.7.1
 
 ### Patch Changes
