@@ -36,22 +36,19 @@ export interface CwdModel {
 /**
  * A run the kernel has scheduled: what a surface needs to point at it —
  * which feed it landed in, which instance it is, whether the feed is new.
- *
- * @property pluginName - The executable that was run, as typed.
- * @property instanceId - The plugin instance CUBE scheduled.
- * @property feedId - The feed the instance belongs to.
- * @property newFeed - True when this run created the feed (a dircopy root
- *   stands above it); false when it was appended to an existing node.
- * @property outputPath - Where the instance's output will land.
- * @property status - How the run settled, in CUBE's word
- *   (`finishedSuccessfully`), or `detached` when the line did not wait for it.
  */
 export interface RunScheduled {
+  /** The executable that was run, as typed. */
   pluginName: string;
+  /** The plugin instance CUBE scheduled. */
   instanceId: number;
+  /** The feed the instance belongs to. */
   feedId: number;
+  /** True when this run created the feed (a dircopy root stands above it); false when it was appended to an existing node. */
   newFeed: boolean;
+  /** Where the instance's output will land. */
   outputPath: string;
+  /** How the run settled, in CUBE's word (`finishedSuccessfully`), or `detached` when the line did not wait for it. */
   status: string;
 }
 

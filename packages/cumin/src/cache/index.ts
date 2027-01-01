@@ -41,6 +41,9 @@ export {
   QUERY_INDEX_CHECKPOINT_FLOOR_MS,
 } from './queryIndexCheckpoint.js';
 export type { QueryIndexRestoreResult } from './queryIndexCheckpoint.js';
+export { StudyIndex, studyIndex_get } from './studyIndex.js';
+export type { SeriesRow, StudyEntry, StudyIndexSnapshot } from './studyIndex.js';
+export { studyCheckpointPath_get, studyCheckpoint_restore, studyCheckpoint_save } from './studyIndexCheckpoint.js';
 export {
   listingsForFeeds_note,
   listingsForFeeds_drop,

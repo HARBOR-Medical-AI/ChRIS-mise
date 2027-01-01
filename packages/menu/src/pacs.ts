@@ -217,6 +217,63 @@ export const pacsServersModelSchema = z.object({
 export type PacsServer = z.infer<typeof pacsServerSchema>;
 export type PacsServersModel = z.infer<typeof pacsServersModelSchema>;
 
+/** One study CUBE holds, as a list of studies shows it. */
+export const pacsHeldStudySchema = z.object({
+  /** The study's instance UID. */
+  studyUID: z.string(),
+  /** The PACS it came from, as its identifier. */
+  server: z.string(),
+  /** The patient's identifier. */
+  patientId: z.string(),
+  /** The patient's name. */
+  patientName: z.string(),
+  /** The patient's birth date, or empty. */
+  birthDate: z.string(),
+  /** The patient's sex, or empty. */
+  sex: z.string(),
+  /** The study's date. */
+  date: z.string(),
+  /** The study's description. */
+  description: z.string(),
+  /** The accession number, or empty. */
+  accession: z.string(),
+  /** The modalities of its series, each once. */
+  modalities: z.array(z.string()),
+  /** How many series it has. */
+  seriesCount: z.number(),
+  /** The folder its series' folders are in: what an image pane opens. */
+  folderPath: z.string(),
+  /** When CUBE registered the latest of its series, as an ISO timestamp. */
+  registeredAt: z.string(),
+});
+
+/**
+ * The `pacs.studies` model: studies CUBE holds, the latest first, and how
+ * much of CUBE they were looked for in.
+ */
+export const pacsStudiesModelSchema = z.object({
+  /** The studies shown. */
+  studies: z.array(pacsHeldStudySchema),
+  /** How many studies answer the question, those the limit left out included. */
+  matched: z.number(),
+  /** How many studies the session's index holds. */
+  held: z.number(),
+  /** Whether the index has every study CUBE holds; false while it is still being read. */
+  complete: z.boolean(),
+  /** While it is not complete: studies registered before this are not in it yet. */
+  since: z.string().nullable(),
+  /** Why reading older studies stopped short, or null. */
+  failure: z.string().nullable(),
+});
+
+/** One study CUBE holds, as a list of studies shows it. */
+export type PacsHeldStudy = z.infer<typeof pacsHeldStudySchema>;
+/** Studies CUBE holds, and how much of CUBE they were looked for in. */
+export type PacsStudiesModel = z.infer<typeof pacsStudiesModelSchema>;
+
+/** The studies model's envelope kind. */
+export const PACS_STUDIES_MODEL_KIND = 'pacs.studies' as const;
+
 /** The servers model's envelope kind. */
 export const PACS_SERVERS_MODEL_KIND = 'pacs.servers' as const;
 
