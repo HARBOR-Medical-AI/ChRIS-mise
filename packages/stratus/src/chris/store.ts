@@ -55,6 +55,29 @@ export interface ChrisTargetRef {
 }
 
 /**
+ * One job of a deploy on a cluster, in the operator's words.
+ *
+ * @example
+ * ```ts
+ * const task: ChrisTask = { name: 'Certificate', what: 'Let\'s Encrypt issues one that browsers trust', state: 'not done' };
+ * ```
+ */
+export interface ChrisTask {
+  /** Its name. */
+  name: string;
+  /** What it does, or what is so once it is done. */
+  what: string;
+  /** Where it stands. */
+  state: 'not done' | 'running' | 'done' | 'failed';
+  /** When it began. */
+  started?: string;
+  /** When it ended. */
+  ended?: string;
+  /** What it waits for, while it runs. */
+  waiting?: string;
+}
+
+/**
  * What a ChRIS's `state.json` holds.
  *
  * @example
@@ -79,12 +102,16 @@ export interface ChrisRecord {
   chart?: string;
   /** CUBE's public host on a cluster, when `--cube-host` chose one; absent, the cluster's `cube.apps.<cluster>.<zone>`. */
   cubeHost?: string;
+  /** Where people sign in on a cluster, when `--porter-host` chose a name; absent, the cluster's `porter.apps.<cluster>.<zone>`. */
+  porterHost?: string;
   /** The trusted certificate CUBE's host carries on a cluster, when `--acme-email` asked for one; absent, the router's own. */
   acme?: AcmeAsk;
   /** Where Orthanc keeps its studies on a cluster, once a deploy placed them; it outlives a profile without Orthanc. */
   studies?: StudiesPlace;
   /** Its parts on a cluster, as its last deploy saw them come up. */
   parts?: ChrisPart[];
+  /** The jobs of its last deploy on a cluster, as they stand. */
+  tasks?: ChrisTask[];
   /** Where people sign in on a cluster, once a deploy put porter up there. */
   porter?: string;
   /** The version of porter that deploy installed. */
@@ -98,6 +125,9 @@ export interface ChrisRecord {
 /** A phase's history as it is read back: its state by type, the rest kept. */
 const phaseSchema = z.looseObject({ state: z.enum(['not done', 'running', 'done', 'failed']), started: z.string().optional(), ended: z.string().optional(), note: z.string().optional() });
 
+/** A job of a deploy as it is read back. */
+const taskSchema = z.looseObject({ name: z.string(), what: z.string(), state: z.enum(['not done', 'running', 'done', 'failed']), started: z.string().optional(), ended: z.string().optional(), waiting: z.string().optional() });
+
 /** A ChRIS's `state.json` as it is read back; a phase it does not know is kept and never read. */
 export const chrisStoreRecordSchema = z.looseObject({
   name: z.string(),
@@ -108,9 +138,11 @@ export const chrisStoreRecordSchema = z.looseObject({
   deployed: z.string().optional(),
   chart: z.string().optional(),
   cubeHost: z.string().optional(),
+  porterHost: z.string().optional(),
   acme: z.looseObject({ email: z.string(), issuer: z.enum(ACME_ISSUERS) }).optional(),
   studies: studiesPlaceSchema.optional(),
   parts: z.array(chrisPartSchema).optional(),
+  tasks: z.array(taskSchema).optional(),
   porter: z.string().optional(),
   porterVersion: z.string().optional(),
   berths: z.boolean().optional(),
@@ -293,11 +325,12 @@ export function foundationChris_model(record: ChrisRecord): FoundationChris {
     name: record.name,
     url: record.url,
     porter: record.porter ?? null,
-    ...(record.target.kind === 'cluster' ? { berths: record.berths === true } : {}),
+    ...(record.target.kind === 'cluster' ? { trusted: record.acme !== undefined, berths: record.berths === true } : {}),
     condition: chrisCondition_derive(record),
     profile: record.profile,
     ...(record.studies !== undefined ? { studies: record.studies } : {}),
     ...(record.parts !== undefined ? { parts: record.parts } : {}),
+    ...(record.tasks !== undefined ? { tasks: record.tasks.map((one: ChrisTask) => ({ name: one.name, state: one.state, started: one.started ?? null, ended: one.ended ?? null, note: one.what, waiting: one.waiting ?? null })) } : {}),
     phases: CHRIS_PHASES.map((phase: ChrisPhase) => {
       const kept: StepRecord | undefined = record.phases[phase];
       return { name: phase, state: kept?.state ?? 'not done', started: kept?.started ?? null, ended: kept?.ended ?? null, note: kept?.note ?? null };

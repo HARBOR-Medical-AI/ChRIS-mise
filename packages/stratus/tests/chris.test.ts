@@ -68,6 +68,7 @@ describe('ChRIS on a cluster', () => {
     kubeconfigPath: '/host/quay/auth/kubeconfig',
     folder: root,
     cubeHost: 'cube.apps.quay.oci.example.org',
+    porterHost: 'porter.apps.quay.oci.example.org',
     address: {
       appsDomain: 'apps.quay.oci.example.org', zone: 'oci.example.org', appsIp: '10.0.0.12', acme: null,
       addresses_resolve: async (): Promise<string[]> => ['10.0.0.12'], issuer_read: async (): Promise<string | null> => 'CN=ingress-operator@1700000000',

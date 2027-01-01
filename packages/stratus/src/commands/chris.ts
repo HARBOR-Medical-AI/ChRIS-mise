@@ -50,11 +50,11 @@ import { foundCube_line } from './host.js';
 import { cubeAccounts_read, type AccountsHeld } from '../chris/accounts.js';
 import { CHRIS_JOBS, chrisDeployRun_make, type DeployDeps } from '../chris/deploy.js';
 import { chrisLive_read, type ChrisLive, type HttpGet } from '../chris/live.js';
+import { dns_point, type NameReach } from '../chris/namePoint.js';
 import { CHRIS_ADMIN, chrisPasswdRun_make, PASSWD_JOBS, type PasswdAsk, type PasswdResult } from '../chris/passwd.js';
 import { berthLimits_words, chrisPlan_derive, chrisPlan_words, type ChrisPlan } from '../chris/plan.js';
 import { chrisPluginApplyRun_make, chrisPluginPlanRun_make, type PluginRunnerMaker, PLUGIN_JOBS, PLUGIN_REF, PLUGIN_SOURCE, PLUGIN_SYNC_CHELL_MIN, pluginPlanAdds_count, pluginPlanStanding_words, pluginSyncQuestion_words, type PluginApplyResult, type PluginPlanRead, type PluginPlanResult, type PluginSyncAsk } from '../chris/plugins.js';
 import { BERTH_LIMITS_DEFAULT, CHRIS_PROFILES, floor_short, type ChrisProfile } from '../chris/profiles.js';
-import { host_split, point_plan, pointPlan_words, POINT_TTL, type Registrar } from '../chris/registrar.js';
 import type { SavedPasswords } from '../chris/savedPasswords.js';
 import { launcherSecret_ensure, porterSecret_ensure, secret_make, secrets_ensure, secrets_read } from '../chris/secrets.js';
 import type { ChrisRecord } from '../chris/store.js';
@@ -69,15 +69,10 @@ import type { VmSpec } from '../vm/spec.js';
 import type { BerthLimits, VmRecord, VmStore } from '../vm/state.js';
 
 /** What `chris` reads from the session. */
-export interface ChrisCommandContext {
+export interface ChrisCommandContext extends NameReach {
   readonly vms: VmStore;
   readonly nets: NetStore;
   readonly builder: CloudBuilder | null;
-  readonly resolve: (host: string) => Promise<string[]>;
-  /** A zone's name servers, as public DNS gives them. */
-  readonly nameservers_get: (zone: string) => Promise<string[]>;
-  /** The registrar whose API this host holds a token for, or null. */
-  readonly registrar: Registrar | null;
   readonly status_get: (url: string) => Promise<number | null>;
   /** A GET with the JSON body, for reading what runs of a ChRIS over HTTPS; reading is skipped when absent. */
   readonly http_get?: HttpGet;
@@ -848,37 +843,6 @@ async function chrisPasswd_run(context: ChrisCommandContext, user: string | unde
 }
 
 /**
- * Points a host at the VM's address where its zone is kept, asking first: at
- * the registrar, when this host holds its token and the zone's name servers
- * are its; otherwise says what to change by hand. The deploy waits for
- * public DNS either way.
- *
- * @param context - The session.
- * @param host - The name.
- * @param address - The VM's address.
- * @returns What was done, in a line, or why it failed.
- */
-async function dns_point(context: ChrisCommandContext, host: string, address: string): Promise<{ line: string } | { error: string }> {
-  if ((await context.resolve(host)).includes(address)) return { line: `${host} already resolves to ${address}` };
-  const { zone, name } = host_split(host);
-  const servers: string[] = await context.nameservers_get(zone);
-  const registrar: Registrar | null = context.registrar !== null && context.registrar.serves(servers) ? context.registrar : null;
-  if (registrar === null) return { line: `${host} does not resolve to ${address}: point it there at the DNS host for ${zone} (name servers ${servers.join(', ') || 'unknown'}); the deploy waits for public DNS` };
-  try {
-    const plan = point_plan(await registrar.records_list(zone, name), address);
-    if (plan.remove.length === 0 && !plan.create) return { line: `${host} points at ${address} at ${registrar.id}; public DNS has not caught up yet` };
-    const yes: boolean = await repl_confirm(`chris deploy: at ${registrar.id}, in ${zone}: ${pointPlan_words(plan, name, address)}? [y/N]`);
-    if (!yes) return { line: `${zone} at ${registrar.id} not changed; the deploy waits until public DNS resolves ${host} to ${address}` };
-    for (const record of plan.remove) await registrar.record_delete(zone, record.id);
-    if (plan.create) await registrar.record_create(zone, { name, type: 'A', data: address, ttl: POINT_TTL });
-    const longest: number = Math.max(0, ...plan.remove.map((record): number => record.ttl));
-    return { line: `${host} points at ${address} at ${registrar.id}${longest > 0 ? ` (resolvers may keep the old answer up to ${longest} s)` : ''}` };
-  } catch (error: unknown) {
-    return { error: error instanceof Error ? error.message : String(error) };
-  }
-}
-
-/**
  * A berth limit from the line: a positive number in the shape asked.
  *
  * @param option - The option, for the refusal.
@@ -1150,7 +1114,7 @@ const USER_FLAGS: Readonly<Record<string, string>> = { email: '--email', groups:
 /** `chris deploy`'s options, by property, and the flag each is. */
 const DEPLOY_FLAGS: Readonly<Record<string, string>> = {
   on: '--on', profile: '--profile', compute: '--compute', host: '--host', porter: '--porter', berths: '--berths', berthCpus: '--berth-cpus', berthMemory: '--berth-memory', adminPasswordFile: '--admin-password-file',
-  cubeHost: '--cube-host', acmeEmail: '--acme-email', issuer: '--issuer', studies: '--studies',
+  cubeHost: '--cube-host', porterHost: '--porter-host', acmeEmail: '--acme-email', issuer: '--issuer', studies: '--studies',
 };
 
 /** The ChRIS a line acts on: the one this stratus deployed, or the VM named. */
@@ -1178,7 +1142,8 @@ const CHRIS_GRAMMAR = {
         berthMemory: { long: 'berth-memory', summary: 'The most one berth may use, in GiB (default 2)', value: { name: 'GiB', kind: 'word' } },
         adminPasswordFile: { long: 'admin-password-file', summary: 'Read chris\'s password from this file on this host; without it, you are asked', value: { name: 'file', kind: 'hostPath' } },
         cubeHost: { long: 'cube-host', summary: 'On a cluster, CUBE\'s public name (one label: a name under its apps domain); kept for redeploys (default cube.apps.<cluster>.<zone>, or the saved value on a redeploy)', value: { name: 'name', kind: 'word' } },
-        acmeEmail: { long: 'acme-email', summary: 'On a cluster, a Let\'s Encrypt certificate for CUBE\'s name, for this ACME account; kept for redeploys (default on a redeploy: the saved value)', value: { name: 'address', kind: 'word' } },
+        porterHost: { long: 'porter-host', summary: 'On a cluster, the public name people sign in at (one label: a name under its apps domain); kept for redeploys (default porter.apps.<cluster>.<zone>, or the saved value on a redeploy)', value: { name: 'name', kind: 'word' } },
+        acmeEmail: { long: 'acme-email', summary: 'On a cluster, a Let\'s Encrypt certificate for CUBE\'s name and the sign-in name, for this ACME account; kept for redeploys (default on a redeploy: the saved value)', value: { name: 'address', kind: 'word' } },
         issuer: { long: 'issuer', summary: 'With --acme-email, Let\'s Encrypt staging (a trial) or production (the default, or the saved value on a redeploy)', value: { name: 'staging|production', kind: 'word' } },
         studies: { long: 'studies', summary: 'On a cluster, with a profile that has Orthanc, where its studies go: shared (with CUBE\'s files, the default) or a disk of its own, by its GiB, which can grow and never shrink', value: { name: 'shared|GiB', kind: 'word' } },
         plan: { long: 'plan', summary: 'Say what the deploy would do, and do nothing' },

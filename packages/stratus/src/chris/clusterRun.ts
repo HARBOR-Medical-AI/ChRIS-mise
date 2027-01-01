@@ -36,7 +36,8 @@ import { clusterAppsDomain_derive, clusterCubeHost_derive, porterHost_derive, tl
 import { chrisKept_write } from './keep.js';
 import type { ChrisPlan } from './plan.js';
 import { profilePacs_is } from './profiles.js';
-import { CHRIS_PHASES, chrisPhaseNext_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from './store.js';
+import { CHRIS_PHASES, chrisPhaseNext_find, type ChrisPhase, type ChrisRecord, type ChrisStore, type ChrisTask } from './store.js';
+import { DeployTasks } from './tasks.js';
 import type { BuildCall, CloudBuilder } from '../cloud/builder.js';
 import { filesHandle_read, type FilesHandle } from '../cluster/files.js';
 import type { ClusterSpec } from '../cluster/spec.js';
@@ -97,6 +98,22 @@ export function chrisCubeHost_resolve(chris: Pick<ChrisRecord, 'cubeHost'> | nul
 }
 
 /**
+ * The host people sign in at on a cluster: the one the ChRIS's record keeps, else the cluster's own.
+ *
+ * @param chris - The ChRIS's record, or null.
+ * @param cluster - The cluster's record.
+ * @returns The host.
+ *
+ * @example
+ * ```ts
+ * chrisPorterHost_resolve(store.record_read('blt'), record); // 'hub.example.org'
+ * ```
+ */
+export function chrisPorterHost_resolve(chris: Pick<ChrisRecord, 'porterHost'> | null, cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>): string {
+  return chris?.porterHost ?? porterHost_derive(clusterAppsDomain_derive(cluster));
+}
+
+/**
  * The cluster's addresses as a ChRIS deploy uses them: its apps domain and
  * load balancer, its zone and the cloud's writer there, public DNS, a TLS
  * handshake, and the certificate the ChRIS asks for.
@@ -120,6 +137,7 @@ function cubeAddress_make(deps: ClusterChrisDeps, cluster: ClusterRecord, chris:
     addresses_resolve(name: string): Promise<string[]> { return reach.resolve(name); },
     issuer_read(host: string): Promise<string | null> { return (reach.tlsIssuer_read ?? tlsIssuer_read)(host); },
     record_keep(kept: CubeRecordKept): void { cubeRecord_keep(deps.clusters, cluster.name, kept); },
+    record_held(host: string): CubeRecordKept | null { return deps.clusters.record_read(cluster.name)?.cubeRecords?.find((one: CubeRecordKept): boolean => one.name === host) ?? null; },
     ...writer,
   };
 }
@@ -134,8 +152,13 @@ function cubeAddress_make(deps: ClusterChrisDeps, cluster: ClusterRecord, chris:
  * @param clusters - The clusters kept.
  * @param name - The cluster.
  * @param kept - The record.
+ *
+ * @example
+ * ```ts
+ * cubeRecord_keep(clusters, 'harbor', { name: 'hub.example.org', type: 'A', target: '192.0.2.7', written: false });
+ * ```
  */
-function cubeRecord_keep(clusters: ClusterStore, name: string, kept: CubeRecordKept): void {
+export function cubeRecord_keep(clusters: ClusterStore, name: string, kept: CubeRecordKept): void {
   clusters.record_update(name, (record: ClusterRecord): void => {
     const held: CubeRecordKept[] = record.cubeRecords ?? [];
     record.cubeRecords = held.some((one: CubeRecordKept): boolean => one.name === kept.name)
@@ -176,6 +199,7 @@ export function clusterChrisCall_make(deps: ClusterChrisDeps, name: string, clus
     kubeconfigPath: join(deps.clusters.folder_derive(cluster), 'auth', 'kubeconfig'),
     folder: deps.chris.folder_derive(name),
     cubeHost: chrisCubeHost_resolve(chris, record),
+    porterHost: chrisPorterHost_resolve(chris, record),
     address: cubeAddress_make(deps, record, chris, call),
     spec,
     profile: chris?.profile ?? 'minimal',
@@ -186,6 +210,7 @@ export function clusterChrisCall_make(deps: ClusterChrisDeps, name: string, clus
     secret_read: (file: string): string | null => deps.chris.secret_read(name, file) ?? deps.clusters.secret_read(cluster, file),
     secret_write: (file: string, text: string): void => { deps.chris.secret_write(name, file, text); },
     secret_path: (file: string): string => chrisSecret_path(deps, name, cluster, file),
+    tasks: new DeployTasks((tasks: ChrisTask[]): void => { deps.chris.record_update(name, (held: ChrisRecord): void => { held.tasks = tasks; }); }),
     parts_keep: (parts: ChrisPart[]): void => { deps.chris.record_update(name, (held: ChrisRecord): void => { held.parts = parts; }); },
     berths: chris?.berths === true && files !== undefined,
     berthImage_read: (): Promise<string> => (deps.berthImage_read ?? berthImage_fetch)(),
@@ -219,7 +244,7 @@ function chrisSecret_path(deps: ClusterChrisDeps, name: string, cluster: string,
  *
  * @example
  * ```ts
- * const ask: ClusterChrisAsk = { profile: 'minimal', cluster: 'harbor', cubeHost: 'cube.apps.harbor.example.org' };
+ * const ask: ClusterChrisAsk = { profile: 'minimal', cluster: 'harbor', cubeHost: 'cube.apps.harbor.example.org', porterHost: 'porter.apps.harbor.example.org' };
  * ```
  */
 export interface ClusterChrisAsk {
@@ -229,12 +254,24 @@ export interface ClusterChrisAsk {
   readonly cluster: string;
   /** CUBE's public host there. */
   readonly cubeHost: string;
+  /** The host people sign in at. */
+  readonly porterHost: string;
   /** The trusted certificate asked for, or null: the router's own. */
   readonly acme: AcmeAsk | null;
   /** Where Orthanc keeps its studies, when the profile has one. */
   readonly studies: StudiesPlace;
   /** Whether each person who signs in gets a pod of their own. */
   readonly berths: boolean;
+}
+
+/**
+ * A certificate, in the plan's words.
+ *
+ * @param acme - The certificate asked for, or null for the router's own.
+ * @returns Which it is.
+ */
+function certificate_words(acme: AcmeAsk | null): string {
+  return acme === null ? 'the router\'s own certificate' : `a Let's Encrypt ${acme.issuer} certificate (account ${acme.email}) from cert-manager`;
 }
 
 /**
@@ -245,7 +282,7 @@ export interface ClusterChrisAsk {
  * @returns `https://<host>/` and where its certificate comes from.
  */
 function cubeAddress_words(cubeHost: string, acme: AcmeAsk | null): string {
-  return `https://${cubeHost}/ ${acme === null ? 'with the router\'s own certificate' : `with a Let's Encrypt ${acme.issuer} certificate (account ${acme.email}) from cert-manager`}`;
+  return `https://${cubeHost}/ with ${certificate_words(acme)}`;
 }
 
 /**
@@ -260,6 +297,7 @@ function addressChanges_derive(deployed: ChrisRecord, cluster: Pick<ClusterRecor
   const host: string = chrisCubeHost_resolve(deployed, cluster);
   const acme: AcmeAsk | null = deployed.acme ?? null;
   const same: boolean = host === ask.cubeHost && acme?.email === ask.acme?.email && acme?.issuer === ask.acme?.issuer;
+  if (!same && host === ask.cubeHost) return [`CUBE and the sign-in page change from ${certificate_words(acme)} to ${certificate_words(ask.acme)}`];
   return same ? [] : [`CUBE at ${cubeAddress_words(host, acme)} → ${cubeAddress_words(ask.cubeHost, ask.acme)}`];
 }
 
@@ -280,11 +318,11 @@ function pacs_words(studies: StudiesPlace): string {
 /**
  * porter and what of it bills, in the plan's words.
  *
- * @param cluster - The cluster it goes on.
+ * @param host - The host people sign in at.
  * @returns The words.
  */
-function porter_words(cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>): string {
-  return `porter at https://${porterHost_derive(clusterAppsDomain_derive(cluster))}/, the web interface people sign in to with their ChRIS account; it keeps their sessions on a ${String(PORTER_STATE_GIB)} GiB disk (billed as long as it stands)`;
+function porter_words(host: string): string {
+  return `porter at https://${host}/, the web interface people sign in to with their ChRIS account; it keeps their sessions on a ${String(PORTER_STATE_GIB)} GiB disk (billed as long as it stands)`;
 }
 
 /**
@@ -327,6 +365,30 @@ function profileChange_derive(deployed: ChrisRecord, ask: ClusterChrisAsk): stri
 }
 
 /**
+ * Where people sign in, when it changes.
+ *
+ * @param deployed - The ChRIS's record.
+ * @param cluster - The cluster, for the default host.
+ * @param ask - What this deploy is asked to put up.
+ * @returns The change, none when it stays or there was no sign-in page.
+ */
+function porterMove_derive(deployed: ChrisRecord, cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>, ask: ClusterChrisAsk): string[] {
+  const held: string = chrisPorterHost_resolve(deployed, cluster);
+  return deployed.porter === undefined || held === ask.porterHost ? [] : [`people sign in at https://${ask.porterHost}/, no longer at https://${held}/`];
+}
+
+/**
+ * When porter restarts.
+ *
+ * @param deployed - The ChRIS's record.
+ * @param surely - Whether its own settings change, which always restarts it.
+ * @returns The words.
+ */
+function porterRestart_words(deployed: ChrisRecord, surely: boolean): string {
+  return `porter${surely ? '' : ` when npm has a newer release than ${deployed.porterVersion ?? 'the one it runs'}`}, which ends the sessions open in it`;
+}
+
+/**
  * What a deploy on a cluster would do over what was deployed: a first deploy
  * asks with what it puts up; a replay asks only when the profile, CUBE's
  * address or certificate, or the chart changes, which restarts CUBE; a
@@ -339,7 +401,7 @@ function profileChange_derive(deployed: ChrisRecord, ask: ClusterChrisAsk): stri
  *
  * @example
  * ```ts
- * const plan: ChrisPlan = clusterChrisPlan_derive(store.record_read('blt'), record, { profile: 'minimal', cluster: 'harbor', cubeHost, acme: null, studies: 'shared', berths: true });
+ * const plan: ChrisPlan = clusterChrisPlan_derive(store.record_read('blt'), record, { profile: 'minimal', cluster: 'harbor', cubeHost, porterHost, acme: null, studies: 'shared', berths: true });
  * ```
  */
 export function clusterChrisPlan_derive(deployed: ChrisRecord | null, cluster: Pick<ClusterRecord, 'name' | 'baseDomain'>, ask: ClusterChrisAsk): ChrisPlan {
@@ -348,18 +410,18 @@ export function clusterChrisPlan_derive(deployed: ChrisRecord | null, cluster: P
     const changes: string[] = [
       `a first deploy on ${ask.cluster}: the fnndsc/chris chart ${chart} (CUBE with its workers and its cache, Postgres, RabbitMQ, NATS and pfcon in project ${CHRIS_RELEASE.namespace}), seeded with the test user ${CHRIS_RELEASE.testUser} and the smoke plugins, then the smoke journey`,
       ...(profilePacs_is(ask.profile) ? [`${pacs_words(ask.studies)}; one test image is sent through them`] : []),
-      porter_words(cluster),
+      porter_words(ask.porterHost),
       ...(ask.berths ? [berths_words()] : []),
       `CUBE at ${cubeAddress_words(ask.cubeHost, ask.acme)}`,
     ];
     return { changes, restarts: [], sessions: null, asks: true, first: true };
   }
-  const changes: string[] = [...(deployed.porter === undefined ? [porter_words(cluster)] : []), ...berthsChange_derive(deployed, ask), ...profileChange_derive(deployed, ask), ...addressChanges_derive(deployed, cluster, ask)];
+  const moves: string[] = porterMove_derive(deployed, cluster, ask);
+  const changes: string[] = [...(deployed.porter === undefined ? [porter_words(ask.porterHost)] : []), ...berthsChange_derive(deployed, ask), ...profileChange_derive(deployed, ask), ...addressChanges_derive(deployed, cluster, ask), ...moves];
   const restarts: string[] = deployed.chart !== undefined && deployed.chart !== chart ? [`CUBE and its workers (fnndsc/chris ${deployed.chart} → ${chart})`] : [];
   const asks: boolean = changes.length > 0 || restarts.length > 0;
   // Every deploy that runs takes npm's latest porter; whether that is a newer one is known only as it runs.
-  if (deployed.porter !== undefined && (deployed.berths === true) !== ask.berths) restarts.push('porter, which ends the sessions open in it');
-  else if (asks && deployed.porter !== undefined) restarts.push(`porter when npm has a newer release than ${deployed.porterVersion ?? 'the one it runs'}, which ends the sessions open in it`);
+  if (asks && deployed.porter !== undefined) restarts.push(porterRestart_words(deployed, moves.length > 0 || (deployed.berths === true) !== ask.berths));
   return { changes, restarts, sessions: null, asks, first: false };
 }
 
@@ -398,7 +460,14 @@ export function chrisPhases_reset(store: ChrisStore, name: string): void {
  * @returns The phase's note.
  */
 async function deployPhase_run(work: ChrisWork, call: ChrisCall, deps: ClusterChrisDeps, name: string): Promise<string> {
-  const note: string = await work.deploy(call);
+  let note: string;
+  try {
+    note = await work.deploy(call);
+  } catch (error: unknown) {
+    call.tasks?.running_end('failed');
+    throw error;
+  }
+  call.tasks?.running_end('done');
   deps.chris.secret_write(name, CHRIS_ADMIN_FILE, `${(await work.adminPassword_read(call)).trim()}\n`);
   deps.chris.record_update(name, (record: ChrisRecord): void => {
     record.url = `https://${call.cubeHost}/api/v1/`;

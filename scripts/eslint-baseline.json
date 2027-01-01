@@ -336,12 +336,12 @@
     "jsdoc/check-param-names": 62,
     "jsdoc/check-tag-names": 99,
     "jsdoc/require-example": 536,
-    "jsdoc/require-jsdoc": 1473,
+    "jsdoc/require-jsdoc": 1470,
     "jsdoc/require-param": 207,
     "jsdoc/require-returns": 81,
     "jsdoc/require-throws": 1,
     "jsdoc/require-throws-type": 28,
-    "local/file-overview-sections": 256
+    "local/file-overview-sections": 252
   },
   "packages/trek": {
     "@typescript-eslint/naming-convention": 233,

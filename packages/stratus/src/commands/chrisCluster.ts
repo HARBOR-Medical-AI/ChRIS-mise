@@ -29,9 +29,10 @@ import chalk from 'chalk';
 
 import { job_runFollowed } from './build.js';
 import { ACME_ISSUER_DEFAULT, ACME_ISSUERS, type AcmeAsk, type AcmeIssuer } from '../chris/acme.js';
-import { clusterAppsDomain_derive, clusterCubeHost_derive, cubeHostWord_resolve, porterHost_derive } from '../chris/address.js';
-import { chrisClusterRun_make, chrisCubeHost_resolve, chrisPhases_reset, clusterChrisPlan_derive, type ClusterChrisDeps } from '../chris/clusterRun.js';
+import { clusterAppsDomain_derive, clusterCubeHost_derive, cubeHostPlace_derive, cubeHostWord_resolve, porterHost_derive } from '../chris/address.js';
+import { chrisClusterRun_make, chrisCubeHost_resolve, chrisPorterHost_resolve, chrisPhases_reset, cubeRecord_keep, clusterChrisPlan_derive, type ClusterChrisDeps } from '../chris/clusterRun.js';
 import { CHRIS_JOBS } from '../chris/deploy.js';
+import { dns_point, nameReach_is, type NameReach } from '../chris/namePoint.js';
 import { chrisPlan_words, type ChrisPlan } from '../chris/plan.js';
 import { CLUSTER_PROFILES, profilePacs_is } from '../chris/profiles.js';
 import { CHRIS_PHASES, chrisOn_list, chrisResume_find, type ChrisPhase, type ChrisRecord, type ChrisStore } from '../chris/store.js';
@@ -70,7 +71,7 @@ export interface ClusterChrisContext {
  * const context: ChrisClusterCommandContext = { vms, builder, clusters: held };
  * ```
  */
-export interface ChrisClusterCommandContext {
+export interface ChrisClusterCommandContext extends Partial<NameReach> {
   /** The VMs, whose names a ChRIS on a cluster does not take. */
   readonly vms: VmStore;
   /** The cloud, for the tenancy's vault; null when it builds nothing. */
@@ -83,7 +84,7 @@ export interface ChrisClusterCommandContext {
 const VM_ONLY_FLAGS: ReadonlyArray<string> = ['--compute', '--host', '--porter', '--berth-cpus', '--berth-memory', '--admin-password-file'];
 
 /** The options a cluster's deploy has and a VM's does not: on a VM, `--host` names CUBE and Caddy obtains its certificate. */
-export const CLUSTER_ONLY_FLAGS: ReadonlyArray<string> = ['--cube-host', '--acme-email', '--issuer', '--studies'];
+export const CLUSTER_ONLY_FLAGS: ReadonlyArray<string> = ['--cube-host', '--porter-host', '--acme-email', '--issuer', '--studies'];
 
 /** A checked cluster deploy: what it runs over, and what it puts up. */
 interface ClusterDeployChecked {
@@ -95,6 +96,8 @@ interface ClusterDeployChecked {
   readonly record: ClusterRecord;
   /** CUBE's public host on the cluster. */
   readonly cubeHost: string;
+  /** The host people sign in at. */
+  readonly porterHost: string;
   /** The trusted certificate asked for, or null: the router's own. */
   readonly acme: AcmeAsk | null;
   /** Where Orthanc keeps its studies, when the profile has one. */
@@ -103,10 +106,12 @@ interface ClusterDeployChecked {
   readonly berths: boolean;
 }
 
-/** CUBE's address as a line asks for it, checked. */
+/** CUBE's address and porter's as a line asks for them, checked. */
 interface CheckedAddress {
   /** CUBE's public host. */
   readonly cubeHost: string;
+  /** The host people sign in at. */
+  readonly porterHost: string;
   /** The trusted certificate, or null. */
   readonly acme: AcmeAsk | null;
 }
@@ -167,7 +172,7 @@ function clusterTarget_pick(context: ChrisClusterCommandContext, name: string, o
 function clusterOptions_check(name: string, options: ReadonlyMap<string, string>): CheckedOptions | Refused {
   if (!VM_NAME.test(name)) return refusal_make(`${name}: a ChRIS's name is 1 to 32 lowercase letters, digits or -, beginning with a letter`);
   const flag: string | undefined = VM_ONLY_FLAGS.find((one: string): boolean => options.has(one));
-  if (flag !== undefined) return refusal_make(`${flag}: this option is for VMs; on a cluster the chart sets CUBE's compute and admin, and --cube-host sets its address`);
+  if (flag !== undefined) return refusal_make(`${flag}: this option is for VMs; on a cluster the chart sets CUBE's compute and admin, and --cube-host and --porter-host set its addresses`);
   const profile: string | undefined = options.get('--profile');
   if (profile === undefined || !CLUSTER_PROFILES.includes(profile)) return refusal_make(`--profile ${profile ?? '<profile>'}: one of ${CLUSTER_PROFILES.join(', ')}`);
   return { profile };
@@ -215,7 +220,7 @@ function clusterAcme_check(options: ReadonlyMap<string, string>, held: AcmeAsk |
 }
 
 /**
- * CUBE's address as the line asks for it, over what the ChRIS's record
+ * CUBE's address and porter's (`--porter-host`, the same way) as the line asks for them, over what the ChRIS's record
  * keeps: `--cube-host` (a host name, or one label under the cluster's apps
  * domain), else the kept host, else the cluster's `cube.apps`; `--acme-email`
  * and `--issuer` for a trusted certificate, else the kept one, else none.
@@ -230,10 +235,15 @@ function clusterAddress_check(options: ReadonlyMap<string, string>, kept: ChrisR
   const appsDomain: string = clusterAppsDomain_derive(cluster);
   const cubeHost: string | null = word === undefined ? chrisCubeHost_resolve(kept, cluster) : cubeHostWord_resolve(word, appsDomain);
   if (cubeHost === null) return refusal_make(`--cube-host ${word ?? ''}: a host name (blt.chrisproject.org), or one label for a host under ${appsDomain}`);
-  if (cubeHost === porterHost_derive(appsDomain)) return refusal_make(`--cube-host ${word ?? cubeHost}: ${cubeHost} is where people sign in; CUBE needs another name`);
+  const porterWord: string | undefined = options.get('--porter-host');
+  const porterHost: string | null = porterWord === undefined ? chrisPorterHost_resolve(kept, cluster) : cubeHostWord_resolve(porterWord, appsDomain);
+  if (porterHost === null) return refusal_make(`--porter-host ${porterWord ?? ''}: a host name (hub.example.org), or one label for a host under ${appsDomain}`);
+  if (cubeHost === porterHost) return refusal_make(`${porterWord === undefined ? `--cube-host ${word ?? cubeHost}` : `--porter-host ${porterWord}`}: CUBE and the sign-in page need different names, and both would be ${cubeHost}`);
   const certificate = clusterAcme_check(options, kept?.acme ?? null);
   if ('envelope' in certificate) return certificate;
-  return { cubeHost, acme: certificate.acme };
+  // The router's own certificate names only hosts one label under the apps domain: browsers and the sign-in test refuse it anywhere else.
+  if (certificate.acme === null && cubeHostPlace_derive(porterHost, { appsDomain, zone: cluster.baseDomain }) !== 'apps') return refusal_make(`--porter-host ${porterHost} needs --acme-email: the cluster's own certificate does not cover that name, so Let's Encrypt issues one, to this email address`);
+  return { cubeHost, porterHost, acme: certificate.acme };
 }
 
 /**
@@ -358,6 +368,8 @@ function chrisRecord_prepare(store: ChrisStore, name: string, checked: ClusterDe
     record.berths = checked.berths;
     if (checked.cubeHost === clusterCubeHost_derive(checked.record)) delete record.cubeHost;
     else record.cubeHost = checked.cubeHost;
+    if (checked.porterHost === porterHost_derive(clusterAppsDomain_derive(checked.record))) delete record.porterHost;
+    else record.porterHost = checked.porterHost;
     if (checked.acme === null) delete record.acme;
     else record.acme = { ...checked.acme };
   };
@@ -393,6 +405,37 @@ async function clusterDeploy_follow(checked: ClusterDeployChecked, name: string,
   return envelope_ok(`${name}: ChRIS ${checked.profile} on ${cluster} at ${done?.url ?? '?'}; ${CHRIS_PHASES.join(', ')} done; people sign in at ${done?.porter ?? '?'}; the admin is chris (its password is the chart's, saved with the ChRIS and never shown)\n`);
 }
 
+/** What pointing a deploy's own names came to. */
+interface PointedNames {
+  /** What was done, a line a name. */
+  readonly lines: string[];
+  /** Why it stopped, when a name could not be pointed. */
+  readonly error?: string;
+}
+
+/**
+ * Points the names outside the cluster's zone at it, where this host can: at
+ * the registrar, each asked first. Where it cannot, nothing is said here: the
+ * deploy's log says the record to add and waits for it.
+ *
+ * @param context - Public DNS and the registrar.
+ * @param checked - The cluster and the names.
+ * @returns What was done, or why it stopped.
+ */
+async function clusterNames_point(context: ChrisClusterCommandContext, checked: ClusterDeployChecked): Promise<PointedNames> {
+  const lines: string[] = [];
+  if (!nameReach_is(context) || !('appsIp' in checked.record.ids)) return { lines };
+  const address: string = checked.record.ids['appsIp'];
+  const where = { appsDomain: clusterAppsDomain_derive(checked.record), zone: checked.record.baseDomain };
+  for (const host of [checked.porterHost, checked.cubeHost].filter((one: string): boolean => cubeHostPlace_derive(one, where) === 'outside')) {
+    const pointed = await dns_point(context, host, address);
+    if ('error' in pointed) return { lines, error: `${host}: ${pointed.error}` };
+    lines.push(pointed.line);
+    if (pointed.registrar !== undefined) cubeRecord_keep(checked.deps.clusters, checked.record.name, { name: host, type: 'A', target: address, written: false, registrar: pointed.registrar, ...(host === checked.porterHost ? { porter: true } : {}) });
+  }
+  return { lines };
+}
+
 /**
  * `chris deploy <name> --on <cluster>`, when the line aims at a cluster.
  *
@@ -414,7 +457,7 @@ export async function chrisClusterDeploy_try(context: ChrisClusterCommandContext
   if ('envelope' in checked) return checked.envelope;
   const line: string = `chris deploy ${name} --on ${cluster}`;
   const kept: ChrisRecord | null = checked.deps.chris.record_read(name);
-  const plan: ChrisPlan = clusterChrisPlan_derive(kept, checked.record, { profile: checked.profile, cluster, cubeHost: checked.cubeHost, acme: checked.acme, studies: checked.studies, berths: checked.berths });
+  const plan: ChrisPlan = clusterChrisPlan_derive(kept, checked.record, { profile: checked.profile, cluster, cubeHost: checked.cubeHost, porterHost: checked.porterHost, acme: checked.acme, studies: checked.studies, berths: checked.berths });
   const next: ChrisPhase | null = kept === null ? CHRIS_PHASES[0] : chrisResume_find(kept);
   const words: string = clusterPlan_words(line, plan, next);
   if (planOnly) return envelope_ok(`${words}\n`, { kind: STRATUS_CHRIS_PLAN_MODEL_KIND, data: { vm: name, target: { kind: 'cluster', name: cluster }, ...plan } });
@@ -424,8 +467,11 @@ export async function chrisClusterDeploy_try(context: ChrisClusterCommandContext
   if (plan.asks && !(await repl_confirm(`${words}. A NO changes nothing. Continue? [y/N]`, { purpose: STRATUS_PROMPT_PURPOSES.chrisDeploy, subject: { chris: name, cluster } }))) {
     return envelope_ok(`${chalk.gray(`stopped before the deploy; nothing changed (${line} plans and asks again)`)}\n`, { kind: LINE_DECLINED_MODEL_KIND, data: { line, kept: 'nothing made or changed' } });
   }
+  const pointed: PointedNames = await clusterNames_point(context, checked);
+  if (pointed.error !== undefined) return envelope_error('', undefined, `chris deploy: ${pointed.error}\n`);
   chrisRecord_prepare(checked.deps.chris, name, checked, plan);
-  return await clusterDeploy_follow(checked, name, cluster, line, (): void => { context.clusters?.cluster_show?.(cluster); });
+  const ran: CommandEnvelope = await clusterDeploy_follow(checked, name, cluster, line, (): void => { context.clusters?.cluster_show?.(cluster); });
+  return pointed.lines.length === 0 ? ran : { ...ran, rendered: `${pointed.lines.join('\n')}\n${ran.rendered}` };
 }
 
 /**

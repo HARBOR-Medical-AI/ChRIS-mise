@@ -36,6 +36,7 @@ import { connect, type TLSSocket } from 'node:tls';
 import { HOST_NAME } from '@fnndsc/menu';
 
 import type { AcmeAsk } from './acme.js';
+import { DEPLOY_TASKS } from './tasks.js';
 import type { ClusterRecord, CubeRecordKept } from '../cluster/state.js';
 import { certManager_ensure, cubeCertificate_ensure, type CertificateWaits } from '../kube/certManager.js';
 import type { ChrisCall } from '../kube/chris.js';
@@ -79,12 +80,29 @@ export interface CubeAddress {
   record_write?(name: string, address: string): Promise<void>;
   /** Keeps on the cluster's record the record CUBE's host needs, written or the operator's, so its teardown removes or names it; absent, nothing is kept. */
   record_keep?(kept: CubeRecordKept): void;
+  /** The record kept for a host, or null. */
+  readonly record_held?: (host: string) => CubeRecordKept | null;
   /** The issuer of the certificate a host serves on 443, or null when nothing answers. */
   issuer_read(host: string): Promise<string | null>;
 }
 
 /** Where a host lies, for its DNS record: under `*.apps`, elsewhere in the cluster's zone, or outside it. */
 export type CubeHostPlace = 'apps' | 'zone' | 'outside';
+
+/**
+ * A public host and what answers there.
+ *
+ * @example
+ * ```ts
+ * const named: NamedHost = { host: 'hub.example.org', serves: 'porter' };
+ * ```
+ */
+export interface NamedHost {
+  /** The host. */
+  readonly host: string;
+  /** What answers there. */
+  readonly serves: 'CUBE' | 'porter';
+}
 
 /**
  * What `cubeAddress_check` found.
@@ -132,8 +150,8 @@ export function clusterCubeHost_derive(cluster: Pick<ClusterRecord, 'name' | 'ba
 }
 
 /**
- * porter's host on a cluster: always under its apps domain, whose own record
- * answers it, so where CUBE's host was put changes nothing for it.
+ * porter's host on a cluster when `--porter-host` chose none: under its apps
+ * domain, whose own record answers it, wherever CUBE's host was put.
  *
  * @param appsDomain - The cluster's apps domain.
  * @returns `porter.apps.<cluster>.<baseDomain>`.
@@ -148,11 +166,11 @@ export function porterHost_derive(appsDomain: string): string {
 }
 
 /**
- * The host `--cube-host` names: a fully qualified name as it is, or one
+ * The host `--cube-host` or `--porter-host` names: a fully qualified name as it is, or one
  * label, which names a host under the cluster's apps domain (`cube` is the
  * default's).
  *
- * @param word - What `--cube-host` was given.
+ * @param word - What the option was given.
  * @param appsDomain - The cluster's apps domain.
  * @returns The host, or null when the word is neither a host name nor a label.
  *
@@ -253,6 +271,7 @@ export function cubeRecordHand_derive(host: string, address: Pick<CubeAddress, '
  */
 export function cubeRecordHand_line(kept: CubeRecordKept): string {
   const target: string = kept.type === 'CNAME' ? `${kept.target}.` : kept.target;
+  if (kept.registrar !== undefined) return `${kept.name}.  ${kept.type}  ${target} was written at ${kept.registrar} by its deploy and is left there, pointing at nothing: a new deploy at that name moves it, or delete it there`;
   return `${kept.name}.  ${kept.type}  ${target} was added by hand at the DNS host for ${cubeHostZone_derive(kept.name)}; stratus did not write it and does not remove it. It now points at nothing: delete it there`;
 }
 
@@ -281,30 +300,55 @@ async function hostResolution_read(host: string, address: CubeAddress): Promise<
 }
 
 /**
+ * Says the record of a host outside the cluster's zone: the one written at
+ * the registrar, one that already points at the cluster, or the one to add.
+ *
+ * @param call - The deploy's call.
+ * @param host - The host.
+ * @param whose - Whether it is porter's, as its record keeps it.
+ * @returns What was done, in a few words.
+ */
+async function outsideRecord_place(call: Pick<ChrisCall, 'address' | 'log'>, host: string, whose: Pick<CubeRecordKept, 'porter'>): Promise<string> {
+  const { address } = call;
+  const held: CubeRecordKept | null = address.record_held?.(host) ?? null;
+  if (held?.registrar !== undefined && held.target === address.appsIp) {
+    call.log(`${host} -> ${held.target} (A, at ${held.registrar})`);
+    return `${host} A ${held.target} at ${held.registrar}`;
+  }
+  if ((await hostResolution_read(host, address)).ok) {
+    call.log(`${host} is outside ${address.zone}, and its record already points at the cluster`);
+    address.record_keep?.({ ...cubeRecordHand_derive(host, address), ...whose });
+    return `${host} outside ${address.zone}, pointing at the cluster`;
+  }
+  for (const line of cubeRecord_words(host, address)) call.log(line);
+  address.record_keep?.({ ...cubeRecordHand_derive(host, address), ...whose });
+  return `${host} outside ${address.zone}: you manage its record`;
+}
+
+/**
  * Writes or says the host's record, as where it lies decides.
  *
  * @param call - The deploy's call.
+ * @param named - The host and what answers there.
  * @param place - Where the host lies.
  * @returns What was done, in a few words.
  */
-async function cubeRecord_place(call: Pick<ChrisCall, 'cubeHost' | 'address' | 'log'>, place: CubeHostPlace): Promise<string> {
-  const { cubeHost: host, address } = call;
+async function hostRecord_place(call: Pick<ChrisCall, 'address' | 'log'>, named: NamedHost, place: CubeHostPlace): Promise<string> {
+  const { address } = call;
+  const { host } = named;
+  const whose: Pick<CubeRecordKept, 'porter'> = named.serves === 'porter' ? { porter: true } : {};
   if (place === 'apps') {
     call.log(`${host} is under *.${address.appsDomain}: the cluster's wildcard record covers it`);
     return `${host} under *.${address.appsDomain}`;
   }
-  if (place === 'outside') {
-    for (const line of cubeRecord_words(host, address)) call.log(line);
-    address.record_keep?.(cubeRecordHand_derive(host, address));
-    return `${host} outside ${address.zone}: you manage its record`;
-  }
+  if (place === 'outside') return await outsideRecord_place(call, host, whose);
   if (address.record_write === undefined || address.appsIp === null) {
     call.log(`${host} is in ${address.zone}, but this cloud cannot write records there: add ${host}. A ${address.appsIp ?? APPS_IP_UNKNOWN} yourself`);
-    address.record_keep?.({ name: host, type: 'A', target: address.appsIp ?? APPS_IP_UNKNOWN, written: false });
+    address.record_keep?.({ name: host, type: 'A', target: address.appsIp ?? APPS_IP_UNKNOWN, written: false, ...whose });
     return `${host} in ${address.zone}, record not written`;
   }
   await address.record_write(host, address.appsIp);
-  address.record_keep?.({ name: host, type: 'A', target: address.appsIp, written: true });
+  address.record_keep?.({ name: host, type: 'A', target: address.appsIp, written: true, ...whose });
   call.log(`${host} -> ${address.appsIp} (A, in ${address.zone})`);
   return `${host} A ${address.appsIp}`;
 }
@@ -324,9 +368,27 @@ async function cubeRecord_place(call: Pick<ChrisCall, 'cubeHost' | 'address' | '
  * const note: string = await cubeDns_ensure(call);
  * ```
  */
-export async function cubeDns_ensure(call: Pick<ChrisCall, 'cubeHost' | 'address' | 'waits' | 'log' | 'signal'>): Promise<string> {
-  const { cubeHost: host, address } = call;
-  const note: string = await cubeRecord_place(call, cubeHostPlace_derive(host, address));
+export async function cubeDns_ensure(call: Pick<ChrisCall, 'cubeHost' | 'address' | 'waits' | 'log' | 'signal' | 'tasks'>): Promise<string> {
+  return await hostDns_ensure(call, { host: call.cubeHost, serves: 'CUBE' });
+}
+
+/**
+ * The same for any public host of the ChRIS: CUBE's, or the one people sign in at.
+ *
+ * @param call - The deploy's call.
+ * @param named - The host and what answers there.
+ * @returns A note.
+ * @throws {Error} When a certificate is asked and the host does not resolve to the cluster within `dnsWaitMs`.
+ *
+ * @example
+ * ```ts
+ * const note: string = await hostDns_ensure(call, { host: call.porterHost, serves: 'porter' });
+ * ```
+ */
+export async function hostDns_ensure(call: Pick<ChrisCall, 'address' | 'waits' | 'log' | 'signal' | 'tasks'>, named: NamedHost): Promise<string> {
+  const { address } = call;
+  const { host } = named;
+  const note: string = await hostRecord_place(call, named, cubeHostPlace_derive(host, address));
   const deadline: number = Date.now() + (address.acme === null ? 0 : call.waits.dnsWaitMs);
   let said: boolean = false;
   while (!call.signal.aborted) {
@@ -337,10 +399,11 @@ export async function cubeDns_ensure(call: Pick<ChrisCall, 'cubeHost' | 'address
     }
     const now: string = resolution.found.length === 0 ? `${host} does not resolve yet` : `${host} resolves to ${resolution.found.join(', ')}, not the cluster's ${(await appsAddresses_read(address)).join(', ') || 'address'}`;
     if (address.acme === null) {
-      call.log(`${now}: CUBE will answer there once it does`);
+      call.log(`${now}: ${named.serves} will answer there once it does`);
       return `${note}; not resolving yet`;
     }
     if (Date.now() >= deadline) throw new Error(`${now} after ${String(Math.round(call.waits.dnsWaitMs / 60_000))} minutes, and Let's Encrypt needs it to: add the record, then deploy again`);
+    call.tasks?.wait_say(`Waiting for ${host} to lead here: ${now}`);
     if (!said) { call.log(`${now}: waiting up to ${String(Math.round(call.waits.dnsWaitMs / 60_000))} minutes before requesting the certificate from Let's Encrypt`); said = true; }
     await pause_wait(call.waits.pollMs * DNS_POLLS, call.signal);
   }
@@ -348,7 +411,7 @@ export async function cubeDns_ensure(call: Pick<ChrisCall, 'cubeHost' | 'address
 }
 
 /**
- * CUBE's address made ready before the chart goes on: its record, then,
+ * The ChRIS's addresses made ready before the chart goes on: CUBE's record and porter's, then,
  * when asked, cert-manager, the issuers and CUBE's certificate, which the
  * chart's Route then serves.
  *
@@ -362,13 +425,19 @@ export async function cubeDns_ensure(call: Pick<ChrisCall, 'cubeHost' | 'address
  * ```
  */
 export async function cubeAddress_ensure(call: ChrisCall): Promise<string> {
-  const dns: string = await cubeDns_ensure(call);
+  const own: boolean = call.porterHost === porterHost_derive(call.address.appsDomain);
+  const cubeDns: string = await cubeDns_ensure(call);
+  // porter's own name needs its record as CUBE's does; the cluster's default one is answered already.
+  const dns: string = own ? cubeDns : `${cubeDns}; ${await hostDns_ensure(call, { host: call.porterHost, serves: 'porter' })}`;
   const acme: AcmeAsk | null = call.address.acme;
   if (acme === null) return `${dns}; the router's own certificate`;
   const waits: CertificateWaits = call.waits;
+  call.tasks?.task_start(DEPLOY_TASKS.certificate);
+  call.tasks?.wait_say('Making sure cert-manager runs, which asks for the certificate');
   await project_ensure(call.kube, call.release.namespace, call.log);
   await certManager_ensure(call.kube, waits, call.log, call.signal);
-  const certificate: string = await cubeCertificate_ensure(call.kube, { namespace: call.release.namespace, host: call.cubeHost, porterHost: porterHost_derive(call.address.appsDomain), acme }, waits, call.log, call.signal);
+  call.tasks?.wait_say('Waiting for Let\'s Encrypt to check both addresses and issue it');
+  const certificate: string = await cubeCertificate_ensure(call.kube, { namespace: call.release.namespace, host: call.cubeHost, porterHost: call.porterHost, acme }, waits, call.log, call.signal);
   return `${dns}; ${certificate}`;
 }
 

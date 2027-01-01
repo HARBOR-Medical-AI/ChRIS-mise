@@ -53,6 +53,7 @@ import { oxidicom_restart, parts_derive } from './parts.js';
 import { porter_ensure, porterJourney_run, PORTER_DEPLOYMENT } from './porter.js';
 import { storebase_prepare } from './storebase.js';
 import { cubeAddress_check, cubeAddress_ensure, type CubeAddress, type CubeAddressCheck } from '../chris/address.js';
+import { DEPLOY_TASKS, deployTasks_derive, type DeployTasks } from '../chris/tasks.js';
 import { profilePacs_is } from '../chris/profiles.js';
 import { adminHome_say, adminHomeProgram_render, CUBE_PYTHON_PROGRAM, userAddProgram_render, userAnswer_parse, type UserAnswer } from '../chris/users.js';
 import { storebaseStorage_ensure, type FilesHandle, type StorebaseStorage } from '../cluster/files.js';
@@ -170,6 +171,8 @@ export interface ChrisCall {
   readonly folder: string;
   /** The CUBE's public host: the one `--cube-host` chose, else `cube.apps.<cluster>.<zone>` (`chris/address.ts`). */
   readonly cubeHost: string;
+  /** The host people sign in at: the one `--porter-host` chose, else `porter.apps.<cluster>.<zone>`. */
+  readonly porterHost: string;
   /** The cluster's addresses, how its records are written, and the certificate asked for. */
   readonly address: CubeAddress;
   readonly spec: ClusterSpec;
@@ -181,6 +184,8 @@ export interface ChrisCall {
   readonly berths: boolean;
   /** The berth image's newest build, by digest. */
   readonly berthImage_read: () => Promise<string>;
+  /** The deploy's jobs, as they stand; absent, nothing is kept. */
+  readonly tasks?: DeployTasks;
   /** Keeps which parts run, as the deploy sees them come up; absent, nothing is kept. */
   readonly parts_keep?: (parts: ChrisPart[]) => void;
   /** The version of porter npm names as its latest. */
@@ -438,7 +443,12 @@ function berthsPart_derive(call: ChrisCall, up: boolean): boolean | null {
  */
 async function rollouts_wait(call: ChrisCall): Promise<void> {
   const pending: Map<string, string> = workloads_list(call);
-  const parts_say = (): void => { call.parts_keep?.(parts_derive(call.profile, (name: string): boolean => !pending.has(name), berthsPart_derive(call, true))); };
+  const parts_say = (): void => {
+    const parts: ChrisPart[] = parts_derive(call.profile, (name: string): boolean => !pending.has(name), berthsPart_derive(call, true));
+    call.parts_keep?.(parts);
+    const missing: string[] = parts.filter((part: ChrisPart): boolean => !part.up).map((part: ChrisPart): string => part.name);
+    if (missing.length > 0) call.tasks?.wait_say(`Waiting for ${missing.join(', ')}`);
+  };
   parts_say();
   const deadline: number = Date.now() + call.waits.rolloutWaitMs;
   while (!call.signal.aborted) {
@@ -750,9 +760,13 @@ async function seedResult_summarize(
  */
 async function trustedAddress_confirm(call: ChrisCall): Promise<string> {
   if (call.address.acme === null) return '';
+  call.tasks?.task_start(DEPLOY_TASKS.check);
   const found: CubeAddressCheck = await cubeAddress_check(call.cubeHost, call.address);
   if (!found.ok) throw new Error(`CUBE's address: ${found.detail}`);
   call.log(`address: ${found.detail}`);
+  const signIn: CubeAddressCheck = await cubeAddress_check(call.porterHost, call.address);
+  if (!signIn.ok) throw new Error(`the sign-in address: ${signIn.detail}`);
+  call.log(`address: ${signIn.detail}`);
   return `, with a Let's Encrypt ${call.address.acme.issuer} certificate`;
 }
 
@@ -783,9 +797,12 @@ async function smokeTrust_env(call: ChrisCall): Promise<Record<string, string>> 
 /** ChRIS on a real cluster. */
 export const chrisWork_cluster: ChrisWork = {
   async deploy(call: ChrisCall): Promise<string> {
+    call.tasks?.plan_take(deployTasks_derive(call));
+    call.tasks?.task_start(DEPLOY_TASKS.addresses);
     await project_ensure(call.kube, call.release.namespace, call.log);
     await partsBefore_keep(call);
     call.log(`address: ${await cubeAddress_ensure(call)}`);
+    call.tasks?.task_start(DEPLOY_TASKS.storage);
     const storage: StorebaseStorage = await storebaseStorage_ensure({
       kube: call.kube, namespace: call.release.namespace, claim: `${call.release.release}-storebase`, gib: call.spec.chris.dataGib, log: call.log,
       ...(call.files !== undefined ? { files: call.files } : {}),
@@ -798,11 +815,13 @@ export const chrisWork_cluster: ChrisWork = {
     }
     const node: string | null = storage.shared ? null : await pinNode_choose(call);
     if (node === null) call.log('no pin: the storebase claim is ReadWriteMany, so its pods and plugin jobs run on any node');
+    call.tasks?.task_start(DEPLOY_TASKS.chris);
     if (profilePacs_is(call.profile)) await pacs_prepare(call);
     await host_need(call, 'helm', ['repo', 'add', CHART_REPO.name, CHART_REPO.url, '--force-update']);
     await host_need(call, 'helm', helmInstall_args(call, node, storage.args), { line: (text: string): void => call.log(`helm: ${text}`) });
     call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion}; waiting for the rollouts (the first pulls images and migrates the database)`);
     await porter_ensure(call);
+    call.tasks?.task_start(DEPLOY_TASKS.parts);
     await rollouts_wait(call);
     if (profilePacs_is(call.profile)) await oxidicom_restart(call);
     const trusted: string = await trustedAddress_confirm(call);

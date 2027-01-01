@@ -23,8 +23,8 @@ export const AUDIO_STORAGE_KEY: string = 'argus-audio';
 /** The recorded beeps' volume; a deployment's files are mastered hot. */
 export const AUDIO_VOLUME: number = 0.4;
 
-/** Whether the panel beeps are muted; the audio pill owns this. */
-export let audioMuted: boolean = false;
+/** Whether the panel beeps are muted; the audio pill owns this, and they are until it is pressed. */
+export let audioMuted: boolean = true;
 
 /** The frame's four beeps: the audio element, the file the porter may override, and the synthesized cue otherwise. */
 export const FRAME_SOUNDS: Readonly<Record<string, { file: string; cue: string }>> = {
@@ -86,7 +86,7 @@ export function sound_play(audioId: string): void {
 
 /**
  * Wires the audio pill: green means the panel voice is live, red means
- * muted. The choice persists per browser.
+ * muted, as a browser that never chose is. The choice persists per browser.
  *
  * @example
  * ```ts
@@ -96,9 +96,9 @@ export function sound_play(audioId: string): void {
 export function audioPill_wire(): void {
   const pill: HTMLElement = element_require('audio-pill');
   try {
-    audioMuted = window.localStorage.getItem(AUDIO_STORAGE_KEY) === 'off';
+    audioMuted = window.localStorage.getItem(AUDIO_STORAGE_KEY) !== 'on';
   } catch {
-    audioMuted = false;
+    audioMuted = true;
   }
   const paint: () => void = (): void => {
     pill.classList.toggle('audio-off', audioMuted);

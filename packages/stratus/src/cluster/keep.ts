@@ -234,7 +234,7 @@ export function history_merge(first: ReadonlyArray<ClusterEvent> | undefined, se
  * @returns The names, or undefined when neither names any.
  */
 function cubeHosts_pick(record: ClusterRecord, vault: ReadonlyArray<string> | undefined): ReadonlyArray<string> | undefined {
-  const own: string[] = (record.cubeRecords ?? []).map((kept: CubeRecordKept): string => kept.name);
+  const own: string[] = (record.cubeRecords ?? []).filter((kept: CubeRecordKept): boolean => kept.porter !== true).map((kept: CubeRecordKept): string => kept.name);
   return own.length > 0 ? own : vault;
 }
 

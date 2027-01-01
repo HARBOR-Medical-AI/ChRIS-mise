@@ -8,9 +8,10 @@
 import { TEST_PASSWORD_FILE, type ChrisCall, type ChrisWork, type HostResult } from './chris.js';
 import type { KubeApi } from './kube.js';
 import { KubeError } from './kube.js';
+import { pause_wait } from './objects.js';
 import { parts_derive } from './parts.js';
-import { porterHost_derive } from '../chris/address.js';
 import { PLUGIN_SYNC_LINE } from '../chris/plugins.js';
+import { deployTasks_derive } from '../chris/tasks.js';
 import { CUBE_PYTHON_LINE } from '../chris/users.js';
 import type { FakeBuildWorld } from '../cloud/fake/builder.js';
 import { FakeChrisVm } from '../cloud/fake/chris.js';
@@ -218,6 +219,7 @@ export function worldReach_make(world: FakeBuildWorld): VerifyReach {
  * container answers it.
  *
  * @param cube - The fake CUBE that answers programs.
+ * @param jobMs - How long each of a deploy's jobs takes, so a surface can be seen drawing them.
  * @returns The work.
  *
  * @example
@@ -225,13 +227,20 @@ export function worldReach_make(world: FakeBuildWorld): VerifyReach {
  * const work: ChrisWork = fakeChrisWork_make(new FakeChrisVm());
  * ```
  */
-export function fakeChrisWork_make(cube: VmRemote): ChrisWork {
+export function fakeChrisWork_make(cube: VmRemote, jobMs: number = 0): ChrisWork {
   return {
-    deploy(call: ChrisCall): Promise<string> {
+    async deploy(call: ChrisCall): Promise<string> {
+      const jobs = deployTasks_derive(call);
+      call.tasks?.plan_take(jobs);
+      for (const job of jobs) {
+        call.tasks?.task_start(job.name);
+        call.log(`${job.name}: ${job.what} (fake)`);
+        if (jobMs > 0) await pause_wait(jobMs, call.signal);
+      }
       call.log(`release ${call.release.release}: fnndsc/chris ${call.release.chartVersion} (fake)`);
       call.parts_keep?.(parts_derive(call.profile, (): boolean => true, call.berths ? true : null));
-      call.porter_keep?.({ url: `https://${porterHost_derive(call.address.appsDomain)}/`, version: '0.0.0' });
-      return Promise.resolve(`fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/ (fake)`);
+      call.porter_keep?.({ url: `https://${call.porterHost}/`, version: '0.0.0' });
+      return `fnndsc/chris ${call.release.chartVersion} at https://${call.cubeHost}/api/v1/ (fake)`;
     },
     seed(call: ChrisCall): Promise<string> {
       if (call.secret_read(TEST_PASSWORD_FILE) === null) call.secret_write(TEST_PASSWORD_FILE, 'fake\n');

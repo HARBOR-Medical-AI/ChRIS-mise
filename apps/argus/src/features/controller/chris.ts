@@ -1,6 +1,6 @@
 /**
  * @file CHRIS on the TD controller: the ChRIS on a cluster. Before a first
- * deploy, its settings (name, profile, CUBE's address, a trusted certificate)
+ * deploy, its settings (name, profile, the addresses, a trusted certificate)
  * and the line they make, which the NEXT card sends; after one, what was put
  * up, each phase of its deploy, and where it answers.
  *
@@ -21,8 +21,8 @@
 import { ACTIVITY_WORDS, CHRIS_PROFILE_OFFERS, EMAIL, HOST_NAME, STUDIES_GIB, VM_NAME, word_write, type ChrisPart, type ChrisProfileOffer, type ClusterSummary, type FoundationChris, type StudiesPlace } from '@fnndsc/menu';
 
 import type { TdFace } from './face.js';
-import { LINES, type StepLook } from './model.js';
-import { chrisHref_derive, chrisLooks_build, chrisOn_get } from './route.js';
+import { certificateNeeded_is, LINES, type StepLook } from './model.js';
+import { chrisHref_derive, chrisLooks_build, chrisOn_get, taskLooks_build } from './route.js';
 import { stepLook_derive, stepTone_classes } from './sections.js';
 import { aliveRow_make } from '../../lcars/alive.js';
 import { el } from '../takeover/el.js';
@@ -33,7 +33,7 @@ import { pairs_make, section_make } from '../takeover/sections.js';
  *
  * @example
  * ```ts
- * const settings: ChrisSettings = { name: 'blt', profile: 'minimal', cubeHost: '', email: '' };
+ * const settings: ChrisSettings = { name: 'blt', profile: 'minimal', porterHost: '', cubeHost: '', email: '' };
  * ```
  */
 export interface ChrisSettings {
@@ -41,6 +41,8 @@ export interface ChrisSettings {
   name: string;
   /** What goes up. */
   profile: string;
+  /** Where people sign in; empty for the cluster's own, or the one it has. */
+  porterHost: string;
   /** CUBE's public host; empty for the cluster's own. */
   cubeHost: string;
   /** The Let's Encrypt account a trusted certificate is asked with; empty for the router's own certificate. */
@@ -66,6 +68,9 @@ export interface StudiesDraft {
 
 /** The profile a deploy takes when none was chosen: the first the engine deploys. */
 const PROFILE_DEFAULT: string = CHRIS_PROFILE_OFFERS.find((offer: ChrisProfileOffer): boolean => offer.onCluster)?.name ?? 'minimal';
+
+/** The sign-in address and certificate email being typed for a ChRIS that is up. */
+type SignInDraft = Pick<ChrisSettings, 'porterHost' | 'email'>;
 
 /** One label of a host name, which stands under the cluster's apps domain. */
 const HOST_LABEL: RegExp = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -119,14 +124,33 @@ export function studiesRefusal_derive(draft: StudiesDraft, held: StudiesPlace | 
  *
  * @example
  * ```ts
- * chrisLine_build('blt', { name: 'blt', profile: 'minimal', cubeHost: '', email: '' }); // 'chris deploy blt --on blt --profile minimal'
+ * chrisLine_build('blt', { name: 'blt', profile: 'minimal', porterHost: '', cubeHost: '', email: '' }); // 'chris deploy blt --on blt --profile minimal'
  * ```
  */
 export function chrisLine_build(cluster: string, settings: ChrisSettings): string {
+  const signIn: string = settings.porterHost === '' ? '' : ` --porter-host ${word_write(settings.porterHost)}`;
   const host: string = settings.cubeHost === '' ? '' : ` --cube-host ${word_write(settings.cubeHost)}`;
   const email: string = settings.email === '' ? '' : ` --acme-email ${word_write(settings.email)}`;
   const studies: string = settings.studies === undefined || !profilePacs_is(settings.profile) ? '' : ` --studies ${settings.studies.own ? word_write(settings.studies.gib) : 'shared'}`;
-  return `chris deploy ${word_write(settings.name)} --on ${cluster} --profile ${word_write(settings.profile)}${studies}${host}${email}`;
+  return `chris deploy ${word_write(settings.name)} --on ${cluster} --profile ${word_write(settings.profile)}${studies}${signIn}${host}${email}`;
+}
+
+/**
+ * Why a sign-in address or its certificate's email holds a deploy back, as an instruction, or null.
+ *
+ * @param draft - What was typed.
+ * @param trusted - Whether the ChRIS has a trusted certificate already, whose account it keeps.
+ * @returns What to correct.
+ *
+ * @example
+ * ```ts
+ * signInWhy_derive({ porterHost: 'hub.example.org', email: '' }, false); // 'Enter CERTIFICATE EMAIL to deploy: …'
+ * ```
+ */
+export function signInWhy_derive(draft: SignInDraft, trusted: boolean): string | null {
+  if (draft.porterHost !== '' && !HOST_NAME.test(draft.porterHost) && !HOST_LABEL.test(draft.porterHost)) return 'Change SIGN-IN ADDRESS to deploy: use a host name such as hub.example.org, or leave it empty.';
+  if (draft.email !== '' && !EMAIL.test(draft.email)) return 'Change CERTIFICATE EMAIL to deploy: use an email address, or leave it empty.';
+  return !trusted && draft.email === '' && certificateNeeded_is(draft.porterHost) ? 'Enter CERTIFICATE EMAIL to deploy: the cluster\'s own certificate does not cover that sign-in address.' : null;
 }
 
 /**
@@ -152,13 +176,14 @@ export function chrisJob_id(name: string): string {
  *
  * @example
  * ```ts
- * chrisRefusal_derive({ name: 'BLT', profile: 'minimal', cubeHost: '', email: '' }); // 'Change NAME to deploy: …'
+ * chrisRefusal_derive({ name: 'BLT', profile: 'minimal', porterHost: '', cubeHost: '', email: '' }); // 'Change NAME to deploy: …'
  * ```
  */
 export function chrisRefusal_derive(settings: ChrisSettings): string | null {
   if (!VM_NAME.test(settings.name)) return 'Change NAME to deploy: use 1 to 32 lowercase letters, digits or hyphens, beginning with a letter.';
   if (settings.cubeHost !== '' && !HOST_NAME.test(settings.cubeHost) && !HOST_LABEL.test(settings.cubeHost)) return 'Change CUBE ADDRESS to deploy: use a host name such as chris.example.org, or leave it empty.';
-  if (settings.email !== '' && !EMAIL.test(settings.email)) return 'Change CERTIFICATE EMAIL to deploy: use an email address, or leave it empty.';
+  const signIn: string | null = signInWhy_derive(settings, false);
+  if (signIn !== null) return signIn;
   return settings.studies === undefined || !profilePacs_is(settings.profile) ? null : studiesRefusal_derive(settings.studies, undefined);
 }
 
@@ -177,6 +202,8 @@ export class TdChris {
   private readonly wanted: Map<string, string> = new Map();
   /** Where the studies of a ChRIS that is up are to go, by cluster, while its Orthanc is chosen or its disk grown. */
   private readonly studies: Map<string, StudiesDraft> = new Map();
+  /** The sign-in address being typed for a ChRIS that is up, by cluster, until its deploy puts it there. */
+  private readonly signIns: Map<string, SignInDraft> = new Map();
 
   /**
    * Makes the owner over its screen.
@@ -194,10 +221,10 @@ export class TdChris {
   private settings_get(cluster: ClusterSummary): ChrisSettings {
     const chris: FoundationChris | null = chrisOn_get(cluster);
     // What its record keeps (CUBE's host, the certificate) is not said again: a deploy sent again goes on with it.
-    if (chris !== null) return { name: chris.name, profile: chris.profile ?? PROFILE_DEFAULT, cubeHost: '', email: '' };
+    if (chris !== null) return { name: chris.name, profile: chris.profile ?? PROFILE_DEFAULT, porterHost: '', cubeHost: '', email: '' };
     const kept: ChrisSettings | undefined = this.settings.get(cluster.name);
     if (kept !== undefined) return kept;
-    const made: ChrisSettings = { name: cluster.name, profile: PROFILE_DEFAULT, cubeHost: '', email: '', studies: studiesDraft_make(undefined) };
+    const made: ChrisSettings = { name: cluster.name, profile: PROFILE_DEFAULT, porterHost: '', cubeHost: '', email: '', studies: studiesDraft_make(undefined) };
     this.settings.set(cluster.name, made);
     return made;
   }
@@ -246,7 +273,7 @@ export class TdChris {
    */
   public chris_make(cluster: ClusterSummary, storage: HTMLElement): HTMLElement[] {
     const chris: FoundationChris | null = chrisOn_get(cluster);
-    const what: HTMLElement = chris === null ? this.settingsSection_make(cluster) : this.standing_make(cluster.name, chris);
+    const what: HTMLElement = chris === null ? this.settingsSection_make(cluster) : this.standing_make(cluster, chris);
     const disks: HTMLElement = section_make('STORAGE · CHRIS', 'tdc-col-glance');
     disks.append(storage, el('p', 'tdc-prose tdc-bill', `${cluster.fileStore === true ? '' : 'DATA can grow with a new spec and a plan, but never shrinks. '}DATABASE and QUEUE are fixed at the first deploy.`));
     // Once it is up, its deploy's steps are on the map: its users take their place.
@@ -269,7 +296,8 @@ export class TdChris {
       this.field_make('NAME', 'name', settings, cluster.name, 'What this ChRIS is called here. It cannot be changed after the first deploy.'),
       this.profiles_make(settings.profile, (profile: string): void => { settings.profile = profile; }),
       ...(settings.studies !== undefined && profilePacs_is(settings.profile) ? [this.studies_make(settings.studies, undefined, (): void => { this.face.map.next_refresh(); })] : []),
-      this.field_make('CUBE ADDRESS', 'cubeHost', settings, own, 'Where people reach CUBE. Leave it empty for the cluster\'s own address.'),
+      this.field_make('SIGN-IN ADDRESS', 'porterHost', settings, own.replace(/^cube\./, 'porter.'), 'Where people sign in, such as hub.example.org. Leave it empty for the cluster\'s own address.'),
+      this.field_make('CUBE ADDRESS', 'cubeHost', settings, own, 'Where programs reach CUBE\'s API. Leave it empty for the cluster\'s own address.'),
       this.field_make('CERTIFICATE EMAIL', 'email', settings, 'you@example.org', 'Your address for Let\'s Encrypt, which then issues a certificate browsers trust. Leave it empty for the cluster\'s own certificate, which browsers warn about.'),
     );
     return section;
@@ -412,6 +440,54 @@ export class TdChris {
   }
 
   /**
+   * SIGN-IN ADDRESS of a ChRIS that is up: its field, then, once another is typed, the email its certificate needs, the
+   * DNS record to add, and the pill that deploys it.
+   *
+   * @param cluster - The cluster.
+   * @param chris - The ChRIS.
+   * @returns The rows; none before it has a web interface.
+   */
+  private signIn_make(cluster: ClusterSummary, chris: FoundationChris): HTMLElement[] {
+    const href: string | null = chrisHref_derive(chris);
+    if (chris.porter == null || href === null) return [];
+    const now: string = new URL(href).host;
+    const draft: SignInDraft = this.signIns.get(cluster.name) ?? { porterHost: '', email: '' };
+    this.signIns.set(cluster.name, draft);
+    const send: HTMLElement = el('div', 'tdc-user-send');
+    const trusted: boolean = chris.trusted === true;
+    const field_make = (label: string, key: keyof SignInDraft, placeholder: string): HTMLElement => {
+      const row: HTMLElement = el('div', 'tdc-setting tdc-setting-stacked');
+      const input: HTMLInputElement = el('input', 'tdc-name-input');
+      input.id = `tdc-standing-${key}`;
+      input.value = draft[key];
+      input.placeholder = placeholder;
+      input.spellcheck = false;
+      input.autocomplete = 'off';
+      const name: HTMLElement = el('label', 'tdc-pair-label', label);
+      name.setAttribute('for', input.id);
+      input.addEventListener('input', (): void => { draft[key] = input.value.trim(); send_draw(); });
+      row.append(name, input);
+      return row;
+    };
+    const email: HTMLElement = field_make('CERTIFICATE EMAIL', 'email', 'you@example.org');
+    email.append(el('span', 'tdc-prose tdc-quiet', 'Your address for Let\'s Encrypt, which issues the certificate browsers trust.'));
+    const send_draw = (): void => {
+      const changes: boolean = draft.porterHost !== '' && draft.porterHost !== now;
+      email.hidden = !changes || trusted;
+      if (!changes) { send.replaceChildren(); return; }
+      const why: string | null = signInWhy_derive(draft, trusted);
+      const line: string = chrisLine_build(cluster.name, { name: chris.name, profile: chris.profile ?? PROFILE_DEFAULT, porterHost: draft.porterHost, cubeHost: '', email: trusted ? '' : draft.email });
+      // loop: td-chris-sign-in
+      const pill: HTMLButtonElement = this.face.linePill_make('CHANGE ADDRESS', line, 'bill');
+      if (why !== null) pill.disabled = true;
+      const record: string = certificateNeeded_is(draft.porterHost) && cluster.cluster !== null ? `If stratus has the key to your domain's DNS at GoDaddy, it adds the record and asks you first. Otherwise add it yourself: ${draft.porterHost} CNAME cube.apps.${cluster.cluster}. ` : '';
+      send.replaceChildren(pill, el('span', 'tdc-prose tdc-quiet', why ?? `${record}You approve the plan before anything changes. People who are signed in have to sign in again at the new address.`));
+    };
+    send_draw();
+    return [field_make('SIGN-IN ADDRESS', 'porterHost', now), email, send];
+  }
+
+  /**
    * ORTHANC STORAGE, for a profile with Orthanc, and the pill that sends the deploy.
    *
    * @param cluster - The cluster.
@@ -447,7 +523,7 @@ export class TdChris {
     const grows: boolean = studies?.own === true && typeof chris.studies === 'number' && studies.gib !== String(chris.studies);
     if (wanted === now && !grows) { send.replaceChildren(); return; }
     const refusal: string | null = studies === null ? null : studiesRefusal_derive(studies, chris.studies);
-    const line: string = chrisLine_build(cluster, { name: chris.name, profile: wanted, cubeHost: '', email: '', ...(studies === null ? {} : { studies }) });
+    const line: string = chrisLine_build(cluster, { name: chris.name, profile: wanted, porterHost: '', cubeHost: '', email: '', ...(studies === null ? {} : { studies }) });
     // loop: td-chris-profile
     const pill: HTMLButtonElement = this.face.linePill_make(wanted === now ? 'GROW THE DISK' : `SWITCH TO ${wanted.toUpperCase()}`, line, 'bill');
     if (refusal !== null) pill.disabled = true;
@@ -480,11 +556,11 @@ export class TdChris {
    * @param chris - The ChRIS.
    * @returns The section.
    */
-  private standing_make(cluster: string, chris: FoundationChris): HTMLElement {
+  private standing_make(cluster: ClusterSummary, chris: FoundationChris): HTMLElement {
     const section: HTMLElement = section_make('CHRIS · AS DEPLOYED', 'tdc-col-spec');
     const up: boolean = chris.condition === 'SERVING';
     // First: what can be done stands above the facts, which a short screen scrolls to.
-    if (up) section.append(...this.profileStanding_make(cluster, chris));
+    if (up) section.append(...this.profileStanding_make(cluster.name, chris), ...this.signIn_make(cluster, chris));
     section.append(pairs_make(this.facts_build(chris, up)));
     const href: string | null = chrisHref_derive(chris);
     if (up && href !== null) {
@@ -516,6 +592,38 @@ export class TdChris {
   }
 
   /**
+   * The jobs of a deploy: each by name, where it stands, and under it what it does or waits for.
+   *
+   * @param jobs - The jobs.
+   * @returns The list.
+   */
+  private jobs_make(jobs: ReadonlyArray<StepLook>): HTMLElement {
+    const list: HTMLElement = el('div', 'tdc-jobs');
+    for (const job of jobs) {
+      list.append(aliveRow_make(stepLook_derive(job), job.name, { className: `tdc-job${stepTone_classes('', job)}`, how: job.note, key: job.cluster, parts: { name: 'tdc-job-name', detail: 'tdc-job-what', line: 'tdc-job-word' } }));
+    }
+    return list;
+  }
+
+  /**
+   * What stands under a phase: what it said, and under an unfinished deploy its jobs, or its parts from a stratus that tells none.
+   *
+   * @param cluster - The cluster.
+   * @param chris - The ChRIS on it, or null.
+   * @param look - The phase.
+   * @returns The elements.
+   */
+  private phaseBody_make(cluster: ClusterSummary, chris: FoundationChris | null, look: StepLook): HTMLElement[] {
+    const why: string = chris?.phases.find((phase): boolean => phase.name === look.name)?.note ?? look.note;
+    const deploying: FoundationChris | null = look.name === 'deploy' && chris?.condition !== 'SERVING' ? chris : null;
+    const jobs: StepLook[] = deploying === null ? [] : taskLooks_build(cluster, deploying, this.face.heard_get(cluster));
+    const body: HTMLElement[] = why !== '' && (jobs.length === 0 || look.tone !== 'running') ? [el('span', 'tdc-prose', why)] : [];
+    if (jobs.length > 0) body.push(this.jobs_make(jobs));
+    else if (deploying?.parts !== undefined) body.push(this.parts_make(deploying.parts, look.tone === 'running'));
+    return body;
+  }
+
+  /**
    * DEPLOY · STEPS: each phase, where it stands and what it said, with FOLLOW while one runs that is not followed from here.
    *
    * @param cluster - The cluster.
@@ -528,9 +636,7 @@ export class TdChris {
     for (const look of looks) {
       const row: HTMLElement = el('div', `tdc-chris-step ${stepTone_classes('', look).trim()}`);
       row.append(aliveRow_make(stepLook_derive(look), look.name.toUpperCase(), { className: 'tdc-chris-step-head', key: cluster.name, parts: { name: 'tdc-chris-step-name', line: 'tdc-chris-step-word' } }));
-      const why: string = chris?.phases.find((phase): boolean => phase.name === look.name)?.note ?? look.note;
-      if (why !== '') row.append(el('span', 'tdc-prose', why));
-      if (look.name === 'deploy' && chris?.condition !== 'SERVING' && chris?.parts !== undefined) row.append(this.parts_make(chris.parts, look.tone === 'running'));
+      row.append(...this.phaseBody_make(cluster, chris, look));
       section.append(row);
     }
     if (chris?.condition === 'DEPLOYING' && !this.face.following_is(cluster.name)) {

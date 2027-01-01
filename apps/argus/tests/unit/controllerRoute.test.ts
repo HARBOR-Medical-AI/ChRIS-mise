@@ -130,7 +130,7 @@ describe('the route', () => {
   });
 
   it('writes the deploy line from its settings, and holds one the engine would refuse', () => {
-    const plain = { name: 'quay', profile: 'minimal', cubeHost: '', email: '' };
+    const plain = { name: 'quay', profile: 'minimal', porterHost: '', cubeHost: '', email: '' };
     expect(chrisLine_build('quay', plain)).toBe(LINE);
     expect(chrisLine_build('quay', { ...plain, cubeHost: 'chris.example.org', email: 'a@example.org' })).toBe(`${LINE} --cube-host chris.example.org --acme-email a@example.org`);
     expect(chrisLine_build('quay', { ...plain, studies: { own: true, gib: '200' } })).toBe(LINE);
@@ -140,6 +140,10 @@ describe('the route', () => {
     expect(chrisRefusal_derive({ ...plain, name: 'Quay' })).toMatch(/^Change NAME/);
     expect(chrisRefusal_derive({ ...plain, cubeHost: 'not a host' })).toMatch(/^Change CUBE ADDRESS/);
     expect(chrisRefusal_derive({ ...plain, email: 'nobody' })).toMatch(/^Change CERTIFICATE EMAIL/);
+    expect(chrisLine_build('quay', { ...plain, porterHost: 'hub.example.org', email: 'a@example.org' })).toBe(`${LINE} --porter-host hub.example.org --acme-email a@example.org`);
+    expect(chrisRefusal_derive({ ...plain, porterHost: 'not a host' })).toMatch(/^Change SIGN-IN ADDRESS/);
+    expect(chrisRefusal_derive({ ...plain, porterHost: 'hub.example.org' })).toMatch(/^Enter CERTIFICATE EMAIL/);
+    expect(chrisRefusal_derive({ ...plain, porterHost: 'hub' })).toBeNull();
   });
 });
 
@@ -263,6 +267,61 @@ describe('the users of a ChRIS on a cluster', () => {
     await settle();
     expect(sent).toEqual(['chris deploy quay --on quay --profile complete --studies 250']);
     controller.dispose();
+  });
+
+  it('draws the jobs of a deploy under way, and says the running one and what it waits for, on the map too', () => {
+    const at: string = new Date().toISOString();
+    const tasks = [
+      { name: 'Addresses', state: 'done', started: at, ended: at, note: 'hub.example.org leads to this cluster', waiting: null },
+      { name: 'Certificate', state: 'running', started: at, ended: null, note: 'Let\'s Encrypt issues one that browsers trust', waiting: 'Waiting for Let\'s Encrypt' },
+      { name: 'Storage', state: 'not done', started: null, ended: null, note: 'The space ChRIS keeps its files in', waiting: null },
+    ];
+    const parts = [{ name: 'Berths', what: 'x', up: false }, { name: 'CUBE', what: 'the ChRIS server', up: true }];
+    const coming: ClusterSummary = cluster_make(14, 'not done', { chris: [{ ...chris_make('DEPLOYING', ['running', 'not done', 'not done']), porter: 'https://porter.apps.quay.example.org/', parts, tasks }] });
+    expect(chrisLooks_build(coming)[0]?.note).toBe('Certificate: Waiting for Let\'s Encrypt');
+    const { controller } = controller_make(coming);
+    controller.view_show('chris');
+    const rows: HTMLElement[] = [...controller.root.querySelectorAll<HTMLElement>('.tdc-job')];
+    expect(rows.map((one): string | null | undefined => one.querySelector('.tdc-job-name')?.textContent)).toEqual(['Addresses', 'Certificate', 'Storage']);
+    expect(rows.map((one): string | undefined => one.dataset['alive'])).toEqual(['done', 'running', 'idle']);
+    expect(rows[1]?.querySelector('.tdc-job-what')?.textContent).toBe('Waiting for Let\'s Encrypt');
+    expect(controller.root.textContent).not.toContain('Installing berths');
+    controller.dispose();
+  });
+
+  it('moves the sign-in address of a ChRIS that is up: nothing until another is typed, then the DNS record, the email its certificate needs, and the line', async () => {
+    const up: FoundationChris = { ...chris_make('SERVING', ['done', 'done', 'done']), porter: 'https://porter.apps.quay.example.org/', berths: true };
+    const type_in = (controller: { root: HTMLElement }, id: string, value: string): void => {
+      const input: HTMLInputElement = controller.root.querySelector(id) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    const { controller, sent } = controller_make(cluster_make(14, 'not done', { chris: [{ ...up, trusted: false }] }));
+    controller.view_show('chris');
+    const email = (): HTMLElement => (controller.root.querySelector('#tdc-standing-email') as HTMLElement).parentElement as HTMLElement;
+    expect((controller.root.querySelector('#tdc-standing-porterHost') as HTMLInputElement).placeholder).toBe('porter.apps.quay.example.org');
+    expect(button_find(controller, 'CHANGE ADDRESS')).toBeUndefined();
+    expect(email().hidden).toBe(true);
+    type_in(controller, '#tdc-standing-porterHost', 'hub.example.org');
+    expect(email().hidden).toBe(false);
+    expect(button_find(controller, 'CHANGE ADDRESS')?.disabled).toBe(true);
+    expect(controller.root.textContent).toContain('Enter CERTIFICATE EMAIL to deploy');
+    type_in(controller, '#tdc-standing-email', 'ops@example.org');
+    expect(controller.root.textContent).toContain('hub.example.org CNAME cube.apps.');
+    button_find(controller, 'CHANGE ADDRESS')?.click();
+    await settle();
+    expect(sent).toEqual([`${LINE} --porter-host hub.example.org --acme-email ops@example.org`]);
+    type_in(controller, '#tdc-standing-porterHost', 'porter.apps.quay.example.org');
+    expect(button_find(controller, 'CHANGE ADDRESS')).toBeUndefined();
+    controller.dispose();
+    // One that has a trusted certificate keeps its account.
+    const trusted = controller_make(cluster_make(14, 'not done', { chris: [{ ...up, trusted: true }] }));
+    trusted.controller.view_show('chris');
+    type_in(trusted.controller, '#tdc-standing-porterHost', 'hub.example.org');
+    button_find(trusted.controller, 'CHANGE ADDRESS')?.click();
+    await settle();
+    expect(trusted.sent).toEqual([`${LINE} --porter-host hub.example.org`]);
+    trusted.controller.dispose();
   });
 
   it('makes berths the next step of a ChRIS that is up without them, on every view, only where the cluster can keep people\'s files', async () => {

@@ -23,6 +23,9 @@
 # chosen host back, and a first deploy takes the cluster's own host behind the
 # router's certificate.
 @param        CUBE_HOST =
+# The name people sign in at, the same way; a host name outside the cluster's
+# apps domain needs ACME_EMAIL.
+@param        PORTER_HOST =
 @param        ACME_EMAIL =
 @param        ISSUER =
 @answers      TENANT
@@ -38,6 +41,6 @@ expect cluster ${NAME} verify gte 10
 
 # ChRIS on it is a thing of its own, named as the cluster is: deploy, seed and
 # smoke, one task that resumes at the phase that failed, at CUBE_HOST.
-chris deploy ${NAME} --on ${NAME} --profile minimal ${CUBE_HOST:+--cube-host ${CUBE_HOST}} ${ACME_EMAIL:+--acme-email ${ACME_EMAIL}} ${ISSUER:+--issuer ${ISSUER}}
+chris deploy ${NAME} --on ${NAME} --profile minimal ${CUBE_HOST:+--cube-host ${CUBE_HOST}} ${PORTER_HOST:+--porter-host ${PORTER_HOST}} ${ACME_EMAIL:+--acme-email ${ACME_EMAIL}} ${ISSUER:+--issuer ${ISSUER}}
 
 TENANT=$(cluster ${NAME})

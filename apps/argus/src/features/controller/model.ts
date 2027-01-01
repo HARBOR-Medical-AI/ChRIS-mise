@@ -24,7 +24,7 @@
  *
  * @module
  */
-import { ACTIVITY_IDLE, ACTIVITY_ORPHAN_REASON, ACTIVITY_ORPHAN_WORD, ACTIVITY_WORDS, CLUSTER_NAME, CLUSTER_TEARDOWN_STEPS, HOST_NAME, wallClock_text, type Activity, type ActivitySaid, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
+import { ACTIVITY_IDLE, ACTIVITY_ORPHAN_REASON, ACTIVITY_ORPHAN_WORD, ACTIVITY_WORDS, CLUSTER_NAME, CLUSTER_TEARDOWN_STEPS, EMAIL, HOST_NAME, wallClock_text, word_write, type Activity, type ActivitySaid, type ClusterSizeModel, type ClusterSpecModel, type ClusterSummary } from '@fnndsc/menu';
 
 /** The views the gutter offers, in its order. */
 export type ControllerView = 'overview' | 'size' | 'build' | 'cluster' | 'chris' | 'teardown';
@@ -632,6 +632,57 @@ export function nameRefusal_derive(name: string, known: ReadonlyArray<string>): 
   return null;
 }
 
+/**
+ * The addresses a new Trusted Domain's ChRIS is given; one empty or absent is the cluster's own.
+ *
+ * @example
+ * ```ts
+ * const given: TenantAddresses = { signIn: 'hub.example.org', email: 'ops@example.org' };
+ * ```
+ */
+export interface TenantAddresses {
+  /** Where people sign in. */
+  readonly signIn?: string;
+  /** CUBE's host. */
+  readonly cubeHost?: string;
+  /** The Let's Encrypt account. */
+  readonly email?: string;
+}
+
+/**
+ * Whether a host needs a certificate of its own: a name that is not directly under a cluster's apps domain, which the
+ * cluster's own certificate does not cover.
+ *
+ * @param host - The host, or one label of it; empty for the cluster's own.
+ * @returns True when Let's Encrypt must issue one.
+ *
+ * @example
+ * ```ts
+ * certificateNeeded_is('hub.example.org'); // true
+ * ```
+ */
+export function certificateNeeded_is(host: string): boolean {
+  return host.includes('.') && !/^[^.]+\.apps\./.test(host);
+}
+
+/**
+ * Why a new Trusted Domain's SIGN-IN ADDRESS or CERTIFICATE EMAIL holds BUILD back, or null.
+ *
+ * @param host - What SIGN-IN ADDRESS holds, trimmed.
+ * @param email - What CERTIFICATE EMAIL holds, trimmed.
+ * @returns The refusal in BUILD's words, or null.
+ *
+ * @example
+ * ```ts
+ * signInRefusal_derive('hub.example.org', ''); // 'ENTER A CERTIFICATE EMAIL'
+ * ```
+ */
+export function signInRefusal_derive(host: string, email: string): string | null {
+  if (host !== '' && !HOST_NAME.test(host)) return 'SIGN-IN ADDRESS MUST BE A HOST NAME, SUCH AS hub.example.org';
+  if (email !== '' && !EMAIL.test(email)) return 'CERTIFICATE EMAIL MUST BE AN EMAIL ADDRESS';
+  return email === '' && certificateNeeded_is(host) ? 'ENTER A CERTIFICATE EMAIL' : null;
+}
+
 /** The lines each control sends, by what it does. */
 export const LINES = {
   status: (name: string): string => `cluster ${name}`,
@@ -647,8 +698,8 @@ export const LINES = {
   protect: (name: string, on: boolean): string => `cluster protect ${name} ${on ? 'on' : 'off'}`,
   teardown: (name: string): string => `cluster teardown ${name}`,
   size: (family?: string): string => family === undefined ? 'cluster size' : `cluster size --family ${family}`,
-  // CUBE's public host goes on the tenant's play only when one was given: else `tenant.mise` takes the cluster's own.
-  tenant: (name: string, cubeHost: string = ''): string => `play ~/tenant.mise --param NAME=${name}${cubeHost === '' ? '' : ` --param CUBE_HOST=${cubeHost}`}`,
+  // An address goes on the tenant's play only when it was given: else `tenant.mise` takes the cluster's own.
+  tenant: (name: string, given: TenantAddresses = {}): string => `play ~/tenant.mise --param NAME=${name}${([['PORTER_HOST', given.signIn], ['CUBE_HOST', given.cubeHost], ['ACME_EMAIL', given.email]] as Array<[string, string | undefined]>).map(([param, value]): string => value === undefined || value === '' ? '' : ` --param ${param}=${word_write(value)}`).join('')}`,
 } as const;
 
 /**
@@ -704,11 +755,8 @@ export interface ReadingState {
   readonly reading: string | null;
 }
 
-/** Lines whose run the screen draws as it goes (BUILD's steps, TEARDOWN's, the strip's questions): no note stands over them. */
-const LINE_FOLLOWED: RegExp = /^(cluster (build|teardown)|play|wait|kill) /;
-
-/** The line whose progress is its steps, with no result to come where the note stands. */
-const LINE_STEPPED: RegExp = /^chris deploy /;
+/** Lines whose run the screen draws as it goes (BUILD's steps, TEARDOWN's, a ChRIS deploy's, the strip's questions): no note stands over them. */
+const LINE_FOLLOWED: RegExp = /^(cluster (build|teardown)|chris deploy|play|wait|kill) /;
 
 /** Lines that only read: a cluster's status (`cluster quay`) and its spend. */
 const LINE_READS: RegExp = /^(cluster [^\s]+|spend [^\s]+)$/;
@@ -737,7 +785,7 @@ export function readingSaid_derive(state: ReadingState): ReadingSaid | null {
   }
   if (state.busy === null || LINE_FOLLOWED.test(state.busy)) return null;
   const word: string = LINE_READS.test(state.busy) ? 'READING' : 'WAITING';
-  const what: string = LINE_STEPPED.test(state.busy) ? 'The deploy steps on OVERVIEW and CHRIS show what it is installing. Live output is in the log.' : 'The result will appear here. Live output is in the log.';
+  const what: string = 'The result will appear here. Live output is in the log.';
   return { title: `${word} · ${state.busy}`, what, word, line: state.busy };
 }
 

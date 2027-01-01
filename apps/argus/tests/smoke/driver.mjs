@@ -168,6 +168,8 @@ export async function page_open(url) {
   const touch = process.env.SMOKE_TOUCH === '1';
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: touch });
   if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  // Sound is off until it is asked for; the looks are recorded with it on.
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.getItem('argus-audio') ?? localStorage.setItem('argus-audio', 'on'); } catch { /* no storage on this page */ }" });
   await send('Page.navigate', { url });
   await new Promise((r) => setTimeout(r, 4000));
   return {

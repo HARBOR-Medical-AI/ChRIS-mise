@@ -12,8 +12,8 @@
  *
  * @module
  */
-import type { VmRecord } from '../vm/state.js';
 import type { ChrisSecrets } from './compose.js';
+import type { VmRecord } from '../vm/state.js';
 
 /** A GET as this host makes it: the status and the JSON body, or null when nothing answered. */
 export type HttpGet = (url: string, auth: { user: string; password: string } | null) => Promise<{ status: number; body: unknown } | null>;

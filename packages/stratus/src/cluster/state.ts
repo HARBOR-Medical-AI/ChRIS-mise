@@ -132,7 +132,7 @@ export interface ClusterEvent {
  * ```
  */
 export interface CubeRecordKept {
-  /** The record's name: CUBE's host. */
+  /** The record's name: CUBE's host, or porter's. */
   name: string;
   /** A in the cluster's zone, or at a zone's apex; CNAME below a zone's apex at another DNS host. */
   type: 'A' | 'CNAME';
@@ -140,6 +140,10 @@ export interface CubeRecordKept {
   target: string;
   /** True when stratus wrote it in the cluster's zone; false when it is the operator's to add and drop. */
   written: boolean;
+  /** The registrar whose API a deploy wrote it through (`GoDaddy`), outside the cluster's zone; absent when by hand. */
+  registrar?: string;
+  /** True for the name people sign in at (`--porter-host`); absent for CUBE's. */
+  porter?: boolean;
 }
 
 /** One teardown step's history: `skipped` when there was nothing of it to remove. */

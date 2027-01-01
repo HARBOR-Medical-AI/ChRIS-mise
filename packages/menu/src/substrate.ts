@@ -94,6 +94,8 @@ export const foundationChrisSchema = z.object({
   url: z.string().nullable(),
   /** Where people sign in, once a deploy put porter up; null while it has none, and absent from an older daemon. */
   porter: z.string().nullable().optional(),
+  /** On a cluster, whether its addresses carry a certificate browsers trust; absent elsewhere, and from an older daemon. */
+  trusted: z.boolean().optional(),
   /** On a cluster, whether each person who signs in gets a pod of their own; absent elsewhere, and from an older daemon. */
   berths: z.boolean().optional(),
   condition: z.enum(CHRIS_CONDITIONS),
@@ -103,6 +105,8 @@ export const foundationChrisSchema = z.object({
   studies: studiesPlaceSchema.optional(),
   /** Its parts, as its last deploy saw them come up; absent before one, and from an older daemon. */
   parts: z.array(chrisPartSchema).optional(),
+  /** The jobs of its last deploy on a cluster, in the order they run, each with what it does as its note; absent before one, and from an older daemon. */
+  tasks: z.array(teardownStepSchema).optional(),
   phases: z.array(teardownStepSchema),
 });
 
@@ -262,6 +266,8 @@ export const clusterSummarySchema = z.object({
   chris: z.array(foundationChrisSchema).optional(),
   /** CUBE's public host when it was given one beyond the cluster's own (D20), from the records its deploy pointed there; null when none; absent from an older daemon. */
   cubeHost: z.string().nullable().optional(),
+  /** The name people sign in at when it was given one beyond the cluster's own; null when none; absent from an older daemon. */
+  porterHost: z.string().nullable().optional(),
   /** Whether ChRIS's files go on a file store, which grows as they come and bills by the GB they fill; absent from an older daemon. */
   fileStore: z.boolean().optional(),
   /** The file system a teardown kept, which still bills per GB it holds, or null when none is kept; absent from an older daemon. */

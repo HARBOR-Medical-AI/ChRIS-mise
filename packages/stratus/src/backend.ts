@@ -10,6 +10,18 @@
  * wire's ChRIS-shaped context filled with what a substrate session has, plus
  * the backend-neutral segments of D9 (`prompt.ts`) a surface draws in order.
  *
+ * Key components:
+ * - `stratusBackend_make`: the backend, over the driver and the stores it is given.
+ * - `structuralPaths_list`: the paths a session enters without a lookup.
+ * - `keptStores_settle`: folds each record's older file into its `state.json`, once, at daemon start.
+ *
+ * Typical usage:
+ * ```ts
+ * const { backend } = stratusBackend_make(options);
+ * ```
+ *
+ * Dependencies: brasa's `Backend`, fond's dispatcher, the cloud driver and builder, and the host's stores.
+ *
  * @module
  */
 import { commands_register, FileReadRefusal, type Backend, type JobRecord, type JobRun, type PromptLastCommand } from '@fnndsc/brasa/core';

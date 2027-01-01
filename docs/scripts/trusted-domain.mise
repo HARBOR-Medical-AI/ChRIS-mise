@@ -2,7 +2,7 @@
 # side, porter and berths, its people, and its plugins.
 #
 # In ARGUS, open it from SCRIPTS and fill in SETTINGS. At a stratus console:
-#   play /scripts/mine/trusted-domain.mise --param NAME=hub --param CUBE_HOST=cube.example.org --param ACME_EMAIL=ops@example.org
+#   play /scripts/mine/trusted-domain.mise --param NAME=hub --param PORTER_HOST=hub.example.org --param ACME_EMAIL=ops@example.org
 #   play … --status   where each line stands; runs nothing
 #
 # Playing it again compares and does only what is missing. --yes answers
@@ -17,9 +17,11 @@
 @param        WORKERS = 2x8/32
 # Which parts of ChRIS: minimal, or complete with the PACS side.
 @param        PROFILE = complete
+# The web address people sign in at, as hub.example.org. Empty, the cluster's own.
+@param        PORTER_HOST =
 # CUBE's own web address, when it has one, as cube.example.org.
 @param        CUBE_HOST =
-# The address Let's Encrypt writes to about that web address's certificate.
+# Your email address for Let's Encrypt, which issues the certificate those addresses need.
 @param        ACME_EMAIL =
 # The list of plugins in git, as owner/repository.
 @param        PLUGINS = FNNDSC/chris-plugins
@@ -37,7 +39,7 @@ cluster build ${NAME} --yes
 expect cluster ${NAME} step verify eq done
 
 # 2. ChRIS on it: file store, chart, PACS side, porter with ARGUS, berths, smoke run.
-chris deploy ${NAME} --on ${NAME} --profile ${PROFILE} --berths on ${CUBE_HOST:+--cube-host ${CUBE_HOST}} ${ACME_EMAIL:+--acme-email ${ACME_EMAIL}} --yes
+chris deploy ${NAME} --on ${NAME} --profile ${PROFILE} --berths on ${PORTER_HOST:+--porter-host ${PORTER_HOST}} ${CUBE_HOST:+--cube-host ${CUBE_HOST}} ${ACME_EMAIL:+--acme-email ${ACME_EMAIL}} --yes
 
 # 3. Its people, one line each. An account already there is left alone.
 chris user add rudolph --email rudolph@example.org ${PASSWORDS:+--password-file ${PASSWORDS}/rudolph} --on ${NAME} --yes
