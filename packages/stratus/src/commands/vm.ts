@@ -22,7 +22,7 @@
  *
  * @module
  */
-import { command_declare, hostProcess_refusal, repl_confirm, repl_question, runner_get, sink_dataLine, sink_get, type CommandArguments, type CommandDeclaration, type CommandGrammar } from '@fnndsc/brasa/core';
+import { command_declare, YES_OPTION, hostProcess_refusal, repl_confirm, repl_question, runner_get, sink_dataLine, sink_get, type CommandArguments, type CommandDeclaration, type CommandGrammar } from '@fnndsc/brasa/core';
 import { envelope_error, envelope_ok, LINE_DECLINED_MODEL_KIND, taskState_isOver, STRATUS_VM_LIMITS_MODEL_KIND, STRATUS_VM_STATE_EVENT, STRATUS_VM_STATUS_MODEL_KIND, type CommandEnvelope, type VmState, type VmStatusRow, STRATUS_PROMPT_PURPOSES, STRATUS_VM_STEP_EVENT, type VmStepEvent, VM_NAME, vmStateWord_render } from '@fnndsc/menu';
 import chalk from 'chalk';
 
@@ -1365,7 +1365,7 @@ const VM_GRAMMAR = {
     build: {
       summary: 'Plan its data and machine, show the changes and the cost, ask, then apply',
       operands: [ONLY_VM_OPERAND],
-      options: { allowAlter: { long: 'allow-alter', summary: 'Let a plan replace or remove what exists' } },
+      options: { allowAlter: { long: 'allow-alter', summary: 'Let a plan replace or remove what exists' }, yes: YES_OPTION },
     },
     shell: { summary: 'A three-hour session on the network\'s bastion, and the ssh line (shell tier)', operands: [ONLY_VM_OPERAND], options: { print: { long: 'print', summary: 'Print the ssh line (it is always printed)' } } },
     protect: { summary: 'Block teardown, or allow it', operands: [VM_OPERAND, { name: 'setting', kind: 'enum', values: ['on', 'off'], summary: 'on blocks teardown; off allows it' }] },

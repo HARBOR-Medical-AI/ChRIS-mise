@@ -7,7 +7,7 @@
     },
     "AS2": {
       "apps/argus/src/features/controller/controller.css": 5,
-      "apps/argus/src/features/script/script.css": 3,
+      "apps/argus/src/features/script/script.css": 2,
       "apps/argus/src/lcars/argus.css": 25
     },
     "AS3": {
@@ -35,7 +35,7 @@
       "apps/argus/src/features/script/log.ts": 1,
       "apps/argus/src/features/script/netSeat.ts": 1,
       "apps/argus/src/features/script/pricing.ts": 1,
-      "apps/argus/src/features/script/screen.ts": 5,
+      "apps/argus/src/features/script/screen.ts": 2,
       "apps/argus/src/features/script/usersSeat.ts": 1,
       "apps/argus/src/features/script/vmSeat.ts": 3,
       "apps/argus/src/features/vm/accounts.ts": 1,
@@ -69,7 +69,7 @@
       "apps/argus/src/features/controller/screen.ts": 1,
       "apps/argus/src/features/controller/sections.ts": 1,
       "apps/argus/src/features/feed/facts.ts": 1,
-      "apps/argus/src/features/script/model.ts": 2,
+      "apps/argus/src/features/script/model.ts": 1,
       "apps/argus/src/features/script/screen.ts": 2,
       "apps/argus/src/features/vm/build.ts": 2,
       "apps/argus/src/features/vm/deploy.ts": 3,

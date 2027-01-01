@@ -304,14 +304,14 @@ export class VmSeat {
       note.append(el('span', 'tdc-note-title', this.face.builtHere === step.key ? 'BUILT · RUNNING AS SIZED' : 'ALREADY RUNNING AS SIZED'), el('span', 'tdc-prose tdc-quiet', `${read}; BUILD has nothing to change`));
       return note;
     }
-    note.append(el('span', 'tdc-note-title', 'BUILD WOULD'));
+    note.append(el('span', 'tdc-note-title', 'WHAT BUILD WILL DO'));
     for (const one of would) note.append(el('span', `tdc-prose ss-would-${one.tone}`, `${one.change}: ${one.consequence}`));
     const declaredHere: boolean = this.face.declaredHere_is(step);
     note.append(el('span', 'tdc-prose tdc-quiet', `Compared with what runs, ${read}${declaredHere ? '; this size is recorded on this host only until a MANAGE session saves it to the tenancy' : ''}. BUILD shows the plan and cost and asks before anything bills.`));
     return note;
   }
 
-  /** Redraws BUILD WOULD as a lever moves, without redrawing the levers under the hand. */
+  /** Redraws WHAT BUILD WILL DO as a lever moves, without redrawing the levers under the hand. */
   private wouldNote_redraw(line: ScriptLine): void {
     const now: HTMLElement | null = this.face.parts.body.querySelector('.ss-note-would');
     const step: ScriptStep | undefined = this.face.steps.find((each: ScriptStep): boolean => each.lines[0] === line);

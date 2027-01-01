@@ -49,10 +49,11 @@ import { BUILD_PHASES, buildQuestion_plain, chrisQuestion_plain, type BuildQuest
 import { VmServices } from './services.js';
 import { VmTeardown } from './teardown.js';
 import type { Listed, ParsedModel } from '../../calypso/answerModel.js';
+import { aliveSeat_set } from '../../lcars/alive.js';
 import { HOURS_PER_MONTH } from '../controller/model.js';
 import { saveLine_compose } from '../edit/line.js';
 import type { QuietAnswer, ScriptHooks, VmRunsRead, ChrisAbsence } from '../script/hooks.js';
-import { ASK_UNNAMED, line_parse, lines_build, rate_words, runningStep_find, script_render, steps_build, workingCopy_derive, type BuildWould, type ScriptLine, type ScriptStep, type AskAbout } from '../script/model.js';
+import { ASK_UNNAMED, line_parse, lineLook_make, lines_build, rate_words, runningStep_find, SCRIPT_HEARD_KEY, script_render, steps_build, workingCopy_derive, type BuildWould, type ScriptLine, type ScriptStep, type AskAbout } from '../script/model.js';
 import { ScriptScreen } from '../script/screen.js';
 import { el } from '../takeover/el.js';
 import { modeAway_show, type TakeoverView } from '../takeover/frame.js';
@@ -296,6 +297,7 @@ export class VmScreen extends ScriptScreen {
       const standings = await this.status_read(this.path, text);
       if (!this.openSession_stands(session, mine)) return false;
       this.lines = lines_build(text, standings?.lines ?? []);
+      this.readText = '';
     }
     this.openedState_reset(name);
     return true;
@@ -575,6 +577,15 @@ export class VmScreen extends ScriptScreen {
     return false;
   }
 
+  /**
+   * A machine's values are changed in its own fields, line by line.
+   *
+   * @returns False: it has no settings seat.
+   */
+  protected override settings_offered(): boolean {
+    return false;
+  }
+
   /** On a machine's own screen BUILD is the one commit: a declaration that builds nothing is not offered beside it (a-change-is-a-loop, clause 3). */
   protected override declareOffered(): boolean {
     return false;
@@ -588,7 +599,7 @@ export class VmScreen extends ScriptScreen {
 
   /** A script not on the host yet is read from the screen's lines. */
   protected override statusText_get(): string | null {
-    return this.unsaved || this.edited ? script_render(this.lines) : null;
+    return this.unsaved || this.edited ? script_render(this.lines, this.readText) : null;
   }
 
   /** The stage strip names the machine; before it is named, the new one. */
@@ -614,7 +625,7 @@ export class VmScreen extends ScriptScreen {
     this.templateLine_stage(line, step);
     if (this.workingCopy_saveNeeded(line)) {
       const target: string = this.unsaved ? this.path : workingCopy_derive(this.path);
-      if (!(await super.line_send(saveLine_compose(target, script_render(this.lines)), null))) return false;
+      if (!(await super.line_send(saveLine_compose(target, script_render(this.lines, this.readText)), null))) return false;
       this.workingCopy_markSaved(target);
       await this.script_read();
       this.steps = this.steps_derive(this.lines);
@@ -635,7 +646,7 @@ export class VmScreen extends ScriptScreen {
   private templateLine_stage(line: string, step: string | null): void {
     const shown: ScriptStep | undefined = this.steps.find((each: ScriptStep): boolean => each.key === step);
     if (shown?.template !== true || shown.key === TEARDOWN_KEY) return;
-    const text: string = vmScript_append(script_render(this.lines), this.vm, line);
+    const text: string = vmScript_append(script_render(this.lines, this.readText), this.vm, line);
     this.lines = lines_build(text, []);
     this.unsaved = true;
     this.edited = true;
@@ -693,6 +704,7 @@ export class VmScreen extends ScriptScreen {
     if (this.hold_derive(build) === 'asks' && this.hooks.elevate_ask !== null && !(await this.hooks.elevate_ask(build))) return;
     this.vm = name;
     this.path = `/scripts/mine/${name}.mise`;
+    this.readText = '';
     this.lines = lines_build(vmScript_complete(`${this.newMachine.newLine_text()}\n`, name), []);
     this.unsaved = true;
     this.steps = this.steps_derive(this.lines);
@@ -736,7 +748,7 @@ export class VmScreen extends ScriptScreen {
   }
 
   /**
-   * Updates `data-state` and `.ss-seat-running` on each view button in the rail.
+   * Updates `data-state` on, and sets breathing while its step runs, each view button in the rail.
    */
   private railStates_mark(): void {
     for (const step of this.steps) {
@@ -744,7 +756,7 @@ export class VmScreen extends ScriptScreen {
       if (seat === undefined) continue;
       seat.dataset['state'] = step.state ?? 'none';
       const running: boolean = step.running !== null || (this.busy !== null && this.busy.step === step.key);
-      seat.classList.toggle('ss-seat-running', running);
+      aliveSeat_set(seat, running ? lineLook_make(false) : null, SCRIPT_HEARD_KEY);
     }
   }
 

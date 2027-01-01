@@ -14,7 +14,8 @@
  * @module
  */
 import type { ScriptFace } from './face.js';
-import type { ScriptStep } from './model.js';
+import { SCRIPT_HEARD_KEY, type ScriptStep } from './model.js';
+import { aliveHeard_mark } from '../../lcars/alive.js';
 import { el } from '../takeover/el.js';
 import { section_make } from '../takeover/sections.js';
 
@@ -84,6 +85,7 @@ export class ScriptLog {
   public log_write(text: string, kind: 'sent' | 'out' | 'ask' | 'answer' | 'note'): void {
     logElement_append(this.face.parts.log, el('span', `tdc-log-line tdc-log-${kind}`, text), LOG_LIMIT);
     if (kind !== 'out') return;
+    aliveHeard_mark(SCRIPT_HEARD_KEY);
     if (this.face.busy !== null) {
       this.face.busyOut.push(text);
       if (this.face.busy.step !== null) this.busyStep_append(this.face.busy.step, text);
@@ -99,7 +101,7 @@ export class ScriptLog {
     // What printed is dated with the line that printed it: an old answer never reads as what stands now.
     const from = this.face.stepLogFrom.get(step.key);
     const subtitle: string | undefined = this.face.busy?.step === step.key ? this.face.busy.line : from !== undefined ? `${from.line} · AT ${from.at.slice(11, 16)}` : undefined;
-    const box: HTMLElement = section_make('THE STEP\'S OUTPUT', 'tdc-col-steplog', subtitle);
+    const box: HTMLElement = section_make('OUTPUT', 'tdc-col-steplog', subtitle);
     const lines: HTMLElement = el('div', 'tdc-steplog');
     const shown: string[] = (this.face.stepLogs.get(step.key) ?? []).slice(-80);
     if (shown.length === 0) lines.append(el('span', 'tdc-quiet', step.running !== null ? `its task is running (${step.running}): press FOLLOW in the header to see its output here` : 'output appears here when you press RUN'));

@@ -42,6 +42,7 @@ import type {
 } from './commandDeclaration.js';
 import { commandUsage_render } from './commandUsage.js';
 import { exitCode_set } from './handlerRun.js';
+import { yesAnswer_run } from './yesAnswer.js';
 
 /** A word that reads as a negative number. */
 const NEGATIVE_NUMBER: RegExp = /^-\d+(?:\.\d+)?$/;
@@ -676,7 +677,8 @@ export async function declaredCommand_run(declaration: CommandDeclaration, args:
   }
   // The grammar's types are put on the object here, the one place the
   // parse meets them: the parse built it from that same grammar.
-  return declaration.handler(parsed.args as CommandArguments<CommandGrammar>);
+  const line = parsed.args as CommandArguments<CommandGrammar>;
+  return yesAnswer_run((line.options as Readonly<Record<string, unknown>>)['yes'] === true, (): Promise<CommandEnvelope> => declaration.handler(line));
 }
 
 /**

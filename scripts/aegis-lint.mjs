@@ -766,6 +766,31 @@ LINT_CHECKS['a-busy-thing-shows-it-is-alive'] = () => {
   for (const fault of activeState_check()) fail('a-busy-thing-shows-it-is-alive', fault);
 };
 
+LINT_CHECKS['an-explanation-opens-beside-what-it-explains'] = () => {
+  // A control that opens an explanation says so ("About …"), says whether it is open and names the text that is its
+  // own; the text stands in the flow beside what it explains, so no rule lifts it out to another place on the screen.
+  const law = 'an-explanation-opens-beside-what-it-explains';
+  for (const path of readdirSync('apps/argus/src', { recursive: true }).filter((name) => String(name).endsWith('.ts'))) {
+    const lines = readFileSync(`apps/argus/src/${path}`, 'utf8').split('\n');
+    lines.forEach((line, index) => {
+      if (!/aria-label['"]?\s*[,=:\]]+\s*['"`]About /.test(line)) return;
+      const near = lines.slice(Math.max(0, index - 8), index + 9).join('\n');
+      for (const mark of ['aria-expanded', 'aria-controls']) if (!near.includes(mark)) fail(law, `${path}:${index + 1} makes a control that opens an explanation with no ${mark} beside it`);
+    });
+  }
+  for (const sheet of stylesheets) {
+    const rules = sheet.text.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [, selector, body] of rules.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+      // The last part of each selector is what the rule dresses; a control (an ear) is placed on its field, so only the text is held.
+      const text = selector.split(',').some((one) => /[.#][\w-]*(about|explains?|explanation)(-(text|body|list|fold))?(:not\([^)]*\))?$/.test(one.trim()));
+      if (text && /position:\s*(fixed|absolute|sticky)/.test(body)) fail(law, `${sheet.path} lifts an explanation out of the flow: ${selector.trim().replace(/\s+/g, ' ')}`);
+    }
+  }
+  const pharos = stylesheets.find((sheet) => sheet.path.endsWith('/pharos.css'))?.text ?? '';
+  if (!/--pharos-ear-small:/.test(pharos)) fail(law, "pharos.css has no --pharos-ear-small, the size of a field's corner");
+  if (!/\| \*Filled, bottom left\* \|/.test(readFileSync('apps/argus/docs/pharos.adoc', 'utf8'))) fail(law, "pharos.adoc's table of corners has no row for the corner that holds an explanation");
+};
+
 const lawsTable = aegis.match(/\| Law \| Statement \| Enforcement\n([\s\S]*?)\n\|===/);
 if (!lawsTable) {
   fail('laws-table', 'no "The laws" table found in aegis.adoc');

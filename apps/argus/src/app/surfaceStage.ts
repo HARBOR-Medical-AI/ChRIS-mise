@@ -13,7 +13,7 @@
  *
  * @module
  */
-import { type SessionNotes, type WireEnvelope, path_quote } from '@fnndsc/menu';
+import { type SessionNotes, type WireEnvelope, path_quote, path_write } from '@fnndsc/menu';
 
 import { asks_wire } from './asks.js';
 import { imagery_is, TABLE_FILE_PATTERN } from './browser.js';
@@ -34,6 +34,7 @@ import { paneInstance_adopt, paneInstance_create, paneInstance_dispose, PanelRos
 import { paneVerbs_wire } from './paneVerbs.js';
 import { SubjectBus, type RegardValue } from './subjects.js';
 import type { SurfaceState } from './surfaceState.js';
+import { CONTROLLER_MIN_WIDTH } from './tdController.js';
 import { ArgusClient, type ExecuteOutcome } from '../calypso/client.js';
 import { door_isPresent } from '../calypso/routes.js';
 import { chrisPanes_make } from '../compositions/chris/panes.js';
@@ -519,6 +520,12 @@ export function surfaceLanding_wire(s: Pick<SurfaceState, 'consoleClosedSet' | '
  * ```
  */
 export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacityPane' | 'chris' | 'client' | 'clusterNames_seen' | 'daemonStale' | 'dagShown' | 'domain_enter' | 'dormant' | 'group_restore' | 'help_open' | 'home_apply' | 'landing_leave' | 'launcherMount' | 'launcherPanel' | 'launcherTiles_build' | 'layout' | 'notesPane' | 'pacsPanel' | 'panels' | 'panesMount' | 'panesPanel' | 'runs_show' | 'scriptScreen' | 'tdController' | 'terminal' | 'universe_show' | 'vmController' | 'vmNames_seen'>): void {
+  // A window too narrow for the screen: the line that reads the same thing runs in the console, which answers in text.
+  const takeover_open = (line: string, open: () => Promise<string>): void => {
+    if (window.innerWidth >= CONTROLLER_MIN_WIDTH) { void open(); return; }
+    element_require('gutter-console').click();
+    s.terminal.line_run(line);
+  };
   s.launcherTiles_build = dashboardTiles_build({
     ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true, observe: false }),
     home_open: (): void => { s.dagShown = false; s.home_apply(); s.layout.focus_set('files'); },
@@ -547,8 +554,8 @@ export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacity
     ...(s.backend !== 'stratus' ? {} : { contribution: stratusTiles_make({
       ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true, observe: false }),
       cluster_open: (name: string): void => { void s.tdController.open(name); },
-      script_open: (path: string): void => { void s.scriptScreen.open(path); },
-      vm_open: (name: string): void => { void s.vmController.open(name); },
+      script_open: (path: string): void => { takeover_open(path === '' ? 'scripts' : `play ${path_write(path)} --status`, (): Promise<string> => s.scriptScreen.open(path)); },
+      vm_open: (name: string): void => { takeover_open(name === '' ? 'vm' : `vm ${path_write(name)}`, (): Promise<string> => s.vmController.open(name)); },
       home_open: (): void => { s.dagShown = false; s.home_apply(); s.layout.focus_set('files'); },
       line_run: (line: string): void => { element_require('gutter-console').click(); s.terminal.line_run(line); },
       capacity_open: (family: string): void => { s.capacityPane.open(family); },

@@ -16,6 +16,7 @@ export * from './core/surface.js';
 export * from './core/hostGate.js';
 export { hostFile_prove, hostFiles_take, manifestText_read, type DiskRead, type ManifestRead } from './builtins/res/manifestRead.js';
 export * from './core/question.js';
+export * from './core/yesAnswer.js';
 export * from './core/progress.js';
 export * from './core/commandRegistry.js';
 export * from './core/commandDeclaration.js';

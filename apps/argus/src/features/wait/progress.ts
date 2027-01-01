@@ -14,6 +14,17 @@
  * It says so with a white field and a broken-picture mark; the field says it
  * in words, and with a button when the browser would not start again.
  *
+ * Key components:
+ * - `WaitProgress`: the readout over a field.
+ * - `LostDrawing`: what stands where a drawing was taken away.
+ *
+ * Typical usage:
+ * ```ts
+ * this.wait.show('READING', 0.4);
+ * ```
+ *
+ * Dependencies: a DOM.
+ *
  * @module
  */
 

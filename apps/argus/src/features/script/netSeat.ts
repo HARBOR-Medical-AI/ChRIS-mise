@@ -199,7 +199,7 @@ export class NetSeat {
     if (!this.nets.has(net)) this.net_ask(net);
     const read = this.nets.get(net) ?? null;
     const aside: string = read?.read == null ? 'NOT READ' : `READ FROM THE TENANCY ${read.read.slice(11, 16)} UTC`;
-    const side: HTMLElement = section_make('THE NETWORK · AS IT STANDS', 'ss-col-side', aside);
+    const side: HTMLElement = section_make('THE NETWORK NOW', 'ss-col-side', aside);
     const row: NetStatusRow | null = read?.row ?? null;
     if (read === null) {
       side.append(el('p', 'tdc-prose tdc-quiet', 'reading the network: net status'));

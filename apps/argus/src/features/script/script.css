@@ -17,8 +17,10 @@ body[data-takeover='vm'] > *:not(#vm-controller) { visibility: hidden; }
 .script-screen .takeover-gutter button[data-state] { position: relative; }
 .script-screen .takeover-gutter button[data-state='not yet'] { opacity: 0.55; }
 .script-screen .takeover-gutter button[data-state='changed'] { --seat: var(--tdc-bill); }
-.script-screen .takeover-gutter button.ss-seat-running { --seat: var(--butter); }
-.ss-seat-mark { position: absolute; top: 0.35rem; left: 0.6rem; font-size: 0.9rem; font-weight: 700; letter-spacing: 0; color: inherit; opacity: 0.8; }
+.script-screen .takeover-gutter button[data-state='done'] { --seat: var(--harvestgold); }
+.script-screen .takeover-gutter button[data-state='ready'] { --seat: var(--orange); }
+/* the one running: the activity mark's own hue, breathing (lcars/alive.css) */
+.script-screen .takeover-gutter button[data-alive] { --seat: var(--october-sunset); opacity: 1; }
 .ss-seat-source { font-size: 0.6rem; letter-spacing: 0.12em; color: inherit; opacity: 0.8; text-align: right; }
 
 /* the header's condition in the script's words */
@@ -28,6 +30,27 @@ body[data-takeover='vm'] > *:not(#vm-controller) { visibility: hidden; }
 .script-screen .tdc-condition[data-condition='NOT YET'] { color: var(--honey); }
 .script-screen .tdc-condition[data-condition='RUNNING'] { color: var(--butter); }
 .script-screen .tdc-condition[data-condition='LIBRARY'], .script-screen .tdc-condition[data-condition='READING'] { color: var(--honey); }
+
+.script-screen .tdc-condition:is([data-condition='NEEDS SETTINGS'], [data-condition='NOT READ']) { color: var(--tdc-bill); }
+/* a script's name, its path and the line running are read whole: a label takes its own width, the value the rest */
+#script-screen .tdc-head-grid { grid-template-columns: auto minmax(0, 1fr); }
+#script-screen .tdc-head-value { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 1101px) {
+  #script-screen .tdc-header { grid-template-columns: 15rem minmax(0, 1.5fr); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}
+
+.script-screen .tdc-col-steplog .tdc-section-title { white-space: nowrap; }
+
+/* SETTINGS: a field each with its author's words under it, and a row for each password */
+.ss-setting { display: flex; flex-direction: column; gap: 0.25rem; }
+.ss-setting > .tdc-prose { margin: 0 0 0.3rem; }
+.ss-setting .tdc-name-input:required:placeholder-shown { border-color: var(--tdc-bill); }
+.ss-passwords { display: flex; flex-direction: column; gap: 0.5rem; }
+.ss-password { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem 0.8rem; align-items: center; }
+.ss-password > .tdc-commands { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; flex-wrap: nowrap; }
+.ss-password-name { font-family: var(--face-data); color: var(--butter); overflow-wrap: anywhere; }
+.ss-password-state { font-size: 0.7rem; letter-spacing: 0.12em; color: var(--harvestgold); }
+.ss-password[data-saved='no'] .ss-password-state { color: var(--tdc-bill); }
 
 /* the body: the library in two columns, a step in three */
 .ss-body[data-view='library'] { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }

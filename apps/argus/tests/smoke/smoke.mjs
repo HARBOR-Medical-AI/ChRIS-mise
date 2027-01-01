@@ -3804,9 +3804,9 @@ try {
       const asked = await settle(() => window.__argusScript.asking() && document.querySelector('.tdc-strip')?.hidden === false, 400);
       const question = document.querySelector('.tdc-strip-text')?.textContent ?? null;
       pill('CONTINUE')?.click();
-      const seat = () => document.querySelector('.takeover-gutter button[data-view="line-1"] .ss-seat-mark')?.textContent ?? null;
+      const seat = () => document.querySelector('.takeover-gutter button[data-view="line-1"]')?.dataset.alive ?? null;
       const free = () => document.getElementById('script-screen')?.dataset.busy === 'no';
-      const seenRunning = await settle(() => seat() === '▶' && pill('STOP FOLLOWING') !== undefined, 80);
+      const seenRunning = await settle(() => seat() === 'running' && pill('STOP FOLLOWING') !== undefined, 80);
       let stopFreed = null, followOffered = null, logged = [];
       if (seenRunning) {
         pill('STOP FOLLOWING')?.click();
@@ -3816,12 +3816,12 @@ try {
         logged = [...document.querySelectorAll('.tdc-log-sent, .tdc-log-note')].map((l) => l.textContent);
       }
       // The task's end reaches the screen on the ambient channel, which reads the standing again: the seat reads done with nothing pressed.
-      const ended = await settle(() => free() && seat() !== '▶' && window.__argusScript.steps()[0]?.state === 'done', 480);
+      const ended = await settle(() => free() && seat() !== 'running' && window.__argusScript.steps()[0]?.state === 'done', 480);
       const stateAfter = window.__argusScript.steps()[0]?.state ?? null;
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(400);
       return { opened, stateBefore, asked, question, seenRunning, stopFreed, followOffered, logged, ended, stateAfter, after: document.body.dataset.takeover ?? null };`);
     check('RUN on a build asks on the strip as the console would, and CONTINUE answers it', sb.opened && sb.asked && /\[y\/N\]/.test(sb.question ?? ''), JSON.stringify(sb));
-    check('a running build is a task followed, never held: the seat wears ▶, STOP FOLLOWING frees the lane while the task goes on, and its end heard on the ambient channel reads the seat done (or the fake ended it before it could be seen)',
+    check('a running build is a task followed, never held: the seat breathes, STOP FOLLOWING frees the lane while the task goes on, and its end heard on the ambient channel reads the seat done (or the fake ended it before it could be seen)',
       sb.ended && sb.stateAfter === 'done' && (!sb.seenRunning || (sb.stopFreed === true && sb.followOffered === true)), JSON.stringify(sb));
   }
   }

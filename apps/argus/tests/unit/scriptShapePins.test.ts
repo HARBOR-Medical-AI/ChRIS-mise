@@ -923,7 +923,7 @@ describe('NetSeat, ScreenPricing, ScreenStrip, UsersSeat and VmSeat branch pins'
     face.header_draw();
 
     // side_make for empty step lines, chris deploy with chris present vs absent vs unread, and users with chris present
-    expect(face.side_make({ key: 'line-1', label: 'OTHER', kind: 'other', state: null, running: null, lines: [] }).textContent).toContain('WHERE IT STANDS');
+    expect(face.side_make({ key: 'line-1', label: 'OTHER', kind: 'other', state: null, running: null, lines: [] }).textContent).toContain('STATE');
     const chrisRow: ChrisStatusRow = {
       name: 'store',
       url: 'https://cube.example.org/api/v1/',
@@ -938,7 +938,7 @@ describe('NetSeat, ScreenPricing, ScreenStrip, UsersSeat and VmSeat branch pins'
     face.chrisSeen.set('store', chrisRow);
     const deployStep: ScriptStep = steps_build(lines_build('chris deploy store', []))[0] as ScriptStep;
     const usersStep: ScriptStep = steps_build(lines_build('chris user add ana --email a@b.co --on store', []))[0] as ScriptStep;
-    expect(face.side_make(deployStep).textContent).toContain('THE CHRIS · AS IT RUNS');
+    expect(face.side_make(deployStep).textContent).toContain('CHRIS NOW');
     expect(face.side_make(usersStep).textContent).toContain('IN THE CHRIS · ITS ACCOUNTS');
   });
 });

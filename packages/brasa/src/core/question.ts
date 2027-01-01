@@ -9,10 +9,17 @@
  * does, the default surface fails these calls with a clear message rather
  * than hanging on a standard input that is not there.
  *
+ * A line may answer its own yes/no beforehand: a verb that declares
+ * `YES_OPTION` (`./yesAnswer.js`) takes `--yes`, and every `repl_confirm` under that line
+ * is answered yes, with the question still printed. A name typed back and a
+ * password are not yes/no, and are asked as ever.
+ *
  * @module
  */
 
+import { sink_errLine } from './sink.js';
 import { surface_get, type PromptKind, type PromptPath } from './surface.js';
+import { yesAnswer_isGiven } from './yesAnswer.js';
 
 /**
  * Asks a question through the active surface.
@@ -63,13 +70,19 @@ export function repl_questionHidden(prompt: string, about?: QuestionAbout): Prom
  *
  * The kind travels so a surface can offer two capsules rather than make an
  * operator type a letter; a terminal still reads `y`/`n`, and the answer is
- * interpreted here so every caller agrees on what counts as yes.
+ * interpreted here so every caller agrees on what counts as yes. A line that
+ * said `--yes` is not asked: the question is printed with its answer.
  *
  * @param prompt - The question string to display.
  * @param about - What the question is for and about, for a surface that knows it.
  * @returns True when the answer was yes.
  */
 export async function repl_confirm(prompt: string, about?: QuestionAbout): Promise<boolean> {
+  if (yesAnswer_isGiven()) {
+    // On the error channel: a captured line's answer stays its data alone.
+    sink_errLine(`${prompt} y (--yes)`);
+    return true;
+  }
   const answer: string = await surface_get().prompt({ message: prompt, wants: 'confirm', ...about });
   const said: string = answer.trim().toLowerCase();
   return said === 'y' || said === 'yes';

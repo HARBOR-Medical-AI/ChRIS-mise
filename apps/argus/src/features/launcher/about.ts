@@ -37,7 +37,7 @@ export const TILE_ABOUT: Readonly<Record<string, TileAbout>> = {
     text: 'Every Trusted Domain this session knows, a ChRIS with what it stands on: the OpenShift clusters in this tenancy (found by their tag) and the virtual machines it runs or this host keeps, as one listing. Each row names its kind, then its condition or last finished step, the ChRIS on it or its address, and what it costs an hour at list price; one with a step gone wrong shows in red, and a cluster torn down reads TORN DOWN until what is left of it is removed. Each row names what it stands on (VM, OPENSHIFT) and opens its controller; the count and the tile open the controller on every Trusted Domain, where + NEW TRUSTED DOMAIN begins one.',
   },
   scripts: {
-    text: 'The library of scripts: each .mise file in a git source mounted at /scripts/, with where its lines stand (done, ready, changed, not yet) as play --status reads them from this host\'s records. Opening the tile opens the library on the script screen; a row opens that script, its lines as the rail, each a form over its line with RUN.',
+    text: 'The library of scripts: each .mise file in a git source mounted at /scripts/, with how many of its lines are done, as this host\'s records say. Opening the tile opens the library on the script screen; a row opens that script: its settings first when it has any, then its steps, each with its line and RUN.',
   },
   capacity: {
     text: 'What this region has free for the machine families your clusters use, zone by zone: the cores and memory a new cluster or a bigger one could take.',

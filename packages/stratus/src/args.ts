@@ -2,6 +2,17 @@
  * @file The `stratus` command line: what it takes, and the refusal of
  * anything else by name.
  *
+ * Key components:
+ * - `StratusArgs`: what was asked for.
+ * - `stratusArgs_parse`: reads it, or says which option it does not know.
+ *
+ * Typical usage:
+ * ```ts
+ * const parsed = stratusArgs_parse(process.argv.slice(2));
+ * ```
+ *
+ * Dependencies: none.
+ *
  * @module
  */
 

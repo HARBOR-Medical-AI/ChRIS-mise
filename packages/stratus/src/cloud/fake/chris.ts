@@ -6,9 +6,9 @@
  * daemon reaches, which answers CUBE's API and porter's health over "HTTPS"
  * from what each was given.
  */
-import type { RemoteAnswer, VmRemote } from '../../vm/remote.js';
+import { EXIT_CHELL_OLD, EXIT_NO_PORTER, EXIT_NO_TOKEN, PLUGIN_MARK, PLUGIN_SYNC_LINE, TOKEN_MARK, type PluginSyncAsk } from '../../chris/plugins.js';
 import { CUBE_PYTHON_LINE } from '../../chris/users.js';
-import { EXIT_CHELL_OLD, EXIT_NO_PORTER, EXIT_NO_TOKEN, PLUGIN_MARK, PLUGIN_SYNC_LINE, type PluginSyncAsk } from '../../chris/plugins.js';
+import type { RemoteAnswer, VmRemote } from '../../vm/remote.js';
 
 /** One descriptor in the fake plugin index. */
 export interface FakeIndexPlugin {
@@ -205,6 +205,7 @@ export class FakeChrisVm implements VmRemote {
       this.adminHome = true;
       return { code: 0, stdout: `stratus-home ${made ? 'home/chris/uploads, home/chris/feeds, home/chris/public, home/chris/shared' : 'there'}\n`, stderr: '' };
     }
+    if (input.includes(TOKEN_MARK)) return this.tokenRefused ? { code: 1, stdout: '', stderr: 'chris: no such account' } : { code: 0, stdout: `${TOKEN_MARK} fake-token\n`, stderr: '' };
     if (input.includes('stratus-user-rm')) return this.accountRm_answer(input);
     if (input.includes('stratus-accounts')) {
       const accounts = [...this.users.entries()].sort(([a], [b]): number => a.localeCompare(b)).map(([username, email], index: number) => ({ username, email, id: index + 1, groups: [...this.groups].filter(([, members]): boolean => members.has(username)).map(([group]): string => group).sort() }));

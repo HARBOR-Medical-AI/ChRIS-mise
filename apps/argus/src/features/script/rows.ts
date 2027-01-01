@@ -14,7 +14,7 @@
  * @module
  */
 import type { ScriptFace } from './face.js';
-import type { ScriptLine, ScriptStep } from './model.js';
+import { lineYes_drop, type ScriptLine, type ScriptStep } from './model.js';
 import { el } from '../takeover/el.js';
 import { READ_ASKS, READ_HELD, type ReadHold } from '../takeover/tier.js';
 
@@ -106,6 +106,47 @@ export class LineRows {
     return hold === 'held' ? `refused: ${READ_HELD}` : `runs: ${declared}, then ${built}${hold === 'asks' ? ` (${READ_ASKS})` : ''}`;
   }
 
+  /**
+   * Shuts a pill whose line still has a setting to fill in, and says which.
+   *
+   * @param pill - The pill.
+   * @param word - Its word.
+   */
+  private needs_mark(pill: HTMLButtonElement, word: string): void {
+    const missing: string[] = this.face.scriptSettings.missing_list();
+    if (missing.length === 0) return;
+    pill.disabled = true;
+    pill.textContent = `${word} · NEEDS ${missing.join(', ')}`;
+    pill.title = 'fill it in on SETTINGS first';
+  }
+
+  /**
+   * The lines of a script that has settings, each as it will run with RUN
+   * under it. No form edits them: a value is changed on SETTINGS, so the
+   * script keeps its own words. A line marked `--yes` is sent without it,
+   * so run alone it asks, and only the whole script answers for itself.
+   *
+   * @param step - The step.
+   * @returns The blocks.
+   *
+   * @example
+   * ```ts
+   * form.append(...this.rows.settled_make(step));
+   * ```
+   */
+  public settled_make(step: ScriptStep): HTMLElement[] {
+    const answers: boolean = step.lines.some((line: ScriptLine): boolean => lineYes_drop(line.text) !== line.text);
+    return [
+      ...step.lines.flatMap((line: ScriptLine): HTMLElement[] => {
+        const box: HTMLElement = this.lineBoxNumbered_make(line);
+        // loop: ss-line-run
+        const row: HTMLElement = this.runRow_make(step, { ...line, text: lineYes_drop(line.text) }, /^(?:cluster|vm) build\b/.test(line.text) ? 'bill' : 'plain');
+        return [box, row];
+      }),
+      el('p', 'tdc-prose tdc-quiet', `The values in this line come from SETTINGS.${answers ? ' RUN here leaves off --yes, so it asks before it changes anything.' : ''}`),
+    ];
+  }
+
   public runRow_make(step: ScriptStep, line: ScriptLine, tone: 'plain' | 'bill' = 'plain', extra: HTMLElement[] = [], word: string = 'RUN'): HTMLElement {
     const commands: HTMLElement = el('div', 'tdc-commands');
     // The line is read when pressed, so an edit after the pill was drawn is what runs.
@@ -116,6 +157,7 @@ export class LineRows {
     run.title = this.runTitle_derive(line.text);
     run.disabled = hold === 'held' || this.face.acting_is();
     run.addEventListener('click', (): void => { this.face.hooks.voice.pill(word); void this.line_sendRaised(line.text, step.key); });
+    this.needs_mark(run, word);
     commands.append(run, ...extra);
     return commands;
   }

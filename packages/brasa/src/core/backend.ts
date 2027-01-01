@@ -311,6 +311,8 @@ export interface LineStatus {
   readonly detail: string;
   /** The task running this line now, as it is mounted (`/proc/steps/vm-store-apply-machine`); absent when none does. */
   readonly running?: string;
+  /** For a line that makes an account: whether its password is saved beforehand or asked when the line runs; absent when a file gives it. */
+  readonly password?: 'saved' | 'asked';
 }
 
 /** A backend's reading of one verb's lines, from what it keeps and never from the cloud. */

@@ -37,11 +37,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { commandList_parse, type ListCommand } from '@fnndsc/menu';
-import { ansi_strip, CommandEnvelope, envelope_ok, envelope_error, LINE_DECLINED_MODEL_KIND, MANIFEST_STATUS_MODEL_KIND } from '@fnndsc/menu';
+import { ansi_strip, arg_quote, CommandEnvelope, envelope_ok, envelope_error, LINE_DECLINED_MODEL_KIND, MANIFEST_STATUS_MODEL_KIND, scriptParam_parse, type ScriptParam } from '@fnndsc/menu';
 import chalk from 'chalk';
 
 import { manifestText_read, type ManifestRead } from './manifestRead.js';
-import { backendInstalled_get, type LineState, type LineStatusProvider } from '../../core/backend.js';
+import { backendInstalled_get, type LineState, type LineStatus, type LineStatusProvider } from '../../core/backend.js';
 import { commandCancellation_enable, commandCancellation_signalGet, commandCancellation_stopped } from '../../core/cancellation.js';
 import { reference_changedBy, reference_isReserved, reference_resolve, unresolvedStands_run, type LinesPassed } from '../../core/expansion.js';
 import { exitCode_read, exitCode_set } from '../../core/handlerRun.js';
@@ -74,6 +74,8 @@ export interface LineStanding {
   readonly detail: string;
   /** The task running this line now (`/proc/steps/<id>`); absent when none does. */
   readonly running?: string;
+  /** For a line that makes an account: whether its password is saved beforehand or asked when it runs. */
+  readonly password?: 'saved' | 'asked';
 }
 
 /** A manifest may play a manifest; a manifest may not play itself forever. */
@@ -87,12 +89,6 @@ function depth_get(): number {
   return depthScope.getStore() ?? 0;
 }
 
-/** One parameter a manifest declares. */
-export interface ManifestParam {
-  name: string;
-  fallback?: string;
-}
-
 /** One line of a manifest, with where it came from. */
 export interface ManifestLine {
   /** 1-based line number in the file, so a refusal can point at it. */
@@ -104,7 +100,7 @@ export interface ManifestLine {
 export interface Manifest {
   name: string | null;
   description: string | null;
-  params: ManifestParam[];
+  params: ScriptParam[];
   /** The variable whose model the play answers with (`@answers`), when the manifest names one. */
   answers: string | null;
   lines: ManifestLine[];
@@ -124,18 +120,6 @@ export interface PlayOutcome {
 }
 
 /**
- * Parses a `@param` directive's value into its name and optional default.
- *
- * @param value - Text following `@param`.
- * @returns The parsed parameter descriptor.
- */
-function paramDirective_parse(value: string): ManifestParam {
-  const equals: number = value.indexOf('=');
-  if (equals === -1) return { name: value.trim() };
-  return { name: value.slice(0, equals).trim(), fallback: value.slice(equals + 1).trim() };
-}
-
-/**
  * Applies a single `@` header directive line to a manifest under construction.
  *
  * @param trimmed - Trimmed line starting with `@`.
@@ -148,7 +132,7 @@ function manifestDirective_apply(trimmed: string, manifest: Manifest): void {
   if (directive === '@name') manifest.name = value;
   else if (directive === '@description') manifest.description = value;
   else if (directive === '@answers') manifest.answers = value;
-  else if (directive === '@param') manifest.params.push(paramDirective_parse(value));
+  else if (directive === '@param') manifest.params.push(scriptParam_parse(value));
 }
 
 /**
@@ -209,6 +193,9 @@ async function pause_take(ms: number, signal: AbortSignal | undefined): Promise<
 }
 
 
+/** What a filled-in word cannot hold and stand bare: the line shown must read back as the same words. */
+const WORD_BREAKS: RegExp = /[\s'"\\;|&<>()`]/;
+
 /**
  * Renders one command's words as the kernel would expand them.
  *
@@ -230,7 +217,7 @@ async function words_preview(text: string, passed: LinesPassed): Promise<string>
   );
   if (!expanded.ok) return text;
   return expanded.words
-    .map((word: ShellWord): string => (/\s/.test(word.value) ? `'${word.value}'` : word.value))
+    .map((word: ShellWord): string => (WORD_BREAKS.test(word.value) ? arg_quote(word.value) : word.value))
     .join(' ');
 }
 
@@ -421,7 +408,7 @@ function state_show(state: LineState | null): string {
  */
 function standingRead_apply(
   standing: LineStanding,
-  read: { /** Line state. */ state: LineState; /** Status detail. */ detail: string; /** Running step path. */ running?: string } | null,
+  read: LineStatus | null,
 ): LineStanding {
   if (read === null) return standing;
   return {
@@ -429,6 +416,7 @@ function standingRead_apply(
     state: read.state,
     detail: read.detail,
     ...(read.running === undefined ? {} : { running: read.running }),
+    ...(read.password === undefined ? {} : { password: read.password }),
   };
 }
 
@@ -553,11 +541,11 @@ function playManifest_name(parsed: PlayArgs): string | CommandEnvelope {
  * @returns Its parameters' values, or the refusal.
  */
 function playValues_settle(name: string, parsed: PlayArgs, manifest: Manifest): Map<string, string> | CommandEnvelope {
-  const shadowed: ManifestParam[] = manifest.params.filter(
-    (param: ManifestParam): boolean => reference_isReserved(param.name),
+  const shadowed: ScriptParam[] = manifest.params.filter(
+    (param: ScriptParam): boolean => reference_isReserved(param.name),
   );
   if (shadowed.length > 0) {
-    return playLine_refuse(`play: ${name} declares ${shadowed.map((param: ManifestParam): string => `@param ${param.name}`).join(', ')}, which the session already answers for.`);
+    return playLine_refuse(`play: ${name} declares ${shadowed.map((param: ScriptParam): string => `@param ${param.name}`).join(', ')}, which the session already answers for.`);
   }
 
   const values: Map<string, string> = new Map();

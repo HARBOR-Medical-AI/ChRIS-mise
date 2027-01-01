@@ -368,7 +368,8 @@ describe('console/argusLang branch pins', () => {
 
     // chris & stratus
     expect(await argusLine_run(host, 'chris')).toBe('switched:chris:false');
-    expect(await argusLine_run(host, 'chris extra')).toBe('chris: takes no words (it returns to your ChRIS session)');
+    expect(await argusLine_run(host_make({ manage_is: () => null }).host, 'chris extra')).toBe('chris: takes no words (it returns to your ChRIS session)');
+    expect(await argusLine_run(host_make({ manage_is: () => true }).host, 'chris plugin sync --on harbor')).toBeNull();
     expect(await argusLine_run(host, 'stratus aws')).toBe('stratus: aws: the only cloud is oci');
     expect(await argusLine_run(host, 'stratus oci read extra')).toBe('stratus oci: takes one word, read or manage');
     expect(await argusLine_run(host, 'stratus oci bogus')).toContain('stratus oci: bogus: unknown word');

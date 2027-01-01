@@ -1,0 +1,49 @@
+# A whole Trusted Domain as code: OpenShift, ChRIS with its file store, PACS
+# side, porter and berths, its people, and its plugins.
+#
+# In ARGUS, open it from SCRIPTS and fill in SETTINGS. At a stratus console:
+#   play /scripts/mine/trusted-domain.mise --param NAME=hub --param CUBE_HOST=cube.example.org --param ACME_EMAIL=ops@example.org
+#   play … --status   where each line stands; runs nothing
+#
+# Playing it again compares and does only what is missing. --yes answers
+# each line's yes/no, the one before billing starts included.
+@name         trusted-domain
+@description  Build OpenShift, put ChRIS on it, add its users and fill its plugins.
+# What to call the Trusted Domain; its cluster and its ChRIS take the name. Lower-case letters, digits and hyphens.
+@param        NAME
+# The control plane: machines x cores / GB of memory each.
+@param        PLANE = 1x8/24
+# The workers: machines x cores / GB of memory each.
+@param        WORKERS = 2x8/32
+# Which parts of ChRIS: minimal, or complete with the PACS side.
+@param        PROFILE = complete
+# CUBE's own web address, when it has one, as cube.example.org.
+@param        CUBE_HOST =
+# The address Let's Encrypt writes to about that web address's certificate.
+@param        ACME_EMAIL =
+# The list of plugins in git, as owner/repository.
+@param        PLUGINS = FNNDSC/chris-plugins
+# The branch, tag or commit of that list.
+@param        PLUGINS_REF = main
+# For playing it away from ARGUS: a folder on the stratus host with one
+# password file a person. Empty, each uses the password saved for them, and
+# asks for one that is not.
+@param        PASSWORDS =
+@answers      DOMAIN
+
+# 1. The cluster.
+cluster new ${NAME} --plane ${PLANE} --workers ${WORKERS}
+cluster build ${NAME} --yes
+expect cluster ${NAME} step verify eq done
+
+# 2. ChRIS on it: file store, chart, PACS side, porter with ARGUS, berths, smoke run.
+chris deploy ${NAME} --on ${NAME} --profile ${PROFILE} --berths on ${CUBE_HOST:+--cube-host ${CUBE_HOST}} ${ACME_EMAIL:+--acme-email ${ACME_EMAIL}} --yes
+
+# 3. Its people, one line each. An account already there is left alone.
+chris user add rudolph --email rudolph@example.org ${PASSWORDS:+--password-file ${PASSWORDS}/rudolph} --on ${NAME} --yes
+chris user add sandip --email sandip@example.org --groups pacs_users ${PASSWORDS:+--password-file ${PASSWORDS}/sandip} --on ${NAME} --yes
+
+# 4. Its plugins, from the index in git, at the commit or branch named.
+chris plugin sync ${PLUGINS} --ref ${PLUGINS_REF} --on ${NAME} --yes
+
+DOMAIN=$(cluster ${NAME})

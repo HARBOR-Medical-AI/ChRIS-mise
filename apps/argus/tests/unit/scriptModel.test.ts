@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import type { VmLimitsModel } from '@fnndsc/menu';
-import { ASK_UNNAMED, askEffect_derive, buildWould_derive, ports_word, askForm_derive, costLine_derive, counts_words, duration_words, line_parse, line_render, lineOption_get, lineOption_set, lines_build, memoryRange_derive, rate_words, rates_sum, runningStep_find, scriptName_derive, scriptSource_derive, stepBuildLine_get, stepKind_derive, stepKind_isTask, stepLabel_derive, steps_build, states_count, userLine_build, vmLevers_read, vmSliders_build, words_split, workingCopy_derive, script_render, type AskAbout, type ScriptStep } from '../../src/features/script/model.js';
+import { ASK_UNNAMED, askEffect_derive, buildWould_derive, ports_word, askForm_derive, costLine_derive, counts_words, duration_words, line_parse, line_render, lineOption_get, lineOption_set, lines_build, memoryRange_derive, rate_words, rates_sum, runningStep_find, scriptName_derive, scriptSource_derive, stepBuildLine_get, stepKind_derive, stepKind_isTask, stepLabel_derive, steps_build, states_count, userLine_build, vmLevers_read, vmSliders_build, words_split, workingCopy_derive, script_render, standingWord_derive, type AskAbout, type ScriptStep } from '../../src/features/script/model.js';
 import { args_tokenize } from '../../../../packages/brasa/src/lib/parser.js';
 
 const STORE: string = [
@@ -69,9 +69,9 @@ describe('the script screen model', () => {
     expect(stepBuildLine_get(steps[1] as ScriptStep)?.text).toBe('vm build store');
     expect(stepBuildLine_get(steps[0] as ScriptStep)).toBeUndefined();
     expect(steps[3]?.lines.map((line) => line.number)).toEqual([5, 6]);
-    expect(counts_words(states_count(lines))).toBe('3 DONE · 1 READY · 1 CHANGED · 1 NOT YET');
-    expect(counts_words(states_count([]))).toBe('NOTHING READ');
-    expect(script_render(lines).split('\n').length).toBe(7);
+    expect(counts_words(states_count(lines))).toBe('3 DONE · 1 CAN RUN · 1 CHANGED · 1 LATER');
+    expect(counts_words(states_count([]))).toBe('NO LINES');
+    expect(script_render(lines, '').split('\n').length).toBe(7);
     // No standings: every line stands unread.
     expect(lines_build(STORE, []).every((line) => line.state === null)).toBe(true);
     // A line whose task runs now carries the task; its step does; no other does.
@@ -271,5 +271,13 @@ describe('a line made from another keeps what it does not change', () => {
     // A file named under the home stays under the home; a plain form reads as it always did.
     expect(userLine_build('jennings', 'j@example.org', '~/p', 'store')).toBe('chris user add jennings --email j@example.org --password-file ~/p --on store');
     expect([...args_tokenize(userLine_build('jennings', 'j@example.org', '~/my keys/p', ''))]).toEqual(['chris', 'user', 'add', 'jennings', '--email', 'j@example.org', '--password-file', '~/my keys/p']);
+  });
+
+  it('reads a script\'s head as its head: no step of its own, the standings in step, and kept by a save', () => {
+    const text: string = '# what it is\n@name one\n@param NAME\n\nnet new a --cidr 10.0.0.0/16\n# between\nnet build a\n';
+    const lines = lines_build(text, [{ line: 'net new a --cidr 10.0.0.0/16', state: 'done', detail: '' }, { line: 'net build a', state: 'ready', detail: '' }] as unknown as Parameters<typeof lines_build>[1]);
+    expect(lines.map((line) => [line.text, line.state])).toEqual([['net new a --cidr 10.0.0.0/16', 'done'], ['net build a', 'ready']]);
+    expect(script_render(lines, text)).toBe('# what it is\n@name one\n@param NAME\n\nnet new a --cidr 10.0.0.0/16\nnet build a\n');
+    expect(standingWord_derive('/scripts/mine/a.mise', false, false, undefined, states_count(lines_build(text, [])))).toBe('NOT READ');
   });
 });

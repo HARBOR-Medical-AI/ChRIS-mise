@@ -70,6 +70,13 @@
   letter-spacing: 0.02em;
 }
 
+/* A short head still leaves the mark room to be seen. */
+@media (min-width: 1101px) {
+  [data-theme='pharos'] .takeover-gutter-head button.takeover-brand:has(.brand-mark) {
+    min-height: 8rem;
+  }
+}
+
 /* The seat holds the names; it presses nowhere itself. */
 [data-theme='pharos'] .takeover-seat {
   align-items: stretch;
@@ -198,15 +205,38 @@
   }
 }
 
+/* What can be typed in sits on a bracket, as on every page (`pharos.css`, A FIELD). */
 [data-theme='pharos'] :is(.tdc-name-input, .tdc-strip-input, .vm-raise-input, .vm-lever-number) {
-  border: 1px solid var(--pharos-edge);
+  --bracket: var(--pharos-head);
+  border: 0;
   border-radius: 0;
-  background: #000;
+  background:
+    linear-gradient(var(--bracket), var(--bracket)) left bottom / 100% 2px no-repeat,
+    linear-gradient(var(--bracket), var(--bracket)) left bottom / 2px 9px no-repeat,
+    linear-gradient(var(--bracket), var(--bracket)) right bottom / 2px 9px no-repeat;
+  color: var(--pharos-lit);
 }
 
-[data-theme='pharos'] :is(.tdc-name-input, .tdc-strip-input, .vm-raise-input, .vm-lever-number):focus {
-  border-color: var(--pharos-lit);
+[data-theme='pharos'] :is(.tdc-name-input, .tdc-strip-input, .vm-raise-input, .vm-lever-number):is(:focus, :required:placeholder-shown) {
+  --bracket: var(--pharos-lit);
   outline: none;
+}
+
+[data-theme='pharos'] :is(.tdc-name-input, .tdc-strip-input, .vm-raise-input, .vm-lever-number):disabled {
+  --bracket: var(--pharos-edge);
+  color: var(--pharos-ink);
+}
+
+/* This language's letters are wider than the imported look's: what was cut off at its column's end wraps. */
+[data-theme='pharos'] :is(.tdc-head-value, .tdc-section-aside) {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+[data-theme='pharos'] .tdc-name-row:has(> .vm-os-fixed) > :is(.ss-field-runs, .vm-os-fixed) {
+  grid-column: 2;
+  justify-self: start;
+  margin-left: 0;
 }
 
 /* The line a press sends is read before it is pressed: words on the page, not the act's fill. */
@@ -232,6 +262,92 @@
   border-left-width: 2px;
 }
 
+/* The log is a pane of its own under the steps: a gap, an outline, and a corner
+ * at its top left that folds it in and out (features/takeover/logDrawer.ts).
+ * LCARS keeps the round end of its bar for that, which no other bar wears here. */
+[data-theme='pharos'] .takeover-log-strip {
+  --edge: var(--pharos-edge);
+  --ear: var(--pharos-crease);
+  --title: var(--pharos-heading);
+  margin: 14px -1px 0 -15px;
+  border: 1px solid var(--edge);
+  background: var(--pharos-front);
+}
+
+[data-theme='pharos'] .takeover-stage[data-log='open'] > .takeover-log-strip {
+  border-bottom-color: transparent;
+  --ear: var(--pharos-out);
+}
+
+/* The gap: the steps' outline closes above it, and the page's ground shows. */
+[data-theme='pharos'] .takeover-log-strip::before {
+  content: '';
+  position: absolute;
+  inset: -15px -1px auto;
+  box-sizing: border-box;
+  height: 14px;
+  border-top: 1px solid var(--pharos-edge);
+  background: #000;
+}
+
+[data-theme='pharos'] .takeover-log-strip > .lcars-bar-horizontal {
+  flex: 1;
+}
+
+[data-theme='pharos'] .takeover-log-strip > .takeover-log-end {
+  display: block;
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: 9.5rem;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  background: none;
+  clip-path: none;
+  animation: none;
+  cursor: pointer;
+}
+
+[data-theme='pharos'] .takeover-log-strip > .takeover-log-end::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--pharos-ear);
+  height: var(--pharos-ear);
+  background: var(--ear);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  transition: transform var(--look-t) var(--look-ease), background-color var(--look-t);
+}
+
+[data-theme='pharos'] .takeover-stage[data-log='open'] > .takeover-log-strip > .takeover-log-end::before {
+  transform: rotate3d(-1, 1, 0, 180deg);
+}
+
+[data-theme='pharos'] .takeover-log-strip:has(> .takeover-log-end:is(:hover, :focus-visible)) {
+  --ear: var(--pharos-near);
+  background: var(--pharos-tint-4);
+}
+
+[data-theme='pharos'] .takeover-stage[data-log-failed] > .takeover-log-strip {
+  --ear: var(--state-error);
+  --title: var(--state-error);
+}
+
+/* A script's steps by state: one done is lit, one changed is written dark on its colour. */
+[data-theme='pharos'] .script-screen .takeover-gutter button[data-state='done'] {
+  --seat: var(--pharos-tint-1);
+}
+
+[data-theme='pharos'] .script-screen .takeover-gutter button[data-state='ready'] {
+  --seat: var(--pharos-tint-3);
+}
+
+[data-theme='pharos'] .script-screen .takeover-gutter button[data-state='changed']:not([aria-current='page']) {
+  color: #000;
+}
+
 /* A gutter's word stands in the middle of its block, as a button's does, and
  * keeps its capital: a flex box has no first letter to raise. */
 [data-theme='pharos'] .takeover-gutter button[class^='panel-'] {
@@ -255,6 +371,10 @@
 
 /* A phone's column is a finger wide: its words are set to fit it. */
 @media (max-width: 700px) {
+  [data-theme='pharos'] .takeover-log-strip {
+    margin-left: -1px;
+  }
+
   [data-theme='pharos'] .takeover-gutter button[class^='panel-'] {
     padding: 0 0.3rem;
     font-size: 0.55rem;

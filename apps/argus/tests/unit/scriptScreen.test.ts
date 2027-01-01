@@ -113,7 +113,7 @@ describe('the script screen', () => {
     expect(screen.view_get()).toBe('library');
     expect(asked).toEqual(expect.arrayContaining(['ls /scripts', 'ls /scripts/chrisproject', 'ls /scripts/mine', 'play /scripts/chrisproject/store.mise --status']));
     expect(screen.root.querySelector('.ss-script-name')?.textContent).toBe('store');
-    expect(screen.root.querySelector('.ss-script-standing')?.textContent).toBe('4 DONE · 1 READY');
+    expect(screen.root.querySelector('.ss-script-standing')?.textContent).toBe('4 DONE · 1 CAN RUN');
     expect(document.title).toBe('LIBRARY · SCRIPTS');
     button_named(screen.root, 'OPEN')?.click();
     await settle();
@@ -123,7 +123,7 @@ describe('the script screen', () => {
     // The rail opens on the first step that needs the operator, and each seat wears its state.
     expect(screen.view_get()).toBe('users');
     expect([...screen.root.querySelectorAll('.takeover-gutter button[data-state]')].map((seat) => seat.getAttribute('data-state'))).toEqual(['done', 'done', 'done', 'ready']);
-    expect(document.title).toBe('4 DONE · 1 READY · store');
+    expect(document.title).toBe('4 DONE · 1 CAN RUN · store');
     screen.dispose();
     screen.root.remove();
   });
@@ -151,7 +151,7 @@ describe('the script screen', () => {
     // What stands of the network, read from the tenancy, beside its line.
     await settle();
     const stands: string = screen.root.querySelector('.ss-col-side')?.textContent ?? '';
-    expect(stands).toContain('THE NETWORK · AS IT STANDS');
+    expect(stands).toContain('THE NETWORK NOW');
     expect(stands).toContain('READ FROM THE TENANCY 06:10 UTC');
     expect(stands).toContain('10.20.0.0/16 (read from the VCN in the tenancy)');
     expect(stands).toContain('ACTIVE · ocid1.ormstack.net');
@@ -333,7 +333,7 @@ describe('the script screen', () => {
     expect(screen.root.querySelector('.ss-header')?.textContent).toContain('THIS STEP');
     // What stands is what runs, with when it was read; the declaration is its own row, never priced as running.
     const head: string = screen.root.querySelector('.ss-header')?.textContent ?? '';
-    expect(head).toContain('STANDS NOW$0.003/H · $2.19 A MONTH · READ 16:20');
+    expect(head).toContain('NOW$0.003/H · $2.19 A MONTH · READ 16:20');
     expect(head).toContain('AS DECLARED$0.055/H · $40.15 A MONTH · DIFFERS FROM WHAT RUNS');
     screen.dispose();
     screen.root.remove();
@@ -651,8 +651,8 @@ describe('the script screen', () => {
       expect(sent).toEqual(['wait /proc/steps/vm-store-apply-machine']);
       expect(screen.running_is()).toBe(true);
       expect(screen.following_is()).toBe(true);
-      expect(screen.root.querySelector('.takeover-gutter button[data-view="line-2"]')?.classList.contains('ss-seat-running')).toBe(true);
-      expect(screen.root.querySelector('.takeover-gutter button[data-view="line-2"] .ss-seat-mark')?.textContent).toBe('▶');
+      expect(screen.root.querySelector('.takeover-gutter button[data-view="line-2"]')?.getAttribute('data-alive')).toBe('running');
+      expect(screen.root.querySelector('.takeover-gutter button[data-view="line-2"]')?.textContent).toBe('VM NEW');
       expect(screen.root.querySelector('.tdc-condition-name')?.textContent).toBe('RUNNING');
       expect(screen.root.querySelector('.ss-note-running')?.textContent).toContain('/proc/steps/vm-store-apply-machine');
       // STOP FOLLOWING is the console's Ctrl-C: the stop is sent, the task is not touched.
@@ -675,7 +675,7 @@ describe('the script screen', () => {
       screen.taskEnded_take();
       await settle();
       expect(asked).toContain('play /scripts/chrisproject/store.mise --status');
-      expect(screen.root.querySelector('.takeover-gutter button[data-view="line-2"] .ss-seat-mark')?.textContent).toBe('▸');
+      expect(screen.root.querySelector('.takeover-gutter button[data-view="line-2"]')?.hasAttribute('data-alive')).toBe(false);
       expect(button_named(screen.root, 'FOLLOW')).toBeUndefined();
       screen.dispose();
       screen.root.remove();
@@ -913,16 +913,16 @@ describe('the script screen', () => {
       host.setSelectionRange(14, 14);
       host.dispatchEvent(new Event('input'));
       expect(pending.map((one) => lineOption_get(one.line.replace(/ --plan$/, ''), '--host'))).toEqual(['a.example.org', 'b.example.org']);
-      expect(screen.root.querySelector('.ss-note-deploy')?.textContent).toContain('reading what a deploy would do');
+      expect(screen.root.querySelector('.ss-note-deploy')?.textContent).toContain('reading what the deploy will do');
       // The plan for what the line no longer says comes back first: nothing is shown of it, and nothing is drawn again.
       pending[0]?.release();
       await settle();
-      expect(screen.root.querySelector('.ss-note-deploy')?.textContent).toContain('reading what a deploy would do');
+      expect(screen.root.querySelector('.ss-note-deploy')?.textContent).toContain('reading what the deploy will do');
       expect(screen.root.querySelector('#ss-host-4')).toBe(host);
       // The plan for the line as it stands: shown, and the field is the same field, with the hand where it was.
       pending[1]?.release();
       await settle();
-      expect(screen.root.querySelector('.ss-note-deploy')?.textContent).toContain('DEPLOY WOULDa first deploy');
+      expect(screen.root.querySelector('.ss-note-deploy')?.textContent).toContain('WHAT DEPLOY WILL DOa first deploy');
       expect(screen.root.querySelector('#ss-host-4')).toBe(host);
       expect(document.activeElement).toBe(host);
       expect(host.value).toBe('b.example.org ');
@@ -1183,9 +1183,9 @@ describe('the script screen', () => {
       screen.root.querySelector<HTMLButtonElement>('.takeover-gutter button[data-view="line-4"]')?.click();
       await settle();
       const side: string = screen.root.querySelector('.ss-col-side')?.textContent ?? '';
-      expect(side).toMatch(/THE CHRIS · AS IT RUNSREAD \d\d:\d\d UTC/);
+      expect(side).toMatch(/CHRIS NOWREAD \d\d:\d\d UTC/);
       expect(side).toContain('none deployed on store');
-      expect(side).toContain('DEPLOY WOULDa first deploy: CUBE (minimal) with its workers, Postgres, dragonfly, nats and pfcon are put upcompute NERCCUBE at https://cube.chrisproject.org/');
+      expect(side).toContain('WHAT DEPLOY WILL DOa first deploy: CUBE (minimal) with its workers, Postgres, dragonfly, nats and pfcon are put upcompute NERCCUBE at https://cube.chrisproject.org/');
       expect(side).toContain('RUN shows all of this and asks before anything is deployed; the admin password is asked after you say yes.');
       screen.dispose();
       screen.root.remove();

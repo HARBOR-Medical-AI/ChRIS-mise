@@ -1016,9 +1016,11 @@ function stratusArgs_validate(words: readonly string[]): StratusValidation {
  * @param subject - Either `'stratus'` or `'chris'`.
  * @param words - The words after the subject.
  * @param run - The line run state.
- * @returns The status message, or a promise when switching sessions or raising mode.
+ * @returns The status message, a promise when switching sessions or raising mode, or null for a line that is the session's.
  */
-function sessionSwitch_run(host: ArgusHost, subject: string, words: readonly string[], run: ArgusLineRun): Promise<string> | string {
+function sessionSwitch_run(host: ArgusHost, subject: string, words: readonly string[], run: ArgusLineRun): Promise<string> | string | null {
+  // In the cloud session `chris` is its verb too: alone it goes back to ChRIS, with words it is the session's line.
+  if (subject === 'chris' && words.length > 0 && host.manage_is() !== null) return null;
   if (subject === 'chris') return words.length === 0 ? host.session_switch('chris', false) : 'chris: takes no words (it returns to your ChRIS session)';
   const { error, said } = stratusArgs_validate(words);
   if (error !== null) return error;
