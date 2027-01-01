@@ -22,10 +22,10 @@
   },
   "coverage": {
     "apps/argus": {
-      "lines": 81.5,
-      "statements": 79.4,
+      "lines": 82,
+      "statements": 79.9,
       "branches": 74.6,
-      "functions": 74.4,
+      "functions": 75,
       "allowance": {
         "below": 0.3,
         "above": 0.7
