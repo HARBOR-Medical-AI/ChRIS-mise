@@ -25,12 +25,15 @@ What a thing shows is on its face. What can be done to it is folded behind. At r
 | *Two cut away* | A pill. The whole of it presses. | Every button, and the sections down the left.
 | *Filled, top left* | The controls of the thing itself are folded behind it, and come out as a row. | A pane's split, move, zoom and close; the console's; the screen's own head.
 | *Filled, bottom right* | The controls of what is shown are folded behind it, and come out as a column. | A listing's filter and columns, an image's tools and layouts.
-| *Turned over* | They are out. The same press folds them away. | Either corner.
+| *Filled, bottom left* | What this is about is folded behind it, and opens directly under it. | A form's field: on the input's bracket, or on its row of pills.
+| *Turned over* | They are out. The same press folds them away. | Any of the three corners.
 |===
 
 The log of a screen that takes over (the script screen, the VM and Trusted Domain controllers) is a pane of its own under the steps. Its top left corner folds the whole log: turned over while the log is open, filled while it is folded to its title row. The corner and the name beside it press; the rest of the row drags its height. In LCARS the round end of the log's bar does this.
 
-The filled corner is a sign and not the target: the title's whole row presses for the one, and 40 pixels of corner for the other.
+A field's corner is small (`--pharos-ear-small`) and sits on the field itself, never beside the help text under it. Pressed, it turns over and goes bright, the explanation opens directly under the input in an outlined box, and the help line moves below that; the form under it moves down. It opens in the time of a fold, and at once for a person who asks for less motion. In LCARS a round cap at the left end of the field's rule does this, with a plain straight bar down the side of the open text.
+
+The filled corner is a sign and not the target: the title's whole row presses for the one, 40 pixels of corner for the other, and at least 26 for a field's.
 
 == The screen is a page too
 
@@ -96,6 +99,7 @@ The rule holds for any column of pills, a list that grows and shrinks included: 
 | `--pharos-act` | `#ffb52e` | `#ffb52e` | The act that changes the world, and nothing else.
 | `--pharos-cut` | 7px | | How much of a pill's corner is cut.
 | `--pharos-ear` | 18px | | A filled corner's size.
+| `--pharos-ear-small` | 11px | | The same on a form's field.
 | `--pharos-joint` | 3px | | Between two pills.
 | `--pharos-seat` | 42px | | A pill's least height in a column.
 | `--pharos-title` | 32px | | A pane's title row.
@@ -135,6 +139,7 @@ The first build re-seated colour tokens and cut corners on the imported frame, a
 
 [cols="1,3"]
 |===
+| 2027-01-01 (what a field is about) | A third filled corner, drawn first in the second application (`pf_build`) and chosen by the operator there from two drawings: on the field and not beside its help text. The law is `an-explanation-opens-beside-what-it-explains` in `aegis.adoc`. No screen of ARGUS folds an explanation yet; the first that does takes the corner and its LCARS twin from here.
 | 2026-12-31 (for a second application) | Another of the operator's applications wears PHAROS from an early skin and is to follow this one. The tokens are listed here with what each is for, with what a second application takes and leaves and what has been decided; the contrast of both palettes is measured in `WCAG-AA.adoc`.
 | 2026-12-31 (the cloud's colours) | The operator: "Show the stratus Pharos in lower deck colors just like LCARS". The cloud's screens were in blue, their buttons round and their cards rounded, because nothing here had drawn them.
 | 2026-12-31 (a page with a back) | Settled with the operator over a working mock and built the same day: the outline at rest, the two corners, the head behind the screen's corner, the ruled edge, the lit pane, three folds and the look that follows a person home. It replaces the stone grammar of 2026-09-08 (stone, cut, inset, lens, flank, course), which stands in this file's history.
