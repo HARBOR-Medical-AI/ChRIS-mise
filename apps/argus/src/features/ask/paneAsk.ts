@@ -25,6 +25,8 @@
  * @module
  */
 
+import { more_wire } from '../roster/more.js';
+
 /** What kind of value answers a question. */
 export type PaneAskKind = 'text' | 'secret' | 'confirm' | 'choose';
 
@@ -179,6 +181,8 @@ export function paneAsk_open(pane: HTMLElement, request: PaneAskRequest, withdra
   // under the hand that provoked it, the way the drawer glides. Motion is
   // still a verb — this one is the answer to a press.
   window.requestAnimationFrame((): void => bar.classList.add('ask-bar-shown'));
+  const standing: AbortController = new AbortController();
+  more_wire(bar, { signal: standing.signal });
 
   return new Promise((resolve: (answer: string | null) => void): void => {
     let settled: boolean = false;
@@ -187,6 +191,7 @@ export function paneAsk_open(pane: HTMLElement, request: PaneAskRequest, withdra
       settled = true;
       const index: number = open.indexOf(close);
       if (index >= 0) open.splice(index, 1);
+      standing.abort();
       bar.remove();
       resolve(answer);
     };

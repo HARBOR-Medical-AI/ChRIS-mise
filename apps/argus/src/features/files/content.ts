@@ -251,7 +251,7 @@ export class FileContent {
         if (article === null || !body.isConnected) return;
         article.classList.add('files-content');
         body.replaceWith(article);
-        more_wire(article);
+        more_wire(article, { measures: true });
       }).catch((): void => undefined);
       return;
     }
@@ -316,7 +316,7 @@ export class FileContent {
 
     this.face.container.append(header, body);
     // The view scrolls without a scrollbar and says how many lines lie below.
-    more_wire(body);
+    more_wire(body, { measures: true });
     if (structured !== null) return;
     // Colour and render land when their engines have loaded; the plain text
     // holds the view until then, and stays if this view has moved on.

@@ -18,6 +18,8 @@
  * draws neither under reduced motion.
  */
 
+import { fieldScale_set } from '../../frame/paneScale.js';
+
 /** Which edge of a field was met. */
 export type FieldEdge = 'top' | 'bottom';
 
@@ -70,6 +72,7 @@ export const MORE_FIELDS: ReadonlyArray<string> = [
   'dag-facts-immersed', // the same readout's immersed rule
   'mode-frame',      // every mode frame's blocks (app/main.ts)
   'pacs-workspace',  // the PACS pane whole, by id (app/main.ts)
+  'ask-bar-shown',   // a question longer than half the page (features/ask/paneAsk.ts)
 ];
 
 /** The one scrolling field that keeps the terminal's own idiom: the console's scrollback. */
@@ -83,6 +86,8 @@ export interface MoreOptions {
   label?: (below: number, atFoot: boolean) => string;
   /** What a press does; absent, it scrolls one page (or back to the top at the foot). */
   press?: () => void;
+  /** Whether this field is what its pane holds, so that its scroll is the pane's scale (frame/paneScale.ts). */
+  measures?: boolean;
   /** Classes the chip wears beside `more-chip` (an older name a stylesheet or test knows). */
   className?: string;
   /** Where the chip is appended; the field itself by default, where it sticks to the foot. */
@@ -169,6 +174,7 @@ export function more_wire(field: HTMLElement, options: MoreOptions = {}): HTMLBu
       // A sticky foot must be the last thing in the flow; a refill that
       // appended rows after the chip puts it back at the end.
       if (mount === field && field.lastElementChild !== chip) field.appendChild(chip);
+      if (options.measures === true) fieldScale_set(field);
       const overflowing: boolean = (options.scrolls?.() ?? true) && field.scrollHeight > field.clientHeight + 2;
       if (chip.hidden !== !overflowing) chip.hidden = !overflowing;
       if (!overflowing) return;

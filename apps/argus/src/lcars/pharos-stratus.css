@@ -1,0 +1,276 @@
+/* PHAROS over the cloud (docs/pharos.adoc): the same page with a back, in the
+ * colours a stratus session has under LCARS, and the controller screens of
+ * features/controller, features/vm and features/script in its shapes.
+ *
+ * The first part is the palette: the seven Lower Decks colours of argus.css,
+ * and PHAROS's own dark fills and hairlines drawn from the same orange. A
+ * session over ChRIS keeps the blues, so the two are told apart at a glance.
+ *
+ * The second part is the shapes: a square corner is structure, two cut
+ * corners press. The map's rings and rails keep the shapes that say what they are.
+ */
+
+/* ------------------------------------------------------------- the palette */
+
+:root[data-theme='pharos']:has(> body[data-composition='stratus']) {
+  --butter: #fec;
+  --daybreak: #f91;
+  --harvestgold: #fa4;
+  --honey: #fc9;
+  --october-sunset: #f40;
+  --orange: #f70;
+  --pumpkin-pie: #c08a60;
+
+  --pharos-lit: #fec;
+  --pharos-ink: #fc9;
+  --pharos-dim: #c08a60;
+  --pharos-action: #fa4;
+  --pharos-head: #b84400;
+  --pharos-tint-1: #9a3a00;
+  --pharos-tint-2: #7a2e00;
+  --pharos-tint-3: #5e2400;
+  --pharos-tint-4: #3a1700;
+  --pharos-rule: #8a3c00;
+  --pharos-edge: #8f4310;
+  --pharos-front: #140800;
+  --pharos-strip: #7a2e00;
+  --pharos-back: #9a4a10;
+  --pharos-crease: #b5561a;
+  --pharos-near: #f0a050;
+  --pharos-out: #ffc080;
+  --pharos-heading: #d9a679;
+  --pharos-tick: #b5651d;
+  --pharos-tick-minor: #7d4413;
+  --pharos-on-out: #1c0b00;
+}
+
+/* ---------------------------------------------------------- the two frames */
+
+[data-theme='pharos'] .takeover {
+  padding: 10px 0 10px 5px;
+}
+
+[data-theme='pharos'] .takeover-head {
+  border-bottom: 1px solid var(--pharos-edge);
+  background: var(--pharos-front);
+}
+
+[data-theme='pharos'] .takeover-main {
+  margin: 8px 0 0 14px;
+  border: 1px solid var(--pharos-edge);
+  background: var(--pharos-front);
+}
+
+[data-theme='pharos'] .takeover-brand-name {
+  font-size: 1.15rem;
+  letter-spacing: 0.02em;
+}
+
+[data-theme='pharos'] .takeover-brand-sub {
+  letter-spacing: 0.02em;
+}
+
+/* The seat holds the names; it presses nowhere itself. */
+[data-theme='pharos'] .takeover-seat {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  background: none;
+}
+
+[data-theme='pharos'] .takeover-seat-list {
+  align-items: stretch;
+  gap: 0.15rem;
+  scrollbar-color: var(--pharos-near) transparent;
+}
+
+[data-theme='pharos'] .takeover-seat-pill {
+  min-height: 1.5rem;
+  padding: 0.15rem 0.7rem;
+  background: var(--pharos-tint-3);
+  color: var(--pharos-ink);
+  text-align: left;
+  /* A domain is called what it is called, and its name is a DNS label. */
+  text-transform: lowercase;
+  opacity: 1;
+}
+
+[data-theme='pharos'] .takeover-seat-pill[aria-current='true'] {
+  background: var(--pharos-out);
+  color: var(--pharos-on-out);
+}
+
+[data-theme='pharos'] .takeover-seat-pill[data-condition='FAILED'] {
+  background: var(--mars);
+  color: #000;
+}
+
+/* ------------------------------------------------------------- what presses */
+
+[data-theme='pharos'] :is(.takeover-seat-pill, .tdc-pill, .tdc-family) {
+  border: 0;
+  border-radius: 0;
+  clip-path: var(--pharos-pill);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+/* An outline outside a cut shape is cut away with it, so the keys are shown inside. */
+[data-theme='pharos'] :is(.takeover-seat-pill, .tdc-pill, .tdc-family):focus-visible {
+  outline: 2px solid var(--pharos-lit);
+  outline-offset: -4px;
+}
+
+[data-theme='pharos'] .tdc-pill {
+  background: var(--pharos-tint-3);
+  color: var(--pharos-lit);
+}
+
+[data-theme='pharos'] .tdc-pill:not(:disabled):hover {
+  background: var(--pharos-head);
+}
+
+[data-theme='pharos'] :is(.tdc-pill-bill, .vm-raise-go):not(:disabled) {
+  background: var(--pharos-act);
+  color: #000;
+}
+
+[data-theme='pharos'] .tdc-pill-destroy:not(:disabled) {
+  background: var(--tdc-destroy);
+  color: #000;
+}
+
+[data-theme='pharos'] .tdc-pill:disabled {
+  padding: 0.45rem 1.2rem;
+  background: var(--pharos-tint-4);
+  color: var(--pharos-dim);
+}
+
+/* One that asks for the password first says so by a dashed line inside its shape. */
+[data-theme='pharos'] .tdc-pill-asks {
+  outline: 1px dashed var(--pharos-ink);
+  outline-offset: -4px;
+}
+
+[data-theme='pharos'] .tdc-family {
+  background: var(--pharos-tint-3);
+  color: var(--pharos-ink);
+}
+
+[data-theme='pharos'] .tdc-family.tdc-family-on {
+  background: var(--pharos-out);
+  color: var(--pharos-on-out);
+}
+
+[data-theme='pharos'] .tdc-tiers .tdc-fips.tdc-fips-off {
+  background: var(--pharos-tint-4);
+  color: var(--pharos-ink);
+}
+
+[data-theme='pharos'] .tdc-tiers .tdc-fips:not(.tdc-fips-off) {
+  background: var(--tdc-fips-on);
+  color: #000;
+}
+
+/* ---------------------------------------------------------- what is only read */
+
+[data-theme='pharos'] :is(.tdc-zone, .tdc-note, .tdc-running, /* alive-exempt: the section's box; its line is the activity mark */ .tdc-plan-count, .tdc-commit-line, .tdc-next, .tdc-strip, .vm-run) {
+  border-width: 1px;
+  border-radius: 0;
+}
+
+[data-theme='pharos'] :is(.tdc-zone, .tdc-plan-count, .tdc-commit-line):not(.tdc-zone-tight, .tdc-zone-bad) {
+  border-color: var(--pharos-edge);
+}
+
+[data-theme='pharos'] :is(.tdc-step, .tdc-strip-step) {
+  border-width: 1px;
+  border-radius: 0;
+}
+
+[data-theme='pharos'] :is(.tdc-chip, .tdc-zone-track, .tdc-next-word) {
+  border-radius: 0;
+}
+
+@media (min-width: 1101px) {
+  [data-theme='pharos'] .tdc-next-word {
+    margin: -0.5rem 0;
+  }
+}
+
+[data-theme='pharos'] :is(.tdc-name-input, .tdc-strip-input, .vm-raise-input, .vm-lever-number) {
+  border: 1px solid var(--pharos-edge);
+  border-radius: 0;
+  background: #000;
+}
+
+[data-theme='pharos'] :is(.tdc-name-input, .tdc-strip-input, .vm-raise-input, .vm-lever-number):focus {
+  border-color: var(--pharos-lit);
+  outline: none;
+}
+
+/* The line a press sends is read before it is pressed: words on the page, not the act's fill. */
+[data-theme='pharos'] .tdc-commit {
+  background: none;
+  clip-path: none;
+  color: var(--pharos-ink);
+}
+
+[data-theme='pharos'] :is(.tdc-chris-step, .tdc-lever-group, .ss-line, .vm-change, .vm-chris-users, .vm-service-add) {
+  border-left-width: 2px;
+}
+
+[data-theme='pharos'] :is(.tdc-section-title, .tdc-head-title, .tdc-condition-label, .tdc-strip-title, .tdc-note-title) {
+  letter-spacing: 0.06em;
+}
+
+[data-theme='pharos'] .tdc-condition .tdc-condition-name {
+  letter-spacing: 0.06em;
+}
+
+[data-theme='pharos'] .tdc-condition {
+  border-left-width: 2px;
+}
+
+/* A gutter's word stands in the middle of its block, as a button's does, and
+ * keeps its capital: a flex box has no first letter to raise. */
+[data-theme='pharos'] .takeover-gutter button[class^='panel-'] {
+  display: block;
+}
+
+[data-theme='pharos'] :is(.tdc-stop-name, .tdc-stop-said, .tdc-loop-name, .takeover-brand-name)::first-letter {
+  text-transform: uppercase;
+}
+
+[data-theme='pharos'] .takeover .roster-order {
+  background: var(--pharos-front);
+}
+
+/* Folded, a column and the head leave a plain bar at the edge, as the page's own do. */
+[data-theme='pharos'] .takeover[data-gutter='away'] .takeover-gutter-restore,
+[data-theme='pharos'] .takeover[data-header='away'] .takeover-header-restore {
+  border-radius: 0;
+  background-color: var(--pharos-strip);
+}
+
+/* A phone's column is a finger wide: its words are set to fit it. */
+@media (max-width: 700px) {
+  [data-theme='pharos'] .takeover-gutter button[class^='panel-'] {
+    padding: 0 0.3rem;
+    font-size: 0.55rem;
+    letter-spacing: 0;
+  }
+
+  [data-theme='pharos'] .takeover-gutter-head button.takeover-brand {
+    padding: 0.3rem;
+  }
+
+  [data-theme='pharos'] .takeover-brand-name {
+    font-size: 0.65rem;
+    letter-spacing: 0;
+  }
+
+  [data-theme='pharos'] .takeover-seat-pill {
+    padding: 0.15rem 0.3rem;
+  }
+}

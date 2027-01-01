@@ -606,7 +606,7 @@ export function surfaceCohort_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'bi
   s.viewInstance_build = (id: string): PaneInstance => {
     const mount: HTMLElement = template_stamp('tpl-pane-view');
     // The viewer's body scrolls a long text or a tall picture, and says so.
-    more_wire(pane_find(mount, '.view-body'));
+    more_wire(pane_find(mount, '.view-body'), { measures: true });
     const panel: ViewerPanel = new ViewerPanel(
       pane_find(mount, '.view-body'),
       pane_find(mount, '.view-title'),

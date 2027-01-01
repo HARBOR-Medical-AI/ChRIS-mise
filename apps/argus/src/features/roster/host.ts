@@ -67,7 +67,7 @@ export class ListingHost<T> {
     this.container.appendChild(field);
     this.field = field;
     // The field scrolls without a scrollbar and says what it holds.
-    more_wire(field, { rows: '.listing-row', signal: this.fieldOwner.signal });
+    more_wire(field, { rows: '.listing-row', measures: true, signal: this.fieldOwner.signal });
     return field;
   }
 

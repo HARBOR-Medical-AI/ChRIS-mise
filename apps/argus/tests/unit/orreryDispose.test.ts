@@ -15,6 +15,7 @@ describe('Orrery.dispose', () => {
     const scene = {
       disposed: false,
       scene_teardown: (Orrery.prototype as unknown as { scene_teardown: () => void }).scene_teardown,
+      standing: { standing_dispose: quiet },
       hierarchy: { dispose: (): void => { said.push('hierarchy'); } },
       frames: { frames_dispose: quiet },
       gestures: { detach: quiet },

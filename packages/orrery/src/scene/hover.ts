@@ -16,7 +16,7 @@ export const TAP_TIP_MS: number = 1500;
 export interface HoverPorts<N extends SpaceNode> {
   picker: Picker;
   /** The canvas the pointer is over; the tip is placed against it and the cursor set on it. */
-  canvas: HTMLElement;
+  canvas_get: () => HTMLElement;
   nodes: () => ReadonlyArray<N>;
   /** How the pointer pressed last (`touch` widens the pick). */
   pressKind: () => string | undefined;
@@ -102,17 +102,17 @@ export class HoverTip<N extends SpaceNode> {
     const node: N | undefined = nodeId === null ? undefined : this.ports.nodes().find((n: N) => n.id === nodeId);
     if (node === undefined) {
       this.tip.hidden = true;
-      this.ports.canvas.style.cursor = '';
+      this.ports.canvas_get().style.cursor = '';
       this.hovered = null;
       return;
     }
     this.hovered = { id: node.id, x: event.clientX, y: event.clientY };
-    const bounds: DOMRect = this.ports.canvas.getBoundingClientRect();
+    const bounds: DOMRect = this.ports.canvas_get().getBoundingClientRect();
     this.tip.textContent = this.ports.words(node) ?? node.label;
     this.tip.style.left = `${event.clientX - bounds.left + 14}px`;
     this.tip.style.top = `${event.clientY - bounds.top + 10}px`;
     this.tip.hidden = false;
-    this.ports.canvas.style.cursor = 'pointer';
+    this.ports.canvas_get().style.cursor = 'pointer';
   }
 
   /**

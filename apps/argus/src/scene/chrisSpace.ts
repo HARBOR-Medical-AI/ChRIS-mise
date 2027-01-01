@@ -25,11 +25,13 @@ import {
   type Palette,
   type PhysicsTerms,
   type SettleMode,
+  type SceneStanding,
   type SpaceNode,
   type Approach,
   type UnfoldPlan,
 } from '@fnndsc/orrery';
 import { chrisLook_build } from './chrisLook.js';
+import { LostDrawing } from '../features/wait/progress.js';
 
 export { PHYSICS_DEFAULT };
 export type { Approach, DrawMode, LayoutStrategy, PhysicsTerms, SettleMode };
@@ -114,7 +116,12 @@ export class ChrisSpace extends Orrery<LookedNode> {
       layoutWorker: (): Worker => new Worker(new URL('./layoutWorker.ts', import.meta.url), { type: 'module' }),
     };
     if (options.ambient !== undefined) orrery.ambient = options.ambient;
-    super(container, handlers, orrery);
+    // A miniature says nothing over itself: it hides, and draws again when it can.
+    const lost: LostDrawing | null = options.ambient === true ? null : new LostDrawing(container, (): void => { this.canvas_renew(); });
+    super(container, { ...handlers, standing_hear: (standing: SceneStanding): void => {
+      lost?.standing_show(standing);
+      handlers.standing_hear?.(standing);
+    } }, orrery);
   }
 
   /**

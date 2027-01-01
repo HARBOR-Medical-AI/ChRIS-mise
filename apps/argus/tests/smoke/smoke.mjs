@@ -6893,7 +6893,8 @@ try {
   if (await stage('theme-cycle')) {
   // A theme is one declaration on the root element, and the pill cycles it.
   // PHAROS is the theme with shapes of its own: reached by the pill, it must
-  // be readable back off the caps — a chamfered cap in the language's face —
+  // be readable back off the pane — an outline of one pixel, its corner filled,
+  // its pills cut at two corners, in the language's face —
   // and leaving it must restore what the browser had.
   const themed = await evalIn(`
     const pill = document.getElementById('theme-pill');
@@ -6909,7 +6910,9 @@ try {
     const under = {
       theme: root.dataset.theme ?? null, label: pill.textContent.trim(),
       radius: style ? style.borderTopLeftRadius : null,
-      chamfer: style ? style.clipPath : null,
+      outline: getComputedStyle(document.querySelector('.layout-leaf > .workspace-pane')).borderTopWidth,
+      ear: getComputedStyle(document.querySelector('.layout-leaf .pane-handle'), '::before').clipPath,
+      pill: getComputedStyle(document.querySelector('.layout-leaf .pane-drawer .pacs-capsule')).clipPath,
       face: style ? style.fontFamily : null,
       capBg: style ? style.backgroundColor : null,
     };
@@ -6917,9 +6920,10 @@ try {
     let back = 0;
     while ((root.dataset.theme ?? null) !== before && back < 8) { pill.click(); await sleep(120); back += 1; }
     return { before, under, restored: (root.dataset.theme ?? null) === before };`);
-  check('the pill reaches PHAROS and the caps read as the language: a chamfered cap in its own face',
+  check('the pill reaches PHAROS and the pane reads as the language: outlined, a filled corner, cut pills, its own face',
     themed.under.theme === 'pharos' && themed.under.label === 'PHAROS'
-    && themed.under.radius === '0px' && /^polygon\(/.test(themed.under.chamfer ?? '') && /Chakra/.test(themed.under.face ?? ''),
+    && themed.under.radius === '0px' && themed.under.outline === '1px'
+    && /^polygon\(/.test(themed.under.ear ?? '') && /^polygon\(/.test(themed.under.pill ?? '') && /Chakra/.test(themed.under.face ?? ''),
     JSON.stringify(themed.under));
   check('leaving PHAROS restores the theme the browser had', themed.restored, JSON.stringify(themed));
   }

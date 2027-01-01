@@ -71,7 +71,7 @@ Two other things had to change before the widened record could be trusted:
   245 to 390, purely on animation phase.
 * **The properties that draw the shapes are watched.** The original 55 carried
   no `background-image` (the elbow's fillet is one), no `clip-path` (PHAROS cuts
-  every stone with it), no `mask-image` (the nameplate is one), no `content`
+  every pill with it), no `mask-image` (the nameplate is one), no `content`
   (which is what says a pseudo-element is there at all), and no `filter`.
   A url() has its origin stripped, since the daemon's port is not a look.
 
