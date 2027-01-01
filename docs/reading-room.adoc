@@ -7,9 +7,9 @@
 
 == Abstract
 
-The reading room is where a person reads imaging studies in ARGUS: a list of patients and their studies with no query typed, a study opened with all its series, and two studies side by side. It reads from CUBE through mise. Studies from other sites arrive over HTTPS at porter, which hands each image to oxidicom inside the foundation, and oxidicom registers the series in CUBE. Orthanc and OHIF take no part in either direction.
+The reading room is where a person reads imaging studies in ARGUS: a list of patients and their studies with no query typed, a study opened with all its series, and two studies side by side. It reads from CUBE through mise. Studies from other sites arrive over HTTPS at porter, which hands them to oxidicom inside the foundation, and oxidicom registers each series in CUBE. Orthanc and OHIF take no part in either direction.
 
-Settled with the operator on 2027-01-01. Nothing here is built yet; <<order>> gives the order of work and <<open>> what is still to be decided.
+Settled with the operator on 2027-01-01: studies are read in ARGUS from CUBE, without Orthanc or OHIF; they come in by an HTTPS upload at porter with a login for each site, and go on to oxidicom; and the order of work (<<order>>). The rest is proposed here, and <<open>> lists what is still to be decided. Nothing is built yet.
 
 [[why]]
 == Why neither Orthanc nor OHIF
@@ -18,7 +18,7 @@ ChRIS has no way for an outside site to hand it a study. oxidicom receives studi
 
 Given an HTTPS upload that ends in CUBE, there is no reason to keep studies in Orthanc, and given a reader on CUBE, none to run OHIF. One copy is kept, behind one sign-in.
 
-CUBE's DICOMweb interface is not waited for. When it serves pixels, the image pane changes at one seam (`ImageSource`, `apps/argus/src/features/image/engine.ts`).
+ARGUS reads the files of a series through mise from CUBE's file API, not through DICOMweb, and CUBE's DICOMweb interface is not waited for. When it serves pixels, the image pane changes at one seam (`ImageSource`, `apps/argus/src/features/image/engine.ts`).
 
 [[journey]]
 == What a reader does
@@ -55,23 +55,45 @@ mise builds the list from CUBE's PACS series. Each row carries the patient, stud
 
 mise keeps the list as an index and asks CUBE only for series registered since it last asked (`min_creation_date`). CUBE announces no deletion, so the index also has to be checked against the whole from time to time, and a study that is gone must say so when it is opened.
 
-CUBE lets members of the group `pacs_users` read every PACS series, and nobody else any. The list is therefore the same for everyone who has one.
+CUBE lets members of the group `pacs_users` read every PACS series, and nobody else any. So once several sites send to one ChRIS, every reader sees every site's studies.
 
 [[way-in]]
 == The way in
 
 [source]
 ----
-site  --HTTPS, a site's token-->  porter  --C-STORE, inside-->  oxidicom  -->  SERVICES/PACS/<SITE>/  -->  CUBE
+site  --HTTPS, a site's token-->  porter (kept until the series is whole)  --C-STORE, inside-->  oxidicom  -->  SERVICES/PACS/<SITE>/  -->  CUBE
 ----
 
-* *porter takes the upload.* It answers `POST /instances`, the call the `pl-orthanc_push` plugin makes through `orthanc-api-client`. That plugin signs in with a user name and a password; the site's token can travel as the password, so a site changes an address and a credential and no code. Its second call, asking Orthanc to pass the study on, is not needed: porter passes every image on by itself.
-* *Each site has its own token.* It admits uploads and nothing else. porter sets the sender's AE title from the token, never from the request, and oxidicom files a study under the sender's AE title, so each site's studies stand in a folder of their own.
-* *porter hands the image to oxidicom over DICOM.* porter answers the sender once oxidicom has accepted the image.
-* *oxidicom stays inside.* It accepts any sender, checks no AE title and has no TLS (HARBOR-planning #562), so the network policy on it admits porter and Orthanc and nothing else.
+* *Each site has its own token.* It is a local account of the receiving ChRIS's door, made by its operator, and it admits uploads and nothing else. It says nothing about who the site is anywhere else.
+* *The token decides the folder.* porter sets the sender's AE title from the token, never from the request, and oxidicom files a study under the sender's AE title, so each site's studies stand in a folder of their own. The operator chooses the title with the token: 16 characters at most, letters, digits, `-` and `_`, and refused if another token has it.
+* *oxidicom stays inside.* It accepts any sender, checks no AE title and has no TLS (HARBOR-planning #562), so a site's folder can be trusted only as far as the network policy on oxidicom, which must admit porter and, while it is deployed, Orthanc, and nothing else. A test sends from another pod and must fail.
 * *CUBE stays inside.* An upload straight to CUBE's API was considered: it can write only under `home/`, where a study never becomes a PACS series, and it would need CUBE to be public.
 
-Two faults of oxidicom bear on this path, both recorded in HARBOR-planning #562. A connection that opens and sends nothing stops every later store while the process looks healthy (oxidicom #18), so porter must notice stores that fail and say so. And a series that CUBE refuses to register is reported to nobody (oxidicom #19), so "accepted" does not mean "in the list". The sender has to be able to ask whether a study has arrived.
+=== A series goes on whole
+
+porter cannot pass images on as they arrive. oxidicom registers a series when the DICOM connection that carried it closes, with the number of images that came over it. CUBE refuses a series it already has, and one whose folder holds more images than were counted. Sent over a connection each, the first image would register the series and the others would be lost to it.
+
+So porter keeps what it receives on disk until the series is complete, sends the series to oxidicom over one connection, and removes its copy once CUBE has the series. It has to be told when a study is complete, and the sender is the one who knows. A wait for silence is the fallback, and a slow sender defeats it.
+
+A series already registered cannot be added to. Images sent for it later are refused by name, and the way to correct a series is to remove it and send it again.
+
+=== What the sender calls
+
+* *STOW-RS is the contract*, the store request of the DICOMweb standard. What one request carries is not necessarily a whole series, so completeness is still said apart.
+* *Orthanc's upload is answered too, for the plugin sites have.* `pl-orthanc_push` (3361de9) makes two calls through `orthanc-api-client` (read at 0.25.3; the plugin pins no version), each with a user name and password, and the token can travel as the password:
+** `POST /instances` with one file, whose answer must carry an `ID`;
+** `POST /modalities/<name>/store` with all the IDs, when it is told to pass the study on. This comes after the last image, so it is the plugin's word that the study is complete.
+* *The plugin hides failures.* It logs an upload that fails, goes on to the next, and ends well. A site using it unchanged can lose images without knowing, so the plugin needs that fixed.
+
+=== What the sender is told
+
+* An upload's answer means *received*: porter has the image on disk. It does not mean the study is in ChRIS.
+* A second call says where a study stands: receiving, sent on, in CUBE, or refused and why. porter learns the last two by asking CUBE for the series, since CUBE's refusal reaches nobody (oxidicom #19).
+* When oxidicom or CUBE is down, porter goes on receiving until its disk allowance is used, then answers 503.
+* Uploads are written to disk as they stream in, with a limit on a request and on what a site may have waiting.
+
+oxidicom's listener stops storing after a connection that opens and sends nothing, while the process looks healthy (oxidicom #18). So nothing may test it by opening its port: a check is a DICOM echo.
 
 [[order]]
 == Order of work
@@ -86,8 +108,9 @@ Each is shown on a running ChRIS before the next begins.
 [[open]]
 == Still to be decided
 
-. Whether one list for all of `pacs_users` is enough, or each site's studies need a group of their own (HARBOR-planning #561 proposes a group for each PACS in CUBE).
-. Whether Orthanc stays in the `complete` profile. PFDCM has nothing to query on a cluster without it, and the deploy's own image test goes through it.
+. Whether every reader may see every site's studies. This is a choice about the sites' data, not a convenience. The alternative is a group for each site's studies, which HARBOR-planning #561 proposes in CUBE.
+. Whether Orthanc stays in the `complete` profile. PFDCM has nothing to query on a cluster without it, and the deploy's own image test goes through it. Without it a site also has no DICOMweb server until CUBE's serves pixels.
+. Whether the Orthanc viewers, Explorer 2 and OHIF, still get a route in porter for an operator's use. Reading does not need one.
 . What opens first when a study is opened: one series, or a layout chosen from its modality.
 . How scrolling is linked between two studies: by slice number, or by position in the body, which needs the two to share a frame of reference or be lined up by hand.
 . Whether a reader must be able to open a study from a link.
