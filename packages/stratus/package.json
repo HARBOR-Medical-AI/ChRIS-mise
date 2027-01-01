@@ -1,6 +1,6 @@
 {
   "name": "@fnndsc/stratus",
-  "version": "0.27.1",
+  "version": "0.27.2",
   "description": "STRATUS: a mise session over the cloud substrate a Trusted Domain runs on — one backend, clouds as drivers, OCI first",
   "repository": {
     "type": "git",
@@ -56,9 +56,9 @@
   },
   "dependencies": {
     "@fnndsc/brasa": "^0.59.1",
-    "@fnndsc/calypso": "^0.31.1",
+    "@fnndsc/calypso": "^0.31.2",
     "@fnndsc/fond": "^0.7.0",
-    "@fnndsc/menu": "^0.46.0",
+    "@fnndsc/menu": "^0.46.1",
     "chalk": "^4.1.2",
     "js-yaml": "^4.1.0",
     "oci-bastion": "2.144.0",
