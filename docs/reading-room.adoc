@@ -1,0 +1,94 @@
+= The reading room
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectanchors:
+:icons: font
+
+== Abstract
+
+The reading room is where a person reads imaging studies in ARGUS: a list of patients and their studies with no query typed, a study opened with all its series, and two studies side by side. It reads from CUBE through mise. Studies from other sites arrive over HTTPS at porter, which hands each image to oxidicom inside the foundation, and oxidicom registers the series in CUBE. Orthanc and OHIF take no part in either direction.
+
+Settled with the operator on 2027-01-01. Nothing here is built yet; <<order>> gives the order of work and <<open>> what is still to be decided.
+
+[[why]]
+== Why neither Orthanc nor OHIF
+
+ChRIS has no way for an outside site to hand it a study. oxidicom receives studies, but speaks only the classic DICOM protocol. Orthanc was added to an earlier deployment because it accepts an upload over HTTP. Studies then sat in Orthanc, so something had to read them there, and OHIF did. Each study a person wanted in ChRIS was stored a second time.
+
+Given an HTTPS upload that ends in CUBE, there is no reason to keep studies in Orthanc, and given a reader on CUBE, none to run OHIF. One copy is kept, behind one sign-in.
+
+CUBE's DICOMweb interface is not waited for. When it serves pixels, the image pane changes at one seam (`ImageSource`, `apps/argus/src/features/image/engine.ts`).
+
+[[journey]]
+== What a reader does
+
+[cols="1,4,4"]
+|===
+| Step | The reader | What ARGUS has
+
+| 1
+| A site sends an anonymized study.
+| No way in from outside.
+
+| 2
+| Signs in and sees patients as folders with their studies inside, no query typed.
+| The PACS pane needs a query; the file tree shows `SERVICES/PACS` as raw folders.
+
+| 3
+| Opens a study and sees all its series, with thumbnails, and images up.
+| One series in a pane; no thumbnails.
+
+| 4
+| Scrolls, sets window and level, zooms, measures, turns to MPR or 3D.
+| All of it, for length, angle and probe. No area, arrow or Cobb angle tool.
+
+| 5
+| Ticks two studies and reads them side by side, scrolling together.
+| Panes tile, and are not linked.
+|===
+
+[[list]]
+== The list of studies
+
+mise builds the list from CUBE's PACS series. Each row carries the patient, study and series identifiers, dates, descriptions, modality and the folder of its files, which is enough to group series into studies and studies into patients.
+
+mise keeps the list as an index and asks CUBE only for series registered since it last asked (`min_creation_date`). CUBE announces no deletion, so the index also has to be checked against the whole from time to time, and a study that is gone must say so when it is opened.
+
+CUBE lets members of the group `pacs_users` read every PACS series, and nobody else any. The list is therefore the same for everyone who has one.
+
+[[way-in]]
+== The way in
+
+[source]
+----
+site  --HTTPS, a site's token-->  porter  --C-STORE, inside-->  oxidicom  -->  SERVICES/PACS/<SITE>/  -->  CUBE
+----
+
+* *porter takes the upload.* It answers `POST /instances`, the call the `pl-orthanc_push` plugin makes through `orthanc-api-client`. That plugin signs in with a user name and a password; the site's token can travel as the password, so a site changes an address and a credential and no code. Its second call, asking Orthanc to pass the study on, is not needed: porter passes every image on by itself.
+* *Each site has its own token.* It admits uploads and nothing else. porter sets the sender's AE title from the token, never from the request, and oxidicom files a study under the sender's AE title, so each site's studies stand in a folder of their own.
+* *porter hands the image to oxidicom over DICOM.* porter answers the sender once oxidicom has accepted the image.
+* *oxidicom stays inside.* It accepts any sender, checks no AE title and has no TLS (HARBOR-planning #562), so the network policy on it admits porter and Orthanc and nothing else.
+* *CUBE stays inside.* An upload straight to CUBE's API was considered: it can write only under `home/`, where a study never becomes a PACS series, and it would need CUBE to be public.
+
+Two faults of oxidicom bear on this path, both recorded in HARBOR-planning #562. A connection that opens and sends nothing stops every later store while the process looks healthy (oxidicom #18), so porter must notice stores that fail and say so. And a series that CUBE refuses to register is reported to nobody (oxidicom #19), so "accepted" does not mean "in the list". The sender has to be able to ask whether a study has arrived.
+
+[[order]]
+== Order of work
+
+. *The list* (step 2), then *a study with its series and thumbnails* (step 3). A cluster with the `complete` profile already brings studies into CUBE through Orthanc, so both can be shown on real images before the way in exists.
+. *Two studies side by side*, with linked scrolling (step 5).
+. *The way in* (step 1).
+. *The missing tools*: area, arrow, Cobb angle.
+
+Each is shown on a running ChRIS before the next begins.
+
+[[open]]
+== Still to be decided
+
+. Whether one list for all of `pacs_users` is enough, or each site's studies need a group of their own (HARBOR-planning #561 proposes a group for each PACS in CUBE).
+. Whether Orthanc stays in the `complete` profile. PFDCM has nothing to query on a cluster without it, and the deploy's own image test goes through it.
+. What opens first when a study is opened: one series, or a layout chosen from its modality.
+. How scrolling is linked between two studies: by slice number, or by position in the body, which needs the two to share a frame of reference or be lined up by hand.
+. Whether a reader must be able to open a study from a link.
+. Whether measurements are kept with the study for everyone, or belong to the person who drew them.
