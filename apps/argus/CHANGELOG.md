@@ -1,5 +1,38 @@
 # @fnndsc/argus
 
+## 0.63.0
+
+### Minor Changes
+
+- e6e4acb: Try PHAROS, redrawn: panes are plain outlines, and their controls fold out from two corners. Press the top left corner of a pane for its own controls and the bottom right for what it shows; the top edge measures where you are. Pick how the folds move in the header, and your choice follows you to any browser.
+- b670db3: A script that needs settings can be run from its screen: fill them in and press RUN THE SCRIPT. The new accounts' passwords are set there too. Each line is shown and sent with the values in it. A line run alone always asks before it changes anything. Long names in the header are shown whole.
+
+  The script screens say each state in plain words: NOT STARTED, 2 OF 6 DONE, CAN RUN NOW, NEEDS AN EARLIER STEP.
+
+  In PHAROS the log of a script, VM or Trusted Domain screen is its own pane, folded in and out from its top left corner.
+
+  A step that is running pulses on the rail, as everything busy does. The check, arrow and play marks are gone.
+
+- 6522490: People can sign in to a ChRIS on a cluster at an address of your own, with a certificate browsers trust.
+
+  `chris deploy <name> --on <cluster> --porter-host <address>` sets it and the ChRIS keeps it. ARGUS has SIGN-IN ADDRESS on a new Trusted Domain, on CHRIS before its first deploy, and on CHRIS once it is up, with the DNS record to add.
+
+  A deploy on a cluster adds that record itself when the domain is at GoDaddy and this host holds its key (`~/.config/stratus/godaddy`). It asks first, or takes `--yes` in a script.
+
+  A deploy on a cluster says what it is doing: its jobs are listed on CHRIS, with the one that is running and what it waits for, such as Let's Encrypt checking the addresses.
+
+- 6522490: ARGUS is silent until you turn sound on with AUDIO in the header's menu. A browser where you already turned it on stays on.
+
+### Patch Changes
+
+- 4fea673: See a graph draw itself again when the browser drops its 3D, instead of a white pane. If the browser refuses, the pane says so and offers a button. Closing a zoomed pane now brings the rest of the page back, and the PACS form keeps its QUERY button in view in a narrower window.
+- aa820d5: A VM or a script pressed on the dashboard in a narrow window answers in the console, where the press used to do nothing.
+- 19e5255: A long question, such as what a cluster build makes and costs, is now shown whole instead of only its last words. In a cloud session PHAROS now has the same orange as LCARS, and the Trusted Domain, VM and script screens are drawn in its shapes. A long list of Trusted Domains or VMs scrolls in its place, so the header no longer grows and pushes the build's map out of view.
+- 1434d92: The script screen no longer shows a script's name and parameters as steps to run, and saving a script keeps them. A script whose state could not be read says NOT READ instead of DONE. In a cloud session, a `chris` line typed in the console now runs.
+- Updated dependencies [b670db3]
+- Updated dependencies [6522490]
+  - @fnndsc/menu@0.47.0
+
 ## 0.62.2
 
 ### Patch Changes

@@ -1,5 +1,24 @@
 # @fnndsc/chell
 
+## 5.21.5
+
+### Patch Changes
+
+- Updated dependencies [4fea673]
+- Updated dependencies [aa820d5]
+- Updated dependencies [e6e4acb]
+- Updated dependencies [19e5255]
+- Updated dependencies [1434d92]
+- Updated dependencies [b670db3]
+- Updated dependencies [b670db3]
+- Updated dependencies [6522490]
+- Updated dependencies [6522490]
+- Updated dependencies [1434d92]
+  - @fnndsc/argus@0.63.0
+  - @fnndsc/menu@0.47.0
+  - @fnndsc/brasa@0.60.0
+  - @fnndsc/calypso@0.31.3
+
 ## 5.21.4
 
 ### Patch Changes

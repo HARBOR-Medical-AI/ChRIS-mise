@@ -1,5 +1,16 @@
 # @fnndsc/calypso
 
+## 0.31.3
+
+### Patch Changes
+
+- Updated dependencies [b670db3]
+- Updated dependencies [6522490]
+- Updated dependencies [1434d92]
+  - @fnndsc/menu@0.47.0
+  - @fnndsc/brasa@0.60.0
+  - @fnndsc/cumin@3.33.2
+
 ## 0.31.2
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @fnndsc/cumin
 
+## 3.33.2
+
+### Patch Changes
+
+- Updated dependencies [b670db3]
+- Updated dependencies [6522490]
+  - @fnndsc/menu@0.47.0
+
 ## 3.33.1
 
 ### Patch Changes
