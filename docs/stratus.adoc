@@ -727,7 +727,7 @@ Each stack's ids land on the cluster's record as it is applied, so a rerun repea
 [[d20]]
 === D20. CUBE's public address on a cluster: a name the operator chooses, with a certificate browsers trust
 
-*Superseded in part (2026-12-13, the operator): CUBE is never exposed publicly.* porter is the one public entry (architecture records 0007 and 0012); CUBE stays inside the cluster, and the public name and its certificate belong to porter. On a cluster porter now stands beside CUBE (<<cluster-porter>>), and CUBE's own route is still there: closing it is what remains. What follows is what `chris deploy` does today.
+*Superseded in part (2026-12-13, the operator): CUBE is never exposed publicly.* porter is the one public entry (architecture records 0007 and 0012); CUBE stays inside the cluster, and the public name and its certificate belong to porter. On a cluster porter now stands beside CUBE (<<cluster-porter>>), and takes a chosen name of its own (`--porter-host`); CUBE's own route is still there, and closing it is what remains. What follows is what `chris deploy` does today.
 
 A cluster's name is its identity (its compartment, its tags, `api.<name>.<zone>`) and stays so. The name people reach CUBE by is the ChRIS's, chosen apart from it.
 
@@ -755,6 +755,25 @@ The deploy then reads public DNS (8.8.8.8) for the host. With a certificate aske
 Every manifest is made when missing, replaced when what it says differs, and left alone otherwise (`object_apply`, `kube/objects.ts`), so a replay changes nothing it need not.
 
 *The check.* After the rollouts, a deploy with a certificate checks that the host resolves to the cluster and serves, on 443, a certificate whose issuer is not the router's CA (`cubeAddress_check`), and fails DEPLOY with what it found when either does not hold. `chris deploy` runs under the tasks tier, as the verify probes do. The smoke journey then reaches CUBE by the host and trusts the system's CAs under a production certificate, the router's CA under the router's own.
+
+[[cluster-runs]]
+=== What has run on a cluster on a real cloud
+
+One cluster, on one Oracle Cloud tenancy. Dates and results are from the deployment's own record and from the cluster, read on 2027-01-01, except where a line says otherwise.
+
+[cols="1,3",options="header"]
+|===
+| Date (UTC) | What ran
+
+| 2026-12-27 | An OpenShift 4.22 cluster with one control-plane machine (8 vCPU, 24 GiB): creating its resources began at 22:08 and it was installed at 22:45, 37 minutes, with its shared file store made in the same build.
+| 2026-12-28 | Two workers (8 vCPU, 40 GiB each) joined after the install, and the build ended at 14:47 with every step done. It was not one uninterrupted run: the build failed twice at the workers' step and was started again after fixes.
+| 2026-12-28 | `verify`, which has 11 checks: API, cluster version, nodes, OCI CCM, operators, storage class, DNS, console, CPU headroom, block volume and file store. The result kept is of 15:12, from a session that could only read: 9 passed, and the 2 that write (block volume, file store) were not run. The session that built the cluster noted 11 of 11 when the build ended; that result was not kept.
+| 2026-12-28 | ChRIS on that cluster as a deployment of its own, first with the `minimal` profile (5 min 21 s, by the session's note), then `complete` the same day, its files on the shared store. It runs chart 1.3.0.
+| 2026-12-30 | porter 0.16.0 beside CUBE on the cluster, with berths: the test user signed in through porter at the public address to a session in a pod of its own, its folder on the shared store.
+| 2027-01-01 | porter's sign-in page moved to a chosen public name with a Let's Encrypt certificate, on the running ChRIS. `deploy` took 7 min 48 s; then `seed`; then `smoke` passed its 10 steps, among them an image sent from Orthanc to CUBE.
+|===
+
+Not yet run on a real cloud: a whole script from nothing to a working ChRIS with nobody present; a control plane of three machines; adding workers to a cluster that is already in use; a teardown, at these sizes, that keeps the file store; berths with a real person at the terminal, with two people at once, and with the network limits checked from inside one (shown on a local cluster only); and a cluster's deploy writing a record at an outside registrar.
 
 [[order]]
 == Order of work
