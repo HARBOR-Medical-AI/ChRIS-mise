@@ -74,7 +74,15 @@ site  --HTTPS, a site's token-->  porter (kept until the series is whole)  --C-S
 
 porter cannot pass images on as they arrive. oxidicom registers a series when the DICOM connection that carried it closes, with the number of images that came over it. CUBE refuses a series it already has, and one whose folder holds more images than were counted. Sent over a connection each, the first image would register the series and the others would be lost to it.
 
-So porter keeps what it receives on disk until the series is complete, sends the series to oxidicom over one connection, and removes its copy once CUBE has the series. It has to be told when a study is complete, and the sender is the one who knows. A wait for silence is the fallback, and a slow sender defeats it.
+So porter keeps what it receives on disk until the series is complete, sends the series to oxidicom over one connection, and removes its copy once CUBE has the series.
+
+*When a study is complete* is the sender's to say, by a call of porter's own that closes the study. The plugin's request to pass a study on, below, counts as that call. A sender that makes neither, such as a STOW-RS client or the plugin run without a peer, is covered by a quiet period: no image for the study in that time closes it. A sender slower than the quiet period has its series closed early, and the later images are refused by name.
+
+*Images at rest in the door.* This puts medical images on a disk of the one service that faces the internet, which passing them straight on would not have done. So:
+
+* the disk is a volume of its own inside the site's own foundation, encrypted at rest as the file store is, and no berth or plugin mounts it;
+* no route of porter reads an image back: a sender can ask where a study stands, and nothing more;
+* a series is removed as soon as CUBE has it, and one that is refused or never closed is removed after a set time, and the sender's next question is told so.
 
 A series already registered cannot be added to. Images sent for it later are refused by name, and the way to correct a series is to remove it and send it again.
 
@@ -83,7 +91,7 @@ A series already registered cannot be added to. Images sent for it later are ref
 * *STOW-RS is the contract*, the store request of the DICOMweb standard. What one request carries is not necessarily a whole series, so completeness is still said apart.
 * *Orthanc's upload is answered too, for the plugin sites have.* `pl-orthanc_push` (3361de9) makes two calls through `orthanc-api-client` (read at 0.25.3; the plugin pins no version), each with a user name and password, and the token can travel as the password:
 ** `POST /instances` with one file, whose answer must carry an `ID`;
-** `POST /modalities/<name>/store` with all the IDs, when it is told to pass the study on. This comes after the last image, so it is the plugin's word that the study is complete.
+** `POST /modalities/<name>/store` with all the IDs, when it is told to pass the study on. This comes after the last image, so it is taken as the plugin's word that the study is complete.
 * *The plugin hides failures.* It logs an upload that fails, goes on to the next, and ends well. A site using it unchanged can lose images without knowing, so the plugin needs that fixed.
 
 === What the sender is told
@@ -111,6 +119,7 @@ Each is shown on a running ChRIS before the next begins.
 . Whether every reader may see every site's studies. This is a choice about the sites' data, not a convenience. The alternative is a group for each site's studies, which HARBOR-planning #561 proposes in CUBE.
 . Whether Orthanc stays in the `complete` profile. PFDCM has nothing to query on a cluster without it, and the deploy's own image test goes through it. Without it a site also has no DICOMweb server until CUBE's serves pixels.
 . Whether the Orthanc viewers, Explorer 2 and OHIF, still get a route in porter for an operator's use. Reading does not need one.
+. Whether studies may wait on a disk of porter's, and for how long at most.
 . What opens first when a study is opened: one series, or a layout chosen from its modality.
 . How scrolling is linked between two studies: by slice number, or by position in the body, which needs the two to share a frame of reference or be lined up by hand.
 . Whether a reader must be able to open a study from a link.
