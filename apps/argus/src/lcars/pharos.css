@@ -899,6 +899,12 @@
   --spine-w: var(--bar-w);
 }
 
+/* COVER: the column comes out over the content, which keeps its width. */
+[data-theme='pharos'][data-look-reveal='cover'] .workspace-pane[data-modes='open'] :is(.files-body, .image-body, .edit-body, .tags-body, .dag-canvas, .universe-canvas, .dag-roster, .gather-listing, .files-table-field, .pacs-listing),
+[data-theme='pharos'][data-look-reveal='cover'] .header-gather-field[data-modes='open'] {
+  --spine-w: 0px;
+}
+
 [data-theme='pharos'] :is(.mode-elbow, .field-rule) {
   display: none;
 }

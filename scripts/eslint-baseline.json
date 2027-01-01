@@ -35,7 +35,7 @@
     "jsdoc/require-param": 464,
     "jsdoc/require-returns": 326,
     "jsdoc/require-throws": 8,
-    "local/file-overview-sections": 446
+    "local/file-overview-sections": 444
   },
   "apps/porter": {
     "@typescript-eslint/naming-convention": 141,
@@ -341,7 +341,7 @@
     "jsdoc/require-returns": 81,
     "jsdoc/require-throws": 1,
     "jsdoc/require-throws-type": 28,
-    "local/file-overview-sections": 258
+    "local/file-overview-sections": 256
   },
   "packages/trek": {
     "@typescript-eslint/naming-convention": 233,

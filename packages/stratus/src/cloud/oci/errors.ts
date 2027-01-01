@@ -2,6 +2,16 @@
  * @file How an OCI SDK error is read, without loading the SDK: a module the
  * build calls and the builder both use.
  *
+ * Key components:
+ * - `notFound`: whether an error is a 404.
+ *
+ * Typical usage:
+ * ```ts
+ * if (!notFound(error)) throw error;
+ * ```
+ *
+ * Dependencies: none.
+ *
  * @module
  */
 

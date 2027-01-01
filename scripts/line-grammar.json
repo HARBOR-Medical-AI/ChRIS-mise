@@ -34,6 +34,9 @@
   "apps/argus/src/features/script/chrisSeat.ts": [
     "text"
   ],
+  "apps/argus/src/features/script/screen.ts": [
+    "words"
+  ],
   "apps/argus/src/features/universe/layoutMemory.ts": [
     "name"
   ],

@@ -18,12 +18,15 @@
  * passwords.password_save('hub', 'jorge', typed);
  * ```
  *
- * Dependencies: `recordFile_write`, which writes a file whole and owner-only.
+ * Dependencies: `SecretFolders` (`cluster/state.ts`), which keeps each secret
+ * whole and owner-only.
  */
-import fs from 'node:fs';
 import path from 'node:path';
 
-import { recordFile_write } from '@fnndsc/fond';
+import { z } from 'zod';
+
+import { SecretFolders } from '../cluster/state.js';
+import type { NamedRecord } from '../kept/specStore.js';
 
 /** What a ChRIS's name may be, as a folder of its own here. */
 const PLACE_NAME: RegExp = /^[a-z0-9][a-z0-9-]*$/;
@@ -36,21 +39,23 @@ const PLACE_NAME: RegExp = /^[a-z0-9][a-z0-9-]*$/;
  * passwords.password_read('hub', 'jorge'); // null when none is saved
  * ```
  */
-export class SavedPasswords {
+export class SavedPasswords extends SecretFolders<NamedRecord> {
   /**
    * @param root - The folder they are kept in; made when the first is saved.
    */
-  constructor(private readonly root: string) {}
+  constructor(root: string) {
+    super(root, 'saved password', z.looseObject({ name: z.string() }));
+  }
 
   /**
-   * Where one account's is kept: its name encoded, so no name is a path.
+   * The file one account's is kept in: its name encoded, so no name is a path.
    *
    * @param on - The ChRIS.
    * @param username - The account.
-   * @returns The file, or null for a name no ChRIS can have.
+   * @returns The file's name, or null for a name no ChRIS can have.
    */
   private file_derive(on: string, username: string): string | null {
-    return PLACE_NAME.test(on) ? path.join(this.root, on, `${encodeURIComponent(username)}.password`) : null;
+    return PLACE_NAME.test(on) ? `${encodeURIComponent(username)}.password` : null;
   }
 
   /**
@@ -69,8 +74,7 @@ export class SavedPasswords {
   password_save(on: string, username: string, password: string): void {
     const file: string | null = this.file_derive(on, username);
     if (file === null) throw new Error(`${on}: a name is lower-case letters, digits and hyphens`);
-    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    recordFile_write(file, password);
+    this.secret_write(on, file, password);
   }
 
   /**
@@ -87,7 +91,7 @@ export class SavedPasswords {
    */
   password_read(on: string, username: string): string | null {
     const file: string | null = this.file_derive(on, username);
-    return file !== null && fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : null;
+    return file === null ? null : this.secret_read(on, file);
   }
 
   /**
@@ -103,7 +107,7 @@ export class SavedPasswords {
    */
   password_forget(on: string, username: string): void {
     const file: string | null = this.file_derive(on, username);
-    if (file !== null) fs.rmSync(file, { force: true });
+    if (file !== null) this.file_remove(on, `auth/${file}`);
   }
 }
 

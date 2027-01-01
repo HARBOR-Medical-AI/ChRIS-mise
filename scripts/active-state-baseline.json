@@ -35,7 +35,7 @@
       "apps/argus/src/features/script/log.ts": 1,
       "apps/argus/src/features/script/netSeat.ts": 1,
       "apps/argus/src/features/script/pricing.ts": 1,
-      "apps/argus/src/features/script/screen.ts": 5,
+      "apps/argus/src/features/script/screen.ts": 2,
       "apps/argus/src/features/script/usersSeat.ts": 1,
       "apps/argus/src/features/script/vmSeat.ts": 3,
       "apps/argus/src/features/vm/accounts.ts": 1,

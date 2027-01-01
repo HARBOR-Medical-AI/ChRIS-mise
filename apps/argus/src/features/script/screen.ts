@@ -18,7 +18,7 @@
  *
  * @module
  */
-import { AnsiPlainStream, manifestStatusModelSchema, MANIFEST_STATUS_MODEL_KIND, STRATUS_CHRIS_STATUS_MODEL_KIND, chrisStatusModelSchema, type ChrisStatusRow, type LineState, type PromptKind, type VmCostRate, type VmStatusRow, arg_quote, path_write } from '@fnndsc/menu';
+import { AnsiPlainStream, manifestStatusModelSchema, MANIFEST_STATUS_MODEL_KIND, STRATUS_CHRIS_STATUS_MODEL_KIND, chrisStatusModelSchema, type ChrisStatusRow, type LineState, type PromptKind, type VmCostRate, arg_quote, path_write } from '@fnndsc/menu';
 
 import { ChrisSeat } from './chrisSeat.js';
 import { ScriptEdits } from './edits.js';
@@ -26,8 +26,9 @@ import type { ScriptFace } from './face.js';
 import { LIBRARY_VIEW, type OpenAsk, type QuietAnswer, type ScreenLook, type ScriptDraft, type ScriptHooks, type LineBusy, type LineRefusal, type LineStandings, type StepLogFrom, type DraftRestored, type VmRunsRead, type ChrisAbsence } from './hooks.js';
 import { ScriptLibrary } from './library.js';
 import { ScriptLog } from './log.js';
-import { ANSWERED_GOING, ASK_UNNAMED, conditionShown_words, conditionWhy_text, counts_words, line_parse, lineAppearance_derive, lineLook_make, lineSent_is, lineOption_get, lines_build, rate_words, refusalWhy_derive, runOutcome_normalize, runningRows_derive, runningStep_find, words_split, script_render, scriptChip_text, scriptName_derive, scriptSource_derive, standingWord_derive, SCRIPT_HEARD_KEY, STATE_WORDS, states_count, stepKind_derive, stepKind_isTask, steps_build, workingCopy_derive, type AskAbout, type ScriptLine, type ScriptStep, type StateCounts } from './model.js';
+import { ANSWERED_GOING, ASK_UNNAMED, conditionShown_words, conditionWhy_text, counts_words, line_parse, lineAppearance_derive, lineLook_make, lineSent_is, lineOption_get, lines_build, rate_words, refusalWhy_derive, runOutcome_normalize, runningRows_derive, runningStep_find, script_render, scriptChip_text, scriptName_derive, scriptSource_derive, standingWord_derive, SCRIPT_HEARD_KEY, STATE_WORDS, states_count, stepKind_derive, stepKind_isTask, steps_build, workingCopy_derive, type AskAbout, type ScriptLine, type ScriptStep, type StateCounts } from './model.js';
 import { NetSeat } from './netSeat.js';
+import { note_place, otherLine_make, refusalNote_make, runningNote_make, savedNote_make, stepState_words } from './notes.js';
 import { type ScreenParts, screenParts_build } from './parts.js';
 import { ScreenPricing } from './pricing.js';
 import { LineRows } from './rows.js';
@@ -1071,7 +1072,7 @@ export class ScriptScreen {
     // Whose cost it is, named: the machine shown, the script's own machines, or every machine the tenancy runs.
     const scope: ReadonlyArray<string> | null = this.costScope_get();
     const whose: string = scope === null ? 'EVERY MACHINE' : scope.join(', ').toUpperCase();
-    return headSection_make(`COST · LIST PRICE · ${whose}`, costRows, 0);
+    return headSection_make(whose.includes('${') ? 'COST · LIST PRICE' : `COST · LIST PRICE · ${whose}`, costRows, 0);
   }
 
   /** The running section: the line the lane holds, or the task running unfollowed, with STOP FOLLOWING or FOLLOW. */
@@ -1135,27 +1136,14 @@ export class ScriptScreen {
   /** SAVE's receipt on whichever seat it was pressed from: the copy written, where and when, until the next edit. */
   protected saved_place(): void {
     if (this.edited || this.saved === null || this.saved.path !== this.path || this.saved.view !== this.view) return;
-    const note: HTMLElement = el('div', 'tdc-note tdc-note-found ss-note-saved');
-    note.append(el('span', 'tdc-note-title', `SAVED · ${this.saved.at.slice(11, 16)}`), el('span', 'tdc-prose', `Saved to ${this.saved.path}, your working copy on this host, and opened from there. Nothing was built or billed.`));
-    const first: Element | null = this.parts.body.querySelector('section');
-    if (first === null) this.parts.body.prepend(note);
-    else first.insertBefore(note, first.children[1] ?? null);
+    note_place(this.parts.body, savedNote_make(this.saved));
   }
 
   /** The last refusal, on the seat it was pressed on: at the head of the seat's first section, beside what it refused. */
   protected refusal_place(): void {
     const refused = this.refusal;
     if (refused === null || refused.view !== this.view) return;
-    const note: HTMLElement = el('div', 'tdc-note tdc-note-refused ss-note-refusal');
-    if (refused.declined) {
-      note.className = 'tdc-note tdc-note-found ss-note-refusal';
-      note.append(el('span', 'tdc-note-title', `DECLINED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', 'You answered no. The line stopped and nothing was made or changed.'), el('span', 'tdc-prose tdc-quiet', refused.line));
-    } else {
-      note.append(el('span', 'tdc-note-title', `REFUSED · ${refused.at.slice(11, 16)}`), el('span', 'tdc-prose', refused.why), el('span', 'tdc-prose tdc-quiet', `${refused.line}: nothing was changed`));
-    }
-    const first: Element | null = this.parts.body.querySelector('section');
-    if (first === null) this.parts.body.prepend(note);
-    else first.insertBefore(note, first.children[1] ?? null);
+    note_place(this.parts.body, refusalNote_make(refused));
   }
 
   /**
@@ -1254,16 +1242,7 @@ export class ScriptScreen {
   /** The step's state and what it says, as a side column. */
   protected state_make(step: ScriptStep): HTMLElement {
     const side: HTMLElement = section_make('STATE', 'ss-col-side');
-    const words: Readonly<Record<LineState, string>> = {
-      'not yet': 'This line needs something an earlier step makes. Run that step first.',
-      ready: 'Everything this line needs is in place. It can run now.',
-      done: 'Done. Running it again would change nothing.',
-      changed: 'Something changed since this line last ran. Running it again shows the plan and price, and asks before anything is made.',
-    };
-    const declares: boolean = step.kind === 'net new' || step.kind === 'vm new';
-    const missing: string[] = this.scriptSettings.missing_list();
-    side.append(el('p', 'tdc-prose', this.stepRuns_is(step) ? 'This line is running now.' : missing.length > 0 ? `Not read yet. Fill in ${missing.join(' and ')} on SETTINGS first.` : step.state === null ? 'This line has no state to show. It runs each time the script does.'
-      : declares && step.state === 'changed' ? 'This line differs from what is saved. DECLARE saves it as shown; BUILD shows the plan and asks before anything is made.' : words[step.state]));
+    side.append(el('p', 'tdc-prose', stepState_words(step, this.stepRuns_is(step), this.scriptSettings.missing_list())));
     if (!this.stepRuns_is(step) && step.lines.length === 1 && (step.lines[0]?.detail ?? '') !== '') side.append(pairs_make([['WHY', step.lines[0]?.detail ?? '']]));
     const running: HTMLElement | null = this.runningNote_make(step);
     if (running !== null) side.append(running);
@@ -1273,10 +1252,7 @@ export class ScriptScreen {
 
   /** The note a step whose task runs now wears, or null. */
   protected runningNote_make(step: ScriptStep): HTMLElement | null {
-    if (step.running === null) return null;
-    const note: HTMLElement = el('div', 'tdc-note ss-note-running');
-    note.append(el('span', 'tdc-note-title', 'RUNNING NOW'), pairs_make([['TASK', step.running]]), el('span', 'tdc-prose', 'This line runs as a background task. LEAVE or STOP FOLLOWING frees the console and the task keeps running. Reopen the script, or press FOLLOW in the header, to follow it again.'));
-    return note;
+    return step.running === null ? null : runningNote_make(step.running);
   }
 
   /** Redraws the line's box and the header after an edit, without losing the field's focus. */
@@ -1360,25 +1336,7 @@ export class ScriptScreen {
   }
 
   protected other_make(step: ScriptStep): HTMLElement[] {
-    const line: ScriptLine = step.lines[0] as ScriptLine;
-    // A line with no form parses its verb as one word: a VM's teardown line is read by its words.
-    const words: string[] = words_split(line.text);
-    // A VM's teardown line says what it would undo and what it stops billing, as its VM NEW seat does.
-    if (words[0] === 'vm' && words[1] === 'teardown' && words[2] !== undefined) {
-      const vm: string = words[2];
-      const row: VmStatusRow | null = this.vmSeat.vmsSeen.get(vm) ?? null;
-      const machineStands: boolean = row === null || (row.stands != null ? row.stands.vcpu !== null : row.state === 'built');
-      // loop: ss-vm-teardown
-      return [this.rows.lineBoxNumbered_make(line), this.rows.runRow_make(step, line), this.vmSeat.vmGoes_make(vm, machineStands, row === null || row.state !== 'gone')];
-    }
-    // A VM's lock line says what it writes: the lock, kept in the tenancy; nothing is removed, and the teardown after it asks.
-    if (words[0] === 'vm' && words[1] === 'protect' && words[2] !== undefined) {
-      const off: boolean = words[3] === 'off';
-      // loop: ss-vm-protect
-      return [this.rows.lineBoxNumbered_make(line), this.rows.runRow_make(step, line), el('p', 'tdc-prose', off ? `Removes protection from ${words[2]}. Nothing is torn down; a later teardown still asks first and shows what goes and what still bills.` : `Protects ${words[2]}: teardown is blocked until you unprotect it (\`vm protect ${words[2]} off\`). Nothing else changes.`)];
-    }
-    // loop: ss-line-run
-    return [this.rows.lineBoxNumbered_make(line), this.rows.runRow_make(step, line), el('p', 'tdc-prose tdc-quiet', 'This command has no form here; the line runs as written. If it normally asks before acting, it asks here too. Its output appears in THE STEP\'S OUTPUT.')];
+    return otherLine_make(step, this.rows, this.vmSeat);
   }
 
   // -------------------------------------------------------------- the strip

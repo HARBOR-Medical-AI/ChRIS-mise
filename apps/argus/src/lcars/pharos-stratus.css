@@ -70,6 +70,13 @@
   letter-spacing: 0.02em;
 }
 
+/* A short head still leaves the mark room to be seen. */
+@media (min-width: 1101px) {
+  [data-theme='pharos'] .takeover-gutter-head button.takeover-brand:has(.brand-mark) {
+    min-height: 8rem;
+  }
+}
+
 /* The seat holds the names; it presses nowhere itself. */
 [data-theme='pharos'] .takeover-seat {
   align-items: stretch;
@@ -198,15 +205,38 @@
   }
 }
 
+/* What can be typed in sits on a bracket, as on every page (`pharos.css`, A FIELD). */
 [data-theme='pharos'] :is(.tdc-name-input, .tdc-strip-input, .vm-raise-input, .vm-lever-number) {
-  border: 1px solid var(--pharos-edge);
+  --bracket: var(--pharos-head);
+  border: 0;
   border-radius: 0;
-  background: #000;
+  background:
+    linear-gradient(var(--bracket), var(--bracket)) left bottom / 100% 2px no-repeat,
+    linear-gradient(var(--bracket), var(--bracket)) left bottom / 2px 9px no-repeat,
+    linear-gradient(var(--bracket), var(--bracket)) right bottom / 2px 9px no-repeat;
+  color: var(--pharos-lit);
 }
 
-[data-theme='pharos'] :is(.tdc-name-input, .tdc-strip-input, .vm-raise-input, .vm-lever-number):focus {
-  border-color: var(--pharos-lit);
+[data-theme='pharos'] :is(.tdc-name-input, .tdc-strip-input, .vm-raise-input, .vm-lever-number):is(:focus, :required:placeholder-shown) {
+  --bracket: var(--pharos-lit);
   outline: none;
+}
+
+[data-theme='pharos'] :is(.tdc-name-input, .tdc-strip-input, .vm-raise-input, .vm-lever-number):disabled {
+  --bracket: var(--pharos-edge);
+  color: var(--pharos-ink);
+}
+
+/* This language's letters are wider than the imported look's: what was cut off at its column's end wraps. */
+[data-theme='pharos'] :is(.tdc-head-value, .tdc-section-aside) {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+[data-theme='pharos'] .tdc-name-row:has(> .vm-os-fixed) > :is(.ss-field-runs, .vm-os-fixed) {
+  grid-column: 2;
+  justify-self: start;
+  margin-left: 0;
 }
 
 /* The line a press sends is read before it is pressed: words on the page, not the act's fill. */

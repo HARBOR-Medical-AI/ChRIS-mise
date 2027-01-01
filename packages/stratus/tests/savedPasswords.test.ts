@@ -80,7 +80,7 @@ describe('a password saved before its account', () => {
     expect(saved.rendered).not.toContain('jorge-password');
     expect(surface.asked).toHaveLength(2);
     expect(surface.asked.every((request) => request.hidden === true)).toBe(true);
-    const folder: string = join(clusters.root, '..', 'passwords', 'harbor');
+    const folder: string = join(clusters.root, '..', 'passwords', 'harbor', 'auth');
     expect(statSync(join(folder, 'jorge.password')).mode & 0o777).toBe(0o600);
     expect(statSync(folder).mode & 0o777).toBe(0o700);
     expect(await password_status(`chris ${ADD.join(' ')}`)).toBe('saved');
