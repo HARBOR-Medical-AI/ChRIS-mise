@@ -1,11 +1,12 @@
 /**
  * @file One imaging study as an envelope payload: its series, and the patient's other studies.
  *
- * `pacs study` answers with it. A reading screen draws its thumbnails and the
+ * `pacs study` answers with it, and `pacs series` with the files of one series. A reading screen draws its thumbnails and the
  * patient's studies from it, before any image has been read.
  *
  * Key components:
  * - pacsStudyModelSchema: what `pacs study` answers.
+ * - pacsSeriesModelSchema: what `pacs series` answers.
  * - modality_hasImages: whether a series of a modality has images to show.
  *
  * Typical usage:
@@ -58,6 +59,10 @@ export const pacsStudySeriesSchema = z.object({
   folderPath: z.string(),
   /** When CUBE registered it, as an ISO timestamp. */
   registeredAt: z.string(),
+  /** How many files it has; absent unless the question asked for a look at each series. */
+  count: z.number().optional(),
+  /** The path of its middle file, for a thumbnail; null when it has none, absent when not asked for. */
+  middle: z.string().nullable().optional(),
 });
 
 /** The `pacs.study` model: a study, its series, and the patient's other studies. */
@@ -72,6 +77,20 @@ export const pacsStudyModelSchema = z.object({
   othersComplete: z.boolean(),
 });
 
+/** The `pacs.series` model: a series' files, in the order they are scrolled through. */
+export const pacsSeriesModelSchema = z.object({
+  /** The folder its files are in. */
+  folderPath: z.string(),
+  /** Its files' paths, first to last. */
+  files: z.array(z.string()),
+  /** Whether that order is the scanner's own instance numbers, or only the names'. */
+  order: z.enum(['filename', 'unknown']),
+  /** What the files weigh together. */
+  bytes: z.number(),
+});
+
+/** A series' files, in the order they are scrolled through. */
+export type PacsSeriesModel = z.infer<typeof pacsSeriesModelSchema>;
 /** One series of a study in ChRIS. */
 export type PacsStudySeries = z.infer<typeof pacsStudySeriesSchema>;
 /** A study, its series, and the patient's other studies. */
@@ -79,3 +98,6 @@ export type PacsStudyModel = z.infer<typeof pacsStudyModelSchema>;
 
 /** The model's envelope kind. */
 export const PACS_STUDY_MODEL_KIND = 'pacs.study' as const;
+
+/** The series model's envelope kind. */
+export const PACS_SERIES_MODEL_KIND = 'pacs.series' as const;

@@ -7,21 +7,26 @@
  *
  * Key components:
  * - studyModel_build: the study as a surface is told of it.
- * - pacsStudy_run: the verb.
+ * - pacsStudy_run: `pacs study`.
+ * - pacsSeries_run: `pacs series`, one series' files in the order they are scrolled through.
  *
  * Typical usage:
  * ```ts
- * const answer: CommandEnvelope = await pacsStudy_run('1.2.840.1');
+ * const answer: CommandEnvelope = await pacsStudy_run('1.2.840.1', false);
  * ```
  *
  * Dependencies: cumin's study index and series request; `studies.ts`.
  */
-import { studyIndex_get, studySeries_fetch, type StudyEntry, type StudyIndexState, type StudySeries } from '@fnndsc/cumin';
-import { modality_hasImages, PACS_STUDY_MODEL_KIND, envelope_ok, type CommandEnvelope, type PacsStudyModel, type PacsStudySeries } from '@fnndsc/menu';
+import { seriesFiles_fetch, seriesPeek_fetch, studyIndex_get, studySeries_fetch, type SeriesFile, type SeriesPeek, type StudyEntry, type StudyIndexState, type StudySeries } from '@fnndsc/cumin';
+import { modality_hasImages, PACS_SERIES_MODEL_KIND, PACS_STUDY_MODEL_KIND, envelope_ok, type CommandEnvelope, type PacsSeriesModel, type PacsStudyModel, type PacsStudySeries } from '@fnndsc/menu';
+import { dicomStack_order } from '@fnndsc/salsa';
 import chalk from 'chalk';
 
 import { heldStudy_build, studies_compare, studies_ready, studies_refuse } from './studies.js';
 import { sink_dataLine } from '../../core/sink.js';
+
+/** How many series are looked at together. */
+const LOOKS_AT_ONCE: number = 6;
 
 /**
  * The study a word names: by its instance UID, or by its folder or any path in it.
@@ -75,10 +80,35 @@ function study_print(model: PacsStudyModel): void {
   const { study } = model;
   sink_dataLine(`${study.date}  ${chalk.cyan(study.patientId)}  ${study.patientName}  ${study.description}`);
   for (const one of model.series) {
-    sink_dataLine(`  ${String(one.number ?? '-').padStart(5)}  ${one.modality.padEnd(4)}  ${one.description}${one.images ? '' : chalk.gray('  no images')}`);
+    sink_dataLine(`  ${String(one.number ?? '-').padStart(5)}  ${one.modality.padEnd(4)}  ${one.description}${one.count === undefined ? '' : chalk.gray(`  ${String(one.count)} images`)}${one.images ? '' : chalk.gray('  no images')}`);
   }
   for (const other of model.others) sink_dataLine(chalk.gray(`  also ${other.date}  ${other.modalities.join(',')}  ${other.description}`));
   if (!model.othersComplete) sink_dataLine(chalk.gray('  Older studies are still being read: the patient may have more.'));
+}
+
+/**
+ * Looks at each series that has images: how many, and which is in the
+ * middle. One that cannot be looked at keeps its place without them.
+ *
+ * @param series - The study's series.
+ * @returns The series, with what the look found.
+ */
+async function series_look(series: ReadonlyArray<PacsStudySeries>): Promise<PacsStudySeries[]> {
+  const looked: PacsStudySeries[] = [...series];
+  const waiting: number[] = series.flatMap((one: PacsStudySeries, at: number): number[] => (one.images ? [at] : []));
+  const looker = async (): Promise<void> => {
+    for (let at: number | undefined = waiting.shift(); at !== undefined; at = waiting.shift()) {
+      const one: PacsStudySeries = looked[at] as PacsStudySeries;
+      try {
+        const peek: SeriesPeek = await seriesPeek_fetch(one.folderPath);
+        looked[at] = { ...one, count: peek.count, middle: peek.middle };
+      } catch {
+        // Its name and modality still stand: a thumbnail is not worth refusing the study for.
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: LOOKS_AT_ONCE }, looker));
+  return looked;
 }
 
 /**
@@ -99,14 +129,15 @@ async function series_ask(study: StudyEntry): Promise<StudySeries[] | Error> {
  * Answers what a study holds.
  *
  * @param which - The study: its instance UID, its folder, or a path in it.
+ * @param look - Whether each series' images are counted and its middle one named.
  * @returns The study, printed, and its model.
  *
  * @example
  * ```ts
- * await pacsStudy_run('/SERVICES/PACS/SITE/patient/study');
+ * await pacsStudy_run('/SERVICES/PACS/SITE/patient/study', true);
  * ```
  */
-export async function pacsStudy_run(which: string): Promise<CommandEnvelope> {
+export async function pacsStudy_run(which: string, look: boolean): Promise<CommandEnvelope> {
   // A study already in the index is asked about while the index is brought up to date, and not after.
   const known: StudyEntry | null = study_find(studyIndex_get().studies_all(), which);
   const asked: Promise<StudySeries[] | Error> | null = known === null ? null : series_ask(known);
@@ -120,7 +151,37 @@ export async function pacsStudy_run(which: string): Promise<CommandEnvelope> {
   const series: StudySeries[] | Error = await (asked ?? series_ask(study));
   if (series instanceof Error) return studies_refuse(`study: ${series.message}`);
   if (series.length === 0) return studies_refuse('study: this study is no longer in ChRIS');
-  const model: PacsStudyModel = studyModel_build(study, series, held, ready.complete);
+  const named: PacsStudyModel = studyModel_build(study, series, held, ready.complete);
+  const model: PacsStudyModel = look ? { ...named, series: await series_look(named.series) } : named;
   study_print(model);
   return envelope_ok('', { kind: PACS_STUDY_MODEL_KIND, data: model });
+}
+
+/**
+ * Lists one series' files in the order they are scrolled through.
+ *
+ * @param folder - The series' folder, as an absolute ChRIS path.
+ * @returns The files, printed, and their model.
+ *
+ * @example
+ * ```ts
+ * await pacsSeries_run('/SERVICES/PACS/SITE/patient/study/00001-T1-abcdef0');
+ * ```
+ */
+export async function pacsSeries_run(folder: string): Promise<CommandEnvelope> {
+  const place: string = folder.replace(/\/+$/, '');
+  let files: SeriesFile[];
+  try {
+    files = await seriesFiles_fetch(place);
+  } catch (error: unknown) {
+    return studies_refuse(`series: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const stack = dicomStack_order(files.map((file: SeriesFile) => ({ ...file, name: file.path.slice(file.path.lastIndexOf('/') + 1) })));
+  if (stack.items.length === 0) return studies_refuse(`series: ChRIS has no images in ${place}`);
+  const model: PacsSeriesModel = {
+    folderPath: place, files: stack.items.map((file): string => file.path), order: stack.order,
+    bytes: stack.items.reduce((sum: number, file): number => sum + file.size, 0),
+  };
+  for (const path of model.files) sink_dataLine(path);
+  return envelope_ok('', { kind: PACS_SERIES_MODEL_KIND, data: model });
 }

@@ -64,6 +64,12 @@ describe('PathMapper', () => {
       }
     });
 
+    it('asks nothing about a path among the imaging series, where no link stands', async () => {
+      const result = await mapper.logicalPath_resolve('/SERVICES/PACS/SITE/patient/study//series/');
+      expect(result.ok && result.value).toBe('/SERVICES/PACS/SITE/patient/study/series');
+      expect(mockFilesListAll).not.toHaveBeenCalled();
+    });
+
     it('should resolve simple path with no links', async () => {
       // Mock: no links found
       mockFilesListAll.mockResolvedValue({

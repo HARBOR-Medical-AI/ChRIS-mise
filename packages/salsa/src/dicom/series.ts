@@ -162,11 +162,30 @@ export function dicomHeaderCache_clear(): void {
 identityChange_listen((): void => { headerCache.clear(); });
 
 /**
- * Lists a folder's DICOM files in stack order.
+ * Puts the DICOM files among a folder's files in stack order, and leaves out the rest.
  *
  * Order is `filename` when every file starts with a number and a dash
  * (oxidicom's `<InstanceNumber>-<SOPInstanceUID>.dcm`), sorted by that number;
  * otherwise `unknown`, sorted by name.
+ *
+ * @param items - The folder's files.
+ * @returns The DICOM files, ordered, and what the order is.
+ *
+ * @example
+ * ```ts
+ * dicomStack_order([{ name: '2-b.dcm' }, { name: '1-a.dcm' }]).items[0]?.name; // '1-a.dcm'
+ * ```
+ */
+export function dicomStack_order<Item extends { name: string }>(items: ReadonlyArray<Item>): { items: Item[]; order: DicomSeriesOrder } {
+  const entries: Item[] = items.filter((item: Item): boolean => /\.dcm$/i.test(item.name));
+  const numbered: boolean = entries.length > 0 && entries.every((item: Item): boolean => /^\d+-/.test(item.name));
+  entries.sort((a: Item, b: Item): number =>
+    numbered ? parseInt(a.name, 10) - parseInt(b.name, 10) || a.name.localeCompare(b.name) : a.name.localeCompare(b.name));
+  return { items: entries, order: numbered ? 'filename' : 'unknown' };
+}
+
+/**
+ * Lists a folder's DICOM files in stack order (`dicomStack_order`).
  *
  * @param folder - The folder's VFS path.
  * @param io - The folder reader.
@@ -176,16 +195,10 @@ export async function dicomFolder_list(folder: string, io: DicomFolderIO = dicom
   const listing: Result<VFSItem[]> = await io.list(folder);
   if (!listing.ok) return Err();
   const base: string = folder.endsWith('/') ? folder.slice(0, -1) : folder;
-  const entries: VFSItem[] = listing.value.filter(
-    (item: VFSItem): boolean => item.type === 'file' && /\.dcm$/i.test(item.name),
-  );
-  const numbered: boolean = entries.length > 0 && entries.every((item: VFSItem): boolean => /^\d+-/.test(item.name));
-  const sorted: VFSItem[] = [...entries].sort((a: VFSItem, b: VFSItem): number =>
-    numbered ? parseInt(a.name, 10) - parseInt(b.name, 10) || a.name.localeCompare(b.name) : a.name.localeCompare(b.name),
-  );
+  const stack: { items: VFSItem[]; order: DicomSeriesOrder } = dicomStack_order(listing.value.filter((item: VFSItem): boolean => item.type === 'file'));
   return Ok({
-    files: sorted.map((item: VFSItem): { path: string; size: number } => ({ path: `${base}/${item.name}`, size: item.size })),
-    order: numbered ? 'filename' : 'unknown',
+    files: stack.items.map((item: VFSItem): { path: string; size: number } => ({ path: `${base}/${item.name}`, size: item.size })),
+    order: stack.order,
   });
 }
 
