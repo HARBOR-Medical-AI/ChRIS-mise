@@ -41,18 +41,15 @@ interface QueryIndexCheckpointFile {
   entries: QueryIndexEntrySnapshot[];
 }
 
-/**
- * Outcome of attempting to restore a query-index checkpoint.
- *
- * @property restored - Whether validated entries reached the index.
- * @property count - Number of restored queries.
- * @property writtenAt - Checkpoint creation time when restoration succeeded.
- * @property reason - Human-readable reason when restoration was skipped.
- */
+/** Outcome of attempting to restore a query-index checkpoint. */
 export interface QueryIndexRestoreResult {
+  /** Whether validated entries reached the index. */
   restored: boolean;
+  /** Number of restored queries. */
   count: number;
+  /** Checkpoint creation time when restoration succeeded. */
   writtenAt?: string;
+  /** Human-readable reason when restoration was skipped. */
   reason?: string;
 }
 
@@ -118,7 +115,7 @@ export async function queryIndexCheckpoint_restore(
 ): Promise<QueryIndexRestoreResult> {
   try {
     const began: number = identityEpoch_get();
-    const raw: string = await checkpoint_text(identity, root);
+    const raw: string = await checkpoint_text(queryIndexCheckpointPath_get(identity, root));
     // The identity changed while the checkpoint was being read: it is the one before's, and is not put into
     // the cache of whoever is connected now.
     if (began !== identityEpoch_get() || !identityCache_usable()) return { restored: false, count: 0, reason: 'the identity changed' };
@@ -202,7 +199,7 @@ function holder_write(whose: CheckpointHolder, snapshot: QueryIndexSnapshot): Pr
   const path: string = queryIndexCheckpointPath_get(whose.identity, whose.root);
   const before: Promise<void> = writes.get(path) ?? Promise.resolve();
   const merged: boolean = !whose.restored;
-  const written: Promise<void> = before.then((): Promise<void> => snapshot_write(whose.identity, whose.root, snapshot, merged));
+  const written: Promise<void> = before.then(async (): Promise<void> => snapshot_write(path, await snapshot_compose(whose.identity, whose.root, snapshot, merged)));
   const settled: Promise<void> = written.then((): void => undefined, (): void => undefined).then((): void => {
     if (writes.get(path) === settled) writes.delete(path);
   });
@@ -211,16 +208,16 @@ function holder_write(whose: CheckpointHolder, snapshot: QueryIndexSnapshot): Pr
 }
 
 /**
- * Writes one snapshot of the index as an identity's checkpoint, atomically.
+ * Composes an identity's checkpoint from one snapshot of the index.
  *
  * @param identity - Canonical ChRIS identity string.
  * @param root - Checkpoint directory.
  * @param snapshot - The index as it stood for that identity.
  * @param merged - Whether to add the snapshot to what the file already
  *   holds (an entry in both is the snapshot's; the floor is the earlier).
+ * @returns The checkpoint's text.
  */
-async function snapshot_write(identity: string, root: string, snapshot: QueryIndexSnapshot, merged: boolean): Promise<void> {
-  const path: string = queryIndexCheckpointPath_get(identity, root);
+async function snapshot_compose(identity: string, root: string, snapshot: QueryIndexSnapshot, merged: boolean): Promise<string> {
   let entries: QueryIndexEntrySnapshot[] = snapshot.entries;
   let floor: string | null = snapshot.floor;
   if (merged) {
@@ -238,21 +235,36 @@ async function snapshot_write(identity: string, root: string, snapshot: QueryInd
     floor,
     entries,
   };
-  await fs.mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  await fs.chmod(dirname(path), 0o700);
-  await recordFile_writeAsync(path, `${JSON.stringify(file)}\n`, { mode: 0o600 });
+  return JSON.stringify(file);
 }
 
 /**
- * Reads the text of an identity's checkpoint file.
+ * Writes an index's checkpoint: whole or not at all, for its owner alone.
+ * The study index beside this one is written by it too.
  *
- * @param identity - Canonical ChRIS identity string.
- * @param root - Checkpoint directory.
- * @returns The file's text; rejected when the file is not there or cannot be read.
+ * @param path - The checkpoint's path, in the session's own cache.
+ * @param text - What it holds.
+ *
+ * @example
+ * await snapshot_write(studyCheckpointPath_get(identity), JSON.stringify(file));
  */
-function checkpoint_text(identity: string, root: string): Promise<string> {
-  const text: Promise<string> = fs.readFile(queryIndexCheckpointPath_get(identity, root), 'utf8');
-  return text;
+export async function snapshot_write(path: string, text: string): Promise<void> {
+  await fs.mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  await fs.chmod(dirname(path), 0o700);
+  await recordFile_writeAsync(path, `${text}\n`, { mode: 0o600 });
+}
+
+/**
+ * Reads the text of an index's checkpoint.
+ *
+ * @param path - The checkpoint's path.
+ * @returns The file's text; rejected when the file is not there or cannot be read.
+ *
+ * @example
+ * const text: string = await checkpoint_text(studyCheckpointPath_get(identity));
+ */
+export function checkpoint_text(path: string): Promise<string> {
+  return fs.readFile(path, 'utf8');
 }
 
 /**
@@ -265,7 +277,7 @@ function checkpoint_text(identity: string, root: string): Promise<string> {
 async function file_read(identity: string, root: string): Promise<QueryIndexCheckpointFile | null> {
   let text: string;
   try {
-    text = await checkpoint_text(identity, root);
+    text = await checkpoint_text(queryIndexCheckpointPath_get(identity, root));
   } catch (error: unknown) {
     // Not there: nothing kept. Any other failure of the read (the disk, a permission) is not absence, and
     // is the caller's to stop at: a file that could not be read is not one to write over.

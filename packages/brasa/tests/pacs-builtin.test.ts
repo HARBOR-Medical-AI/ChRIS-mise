@@ -182,7 +182,7 @@ describe('pacs', () => {
 
   it('rejects an unknown subcommand, a subcommand\'s option it lacks, and status without a target', async () => {
     const unknown = await pacs_words(['frobnicate']);
-    expect(unknown.renderedErr).toContain("pacs: unknown subcommand 'frobnicate' (connect, disconnect, list, query, pull, status)");
+    expect(unknown.renderedErr).toContain("pacs: unknown subcommand 'frobnicate' (connect, disconnect, list, query, pull, studies, status)");
     expect((await pacs_words(['connect', '--table'])).renderedErr).toContain("pacs: connect: unrecognized option '--table'");
     expect((await pacs_words(['status'])).renderedErr).toContain('pacs: status: missing operand <target>; usage: pacs status <target>');
     expect(mockStatus).not.toHaveBeenCalled();

@@ -115,6 +115,11 @@ const PACS_GRAMMAR = {
     list: { summary: 'List the registered PACS servers with the active one marked' },
     query: { summary: 'Create a PACS query and wait for its answer, as query does (help query)', operands: QUERY_GRAMMAR.operands, options: QUERY_GRAMMAR.options },
     pull: { summary: 'Pull DICOM series into ChRIS storage, as pull does (help pull)', operands: PULL_GRAMMAR.operands, options: PULL_GRAMMAR.options },
+    studies: {
+      summary: 'List the imaging studies already in ChRIS, the latest first; given words, those that contain them all',
+      operands: [{ name: 'words', kind: 'word', optional: true, repeat: true, summary: 'Looked for in the patient, description, accession number, date, modality and PACS' }],
+      options: { limit: { long: 'limit', summary: 'How many to show (default 100; 0 for all)', value: { name: 'count', kind: 'word' } } },
+    },
     status: {
       summary: 'Per series, what has landed in CUBE and what is missing, with in-CUBE paths',
       operands: [{ name: 'target', kind: 'pacsQuery', glob: true, summary: 'A query id, a /net/pacs/queries/… path, or a Key:Value question' }],
@@ -147,6 +152,7 @@ export const pacsCommand = command_declare({
       'pacs list                         # List all servers',
       'pacs query PatientID:1234         # Query PACS',
       'pacs pull /net/pacs/queries/42_AccessionNumber:12345678',
+      'pacs studies brain mr             # Studies in ChRIS whose details contain both words',
       'pacs status AccessionNumber:22119730   # What has landed in CUBE, what is missing',
     ],
   },
@@ -257,6 +263,10 @@ async function pacs_run(args: CommandArguments<typeof PACS_GRAMMAR>): Promise<Co
 
     case 'pull':
       return pullLine_run(args);
+
+    case 'studies':
+      // Imported here so that this module keeps its narrow graph.
+      return (await import('./studies.js')).pacsStudies_run(args.operands.words, args.options.limit);
 
     case 'status':
       return pacsStatus_run(args.operands.target);

@@ -268,8 +268,11 @@ export {
   pacsQueryModelSchema,
   pacsServerSchema,
   pacsServersModelSchema,
+  pacsHeldStudySchema,
+  pacsStudiesModelSchema,
   PACS_QUERY_MODEL_KIND,
   PACS_SERVERS_MODEL_KIND,
+  PACS_STUDIES_MODEL_KIND,
   PACS_MODALITIES,
   PACS_QUERY_OPTIONS,
   modality_isKnown,
@@ -283,6 +286,8 @@ export {
   type PacsQueryOption,
   type PacsServer,
   type PacsServersModel,
+  type PacsHeldStudy,
+  type PacsStudiesModel,
 } from './pacs.js';
 export {
   DICOM_TAG_GROUPS,
