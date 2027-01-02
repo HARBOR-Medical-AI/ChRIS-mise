@@ -28,6 +28,7 @@
 import chalk from 'chalk';
 import { clusterConditionWord_render, envelope_error, envelope_ok, STRATUS_CLUSTERS_MODEL_KIND, type CommandEnvelope, type ClusterSummary, type ClustersModel } from '@fnndsc/menu';
 import { command_declare, YES_OPTION, type AnyCommandDeclaration, type CommandArguments, type CommandDeclaration, type CommandGrammar, type CommandGroup } from '@fnndsc/brasa/core';
+import { dfCommand_make, type DfCommandContext } from './df.js';
 import { clusterGrow_run } from './grow.js';
 import { hostCommand_make, type HostCommandContext } from './host.js';
 import { clusterKeep_run, KEEPABLE_KINDS } from './keep.js';
@@ -68,6 +69,8 @@ export interface ClusterCommandContext {
   readonly build?: BuildCommandContext;
   /** Where `capacity` keeps the limits it read; absent, every ask reads the cloud. */
   readonly cache?: AnswerCache;
+  /** What `df` reads; absent, the session has no `df`. */
+  readonly df?: DfCommandContext;
   /** What `net` runs over; absent, the session has no `net`. */
   readonly net?: NetCommandContext;
   /** What `vm` runs over; absent, the session has no `vm`. */
@@ -655,8 +658,8 @@ export function clusterCommand_make(context: ClusterCommandContext): CommandDecl
 
 /**
  * The stratus backend's commands, each declared in one record: `cluster`,
- * `capacity`, `spend` and, when the session has them, `net`, `vm`, `chris`,
- * `scripts` and `host`.
+ * `capacity`, `spend` and, when the session has them, `df`, `net`, `vm`,
+ * `chris`, `scripts` and `host`.
  *
  * @param context - The session.
  * @returns The group to register as the backend's.
@@ -668,6 +671,7 @@ export function clusterCommand_make(context: ClusterCommandContext): CommandDecl
  */
 export function stratusCommands_make(context: ClusterCommandContext): CommandGroup {
   const declarations: AnyCommandDeclaration[] = [clusterCommand_make(context), capacityCommand_make(context), spendCommand_make(context)];
+  if (context.df !== undefined) declarations.push(dfCommand_make(context.df));
   if (context.net !== undefined) declarations.push(netCommand_make(context.net));
   if (context.vm !== undefined) declarations.push(vmCommand_make(context.vm));
   if (context.chris !== undefined) declarations.push(chrisCommand_make(context.chris));

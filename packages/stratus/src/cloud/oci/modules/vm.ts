@@ -279,8 +279,16 @@ export function vmModule_digest(which: 'data' | 'machine'): string {
  * in the image's own firewall (Ubuntu on OCI rejects all but SSH), and a
  * marker when all of it stood.
  *
+ * Docker keeps its images in containerd's folder, which its own `data-root`
+ * does not move, so containerd's is set too: left alone, images fill the
+ * system disk. Neither starts before the data volume is mounted, or they
+ * would write under the mount point, on the system disk.
+ *
  * @param ports - The ports open to the internet.
  * @returns The cloud-config.
+ *
+ * @example
+ * vmCloudInit_render([80, 443]); // '#cloud-config\npackage_update: true\n…'
  */
 export function vmCloudInit_render(ports: ReadonlyArray<number>): string {
   const open: string[] = ports.map((port: number): string => `  - iptables -I INPUT 5 -p tcp --dport ${port} -m state --state NEW -j ACCEPT`);
@@ -305,6 +313,12 @@ export function vmCloudInit_render(ports: ReadonlyArray<number>): string {
     '      mountpoint -q /srv/data || mount /srv/data',
     '  - path: /etc/docker/daemon.json',
     `    content: '{"data-root": "/srv/data/docker"}'`,
+    ...['containerd', 'docker'].flatMap((service: string): string[] => [
+      `  - path: /etc/systemd/system/${service}.service.d/stratus-data.conf`,
+      '    content: |',
+      '      [Unit]',
+      '      RequiresMountsFor=/srv/data',
+    ]),
     'runcmd:',
     '  - /usr/local/sbin/stratus-data',
     '  - install -m 0755 -d /etc/apt/keyrings',
@@ -313,10 +327,13 @@ export function vmCloudInit_render(ports: ReadonlyArray<number>): string {
     '  - . /etc/os-release && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list',
     '  - apt-get update',
     '  - DEBIAN_FRONTEND=noninteractive apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin',
+    '  - systemctl stop docker.socket docker containerd',
+    `  - sed -i 's|^#\\?root = .*|root = "/srv/data/containerd"|' /etc/containerd/config.toml`,
+    '  - systemctl start containerd docker.socket docker',
     '  - usermod -aG docker ubuntu',
     ...open,
     '  - netfilter-persistent save',
-    '  - mountpoint -q /srv/data && docker info >/dev/null && touch /var/lib/cloud/stratus-ready',
+    `  - mountpoint -q /srv/data && docker info >/dev/null && grep -q '^root = "/srv/data/containerd"' /etc/containerd/config.toml && touch /var/lib/cloud/stratus-ready`,
     '',
   ].join('\n');
 }

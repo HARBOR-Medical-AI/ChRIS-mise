@@ -380,15 +380,18 @@ function commandContext_make(
     ...(options.account !== undefined ? { account: options.account } : {}),
     ...(options.verifyReach !== undefined ? { verifyReach: options.verifyReach } : {}),
   };
+  const chris = chrisStore_beside(store.root);
+  const reached = options.chrisReach?.remote_open !== undefined ? { remote_open: options.chrisReach.remote_open } : {};
   return {
     clusters, driver: options.driver, region, clustersPath,
+    df: { vms, nets, builder, driver: options.driver, clusters: store, chris, reach: deps?.reach ?? options.verifyReach ?? null, ...reached },
     cache: new AnswerCache(CAPACITY_CACHE_LIFE_MS),
     net: { store: nets, driver: options.driver, builder, region, clientCidr_read: options.clientCidr_read ?? ((): Promise<string> => clientCidr_read()) },
-    vm: { store: vms, nets, driver: options.driver, builder, region, ...(options.chrisReach?.remote_open !== undefined ? { remote_open: options.chrisReach.remote_open } : {}) },
+    vm: { store: vms, nets, driver: options.driver, builder, region, ...reached },
     chris: {
       vms, nets, builder, passwords: savedPasswords_beside(store.root),
       // The ChRIS kept by name stand beside the clusters (`stratus/chris` by `stratus/clusters`).
-      clusters: { clusters: store, chris: chrisStore_beside(store.root), deps, cluster_show: (name: string): void => { clusterState_show(build, name); } },
+      clusters: { clusters: store, chris, deps, cluster_show: (name: string): void => { clusterState_show(build, name); } },
       hostCubes_read: (): ReturnType<typeof hostCubes_read> => hostCubes_read(host),
       ...(options.chrisReach ?? { resolve: publicAddresses_resolve, nameservers_get: publicNameservers_get, registrar: goDaddy_make(), status_get: urlStatus_get, http_get: httpGet_default }),
     },

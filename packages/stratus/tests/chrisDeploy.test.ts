@@ -18,7 +18,7 @@ import { FakeDriver, fakeCloud_sample } from '../src/cloud/fake/driver.js';
 import { FakeBuildWorld, FakeCloudBuilder } from '../src/cloud/fake/builder.js';
 import { CHRIS_IMAGES, CHRIS_PROFILES, floor_short, type ChrisProfile } from '../src/chris/profiles.js';
 import { BERTH_SOCKET, berths_has, caddyfile_render, compose_render, cubeEnv_render, launcherEnv_render, pfconEnv_render, PORTER_CONTAINER, porterEnv_render, type ChrisSecrets, type ChrisTarget } from '../src/chris/compose.js';
-import { chrisDeployRun_make, COMPUTE_MARK, computeNameProgram_render, curlQuote, type DeployDeps, type DeployRequest } from '../src/chris/deploy.js';
+import { chrisDeployRun_make, COMPUTE_MARK, computeNameProgram_render, curlQuote, LEFTOVERS_PRUNE_LINE, type DeployDeps, type DeployRequest } from '../src/chris/deploy.js';
 import { launcherSecret_ensure, secrets_read } from '../src/chris/secrets.js';
 import { goDaddy_make, host_split, point_plan, type Registrar, type RegistrarRecord } from '../src/chris/registrar.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -252,8 +252,9 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(vm.lines).toContain('cd /srv/data/chris && docker compose pull -q --ignore-buildable');
     expect(vm.lines).toContain(`docker pull -q ${CHRIS_IMAGES.pfconOpJob}`);
     expect(vm.lines).toContain('cd /srv/data/chris && docker compose up -d --remove-orphans');
-    // No porter: nothing is built, no version read, no image removed.
-    expect(vm.lines.some((line: string): boolean => line.includes('docker compose build') || line.startsWith('docker run ') || line.startsWith('docker image prune'))).toBe(false);
+    // No porter: nothing is built, no version read; what the pulls replaced is removed all the same.
+    expect(vm.lines.some((line: string): boolean => line.includes('docker compose build') || line.startsWith('docker run '))).toBe(false);
+    expect(vm.lines).toContain(LEFTOVERS_PRUNE_LINE);
     expect(vm.files.get('/srv/data/chris/compose.yml')).not.toContain('porter');
     expect(vm.computes).toEqual(['NERC']);
     expect(vm.adminHome).toBe(true);
@@ -522,7 +523,7 @@ describe('chris deploy, over the fake cloud and a fake VM', () => {
     expect(vms.record_read('store')?.chris).toMatchObject({ image: 'ghcr.io/fnndsc/cube:6.12.0', porterVersion: '0.12.0' });
     expect(vm.lines).toContain('cd /srv/data/chris && docker compose build -q --no-cache porter');
     expect(vm.lines).toContain('docker run --rm --entrypoint node stratus/porter:latest -p "require(\'/usr/local/lib/node_modules/@fnndsc/porter/package.json\').version"');
-    expect(vm.lines).toContain('docker image prune -f --filter label=org.fnndsc.stratus.image=porter');
+    expect(vm.lines).toContain(LEFTOVERS_PRUNE_LINE);
     // A replay as deployed builds porter again from the latest release, so it asks; on a yes the record follows what npm gave.
     vm.porterInstalled = '0.12.1';
     surface.asked = [];

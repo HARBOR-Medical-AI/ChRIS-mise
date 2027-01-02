@@ -65,6 +65,7 @@
     "oci-common": "2.144.0",
     "oci-core": "2.144.0",
     "oci-dns": "2.144.0",
+    "oci-filestorage": "2.144.0",
     "oci-identity": "2.144.0",
     "oci-keymanagement": "2.144.0",
     "oci-limits": "2.144.0",

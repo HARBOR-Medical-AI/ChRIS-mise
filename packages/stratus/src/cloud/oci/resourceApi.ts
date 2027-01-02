@@ -1,11 +1,22 @@
 /**
  * @file The OCI calls the resource kinds need: Compute, Virtual Network,
- * Block Storage, Load Balancing, Object Storage, DNS and Resource Search.
+ * Block Storage, File Storage, Load Balancing, Object Storage, DNS and
+ * Resource Search.
  *
  * Like `api.ts`, every call pages to the end and answers plain records, so
  * the driver maps records and its tests replay recorded answers. Each
  * service's client is made once per region. Only this folder imports an
  * `oci-*` package (`lint:stratus-deps`).
+ *
+ * Key components:
+ * - OciResourceApi: the calls.
+ *
+ * Typical usage:
+ * ```ts
+ * const volumes: OciVolumeRecord[] = await api.volumes_list('us-ashburn-1', compartmentId);
+ * ```
+ *
+ * Dependencies: Oracle's SDK, one client per service and region (`clients.ts`).
  *
  * @module
  */
@@ -153,6 +164,8 @@ export interface OciSearchRecord {
 
 /** The resource calls the driver makes; every list is in one compartment and region. */
 export interface OciResourceApi {
+  /** The bytes a file system holds, as File Storage last counted them. */
+  fileSystemBytes_read(region: string, fileSystemId: string): Promise<number>;
   instances_list(region: string, compartmentId: string): Promise<OciInstanceRecord[]>;
   vnicAttachments_list(region: string, compartmentId: string): Promise<OciVnicAttachmentRecord[]>;
   vnic_get(region: string, vnicId: string): Promise<OciVnicRecord>;
@@ -345,8 +358,8 @@ function networkCalls_make(clients: Clients): NetworkCalls {
   };
 }
 
-/** The Block Storage calls: volumes, boot volumes, a volume's backup policy, as the driver asks them. */
-type StorageCalls = Pick<OciResourceApi, 'backupPolicy_read' | 'volumes_list' | 'bootVolumes_list'>;
+/** The Block and File Storage calls: volumes, boot volumes, a volume's backup policy, a file system's bytes, as the driver asks them. */
+type StorageCalls = Pick<OciResourceApi, 'backupPolicy_read' | 'fileSystemBytes_read' | 'volumes_list' | 'bootVolumes_list'>;
 
 /**
  * The Block Storage calls: volumes, boot volumes, a volume's backup policy.
@@ -362,6 +375,9 @@ function storageCalls_make(clients: Clients): StorageCalls {
       if (policyId === undefined) return null;
       const policy: core.responses.GetVolumeBackupPolicyResponse = await clients.storage_get(region).getVolumeBackupPolicy({ policyId });
       return { name: policy.volumeBackupPolicy.displayName, periods: policy.volumeBackupPolicy.schedules.map((schedule: core.models.VolumeBackupSchedule): string => String(schedule.period)) };
+    },
+    async fileSystemBytes_read(region: string, fileSystemId: string): Promise<number> {
+      return (await clients.files_get(region).getFileSystem({ fileSystemId })).fileSystem.meteredBytes;
     },
     async volumes_list(region: string, compartmentId: string): Promise<OciVolumeRecord[]> {
       const items: core.models.Volume[] = await pages_drain(async (page) => {

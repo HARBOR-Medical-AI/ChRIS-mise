@@ -270,6 +270,20 @@ export class OciDriver implements CloudDriver {
     return policy === null ? null : { policy: policy.name, daily: policy.periods.includes('ONE_DAY') };
   }
 
+  /**
+   * The bytes a file system holds, as File Storage last counted them.
+   *
+   * @param fileSystemId - The file system.
+   * @param region - Its region.
+   * @returns The bytes.
+   *
+   * @example
+   * await driver.fileSystemBytes_read('ocid1.filesystem.oc1…', 'us-ashburn-1'); // 297984
+   */
+  fileSystemBytes_read(fileSystemId: string, region: string): Promise<number> {
+    return this.api.fileSystemBytes_read(region, fileSystemId);
+  }
+
   async networks_list(containerId: string, region: string): Promise<CloudNetwork[]> {
     return byName_sort((await this.api.vcns_list(region, containerId)).map((record: OciVcnRecord): CloudNetwork => ({ ...resource_convert(record, region), cidrs: record.cidrBlocks })));
   }
