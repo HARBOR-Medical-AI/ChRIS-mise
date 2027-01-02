@@ -19,6 +19,7 @@
 import type * as common from 'oci-common';
 import * as core from 'oci-core';
 import * as dns from 'oci-dns';
+import * as filestorage from 'oci-filestorage';
 import * as identity from 'oci-identity';
 import * as limits from 'oci-limits';
 import * as loadbalancer from 'oci-loadbalancer';
@@ -153,6 +154,21 @@ export class Clients {
    */
   balancer_get(region: string): loadbalancer.LoadBalancerClient {
     return this.client_resolve('balancer', region, (provider) => new loadbalancer.LoadBalancerClient({ authenticationDetailsProvider: provider }));
+  }
+
+  /**
+   * File Storage's client in a region.
+   *
+   * @param region - The region.
+   * @returns The client.
+   *
+   * @example
+   * ```ts
+   * await clients.files_get('us-ashburn-1').getFileSystem({ fileSystemId });
+   * ```
+   */
+  files_get(region: string): filestorage.FileStorageClient {
+    return this.client_resolve('files', region, (provider) => new filestorage.FileStorageClient({ authenticationDetailsProvider: provider }));
   }
 
   /**

@@ -173,6 +173,7 @@ describe('the OCI driver\'s resources', () => {
     ]);
     expect(await driver.backups_read('ocid1.volume.oc1.iad.csi001', region)).toEqual({ policy: 'harbor-daily', daily: true });
     expect(await driver.backups_read('ocid1.volume.oc1.iad.csi002', region)).toBeNull();
+    expect(await driver.fileSystemBytes_read('ocid1.filesystem.oc1.iad.files', region)).toBe(212_000);
   });
 
   it('lists block and boot volumes together, each boot volume asked per availability domain, attached only while attached', async () => {

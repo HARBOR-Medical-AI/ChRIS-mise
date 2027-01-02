@@ -19,7 +19,7 @@ import { stratusBackend_make } from '../src/backend.js';
 import { ClusterStore } from '../src/cluster/state.js';
 
 /** stratus's commands, as its backend registers them. */
-const STRATUS_COMMANDS: ReadonlyArray<string> = ['cluster', 'capacity', 'spend', 'net', 'vm', 'chris', 'scripts', 'host'];
+const STRATUS_COMMANDS: ReadonlyArray<string> = ['cluster', 'capacity', 'spend', 'df', 'net', 'vm', 'chris', 'scripts', 'host'];
 
 /**
  * Every kind a grammar names: its operands', its options' values', its subcommands'.
@@ -63,9 +63,10 @@ describe('stratus\'s commands', () => {
     }
   });
 
-  it('keep what they hold: capacity and spend hold nothing, the rest the whole session', () => {
+  it('keep what they hold: capacity, spend and df hold nothing, the rest the whole session', () => {
     expect(commandHolds_get('capacity')).toEqual([]);
     expect(commandHolds_get('spend')).toEqual([]);
+    expect(commandHolds_get('df')).toEqual([]);
     for (const name of ['cluster', 'net', 'vm', 'chris', 'scripts']) expect(commandHolds_get(name)).toBeNull();
   });
 

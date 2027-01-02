@@ -23,7 +23,7 @@ import type { JobContext, JobRun } from '@fnndsc/brasa/core';
 import { BERTH_LAUNCHER_SECRET_FILE, BERTH_POLICY_FILE } from '@fnndsc/menu';
 import { z } from 'zod';
 
-import { apiUrl_derive, BERTH_DIR, caddyfile_render, CHRIS_DIR, compose_render, cubeEnv_render, LAUNCHER_CONTAINER, launcherEnv_render, PFCON_HOST, PFCON_USER, pfconEnv_render, PORTER_IMAGE, PORTER_IMAGE_LABEL, PORTER_UID, porterEnv_render, type ChrisSecrets, type ChrisTarget } from './compose.js';
+import { apiUrl_derive, BERTH_DIR, caddyfile_render, CHRIS_DIR, compose_render, cubeEnv_render, LAUNCHER_CONTAINER, launcherEnv_render, PFCON_HOST, PFCON_USER, pfconEnv_render, PORTER_IMAGE, PORTER_UID, porterEnv_render, type ChrisSecrets, type ChrisTarget } from './compose.js';
 import { berthLimits_equal } from './plan.js';
 import { BERTH_LIMITS_DEFAULT, CHRIS_IMAGES, type ChrisProfile } from './profiles.js';
 import { adminHome_say, adminHomeProgram_render, CUBE_PYTHON_LINE } from './users.js';
@@ -278,8 +278,17 @@ interface ServicesStarted {
 }
 
 /**
- * Pulls the images, builds porter's, starts the services, removes the porter
- * image a newer build replaced, the berths when they were turned off, and
+ * What a deploy leaves behind, removed once the services run: the images its
+ * builds and pulls took the name from (porter's, a berth's, a service's whose
+ * tag moved), and porter's build cache. Left, each deploy keeps another few
+ * gigabytes. Docker keeps an image any container has, a stopped one's too; an
+ * image with a name, and every volume, is never touched.
+ */
+export const LEFTOVERS_PRUNE_LINE: string = 'docker image prune -f; docker builder prune -af';
+
+/**
+ * Pulls the images, builds porter's, starts the services, removes the images
+ * newer ones replaced and the build cache, the berths when they were turned off, and
  * restarts the launcher for changed limits.
  *
  * @param remote - The VM.
@@ -299,8 +308,6 @@ async function services_start(remote: VmRemote, request: DeployRequest, record: 
   await run_must(remote, `docker pull -q ${CHRIS_IMAGES.pfconOpJob}`, 'pulling pfcon\'s op-job image');
   // Nothing is built here: porter's image is the one just built, which the launcher runs too.
   await run_must(remote, `cd ${CHRIS_DIR} && docker compose up -d --remove-orphans`, 'docker compose up');
-  // Every deploy builds porter's image again; the one a newer build replaced is removed once nothing runs from it.
-  if (request.porter !== null) await remote.run(`docker image prune -f --filter label=${PORTER_IMAGE_LABEL}`);
   if (!berths && record.chris?.berths === 'launcher') {
     // Berths turned off: the launcher is gone with --remove-orphans; the berths and wires it made go too, the homes kept.
     await run_must(remote, `docker ps -aq --filter label=${BERTH_LABEL} | xargs -r docker rm -f && docker network ls -q --filter label=${BERTH_LABEL} | xargs -r docker network rm`, 'stopping the berths');
@@ -311,6 +318,10 @@ async function services_start(remote: VmRemote, request: DeployRequest, record: 
     await run_must(remote, `cd ${CHRIS_DIR} && docker compose restart berth-launcher`, 'restarting the berth launcher');
     context.log_write('the berth limits changed: restarted the berth launcher to load them; running berths keep their old limits until they next start');
   }
+  // Last, and never the deploy's failure: the services are up, and the next deploy clears what this one could not.
+  context.log_write('removing the images this deploy replaced, and the build cache');
+  const cleared: RemoteAnswer = await remote.run(LEFTOVERS_PRUNE_LINE);
+  if (cleared.code !== 0) context.log_write(`some were not removed: ${cleared.stderr.trim().split('\n').at(-1) ?? ''}`);
   return { porterVersion, berthImage };
 }
 

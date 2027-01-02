@@ -151,6 +151,10 @@ describe('a VM\'s modules on OCI', () => {
     const init: string = vmCloudInit_render([443]);
     expect(init.startsWith('#cloud-config\n')).toBe(true);
     expect(init).toContain(`'{"data-root": "/srv/data/docker"}'`);
+    // Images are containerd's, which Docker's data-root does not move; and neither starts before the volume is there.
+    expect(init).toContain(`sed -i 's|^#\\?root = .*|root = "/srv/data/containerd"|' /etc/containerd/config.toml`);
+    expect(init.indexOf('systemctl stop docker.socket')).toBeGreaterThan(init.indexOf('apt-get install -y docker-ce'));
+    expect(init.match(/RequiresMountsFor=\/srv\/data/g)).toHaveLength(2);
     expect(init).toContain('--dport 443');
     expect(init).not.toContain('--dport 80');
     expect(init).toContain('blkid $dev >/dev/null || mkfs.ext4');

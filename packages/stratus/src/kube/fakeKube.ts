@@ -54,6 +54,8 @@ export interface FakeClusterOptions {
   readonly nodes_read?: () => ReadonlyArray<FakeNode>;
   /** Its certificate signing requests; none when absent. */
   readonly signing?: FakeSigning;
+  /** Nodes that do not say how full their disks are. */
+  readonly silent?: ReadonlyArray<string>;
   /** Operators that are not settled. */
   readonly degraded?: ReadonlyArray<string>;
   /** Whether the volume probe's pod succeeds. */
@@ -95,8 +97,13 @@ export class FakeKube implements KubeApi {
     if (path === '/apis/storage.k8s.io/v1/storageclasses') {
       return { items: [{ metadata: { name: 'oci-bv', annotations: { 'storageclass.kubernetes.io/is-default-class': 'true' } } }, { metadata: { name: 'oci-bv-encrypted' } }, { metadata: { name: FILES_STORAGE_CLASS }, provisioner: OCI_FILES_DRIVER }] };
     }
-    // The fake cluster's volumes: none made by its CSI driver (the fake keeps ChRIS's data in no block volume), so a teardown has none to remove.
-    if (path === '/api/v1/persistentvolumes') return { items: [] };
+    // The fake cluster's volumes: ChRIS's files and its berths' folder of them; none made by its block driver, so a teardown has none to remove.
+    if (path === '/api/v1/persistentvolumes') {
+      const filesVolume_make = (namespace: string, name: string, folder: string): unknown => ({ spec: { claimRef: { namespace, name }, csi: { driver: OCI_FILES_DRIVER, volumeHandle: `ocid1.filesystem.oc1..fake:10.0.16.20:/files${folder}` } } });
+      return { items: [filesVolume_make('chris-berths', 'berths', '/berths'), filesVolume_make('chris', 'chris-storebase', ''), { spec: {} }] };
+    }
+    const disks: unknown = this.disks_find(path);
+    if (disks !== null) return disks;
     if (path === '/api/v1/pods') {
       return { items: this.nodes_list().map((node: FakeNode) => ({ spec: { nodeName: node.name, containers: [{ resources: { requests: { cpu: '3' } } }] }, status: { phase: 'Running' } })) };
     }
@@ -108,6 +115,23 @@ export class FakeKube implements KubeApi {
     const files: unknown = this.filesObject_find(path);
     if (files !== null) return files;
     throw new KubeError(404, `GET ${path}: HTTP 404 not found`);
+  }
+
+  /**
+   * What the cluster answers of its disks: ChRIS's claims, and each node's kubelet, the first having the claims mounted.
+   * The files' claims are on file storage, which no node counts.
+   *
+   * @param path - The path asked.
+   * @returns The answer, or null when the path is neither.
+   */
+  private disks_find(path: string): unknown {
+    const claim_make = (name: string, phase: string, namespace: string = 'chris'): unknown => ({ metadata: { name, namespace }, status: { phase } });
+    if (path === '/api/v1/persistentvolumeclaims') return { items: [claim_make('berths', 'Bound', 'chris-berths'), claim_make('chris-storebase', 'Bound'), claim_make('data-chris-postgresql-0', 'Bound'), claim_make('spare', 'Bound'), claim_make('asked', 'Pending')] };
+    const asked: string | undefined = /^\/api\/v1\/nodes\/([^/]+)\/proxy\/stats\/summary$/.exec(path)?.[1];
+    const index: number = this.nodes_list().findIndex((node: FakeNode): boolean => node.name === asked);
+    if (index < 0 || this.options.silent?.includes(asked ?? '') === true) return null;
+    const database = { capacityBytes: 50 * 2 ** 30, usedBytes: 45 * 2 ** 30, availableBytes: 5 * 2 ** 30, pvcRef: { name: 'data-chris-postgresql-0', namespace: 'chris' } };
+    return { node: { fs: { capacityBytes: 120 * 2 ** 30, usedBytes: 48 * 2 ** 30, availableBytes: 72 * 2 ** 30 } }, pods: index === 0 ? [{ volume: [{ usedBytes: 1 }, database] }, {}] : [] };
   }
 
   /**

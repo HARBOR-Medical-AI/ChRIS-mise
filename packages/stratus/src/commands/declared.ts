@@ -1,12 +1,19 @@
 /**
  * @file What stratus's command declarations share: the argument kinds its
- * commands name (a cluster, a VM, a network, a ChRIS profile, a host), registered
+ * commands name (a cluster, a VM, either, a network, a ChRIS profile, a host), registered
  * through the backend seam, and the bag of `--flag value` pairs the spec
  * readers take, made from a parsed line's options.
  *
  * Key components:
  * - stratusKinds_make: the kinds, completing from what the session keeps.
  * - flags_map: a parsed line's options as the spec readers read them.
+ *
+ * Typical usage:
+ * ```ts
+ * const kinds: ReadonlyArray<ArgumentKind> = stratusKinds_make({ clusters, vms, nets, profiles });
+ * ```
+ *
+ * Dependencies: the core's argument kinds.
  *
  * @module
  */
@@ -43,6 +50,7 @@ export function stratusKinds_make(sources: StratusKindSources): ReadonlyArray<Ar
   return [
     namedKind_make('cluster', 'a cluster: one built here or found in the tenancy', sources.clusters),
     namedKind_make('vm', 'a VM declared here, or one the tenancy runs', sources.vms),
+    namedKind_make('diskPlace', 'a VM or a cluster', (): ReadonlyArray<string> => [...sources.vms(), ...sources.clusters()]),
     namedKind_make('network', 'a network declared here', sources.nets),
     namedKind_make('chrisProfile', 'a ChRIS profile a deploy puts on a VM', sources.profiles),
     namedKind_make('host', 'a host declared here, one stratus did not build', sources.hostNames_list ?? ((): ReadonlyArray<string> => [])),
