@@ -60,7 +60,7 @@ const TILE_STUDIES: number = 4;
 function studiesFigures_read(answer: StudiesAnswer | null): LauncherTile['figures'] {
   if (answer === null) return [{ text: 'READING' }];
   if (answer.kind === 'denied') return [{ text: 'NO ACCESS' }];
-  if (answer.kind !== 'studies') return [{ text: 'NO ANSWER' }];
+  if (answer.kind !== 'held') return [{ text: 'NO ANSWER' }];
   const count: string = answer.model.held.toLocaleString('en-US');
   return [{ text: answer.model.complete ? count : `${count} SO FAR` }];
 }
@@ -75,7 +75,7 @@ function studiesFigures_read(answer: StudiesAnswer | null): LauncherTile['figure
  * @returns The tile.
  */
 function studiesTile_make(hooks: ChrisTileHooks, answer: StudiesAnswer | null): LauncherTile {
-  const studies: ReadonlyArray<PacsHeldStudy> = answer?.kind === 'studies' ? answer.model.studies : [];
+  const studies: ReadonlyArray<PacsHeldStudy> = answer?.kind === 'held' ? answer.model.studies : [];
   return {
     key: 'studies', name: 'IMAGING STUDIES', hue: '--harvestgold', numeral: '',
     figures: studiesFigures_read(answer),

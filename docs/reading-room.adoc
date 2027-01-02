@@ -57,7 +57,14 @@ mise builds the list from CUBE's PACS series. Each row carries the patient, stud
 
 mise keeps the list as an index and asks CUBE only for series registered since it last asked (`min_creation_date`). CUBE announces no deletion, so the index also has to be checked against the whole from time to time, and a study that is gone must say so when it is opened.
 
-CUBE lets members of the group `pacs_users` read every PACS series, and nobody else any. So once several sites send to one ChRIS, every reader sees every site's studies.
+CUBE lets members of the group `pacs_users` read every PACS series, and nobody else any. So once several sites send to one ChRIS, every reader sees every site's studies. That is as it should be (settled 2027-01-02, by the operator: "all users of a Chris see all images it has in services/pacs"): a person is put in `pacs_users` when they are cleared to see patients' data.
+
+[[cohort]]
+== A cohort from the list
+
+The index holds each series' description and protocol too, so a kind of scan can be looked for across all studies. `pacs series mprage` lists every series that carries the word, and in the STUDIES pane SERIES does the same. The person picks from that list (settled 2027-01-02, by the operator: "search for <term> and from that list gather a cohort"): GATHER on a row, or `gather add @SER2,5` on the console. Nothing gathers a whole answer at a press, because a word also finds series nobody meant: reformats, repeats, scans of something else.
+
+The cohort is the one that PACS fills. `gather feed` makes its feed, and the analysis runs on that.
 
 [[way-in]]
 == The way in
@@ -118,7 +125,6 @@ Each is shown on a running ChRIS before the next begins.
 [[open]]
 == Still to be decided
 
-. Whether every reader may see every site's studies. This is a choice about the sites' data, not a convenience. The alternative is a group for each site's studies, which HARBOR-planning #561 proposes in CUBE.
 . Whether Orthanc stays in the `complete` profile. PFDCM has nothing to query on a cluster without it, and the deploy's own image test goes through it. Without it a site also has no DICOMweb server until CUBE's serves pixels.
 . Whether the Orthanc viewers, Explorer 2 and OHIF, still get a route in porter for an operator's use. Reading does not need one.
 . For how long a study may wait on porter's disk, and how that disk is encrypted.

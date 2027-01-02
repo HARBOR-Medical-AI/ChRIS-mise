@@ -15,7 +15,9 @@ import {
   dicomTagsModelSchema,
   feedDagModelSchema,
   imageViewModelSchema,
+  PACS_SERIES_LIST_MODEL_KIND,
   PACS_STUDIES_MODEL_KIND,
+  type PacsSeriesListModel,
   type PacsStudiesModel,
   type WireEnvelope,
   type WatchState,
@@ -25,7 +27,7 @@ import type { DagPanel } from '../../features/dag/panel.js';
 import type { UniversePanel } from '../../features/universe/panel.js';
 import type { PacsPanel } from '../../features/pacs/panel.js';
 import type { ImagePanel } from '../../features/image/panel.js';
-import { studiesModel_read } from '../../features/studies/answer.js';
+import { seriesModel_read, studiesModel_read } from '../../features/studies/answer.js';
 import type { TagsPanel } from '../../features/tags/panel.js';
 
 /** What the ChRIS routes reach in the running surface. */
@@ -38,6 +40,8 @@ export interface ChrisRouteContext {
   universes(): Iterable<UniversePanel>;
   /** Raises the STUDIES stage showing an answer. */
   studies_present(model: PacsStudiesModel): void;
+  /** Raises the STUDIES stage showing series the session already listed. */
+  series_present(model: PacsSeriesListModel): void;
   /** The PACS workspace. */
   pacs(): PacsPanel;
   /** Gives PACS the whole region (its preset), as a claim does. */
@@ -113,6 +117,11 @@ export function chrisRoutes_install(router: ModelRouter, context: ChrisRouteCont
   router.claim_add(PACS_STUDIES_MODEL_KIND, 'studies', (_emptyId: string, envelopes: WireEnvelope[]): void => {
     const model: PacsStudiesModel | null = studiesModel_read(envelopes);
     if (model !== null) context.studies_present(model);
+  });
+  // `pacs series mprage` raises the same stage, listing series.
+  router.claim_add(PACS_SERIES_LIST_MODEL_KIND, 'studies', (_emptyId: string, envelopes: WireEnvelope[]): void => {
+    const model: PacsSeriesListModel | null = seriesModel_read(envelopes);
+    if (model !== null) context.series_present(model);
   });
   router.claim_add(DICOM_MODEL_KINDS.series, 'image', (emptyId: string, envelopes: WireEnvelope[]): void => {
     const image: ImagePanel | undefined = context.image_get(context.pane_replace(emptyId, 'image'));

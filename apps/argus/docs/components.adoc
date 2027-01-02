@@ -268,11 +268,13 @@ A theme may set the field's background and the tip's face. It may not put a cont
 
 == Studies pane
 
-Source: `apps/argus/src/features/studies/panel.ts` (the pane) over `answer.ts` (the session's answer, which the dashboard's tile reads too).
+Source: `apps/argus/src/features/studies/panel.ts` (the pane and its two lists) over `held.ts` (a list: what it asks, shows and leaves out) and `answer.ts` (the session's answer, which the dashboard's tile reads too).
 
 === Purpose
 
 The STUDIES pane lists the imaging studies ChRIS holds, the latest first, for someone who came to read one. It asks the session `pacs studies`, never a PACS, and opens a study on the reading screen. It is a stage of its own, raised by the IMAGING STUDIES tile, or by `pacs studies` typed on an empty pane.
+
+SERIES, beside the find line, turns it into a list of series found across all studies, for someone who is putting a cohort together. They type what the scan is called, and GATHER the ones they want. It asks `pacs series`, and `pacs series` typed on an empty pane raises it.
 
 === Anatomy
 
@@ -283,8 +285,10 @@ image::images/studies-pane-anatomy.svg[Studies pane anatomy,1180]
 | Part | Class | Holds
 
 | find line | `.studies-form` | Words a study must all hold: patient, MRN, date, modality, description, accession number. Empty lists them all.
-| listing | `.studies-panel` | The listing façade: a READ control, PATIENT, MRN, STUDY DATE, DESCRIPTION, MODALITY, ACCESSION, SERIES. ACCESSION, then SERIES, then MRN stand aside in a narrow pane.
-| frame | `.mode-frame` | FILTER, COLUMNS, REFRESH; a picked row's READ and FILES.
+| mode | `.studies-mode` | STUDIES and SERIES, the one on show filled. Changing it asks the same words again.
+| listing | `.studies-panel` | The studies, in the listing façade: a READ control, PATIENT, MRN, STUDY DATE, DESCRIPTION, MODALITY, ACCESSION, SERIES. ACCESSION, then SERIES, then MRN stand aside in a narrow pane.
+| series | `.found-panel` | The series, in a listing of their own: a control that reads GATHER, or GATHERED when the cohort has the series, SERIES, PROTOCOL, MODALITY, PATIENT, MRN, STUDY DATE, STUDY. PROTOCOL, then STUDY, MODALITY and MRN stand aside in a narrow pane.
+| frame | `.mode-frame` | FILTER, COLUMNS, REFRESH; a picked row's READ and FILES, and GATHER on a series.
 | bar | `.pane-state` | How many studies answer, and `STILL READING · BACK TO <date>` while older ones are being read.
 | said | `.studies-said` | Under the find line: how many are left out.
 |===
@@ -293,17 +297,21 @@ image::images/studies-pane-anatomy.svg[Studies pane anatomy,1180]
 
 [source,ts]
 ----
-new Listing<PacsHeldStudy>({
-  mount: panel,                                  // .studies-panel
-  traits: traits_declare(),                      // PATIENT and DESCRIPTION share the expanse
-  key: (study) => study.studyUID,
-  chrome: { root: mount, prefix: 'studies' },    // binds .pane-state, .studies-filter, .studies-columns, .studies-refresh
-  caps: 'root',
-  defaultSort: { key: 'date', dir: 'desc' },
+new HeldList<PacsHeldStudy, PacsStudiesModel>({
+  pane, body, field, said,                       // the pane, .studies-body, .studies-panel, .studies-said
+  prefix: 'studies',                             // binds .studies-filter, .studies-columns, .studies-refresh
+  names: ['STUDY', 'STUDIES'],
+  traits: studyTraits_declare(),                 // PATIENT and DESCRIPTION share the expanse
+  order: 'date',
+  key_get: (study) => study.studyUID,
   control: { width: '4.6em', face: 'word', text_read: () => 'READ' },
-  activate: (study) => this.study_read(study),
-  actions: { of: () => [READ, FILES] },          // on the frame, for the row picked
+  row_act: study_read,
+  actions: [READ, FILES],                        // on the frame, for the row picked
+  held_ask: (question) => studies_ask(line_ask, question, STUDIES_SHOWN),
+  rows_read: (model) => model.studies,
+  stage_has,
 });
+// the list of series: prefix 'found', control GATHER or GATHERED, actions GATHER, READ, FILES
 ----
 
 === States
@@ -316,6 +324,7 @@ new Listing<PacsHeldStudy>({
 | listed | the field, the bar | The studies, and how many answer.
 | still reading | the bar | `STILL READING · BACK TO <date>`: older studies are on their way; the pane asks again every ten seconds while it is on stage.
 | left out | under the find line | `THE LATEST n OF m · FIND REACHES THE REST`.
+| gathered | a series' control | GATHERED: the cohort holds it, whoever put it there; a press takes it out.
 | nothing found | the field | `NO STUDY HOLDS “…”`, or `NO STUDIES IN CHRIS YET`.
 | refused | the field | The account may not read imaging, and the group that lets it.
 | no answer | the field, and under the find line | The studies could not be read, and the session's own words for why; the pane asks again every ten seconds while it is on stage.
@@ -329,12 +338,13 @@ new Listing<PacsHeldStudy>({
 
 === Stylesheet
 
-`.pane-studies`, `.studies-form`, `.studies-find`, `.studies-body` (the PACS listing's framed field), `.studies-panel`, `.studies-row`, one class a column (`.studies-patient`, `.studies-mrn`, `.studies-date`, `.studies-description`, `.studies-modality`, `.studies-accession`, `.studies-series`), `.studies-said`.
+`.pane-studies`, `.studies-form`, `.studies-find`, `.studies-body` (the PACS listing's framed field), `.studies-panel`, `.studies-row`, one class a column (`.studies-patient`, `.studies-mrn`, `.studies-date`, `.studies-description`, `.studies-modality`, `.studies-accession`, `.studies-series`, `.studies-protocol`, `.studies-study`), `.studies-said`, `.studies-mode`, `.found-body`, `.found-panel`, `.listing-control-gathered`.
 
 === Do not
 
 * Do not show an empty list to an account CUBE refuses: say it may not read imaging, and who can change that.
 * Do not redraw the rows under a picked one when older studies arrive: the count moves, the rows wait.
+* Do not offer to gather a whole answer: a word also finds series nobody meant, so each is picked.
 * Do not name a patient on the dashboard's tile.
 
 == Reading screen
@@ -343,7 +353,7 @@ Source: `apps/argus/src/features/reading/screen.ts` (what is on show and what a 
 
 === Purpose
 
-The reading screen shows one imaging study over the whole display, for someone who came to read it. It asks the session `pacs study` and `pacs series`, and draws with Cornerstone3D. It opens from READ in the STUDIES pane, from a study on the dashboard's tile, and from `study <folder>`. STUDIES or Esc gives the display back.
+The reading screen shows one imaging study over the whole display, for someone who came to read it. It asks the session `pacs study` and `pacs images`, and draws with Cornerstone3D. It opens from READ in the STUDIES pane, from a study on the dashboard's tile, and from `study <folder>`. STUDIES or Esc gives the display back.
 
 === Anatomy
 

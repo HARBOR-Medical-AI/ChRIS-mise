@@ -42,7 +42,7 @@ export {
 } from './queryIndexCheckpoint.js';
 export type { QueryIndexRestoreResult } from './queryIndexCheckpoint.js';
 export { StudyIndex, studyIndex_get } from './studyIndex.js';
-export type { SeriesRow, StudyEntry, StudyIndexSnapshot } from './studyIndex.js';
+export type { SeriesEntry, SeriesRow, StudyEntry, StudyIndexSnapshot } from './studyIndex.js';
 export { studyCheckpointPath_get, studyCheckpoint_restore, studyCheckpoint_save } from './studyIndexCheckpoint.js';
 export {
   listingsForFeeds_note,

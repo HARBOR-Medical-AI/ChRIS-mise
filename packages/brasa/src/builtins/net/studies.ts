@@ -32,17 +32,66 @@ import { sink_dataLine, sink_errLine } from '../../core/sink.js';
 export const STUDIES_LIMIT: number = 100;
 
 /**
- * Whether a study answers a question: every word of it is somewhere in the
- * study's patient, description, accession number, date, modalities or PACS.
+ * What a question is looked for in: a study's patient, description, accession number, date, modalities and PACS.
+ *
+ * @param study - The study.
+ * @returns The text, in lower case.
+ *
+ * @example
+ * ```ts
+ * studyText_build(study).includes('brain');
+ * ```
+ */
+export function studyText_build(study: StudyEntry): string {
+  return [
+    study.patientName, study.patientId, study.description, study.accession, study.date, study.modalities.join(' '), study.pacs,
+  ].join('\n').toLowerCase();
+}
+
+/**
+ * How many rows a `--limit` asks for.
+ *
+ * @param word - It, as typed; the usual number when absent.
+ * @returns The number, 0 for all; null when it is no whole number.
+ *
+ * @example
+ * ```ts
+ * limit_read('20'); // 20
+ * ```
+ */
+export function limit_read(word: string | undefined): number | null {
+  const limit: number = word === undefined ? STUDIES_LIMIT : Number(word);
+  return Number.isInteger(limit) && limit >= 0 ? limit : null;
+}
+
+/**
+ * Says how much of ChRIS a list was looked for in, when that is not all.
+ *
+ * @param verb - The verb that listed, for the line that says reading stopped.
+ * @param state - How much the index holds.
+ *
+ * @example
+ * ```ts
+ * unread_print('studies', model);
+ * ```
+ */
+export function unread_print(verb: string, state: Pick<PacsStudiesModel, 'complete' | 'since' | 'failure'>): void {
+  if (state.failure !== null) {
+    sink_errLine(chalk.red(`pacs ${verb}: reading older studies stopped: ${state.failure}. Run it again to go on.`));
+  } else if (!state.complete) {
+    sink_dataLine(chalk.gray(`Still reading older studies: so far those that reached ChRIS since ${(state.since ?? '').slice(0, 10)}`));
+  }
+}
+
+/**
+ * Whether a study answers a question: every word of it is somewhere in its text.
  *
  * @param study - The study.
  * @param words - The question's words, in lower case.
  * @returns True when all of them are.
  */
 function study_matches(study: StudyEntry, words: ReadonlyArray<string>): boolean {
-  const text: string = [
-    study.patientName, study.patientId, study.description, study.accession, study.date, study.modalities.join(' '), study.pacs,
-  ].join('\n').toLowerCase();
+  const text: string = studyText_build(study);
   return words.every((word: string): boolean => text.includes(word));
 }
 
@@ -61,7 +110,7 @@ export function heldStudy_build(study: StudyEntry): PacsHeldStudy {
   return {
     studyUID: study.studyUID, server: study.pacs, patientId: study.patientId, patientName: study.patientName,
     birthDate: study.birthDate, sex: study.sex, date: study.date, description: study.description, accession: study.accession,
-    modalities: study.modalities, seriesCount: study.seriesIds.length, folderPath: study.folder, registeredAt: study.registeredAt,
+    modalities: study.modalities, seriesCount: study.series.length, folderPath: study.folder, registeredAt: study.registeredAt,
   };
 }
 
@@ -127,11 +176,7 @@ function studies_print(model: PacsStudiesModel): void {
   } else if (model.matched === 0) {
     sink_dataLine(chalk.yellow(model.held === 0 ? 'ChRIS holds no studies.' : 'No study matches.'));
   }
-  if (model.failure !== null) {
-    sink_errLine(chalk.red(`pacs studies: reading older studies stopped: ${model.failure}. Run it again to go on.`));
-  } else if (!model.complete) {
-    sink_dataLine(chalk.gray(`Still reading older studies: so far those that reached ChRIS since ${(model.since ?? '').slice(0, 10)}`));
-  }
+  unread_print('studies', model);
 }
 
 /**
@@ -199,8 +244,8 @@ export async function studies_ready(verb: string): Promise<StudyIndexState | Com
  * ```
  */
 export async function pacsStudies_run(question: ReadonlyArray<string>, limitWord: string | undefined): Promise<CommandEnvelope> {
-  const limit: number = limitWord === undefined ? STUDIES_LIMIT : Number(limitWord);
-  if (!Number.isInteger(limit) || limit < 0) return studies_refuse(`studies: --limit takes a whole number, not '${limitWord ?? ''}'`);
+  const limit: number | null = limit_read(limitWord);
+  if (limit === null) return studies_refuse(`studies: --limit takes a whole number, not '${limitWord ?? ''}'`);
   const ready: StudyIndexState | CommandEnvelope = await studies_ready('studies');
   if ('status' in ready) return ready;
   const model: PacsStudiesModel = studiesModel_build(studyIndex_get().studies_all(), ready, question, limit);

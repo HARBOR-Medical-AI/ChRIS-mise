@@ -1,12 +1,12 @@
 /**
  * @file One imaging study as an envelope payload: its series, and the patient's other studies.
  *
- * `pacs study` answers with it, and `pacs series` with the files of one series. A reading screen draws its thumbnails and the
+ * `pacs study` answers with it, and `pacs images` with the files of one series. A reading screen draws its thumbnails and the
  * patient's studies from it, before any image has been read.
  *
  * Key components:
  * - pacsStudyModelSchema: what `pacs study` answers.
- * - pacsSeriesModelSchema: what `pacs series` answers.
+ * - pacsImagesModelSchema: what `pacs images` answers.
  * - modality_hasImages: whether a series of a modality has images to show.
  *
  * Typical usage:
@@ -79,8 +79,8 @@ export const pacsStudyModelSchema = z.object({
   othersComplete: z.boolean(),
 });
 
-/** The `pacs.series` model: a series' files, in the order they are scrolled through. */
-export const pacsSeriesModelSchema = z.object({
+/** The `pacs.images` model: a series' files, in the order they are scrolled through. */
+export const pacsImagesModelSchema = z.object({
   /** The folder its files are in. */
   folderPath: z.string(),
   /** Its files' paths, first to last. */
@@ -92,7 +92,7 @@ export const pacsSeriesModelSchema = z.object({
 });
 
 /** A series' files, in the order they are scrolled through. */
-export type PacsSeriesModel = z.infer<typeof pacsSeriesModelSchema>;
+export type PacsImagesModel = z.infer<typeof pacsImagesModelSchema>;
 /** One series of a study in ChRIS. */
 export type PacsStudySeries = z.infer<typeof pacsStudySeriesSchema>;
 /** A study, its series, and the patient's other studies. */
@@ -102,4 +102,4 @@ export type PacsStudyModel = z.infer<typeof pacsStudyModelSchema>;
 export const PACS_STUDY_MODEL_KIND = 'pacs.study' as const;
 
 /** The series model's envelope kind. */
-export const PACS_SERIES_MODEL_KIND = 'pacs.series' as const;
+export const PACS_IMAGES_MODEL_KIND = 'pacs.images' as const;

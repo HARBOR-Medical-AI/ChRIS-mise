@@ -13,20 +13,24 @@ let savedLogin: string | null = null;
 let out: string[] = [];
 let err: string[] = [];
 
-jest.unstable_mockModule('@fnndsc/cumin', () => ({ chrisConnection: { savedLogin_name: async (): Promise<string | null> => savedLogin }, studyIndex_ensure: ensureMock, studyIndex_get: (): unknown => ({ studies_all: (): StudyEntry[] => held }) }));
+jest.unstable_mockModule('@fnndsc/cumin', () => ({ seriesNumber_parse: (leaf: string): number => Number(leaf.slice(0, 5)), chrisConnection: { savedLogin_name: async (): Promise<string | null> => savedLogin }, studyIndex_ensure: ensureMock, studyIndex_get: (): unknown => ({ studies_all: (): StudyEntry[] => held }) }));
 jest.unstable_mockModule('@fnndsc/cumin/identity-epoch', () => ({ identityName_get: (): string | null => who, identityEpoch_get: (): number => epoch }));
 jest.unstable_mockModule('../src/core/handlerRun.js', () => ({ exitCode_set: (): void => undefined }));
 jest.unstable_mockModule('../src/core/sink.js', () => ({ sink_dataLine: (line: string): void => { out.push(line); }, sink_errLine: (line: string): void => { err.push(line); } }));
 jest.unstable_mockModule('../src/builtins/utils.js', () => ({ error_stripDebugPrefix: (text: string): string => text }));
 
 const { pacsStudies_run } = await import('../src/builtins/net/studies.js');
-const { pacsStudiesModelSchema } = await import('@fnndsc/menu');
+const { heldSeries_find } = await import('../src/builtins/net/heldSeries.js');
+const { pacsSeriesList_run } = await import('../src/builtins/net/seriesList.js');
+const { answerAdapters_register } = await import('../src/session/answerAdapters.js');
+const { listingOperands_extract } = await import('../src/core/listing.js');
+const { pacsSeriesListModelSchema, pacsStudiesModelSchema } = await import('@fnndsc/menu');
 
 /** One study. */
 function study_make(uid: string, date: string, more: Partial<StudyEntry> = {}): StudyEntry {
   return {
     pacs: 'SITE', studyUID: uid, patientId: `P-${uid}`, patientName: 'ANON^ONE', birthDate: '', sex: 'F', date, description: 'MR BRAIN',
-    accession: 'A1', modalities: ['MR'], folder: `/SERVICES/PACS/SITE/${uid}`, registeredAt: `${date}T10:00:00Z`, seriesIds: [1, 2], ...more,
+    accession: 'A1', modalities: ['MR'], folder: `/SERVICES/PACS/SITE/${uid}`, registeredAt: `${date}T10:00:00Z`, series: [{ id: 1, uid: `${uid}.1`, description: 'AX T1', protocol: 't1', modality: 'MR', leaf: '00001-AX_T1-aaaaaaa' }, { id: 2, uid: `${uid}.2`, description: 'SAG MPRAGE', protocol: 'tfl3d', modality: 'MR', leaf: '00002-SAG_MPRAGE-bbbbbbb' }], ...more,
   };
 }
 
@@ -86,5 +90,38 @@ describe('pacs studies', () => {
     });
     expect((await pacsStudies_run([], undefined)).renderedErr).toContain('pacs_users');
     expect(err).toEqual([]);
+  });
+});
+
+describe('pacs series', () => {
+  beforeEach((): void => { answerAdapters_register(); });
+
+  it('finds series by what they are called, across studies, the latest study first', async () => {
+    const model = pacsSeriesListModelSchema.parse((await pacsSeriesList_run(['MPRAGE'], undefined)).model?.data);
+    expect(model.series.map((one): string => `${one.studyUID} ${one.description}`)).toEqual(['new SAG MPRAGE', 'chest SAG MPRAGE', 'old SAG MPRAGE']);
+    expect(model).toMatchObject({ matched: 3, studies: 3, held: 6 });
+    expect(out.join('\n')).toContain('@SER3');
+  });
+
+  it('takes a word from the protocol, and another from the study', async () => {
+    const model = pacsSeriesListModelSchema.parse((await pacsSeriesList_run(['tfl3d', 'chest'], undefined)).model?.data);
+    expect(model.series.map((one): string => one.folderPath)).toEqual(['/SERVICES/PACS/SITE/chest/00002-SAG_MPRAGE-bbbbbbb']);
+  });
+
+  it('cuts at the limit, and says of how many', async () => {
+    const model = pacsSeriesListModelSchema.parse((await pacsSeriesList_run([], '3')).model?.data);
+    expect(model.series.map((one): number | null => one.number)).toEqual([1, 2, 1]);
+    expect(out.join('\n')).toContain('3 of 6 series in 3 studies');
+    expect((await pacsSeriesList_run([], '-1')).status).toBe('error');
+  });
+
+  it('hands its rows on as folders, which is what a cohort takes', async () => {
+    const answer = await pacsSeriesList_run(['mprage', 'p-old'], undefined);
+    expect(listingOperands_extract(answer.model as never)).toEqual(['/SERVICES/PACS/SITE/old/00002-SAG_MPRAGE-bbbbbbb']);
+  });
+
+  it('knows a folder it has listed, and no other', () => {
+    const found = heldSeries_find(['/SERVICES/PACS/SITE/old/00001-AX_T1-aaaaaaa', '/SERVICES/PACS/SITE/old/elsewhere', '/home/ann']);
+    expect([...found.keys()]).toEqual(['/SERVICES/PACS/SITE/old/00001-AX_T1-aaaaaaa']);
   });
 });

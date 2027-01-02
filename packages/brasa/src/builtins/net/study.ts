@@ -8,7 +8,7 @@
  * Key components:
  * - studyModel_build: the study as a surface is told of it.
  * - pacsStudy_run: `pacs study`.
- * - pacsSeries_run: `pacs series`, one series' files in the order they are scrolled through.
+ * - pacsImages_run: `pacs images`, one series' files in the order they are scrolled through.
  *
  * Typical usage:
  * ```ts
@@ -20,7 +20,7 @@
  * @module
  */
 import { personRead_run, seriesFiles_fetch, seriesPeek_fetch, studyIndex_get, studyIndexState_get, studySeries_fetch, type SeriesFile, type SeriesPeek, type StudyEntry, type StudyIndexState, type StudySeries } from '@fnndsc/cumin';
-import { modality_hasImages, PACS_SERIES_MODEL_KIND, PACS_STUDY_MODEL_KIND, envelope_ok, type CommandEnvelope, type PacsSeriesModel, type PacsStudyModel, type PacsStudySeries } from '@fnndsc/menu';
+import { modality_hasImages, PACS_IMAGES_MODEL_KIND, PACS_STUDY_MODEL_KIND, envelope_ok, type CommandEnvelope, type PacsImagesModel, type PacsStudyModel, type PacsStudySeries } from '@fnndsc/menu';
 import { dicomStack_order } from '@fnndsc/salsa';
 import chalk from 'chalk';
 
@@ -179,23 +179,23 @@ async function study_answer(which: string, look: boolean): Promise<CommandEnvelo
  *
  * @example
  * ```ts
- * await pacsSeries_run('/SERVICES/PACS/SITE/patient/study/00001-T1-abcdef0');
+ * await pacsImages_run('/SERVICES/PACS/SITE/patient/study/00001-T1-abcdef0');
  * ```
  */
-export async function pacsSeries_run(folder: string): Promise<CommandEnvelope> {
+export async function pacsImages_run(folder: string): Promise<CommandEnvelope> {
   const place: string = folder.replace(/\/+$/, '');
   let files: SeriesFile[];
   try {
     files = await personRead_run((): Promise<SeriesFile[]> => seriesFiles_fetch(place));
   } catch (error: unknown) {
-    return studies_refuse(`series: ${error instanceof Error ? error.message : String(error)}`);
+    return studies_refuse(`images: ${error instanceof Error ? error.message : String(error)}`);
   }
   const stack = dicomStack_order(files.map((file: SeriesFile) => ({ ...file, name: file.path.slice(file.path.lastIndexOf('/') + 1) })));
-  if (stack.items.length === 0) return studies_refuse(`series: ChRIS has no images in ${place}`);
-  const model: PacsSeriesModel = {
+  if (stack.items.length === 0) return studies_refuse(`images: ChRIS has no images in ${place}`);
+  const model: PacsImagesModel = {
     folderPath: place, files: stack.items.map((file): string => file.path), order: stack.order,
     bytes: stack.items.reduce((sum: number, file): number => sum + file.size, 0),
   };
   for (const path of model.files) sink_dataLine(path);
-  return envelope_ok('', { kind: PACS_SERIES_MODEL_KIND, data: model });
+  return envelope_ok('', { kind: PACS_IMAGES_MODEL_KIND, data: model });
 }

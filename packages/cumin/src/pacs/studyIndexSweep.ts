@@ -84,6 +84,12 @@ interface SeriesRecord {
   ['AccessionNumber']?: string | null;
   /** The modality. */
   ['Modality']?: string | null;
+  /** The series' instance UID. */
+  ['SeriesInstanceUID']?: string | null;
+  /** The series' description. */
+  ['SeriesDescription']?: string | null;
+  /** The protocol it was made with. */
+  ['ProtocolName']?: string | null;
 }
 
 /** What a series record must look like. */
@@ -92,6 +98,7 @@ const SERIES_RECORD_SHAPE: Shape<SeriesRecord> = shape_build<SeriesRecord>('a PA
   ['PatientID', 'string?|null'], ['PatientName', 'string?|null'], ['PatientBirthDate', 'string?|null'], ['PatientSex', 'string?|null'],
   ['StudyDate', 'string?|null'], ['StudyInstanceUID', 'string?|null'], ['StudyDescription', 'string?|null'],
   ['AccessionNumber', 'string?|null'], ['Modality', 'string?|null'],
+  ['SeriesInstanceUID', 'string?|null'], ['SeriesDescription', 'string?|null'], ['ProtocolName', 'string?|null'],
 );
 
 /**
@@ -146,20 +153,31 @@ export interface StudyIndexState {
 }
 
 /**
+ * A field of a record, empty when CUBE leaves it out.
+ *
+ * @param text - The field.
+ * @returns Its text.
+ */
+function text_read(text: string | null | undefined): string {
+  return text ?? '';
+}
+
+/**
  * Turns one record of CUBE's into a row.
  *
  * @param record - The record.
  * @returns The row, or null when it names no study or no folder.
  */
 function seriesRow_build(record: SeriesRecord): SeriesRow | null {
-  const studyUID: string = (record.StudyInstanceUID ?? '').trim();
-  const folder: string = (record.folder_path ?? '').replace(/^\/+|\/+$/g, '');
+  const studyUID: string = text_read(record.StudyInstanceUID).trim();
+  const folder: string = text_read(record.folder_path).replace(/^\/+|\/+$/g, '');
   if (studyUID === '' || folder === '') return null;
   return {
     seriesId: record.id, registeredAt: record.creation_date, studyUID, folder: `/${folder}`,
-    pacs: record.pacs_identifier ?? '', patientId: record.PatientID ?? '', patientName: record.PatientName ?? '',
-    birthDate: record.PatientBirthDate ?? '', sex: record.PatientSex ?? '', date: record.StudyDate ?? '',
-    description: record.StudyDescription ?? '', accession: record.AccessionNumber ?? '', modality: record.Modality ?? '',
+    pacs: text_read(record.pacs_identifier), patientId: text_read(record.PatientID), patientName: text_read(record.PatientName),
+    birthDate: text_read(record.PatientBirthDate), sex: text_read(record.PatientSex), date: text_read(record.StudyDate),
+    description: text_read(record.StudyDescription), accession: text_read(record.AccessionNumber), modality: text_read(record.Modality),
+    seriesUID: text_read(record.SeriesInstanceUID), seriesDescription: text_read(record.SeriesDescription), protocol: text_read(record.ProtocolName),
   };
 }
 

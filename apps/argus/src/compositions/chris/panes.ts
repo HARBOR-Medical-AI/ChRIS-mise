@@ -12,7 +12,7 @@
 import { DAG_MODEL_KINDS, feedData_path, feedDagModelSchema, feedId_parse, type FeedDagModel, path_quote } from '@fnndsc/menu';
 import type { ArgusClient, ExecuteOutcome } from '../../calypso/client.js';
 import { DagPanel } from '../../features/dag/panel.js';
-import { StudiesPanel } from '../../features/studies/panel.js';
+import { StudiesPanel, type StudiesPanelHandlers } from '../../features/studies/panel.js';
 import type { UniversePanelHandlers } from '../../features/universe/face.js';
 import { UniversePanel } from '../../features/universe/panel.js';
 import type { FilesPanel } from '../../features/files/panel.js';
@@ -55,6 +55,8 @@ export interface ChrisPaneContext {
   dir_open(folderPath: string): void;
   /** Whether a pane is on stage. */
   pane_isShown(id: string): boolean;
+  /** What a list of series asks of the session's cohort. */
+  seriesCohort_get(): Pick<StudiesPanelHandlers, 'gathered_is' | 'gather_toggle' | 'cohort_watch'>;
 }
 
 /** The ChRIS panes' builders. */
@@ -225,6 +227,7 @@ function studies_build(ctx: ChrisPaneContext, id: string): PaneInstance {
     study_open: (folderPath: string): void => { ctx.study_open(folderPath); },
     files_open: (folderPath: string): void => { ctx.dir_open(folderPath); },
     stage_has: (): boolean => ctx.pane_isShown(id),
+    ...ctx.seriesCohort_get(),
   });
   ctx.panels().set('studies', id, panel);
   return {
@@ -234,7 +237,7 @@ function studies_build(ctx: ChrisPaneContext, id: string): PaneInstance {
     dispose: (): void => {
       ctx.panels().delete(id);
       ctx.subjects().pane_leave(id);
-      panel.dispose();
+      panel.panel_dispose();
     },
   };
 }

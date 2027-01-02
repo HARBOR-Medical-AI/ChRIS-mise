@@ -44,7 +44,7 @@ import {
   pathKind_determine,
   seriesUID_parse,
 } from './gather.store.js';
-import { placeImagery_is, seriesFacts_fill } from './gather.facts.js';
+import { heldMembers_build, placeImagery_is, seriesFacts_fill } from './gather.facts.js';
 import { CommandEnvelope, envelope_ok, envelope_error, type EnvelopeModel } from '@fnndsc/menu';
 
 import { GATHER_MODEL_KIND } from './gather.kind.js';
@@ -181,8 +181,13 @@ async function gather_add(operands: string[]): Promise<CommandEnvelope> {
   if (operands.length === 0) return gather_error('Usage: gather add <path> [path...]');
 
   const incoming: GatherMember[] = [];
-  for (const operand of operands) {
-    const resolved: string = await path_resolve(operand);
+  const places: string[] = [];
+  for (const operand of operands) places.push(await path_resolve(operand));
+  // A series the session has listed is known to be there and what it is: ChRIS is not asked about each of a hundred picks.
+  const known: Map<string, GatherMember> = await heldMembers_build(places);
+  for (const resolved of places) {
+    const listed: GatherMember | undefined = known.get(resolved);
+    if (listed !== undefined) { incoming.push(listed); continue; }
     let kind: GatherKind | null;
     try {
       kind = await pathKind_determine(resolved);
@@ -364,6 +369,7 @@ export const gatherCommand = command_declare({
       'gather add ~/uploads/brain',
       'gather add @SER3 @SER7',
       'query PatientID:1234567,Modality:MR | gather add',
+      'pacs series mprage | grep -i sag | gather add',
       'gather remove 2',
       'gather name "sag cohort"',
       'gather feed',

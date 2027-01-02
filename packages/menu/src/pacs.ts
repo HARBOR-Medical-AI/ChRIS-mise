@@ -266,6 +266,60 @@ export const pacsStudiesModelSchema = z.object({
   failure: z.string().nullable(),
 });
 
+/** One series CUBE holds, with what its study says of it, as a list of series across studies shows it. */
+export const pacsHeldSeriesSchema = z.object({
+  /** The series' instance UID, or empty. */
+  seriesUID: z.string(),
+  /** Its number in the study, or null when its folder's name has none. */
+  number: z.number().nullable(),
+  /** Its description, or empty. */
+  description: z.string(),
+  /** The protocol it was made with, or empty. */
+  protocol: z.string(),
+  /** Its modality, or empty. */
+  modality: z.string(),
+  /** The folder its files are in: what a cohort takes and a reading screen opens. */
+  folderPath: z.string(),
+  /** Its study's instance UID. */
+  studyUID: z.string(),
+  /** The PACS it came from, as its identifier. */
+  server: z.string(),
+  /** The patient's identifier. */
+  patientId: z.string(),
+  /** The patient's name. */
+  patientName: z.string(),
+  /** The study's date. */
+  date: z.string(),
+  /** The study's description. */
+  studyDescription: z.string(),
+});
+
+/** The `pacs.series` model: series CUBE holds, those of the latest study first, and how much of CUBE they were looked for in. */
+export const pacsSeriesListModelSchema = z.object({
+  /** The series shown. */
+  series: z.array(pacsHeldSeriesSchema),
+  /** How many series answer the question, those the limit left out included. */
+  matched: z.number(),
+  /** In how many studies those are. */
+  studies: z.number(),
+  /** How many series the session's index holds. */
+  held: z.number(),
+  /** Whether the index has every series CUBE holds; false while it is still being read. */
+  complete: z.boolean(),
+  /** While it is not complete: series registered before this are not in it yet. */
+  since: z.string().nullable(),
+  /** Why reading older series stopped short, or null. */
+  failure: z.string().nullable(),
+});
+
+/** One series CUBE holds, with what its study says of it. */
+export type PacsHeldSeries = z.infer<typeof pacsHeldSeriesSchema>;
+/** Series CUBE holds, and how much of CUBE they were looked for in. */
+export type PacsSeriesListModel = z.infer<typeof pacsSeriesListModelSchema>;
+
+/** The envelope kind of a list of series. */
+export const PACS_SERIES_LIST_MODEL_KIND = 'pacs.series' as const;
+
 /** One study CUBE holds, as a list of studies shows it. */
 export type PacsHeldStudy = z.infer<typeof pacsHeldStudySchema>;
 /** Studies CUBE holds, and how much of CUBE they were looked for in. */

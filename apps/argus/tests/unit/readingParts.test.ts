@@ -175,6 +175,6 @@ describe('the answers', () => {
     await expect(study_ask(refuse, '/PACS/A B', true)).rejects.toThrow('no such study');
     await expect(images_ask(refuse, '/PACS/A B/1')).rejects.toThrow('no such study');
     expect(lines[0]).toMatch(/^pacs study (['"])\/PACS\/A B\1 --look$/);
-    expect(lines[1]).toMatch(/^pacs series (['"])\/PACS\/A B\/1\1$/);
+    expect(lines[1]).toMatch(/^pacs images (['"])\/PACS\/A B\/1\1$/);
   });
 });

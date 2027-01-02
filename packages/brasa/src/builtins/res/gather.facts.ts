@@ -15,7 +15,7 @@
  */
 import path from 'path';
 import { queryId_extractFromFolder } from '@fnndsc/salsa';
-import { seriesFolder_is, type PacsSeries, type PacsStudy } from '@fnndsc/menu';
+import { modality_hasImages, seriesFolder_is, type PacsSeries, type PacsStudy } from '@fnndsc/menu';
 import type { PACSQueryDecodedResult } from '@fnndsc/cumin';
 import type { GatherMember } from './gather.store.js';
 
@@ -106,6 +106,36 @@ export async function seriesFacts_fill(members: GatherMember[]): Promise<void> {
     const found: AnsweredSeries | undefined = answered.get(query.queryId)?.get(member.seriesUID);
     if (found !== undefined) memberFacts_apply(member, found);
   }
+}
+
+/**
+ * The members for those of some places that are series the session's index of ChRIS holds, with their facts.
+ *
+ * @param places - Resolved paths being gathered.
+ * @returns A member for each that is such a series, by path.
+ *
+ * @example
+ * ```ts
+ * const known: Map<string, GatherMember> = await heldMembers_build(['/SERVICES/PACS/SITE/p/s/00001-T1-abcdef0']);
+ * ```
+ */
+export async function heldMembers_build(places: ReadonlyArray<string>): Promise<Map<string, GatherMember>> {
+  const members: Map<string, GatherMember> = new Map();
+  const folders: string[] = places.filter((one: string): boolean => one.startsWith('/SERVICES/PACS/'));
+  if (folders.length === 0) return members;
+  // Imported here so that this module keeps its narrow graph.
+  const { heldSeries_find } = await import('../net/heldSeries.js');
+  for (const [place, series] of heldSeries_find(folders)) {
+    members.set(place, {
+      vfsPath: place, kind: 'series', folderPath: place, imagery: modality_hasImages(series.modality),
+      ...(series.seriesUID === '' ? {} : { seriesUID: series.seriesUID }),
+      ...(series.description === '' ? {} : { description: series.description }),
+      ...(series.modality === '' ? {} : { modality: series.modality }),
+      ...(series.patientId === '' ? {} : { patient: series.patientId }),
+      ...(series.studyDescription === '' ? {} : { study: series.studyDescription }),
+    });
+  }
+  return members;
 }
 
 /**

@@ -2,7 +2,7 @@
   "apps/argus": {
     "@typescript-eslint/await-thenable": 1,
     "@typescript-eslint/explicit-function-return-type": 4,
-    "@typescript-eslint/naming-convention": 1396,
+    "@typescript-eslint/naming-convention": 1395,
     "@typescript-eslint/no-base-to-string": 5,
     "@typescript-eslint/no-confusing-void-expression": 338,
     "@typescript-eslint/no-deprecated": 1,
@@ -25,7 +25,7 @@
     "@typescript-eslint/typedef": 3,
     "@typescript-eslint/unbound-method": 10,
     "eslint/unused-disable-directive": 1,
-    "import/order": 124,
+    "import/order": 121,
     "jsdoc/check-param-names": 62,
     "jsdoc/escape-inline-tags": 3,
     "jsdoc/multiline-blocks": 1,
@@ -34,7 +34,7 @@
     "jsdoc/require-param": 464,
     "jsdoc/require-returns": 326,
     "jsdoc/require-throws": 8,
-    "local/file-overview-sections": 443
+    "local/file-overview-sections": 441
   },
   "apps/porter": {
     "@typescript-eslint/naming-convention": 141,
