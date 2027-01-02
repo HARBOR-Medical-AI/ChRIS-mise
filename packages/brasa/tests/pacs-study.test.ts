@@ -1,5 +1,5 @@
 /**
- * @file Tests for `pacs study` and `pacs series`: which study a word names, what is said of it, and what a failure leaves standing.
+ * @file Tests for `pacs study` and `pacs images`: which study a word names, what is said of it, and what a failure leaves standing.
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { SeriesPeek, StudyEntry, StudyIndexState, StudySeries } from '@fnndsc/cumin';
@@ -27,14 +27,14 @@ jest.unstable_mockModule('../src/core/handlerRun.js', () => ({ exitCode_set: ():
 jest.unstable_mockModule('../src/core/sink.js', () => ({ sink_dataLine: (): void => undefined, sink_errLine: (): void => undefined }));
 jest.unstable_mockModule('../src/builtins/utils.js', () => ({ error_stripDebugPrefix: (text: string): string => text }));
 
-const { pacsSeries_run, pacsStudy_run } = await import('../src/builtins/net/study.js');
-const { pacsSeriesModelSchema, pacsStudyModelSchema } = await import('@fnndsc/menu');
+const { pacsImages_run, pacsStudy_run } = await import('../src/builtins/net/study.js');
+const { pacsImagesModelSchema, pacsStudyModelSchema } = await import('@fnndsc/menu');
 
 /** One study. */
 function study_make(uid: string, more: Partial<StudyEntry> = {}): StudyEntry {
   return {
     pacs: 'SITE', studyUID: uid, patientId: 'P1', patientName: 'ANON^ONE', birthDate: '', sex: 'F', date: `2026-0${uid}-01`, description: 'MR BRAIN',
-    accession: '', modalities: ['MR'], folder: `/SERVICES/PACS/SITE/P1/${uid}`, registeredAt: '2026-01-01T00:00:00Z', seriesIds: [1, 2], ...more,
+    accession: '', modalities: ['MR'], folder: `/SERVICES/PACS/SITE/P1/${uid}`, registeredAt: '2026-01-01T00:00:00Z', series: [{ id: 1, uid: `${uid}.1`, description: 'AX T1', protocol: 't1', modality: 'MR', leaf: '00001-AX_T1-aaaaaaa' }, { id: 2, uid: `${uid}.2`, description: 'SAG MPRAGE', protocol: 'tfl3d', modality: 'MR', leaf: '00002-SAG_MPRAGE-bbbbbbb' }], ...more,
   };
 }
 
@@ -103,16 +103,16 @@ describe('pacs study', () => {
   });
 });
 
-describe('pacs series', () => {
+describe('pacs images', () => {
   it('lists the images in scrolling order, and what they weigh', async () => {
     filesMock.mockResolvedValue([{ path: '/f/10-a.dcm', size: 5 }, { path: '/f/2-b.dcm', size: 7 }, { path: '/f/notes.txt', size: 1 }]);
-    expect(pacsSeriesModelSchema.parse((await pacsSeries_run('/f/')).model?.data)).toEqual({ folderPath: '/f', files: ['/f/2-b.dcm', '/f/10-a.dcm'], order: 'filename', bytes: 12 });
+    expect(pacsImagesModelSchema.parse((await pacsImages_run('/f/')).model?.data)).toEqual({ folderPath: '/f', files: ['/f/2-b.dcm', '/f/10-a.dcm'], order: 'filename', bytes: 12 });
   });
 
   it('refuses a folder with no images, and says why a listing failed', async () => {
     filesMock.mockResolvedValue([]);
-    expect((await pacsSeries_run('/f')).renderedErr).toContain('no images in /f');
+    expect((await pacsImages_run('/f')).renderedErr).toContain('no images in /f');
     filesMock.mockRejectedValue(new Error('not connected to ChRIS'));
-    expect((await pacsSeries_run('/f')).renderedErr).toContain('not connected');
+    expect((await pacsImages_run('/f')).renderedErr).toContain('not connected');
   });
 });

@@ -43,10 +43,15 @@ const answers: Map<number, { raw: string; json: unknown }> = new Map([[7, {
 /** Which answers were asked for. */
 const answerReads: number[] = [];
 
+/** The studies the session's index of ChRIS holds. */
+let indexed: unknown[] = [];
+
 /** Where CUBE says each series landed, by series UID. */
 let storage: Map<string, { fileCount: number; folderPath: string | null }> = new Map();
 
 cuminMock_install(() => ({
+  studyIndex_get: () => ({ studies_all: (): unknown[] => indexed }),
+  seriesNumber_parse: (leaf: string): number => Number(leaf.slice(0, 5)),
   seriesStorage_resolveMany: async () => ({ ok: true, value: storage }),
   envelope_ok: (rendered: string, model?: unknown) => ({ status: 'ok', rendered, model }),
   envelope_error: (rendered: string, _errors?: unknown, renderedErr?: string) => ({ status: 'error', rendered, renderedErr }),
@@ -155,6 +160,7 @@ function cohort_held(): { name: string | null; series: Record<string, unknown>[]
 
 beforeEach(() => {
   stored = null;
+  indexed = [];
   storage = new Map();
   madeDirs.length = 0;
   cohortDirs_forget();
@@ -204,6 +210,22 @@ describe('gather', () => {
     }));
     expect(held.series[1]).toEqual(expect.objectContaining({ seriesUID: '1.2.4', description: 'AX FLAIR' }));
     expect(answerReads).toEqual([7]);
+  });
+
+  it('takes a series the session has listed with its facts, and asks ChRIS nothing about it', async () => {
+    const folder: string = '/SERVICES/PACS/SITE/p/s';
+    throwingFolders.set(folder, 'ChRIS was asked');
+    indexed = [{
+      studyUID: '9', folder, pacs: 'SITE', patientId: '4455667', patientName: '', date: '2026-01-01', description: 'MR Brain',
+      series: [{ id: 1, uid: '9.2', description: 'SAG MPRAGE', protocol: 'tfl', modality: 'MR', leaf: '00002-SAG_MPRAGE-bbbbbbb' }],
+    }];
+    await gather_words(['add', `${folder}/00002-SAG_MPRAGE-bbbbbbb`]);
+    throwingFolders.delete(folder);
+    expect(cohort_held().series).toEqual([expect.objectContaining({
+      kind: 'series', seriesUID: '9.2', description: 'SAG MPRAGE', modality: 'MR', patient: '4455667', study: 'MR Brain', imagery: true,
+      vfsPath: `${folder}/00002-SAG_MPRAGE-bbbbbbb`, folderPath: `${folder}/00002-SAG_MPRAGE-bbbbbbb`,
+    })]);
+    expect(answerReads).toEqual([]);
   });
 
   it('knows a gathered series CUBE already holds by its folder, from the gather on', async () => {

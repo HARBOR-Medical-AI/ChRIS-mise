@@ -126,6 +126,11 @@ const PACS_GRAMMAR = {
       options: { look: { long: 'look', summary: 'Also count each series\' images and name its middle one' } },
     },
     series: {
+      summary: 'List the series already in ChRIS, across studies, those of the latest study first; given words, those that carry them all',
+      operands: [{ name: 'words', kind: 'word', optional: true, repeat: true, summary: 'Looked for in the description, protocol and modality of the series, and in all that pacs studies looks in' }],
+      options: { limit: { long: 'limit', summary: 'How many to show (default 100; 0 for all)', value: { name: 'count', kind: 'word' } } },
+    },
+    images: {
       summary: 'List the image files of one series in ChRIS, in the order they are scrolled through',
       operands: [{ name: 'folder', kind: 'word', summary: 'The series\' folder, as pacs study names it' }],
     },
@@ -162,12 +167,13 @@ export const pacsCommand = command_declare({
       'pacs query PatientID:1234         # Query PACS',
       'pacs pull /net/pacs/queries/42_AccessionNumber:12345678',
       'pacs studies brain mr             # Studies in ChRIS whose details contain both words',
+      'pacs series mprage               # Series in ChRIS called so, whichever study; gather add @SER2,5 picks from them',
       'pacs study 1.2.840.1 --look       # One study: its series, with a count of images each',
       'pacs status AccessionNumber:22119730   # What has landed in CUBE, what is missing',
     ],
   },
   // What only reads ChRIS runs beside anything: a screen of images asks for several series at once.
-  subcommandHolds: { studies: [], study: [], series: [] },
+  subcommandHolds: { studies: [], study: [], series: [], images: [] },
   handler: pacs_run,
 });
 
@@ -224,6 +230,18 @@ function serverDisconnect_answer(ok: boolean): CommandEnvelope {
 }
 
 /**
+ * Prints the servers.
+ *
+ * @param active - The one in use, or null.
+ * @returns An empty answer, in error when they could not be read.
+ */
+async function serversPrinted_answer(active: string | null): Promise<CommandEnvelope> {
+  if (await servers_print(active)) return envelope_ok('');
+  exitCode_set(1);
+  return envelope_error('');
+}
+
+/**
  * PACS subsystem command — server context management, query, and pull.
  *
  * @param args - The line, parsed.
@@ -240,14 +258,7 @@ async function pacs_run(args: CommandArguments<typeof PACS_GRAMMAR>): Promise<Co
   switch (args.subcommand) {
     case 'connect': {
       const target: string | undefined = args.operands.server;
-      if (!target) {
-        const active: string | null = await chrisContext.PACSserver_get();
-        if (!(await servers_print(active))) {
-          exitCode_set(1);
-          return envelope_error('');
-        }
-        return envelope_ok('');
-      }
+      if (!target) return serversPrinted_answer(await chrisContext.PACSserver_get());
       return serverConnect_answer(target, await chrisContext.PACSserver_set(target));
     }
 
@@ -256,10 +267,8 @@ async function pacs_run(args: CommandArguments<typeof PACS_GRAMMAR>): Promise<Co
 
     case 'list': {
       const active: string | null = await chrisContext.PACSserver_get();
-      if (!(await servers_print(active))) {
-        exitCode_set(1);
-        return envelope_error('');
-      }
+      const printed: CommandEnvelope = await serversPrinted_answer(active);
+      if (printed.status === 'error') return printed;
       // The same question, answered twice in one breath: a terminal reads
       // the printed list, a graphical surface reads the model. A surface
       // offering a choice of servers must know what there is to choose
@@ -284,7 +293,10 @@ async function pacs_run(args: CommandArguments<typeof PACS_GRAMMAR>): Promise<Co
       return (await import('./study.js')).pacsStudy_run(args.operands.study, args.options.look);
 
     case 'series':
-      return (await import('./study.js')).pacsSeries_run(args.operands.folder);
+      return (await import('./seriesList.js')).pacsSeriesList_run(args.operands.words, args.options.limit);
+
+    case 'images':
+      return (await import('./study.js')).pacsImages_run(args.operands.folder);
 
     case 'status':
       return pacsStatus_run(args.operands.target);

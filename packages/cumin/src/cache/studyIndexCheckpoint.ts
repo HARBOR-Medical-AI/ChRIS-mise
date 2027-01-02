@@ -27,11 +27,11 @@ import { join } from 'path';
 import { xdgDir_resolve } from '@fnndsc/fond';
 
 import { checkpoint_text, snapshot_write } from './queryIndexCheckpoint';
-import { studyIndex_get, type StudyEntry, type StudyIndexSnapshot } from './studyIndex';
+import { studyIndex_get, type SeriesEntry, type StudyEntry, type StudyIndexSnapshot } from './studyIndex';
 import { identityCache_usable, identityEpoch_get } from '../connect/identityEpoch';
 
 /** The file's format; a file of another is not read. */
-const STUDY_INDEX_SCHEMA: number = 1;
+const STUDY_INDEX_SCHEMA: number = 2;
 
 /** The file: the index, and whose it is. */
 interface StudyCheckpointFile extends StudyIndexSnapshot {
@@ -46,6 +46,21 @@ const STUDY_TEXTS: ReadonlyArray<keyof StudyEntry> = [
   'pacs', 'studyUID', 'patientId', 'patientName', 'birthDate', 'sex', 'date', 'description', 'accession', 'folder', 'registeredAt',
 ];
 
+/** The text fields every series has. */
+const SERIES_TEXTS: ReadonlyArray<keyof SeriesEntry> = ['uid', 'description', 'protocol', 'modality', 'leaf'];
+
+/**
+ * Whether a value read back is a series.
+ *
+ * @param value - The value.
+ * @returns True when it has all of a series' fields.
+ */
+function series_check(value: unknown): value is SeriesEntry {
+  if (typeof value !== 'object' || value === null) return false;
+  const series: Partial<SeriesEntry> = value;
+  return typeof series.id === 'number' && SERIES_TEXTS.every((name: keyof SeriesEntry): boolean => typeof series[name] === 'string');
+}
+
 /**
  * Whether a value read back is a study.
  *
@@ -57,7 +72,7 @@ function study_check(value: unknown): value is StudyEntry {
   const study: Partial<StudyEntry> = value;
   return STUDY_TEXTS.every((name: keyof StudyEntry): boolean => typeof study[name] === 'string')
     && Array.isArray(study.modalities) && study.modalities.every((one: unknown): boolean => typeof one === 'string')
-    && Array.isArray(study.seriesIds) && study.seriesIds.every((one: unknown): boolean => typeof one === 'number');
+    && Array.isArray(study.series) && study.series.every(series_check);
 }
 
 /**
@@ -84,7 +99,7 @@ function file_check(value: unknown, identity: string): value is StudyCheckpointF
  *
  * @example
  * ```ts
- * studyCheckpointPath_get('ann@https://cube/api/v1/', '/tmp/x'); // '/tmp/x/pacs-studies-…-v1.json'
+ * studyCheckpointPath_get('ann@https://cube/api/v1/', '/tmp/x'); // '/tmp/x/pacs-studies-…-v2.json'
  * ```
  */
 export function studyCheckpointPath_get(identity: string, root: string = join(xdgDir_resolve('cache'), 'chell', 'vfs')): string {

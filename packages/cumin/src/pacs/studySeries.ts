@@ -68,6 +68,22 @@ export interface SeriesFile {
 /** How oxidicom names a series' folder: the series number first. */
 const SERIES_NUMBER_PATTERN: RegExp = /^(\d+)-/;
 
+/**
+ * A series' number in its study, read from its folder's name.
+ *
+ * @param leaf - The last part of the folder's path.
+ * @returns The number, or null when the name has none.
+ *
+ * @example
+ * ```ts
+ * seriesNumber_parse('00003-T1-abcdef0'); // 3
+ * ```
+ */
+export function seriesNumber_parse(leaf: string): number | null {
+  const numbered: RegExpExecArray | null = SERIES_NUMBER_PATTERN.exec(leaf);
+  return numbered === null ? null : Number(numbered[1]);
+}
+
 /** A series record of CUBE's, as far as opening it needs. */
 interface SeriesDetail {
   /** When it was registered. */
@@ -124,9 +140,8 @@ export interface StudySeries {
 function studySeries_build(record: SeriesDetail): StudySeries | null {
   const folder: string = (record.folder_path ?? '').replace(/^\/+|\/+$/g, '');
   if (folder === '') return null;
-  const numbered: RegExpExecArray | null = SERIES_NUMBER_PATTERN.exec(folder.slice(folder.lastIndexOf('/') + 1));
   return {
-    seriesUID: record.SeriesInstanceUID ?? '', number: numbered === null ? null : Number(numbered[1]),
+    seriesUID: record.SeriesInstanceUID ?? '', number: seriesNumber_parse(folder.slice(folder.lastIndexOf('/') + 1)),
     description: record.SeriesDescription ?? '', protocol: record.ProtocolName ?? '', modality: record.Modality ?? '',
     folder: `/${folder}`, registeredAt: record.creation_date,
   };

@@ -13,7 +13,7 @@
  *
  * @module
  */
-import type { PacsStudiesModel, WireEnvelope } from '@fnndsc/menu';
+import type { PacsSeriesListModel, PacsStudiesModel, WireEnvelope } from '@fnndsc/menu';
 
 import { capacityPane_wire } from './capacityPane.js';
 import { consoleZoom_toggle } from './consoleDrawer.js';
@@ -247,7 +247,8 @@ export function surfaceRoutes_wire(s: Pick<SurfaceState, 'argusHost' | 'asks' | 
     },
     dags: (): DagPanel[] => [s.dagPanel, ...s.panels.values('dag')],
     universes: (): UniversePanel[] => s.panels.values('universe'),
-    studies_present: (model: PacsStudiesModel): void => { s.domain_enter('studies'); s.panels.get('studies', 'studies')?.model_show(model); s.layout.focus_set('studies'); },
+    studies_present: (model: PacsStudiesModel): void => { s.domain_enter('studies'); s.panels.get('studies', 'studies')?.studies_present(model); s.layout.focus_set('studies'); },
+    series_present: (model: PacsSeriesListModel): void => { s.domain_enter('studies'); s.panels.get('studies', 'studies')?.series_present(model); s.layout.focus_set('studies'); },
     pacs: (): PacsPanel => s.pacsPanel,
     pacs_present: (): void => {
       s.layout.preset_apply('pacs');

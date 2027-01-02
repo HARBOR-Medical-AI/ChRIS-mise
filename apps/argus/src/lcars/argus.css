@@ -6674,12 +6674,14 @@ body[data-connection='lost'] > :not(.connection-lost, .restart-question, .restar
   letter-spacing: 0.06em;
 }
 
-.studies-body {
+.studies-body,
+.found-body {
   --roster-gap: 0.8rem;
   --roster-pad: 6px;
 }
 
-.studies-panel {
+.studies-panel,
+.found-panel {
   padding-top: calc(var(--rule-h) + 0.3rem);
 }
 
@@ -6688,7 +6690,13 @@ body[data-connection='lost'] > :not(.connection-lost, .restart-question, .restar
 .studies-patient,
 .studies-description { color: var(--butter); }
 
+.pane-studies .pacs-listing[hidden] { display: none; }
+
+.listing-control-gathered { background-color: var(--butter); color: #000; }
+
 .studies-mrn,
+.studies-protocol,
+.studies-study,
 .studies-date,
 .studies-modality,
 .studies-accession,

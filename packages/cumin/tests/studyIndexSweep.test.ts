@@ -77,7 +77,7 @@ describe('the study index', () => {
     rows = [series_make(1, 's1', 1), series_make(2, 's1', 2, { Modality: 'SR', PatientName: '' }), series_make(3, 's2', 3)];
     expect((await studyIndex_ensure(WHO)).ok).toBe(true);
     const study: StudyEntry | undefined = studyIndex_get().studies_all().find((one: StudyEntry): boolean => one.studyUID === 's1');
-    expect(study).toMatchObject({ modalities: ['MR', 'SR'], seriesIds: [1, 2], folder: '/SERVICES/PACS/SITE/P1/s1', patientName: 'ANON^ONE' });
+    expect(study).toMatchObject({ modalities: ['MR', 'SR'], series: [{ id: 1 }, { id: 2 }], folder: '/SERVICES/PACS/SITE/P1/s1', patientName: 'ANON^ONE' });
     expect(studyIndex_get().studies_all()).toHaveLength(2);
   });
 

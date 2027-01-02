@@ -9,7 +9,7 @@
  */
 import path from 'path';
 
-import { patientAddress_format, type PacsQueryModel, type PacsSeries, type PacsStudy } from '@fnndsc/menu';
+import { patientAddress_format, type PacsHeldSeries, type PacsQueryModel, type PacsSeries, type PacsSeriesListModel, type PacsStudy } from '@fnndsc/menu';
 
 import { AnswerRow, answerAdapter_register, answerFilter_register } from './answer.js';
 import { itemType_isContainer } from '../core/itemKinds.js';
@@ -262,6 +262,35 @@ function gatherCohortRows_read(data: unknown): AnswerRow[] | null {
 }
 
 /**
+ * The rows of a list of series across studies. Each is known by its folder, which is what a cohort takes.
+ *
+ * @param data - The `pacs.series` model's data.
+ * @returns The rows, or null when the data holds no series.
+ */
+function pacsSeriesRows_read(data: unknown): AnswerRow[] | null {
+  const model: PacsSeriesListModel | null = data as PacsSeriesListModel | null;
+  if (model === null || !Array.isArray(model.series)) return null;
+  return model.series.map((one: PacsHeldSeries): AnswerRow => ({
+    kind: 'SER',
+    values: [one.folderPath],
+    label: one.description,
+    text: [one.description, one.protocol, one.modality, one.patientId, one.patientName, one.date, one.studyDescription].join(' '),
+  }));
+}
+
+/**
+ * A list of series kept to those a filter kept.
+ *
+ * @param data - The `pacs.series` model's data.
+ * @param keep - The rows kept.
+ * @returns The list, kept.
+ */
+function pacsSeries_filter(data: unknown, keep: ReadonlySet<string>): unknown {
+  const model: PacsSeriesListModel = data as PacsSeriesListModel;
+  return { ...model, series: model.series.filter((one: PacsHeldSeries): boolean => keep.has(`SER:${one.folderPath}`)) };
+}
+
+/**
  * A file listing kept to the rows a filter kept (`KIND:address`), as the
  * same kind of model, so it renders, numbers and travels as before (#1100).
  *
@@ -311,8 +340,10 @@ export function answerAdapters_register(): void {
   answerOperands_register('pipeline.scheduled', pipelineOperands_read);
   answerAdapter_register('fs.listing', fsListingRows_read);
   answerAdapter_register('pacs.query', pacsQueryRows_read);
+  answerAdapter_register('pacs.series', pacsSeriesRows_read);
   answerAdapter_register('gather.cohort', gatherCohortRows_read);
   answerFilter_register('fs.listing', fsListing_filter);
   answerFilter_register('pacs.query', pacsQuery_filter);
+  answerFilter_register('pacs.series', pacsSeries_filter);
   answerFilter_register('gather.cohort', gatherCohort_filter);
 }

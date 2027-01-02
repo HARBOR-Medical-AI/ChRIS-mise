@@ -699,8 +699,10 @@
                   <span class="drawer-group drawer-children"></span>
                 </div>
                 <form class="studies-form">
-                  <input class="studies-find" type="search" spellcheck="false" autocomplete="off" aria-label="Find studies" placeholder="PATIENT, MRN, DATE, MODALITY OR DESCRIPTION" />
-                  <button class="pacs-capsule" type="submit" title="list the studies that hold every word; empty lists them all">FIND</button>
+                  <button class="pacs-capsule studies-mode" type="button" data-mode="studies" title="list the imaging studies">STUDIES</button>
+                  <button class="pacs-capsule studies-mode" type="button" data-mode="series" title="list series across all studies, to gather a cohort from">SERIES</button>
+                  <input class="studies-find" type="search" spellcheck="false" autocomplete="off" aria-label="Find studies or series" placeholder="PATIENT, MRN, DATE, MODALITY OR DESCRIPTION" />
+                  <button class="pacs-capsule" type="submit" title="list what holds every word; empty lists them all">FIND</button>
                 </form>
                 <p class="studies-said"></p>
                 <div class="pacs-listing studies-body">
@@ -714,6 +716,18 @@
                     <span class="mode-fill"></span>
                   </aside>
                   <section class="tags-panel studies-panel" aria-label="Studies"></section>
+                </div>
+                <div class="pacs-listing found-body" hidden>
+                  <span class="field-rule"></span>
+                  <button class="mode-strip" title="list modes" aria-label="list modes"></button>
+                  <span class="mode-elbow"></span>
+                  <aside class="mode-frame">
+                    <button class="strategy-pill found-filter rail-off" title="filter the series listed (the bar reads FILTERED n/m)">FILTER OFF</button>
+                    <button class="strategy-pill found-columns rail-off" title="drag a cap's edge to size its column; press here to give them all back">COLUMNS</button>
+                    <button class="strategy-pill found-refresh" title="ask ChRIS for the series that arrived since">REFRESH</button>
+                    <span class="mode-fill"></span>
+                  </aside>
+                  <section class="tags-panel found-panel" aria-label="Series"></section>
                 </div>
               </div>
             </template>

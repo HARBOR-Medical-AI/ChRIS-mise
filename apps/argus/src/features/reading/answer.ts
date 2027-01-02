@@ -15,8 +15,8 @@
  * @module
  */
 import {
-  ansi_strip, PACS_SERIES_MODEL_KIND, PACS_STUDY_MODEL_KIND, pacsSeriesModelSchema, pacsStudyModelSchema, path_quote,
-  type PacsSeriesModel, type PacsStudyModel, type WireEnvelope,
+  ansi_strip, PACS_IMAGES_MODEL_KIND, PACS_STUDY_MODEL_KIND, pacsImagesModelSchema, pacsStudyModelSchema, path_quote,
+  type PacsImagesModel, type PacsStudyModel, type WireEnvelope,
 } from '@fnndsc/menu';
 
 import type { ExecuteOutcome } from '../../calypso/client.js';
@@ -74,11 +74,11 @@ export async function study_ask(ask: LineAsk, which: string, look: boolean): Pro
  * ```
  */
 export async function images_ask(ask: LineAsk, folder: string): Promise<string[]> {
-  const outcome: ExecuteOutcome = await ask(`pacs series ${path_quote(folder)}`);
+  const outcome: ExecuteOutcome = await ask(`pacs images ${path_quote(folder)}`);
   for (const envelope of outcome.envelopes) {
-    if (envelope.model?.kind !== PACS_SERIES_MODEL_KIND) continue;
-    const parsed = pacsSeriesModelSchema.safeParse(envelope.model.data);
-    const model: PacsSeriesModel | undefined = parsed.data;
+    if (envelope.model?.kind !== PACS_IMAGES_MODEL_KIND) continue;
+    const parsed = pacsImagesModelSchema.safeParse(envelope.model.data);
+    const model: PacsImagesModel | undefined = parsed.data;
     if (model !== undefined) return model.files;
   }
   throw new Error(refusal_read(outcome));

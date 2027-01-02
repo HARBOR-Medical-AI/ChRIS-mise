@@ -17,6 +17,7 @@ import { type SessionNotes, type WireEnvelope, path_quote, path_write } from '@f
 
 import { asks_wire } from './asks.js';
 import { imagery_is, TABLE_FILE_PATTERN } from './browser.js';
+import { seriesCohort_make } from './cohort.js';
 import { consoleZoom_set } from './consoleDrawer.js';
 import { PipelineCycler } from './cycler.js';
 import { dashboardTiles_build } from './dashboardTiles.js';
@@ -62,7 +63,7 @@ import { element_require, template_stamp, pane_find } from '../frame/dom.js';
  * surfacePanes_wire(surface);
  * ```
  */
-export function surfacePanes_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'binEntry_show' | 'chris' | 'chrisPanes' | 'client' | 'context' | 'dagPanel' | 'dag_summon' | 'dir_open' | 'feedVerbs' | 'fileText_fetch' | 'filesBody_stamp' | 'filesInstance_build' | 'filesPrimary' | 'gatherInstance_build' | 'imageInstance_build' | 'image_open' | 'layout' | 'nodeOverlay' | 'nodeOverlay_close' | 'nodeOverlay_open' | 'panels' | 'previewProvider' | 'process_open' | 'promptUser' | 'reading' | 'rootedListing_show' | 'rowVerbs_build' | 'runs_show' | 'stage' | 'staged' | 'subjects' | 'tagsInstance_build' | 'terminal' | 'vfsUrl_build'>): void {
+export function surfacePanes_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'binEntry_show' | 'chris' | 'chrisPanes' | 'client' | 'cohortModule' | 'context' | 'dagPanel' | 'dag_summon' | 'dir_open' | 'feedVerbs' | 'fileText_fetch' | 'filesBody_stamp' | 'filesInstance_build' | 'filesPrimary' | 'gatherInstance_build' | 'imageInstance_build' | 'image_open' | 'layout' | 'nodeOverlay' | 'nodeOverlay_close' | 'nodeOverlay_open' | 'panels' | 'previewProvider' | 'process_open' | 'promptUser' | 'reading' | 'rootedListing_show' | 'rowVerbs_build' | 'runs_show' | 'stage' | 'staged' | 'subjects' | 'tagsInstance_build' | 'terminal' | 'vfsUrl_build'>): void {
 
   /**
    * Inside a node: the rooted browser over the canvas once the camera has
@@ -103,6 +104,7 @@ export function surfacePanes_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'bin
     study_open: (folderPath: string): void => { s.reading.study_open(folderPath); },
     dir_open: (folderPath: string): void => { s.dir_open(folderPath); },
     pane_isShown: (id: string): boolean => s.layout.panes_shown().includes(id),
+    seriesCohort_get: () => seriesCohort_make(s.cohortModule),
     binEntry_show: (paneId: string, panel: FilesPanel, path: string, kind: 'plugin' | 'pipeline'): void => s.binEntry_show(paneId, panel, path, kind),
     dag_summon: (): void => s.dag_summon(),
   });

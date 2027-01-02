@@ -62,6 +62,12 @@ export interface SeriesRow {
   readonly accession: string;
   /** The series' modality, or empty. */
   readonly modality: string;
+  /** The series' instance UID, or empty. */
+  readonly seriesUID: string;
+  /** The series' description, or empty. */
+  readonly seriesDescription: string;
+  /** The protocol the series was made with, or empty. */
+  readonly protocol: string;
   /** The folder the series' files are in, as an absolute ChRIS path. */
   readonly folder: string;
   /** When CUBE registered it, as an ISO timestamp. */
@@ -69,11 +75,34 @@ export interface SeriesRow {
 }
 
 /**
+ * One series of a study, as the index holds it.
+ *
+ * @example
+ * ```ts
+ * const folder: string = `${study.folder}/${series.leaf}`;
+ * ```
+ */
+export interface SeriesEntry {
+  /** CUBE's id of it. */
+  id: number;
+  /** Its instance UID, or empty. */
+  uid: string;
+  /** Its description, or empty. */
+  description: string;
+  /** The protocol it was made with, or empty. */
+  protocol: string;
+  /** Its modality, or empty. */
+  modality: string;
+  /** The last part of its folder's path; the study's folder is the rest. */
+  leaf: string;
+}
+
+/**
  * One study: what its series say of it, and which they are.
  *
  * @example
  * ```ts
- * const count: number = study.seriesIds.length;
+ * const count: number = study.series.length;
  * ```
  */
 export interface StudyEntry {
@@ -101,8 +130,8 @@ export interface StudyEntry {
   folder: string;
   /** When CUBE registered the latest of its series. */
   registeredAt: string;
-  /** CUBE's ids of its series. */
-  seriesIds: number[];
+  /** Its series, in no order. */
+  series: SeriesEntry[];
 }
 
 /**
@@ -158,6 +187,10 @@ export class StudyIndex {
   public series_note(row: SeriesRow): boolean {
     if (this.seriesHeld.has(row.seriesId)) return false;
     this.seriesHeld.add(row.seriesId);
+    const cut: number = row.folder.lastIndexOf('/');
+    const series: SeriesEntry = {
+      id: row.seriesId, uid: row.seriesUID, description: row.seriesDescription, protocol: row.protocol, modality: row.modality, leaf: row.folder.slice(cut + 1),
+    };
     const key: string = `${row.pacs}${KEY_SEPARATOR}${row.studyUID}`;
     const held: StudyEntry | undefined = this.studies.get(key);
     if (held === undefined) {
@@ -165,12 +198,12 @@ export class StudyIndex {
         pacs: row.pacs, studyUID: row.studyUID, patientId: row.patientId, patientName: row.patientName,
         birthDate: row.birthDate, sex: row.sex, date: row.date, description: row.description, accession: row.accession,
         modalities: row.modality === '' ? [] : [row.modality],
-        folder: row.folder.slice(0, Math.max(row.folder.lastIndexOf('/'), 0)),
-        registeredAt: row.registeredAt, seriesIds: [row.seriesId],
+        folder: row.folder.slice(0, Math.max(cut, 0)),
+        registeredAt: row.registeredAt, series: [series],
       });
       return true;
     }
-    held.seriesIds.push(row.seriesId);
+    held.series.push(series);
     if (row.modality !== '' && !held.modalities.includes(row.modality)) held.modalities = [...held.modalities, row.modality].sort();
     if (Date.parse(row.registeredAt) > Date.parse(held.registeredAt)) held.registeredAt = row.registeredAt;
     held.patientName ||= row.patientName;
@@ -299,7 +332,7 @@ export class StudyIndex {
     this.index_clear();
     for (const study of snapshot.studies) {
       this.studies.set(`${study.pacs}${KEY_SEPARATOR}${study.studyUID}`, study);
-      for (const id of study.seriesIds) this.seriesHeld.add(id);
+      for (const one of study.series) this.seriesHeld.add(one.id);
     }
     this.floor = snapshot.floor;
     this.complete = snapshot.complete;

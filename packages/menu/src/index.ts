@@ -270,6 +270,11 @@ export {
   pacsServersModelSchema,
   pacsHeldStudySchema,
   pacsStudiesModelSchema,
+  pacsHeldSeriesSchema,
+  pacsSeriesListModelSchema,
+  PACS_SERIES_LIST_MODEL_KIND,
+  type PacsHeldSeries,
+  type PacsSeriesListModel,
   PACS_QUERY_MODEL_KIND,
   PACS_SERVERS_MODEL_KIND,
   PACS_STUDIES_MODEL_KIND,
@@ -510,6 +515,6 @@ export {
 } from './lineGrammar.js';
 export { SECRET_LONG_OPTIONS, PASSWORD_VERBS, secretOptions_list } from './secrets.js';
 export {
-  modality_hasImages, pacsSeriesModelSchema, pacsStudyModelSchema, pacsStudySeriesSchema, PACS_SERIES_MODEL_KIND, PACS_STUDY_MODEL_KIND,
-  type PacsSeriesModel, type PacsStudyModel, type PacsStudySeries,
+  modality_hasImages, pacsImagesModelSchema, pacsStudyModelSchema, pacsStudySeriesSchema, PACS_IMAGES_MODEL_KIND, PACS_STUDY_MODEL_KIND,
+  type PacsImagesModel, type PacsStudyModel, type PacsStudySeries,
 } from './study.js';

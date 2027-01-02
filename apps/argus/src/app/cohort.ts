@@ -15,12 +15,13 @@
  * A module of the host: the host hands in its open verbs, its asks and its
  * stage as hooks; the module keeps the reflection and the band's panel.
  */
-import { arg_quote } from '@fnndsc/menu';
+import { arg_quote, type PacsHeldSeries, type WireEnvelope } from '@fnndsc/menu';
+
 import type { PaneAskRequest } from '../features/ask/paneAsk.js';
 import { question_stand } from './asks.js';
 import { Cohort } from '../features/gather/cohort.js';
 import { GatherPanel, type GatherFeed, type GatherPanelHandlers, type GatherSeries } from '../features/gather/panel.js';
-import type { WireEnvelope } from '@fnndsc/menu';
+import type { StudiesPanelHandlers } from '../features/studies/panel.js';
 import type { ExecuteOutcome } from '../calypso/client.js';
 import type { CatalogueBinding, ReplayPlace } from './desktop.js';
 import type { HostContext } from './hostContext.js';
@@ -99,6 +100,8 @@ export interface CohortModule {
   has: (seriesUID: string) => boolean;
   /** Takes series into the session's cohort; the band reveals itself the first time. */
   gather: (entries: ReadonlyArray<GatherSeries>) => void;
+  /** Takes a series out of the cohort. */
+  series_drop: (seriesUID: string) => void;
   /** Gathers into the GATHER pane on stage, opening one beside the host when there is none. */
   open: (entries: ReadonlyArray<GatherSeries>, host?: string) => string | null;
   /** Puts the cohort on the main panel as a pane; the band retracts. */
@@ -109,6 +112,45 @@ export interface CohortModule {
   restore: () => Promise<void>;
   /** Takes an envelope seen on the session: a `gather.cohort` model redraws the cohort. */
   envelope_observe: (envelope: WireEnvelope) => void;
+}
+
+/**
+ * Takes a series out of the cohort; one it does not hold is left alone.
+ *
+ * @param cohort - The cohort.
+ * @param verbSend - Sends a `gather` verb.
+ * @param seriesUID - The series.
+ */
+function member_drop(cohort: Cohort<GatherSeries>, verbSend: GatherPanelHandlers['verb_send'], seriesUID: string): void {
+  const member: GatherSeries | undefined = cohort.members_get().find((one: GatherSeries): boolean => one.seriesUID === seriesUID);
+  if (member !== undefined) void verbSend(`gather remove ${arg_quote(member.vfsPath)}`);
+}
+
+/**
+ * What a list of the series ChRIS holds asks of the session's cohort.
+ *
+ * @param cohort - The cohort.
+ * @returns Whether a series is gathered, the press that changes that, and the watch on it.
+ *
+ * @example
+ * ```ts
+ * const asks = seriesCohort_make(s.cohortModule);
+ * ```
+ */
+export function seriesCohort_make(cohort: CohortModule): Pick<StudiesPanelHandlers, 'gathered_is' | 'gather_toggle' | 'cohort_watch'> {
+  // A member is known by its series UID, or by its path when it has none.
+  const key_get = (series: PacsHeldSeries): string => (series.seriesUID === '' ? series.folderPath : series.seriesUID);
+  return {
+    gathered_is: (series: PacsHeldSeries): boolean => cohort.has(key_get(series)),
+    gather_toggle: (series: PacsHeldSeries): void => {
+      if (cohort.has(key_get(series))) { cohort.series_drop(key_get(series)); return; }
+      cohort.gather([{
+        kind: 'series', seriesUID: key_get(series), description: series.description, modality: series.modality, patient: series.patientId,
+        study: series.studyDescription, imagery: true, vfsPath: series.folderPath, folderPath: series.folderPath,
+      }]);
+    },
+    cohort_watch: (changed: () => void): (() => void) => cohort.cohort.watch(changed),
+  };
 }
 
 /** What the cohort module reaches of the host. */
@@ -497,6 +539,7 @@ export function cohort_wire(context: Pick<HostContext, 'layout' | 'panels' | 'su
     instance_build,
     has: (seriesUID: string): boolean => cohort.has(seriesUID),
     gather,
+    series_drop: (seriesUID: string): void => { member_drop(cohort, verb_send, seriesUID); },
     open,
     stage,
     annunciate,

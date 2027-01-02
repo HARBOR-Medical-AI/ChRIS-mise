@@ -16,7 +16,7 @@
  * await screen.open(folderPath);
  * ```
  *
- * Dependencies: the session's `pacs study` and `pacs series` (`answer.ts`), the images (`stage.ts`).
+ * Dependencies: the session's `pacs study` and `pacs images` (`answer.ts`), the images (`stage.ts`).
  *
  * @module
  */

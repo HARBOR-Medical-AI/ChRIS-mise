@@ -103,9 +103,9 @@ async function ask(line: string): Promise<never> {
   await held(line);
   const path: string = /(\/PACS\/[^'" ]+)/.exec(line)?.[1] ?? '';
   const answer = (kind: string, data: unknown): never => ({ envelopes: [{ rendered: '', renderedErr: '', model: { kind, data } }] }) as never;
-  if (line.startsWith('pacs series')) {
+  if (line.startsWith('pacs images')) {
     const count: number = counts[path.split('-').pop() ?? ''] ?? 0;
-    return answer('pacs.series', { folderPath: path, files: Array.from({ length: count }, (_, at) => `${path}/${String(at)}.dcm`), order: 'filename', bytes: 1 });
+    return answer('pacs.images', { folderPath: path, files: Array.from({ length: count }, (_, at) => `${path}/${String(at)}.dcm`), order: 'filename', bytes: 1 });
   }
   const found: PacsStudyModel | undefined = [now, before, lone].find((one) => `${path}/`.startsWith(`${one.study.folderPath}/`));
   return found === undefined ? ({ envelopes: [{ rendered: '', renderedErr: 'study: no study in ChRIS is there' }] } as never) : answer('pacs.study', found);
@@ -233,7 +233,7 @@ describe('the reading screen', () => {
     await settle();
     expect(await wait_see('/PACS/old', () => { press(root, '.rd-study', '2026-06-17'); })).toContain('OPENING 2026-06-17');
     expect(await wait_see('--look', () => { press(root, '.rd-study', '2026-12-29'); })).toEqual(['FINDING PICTURES']);
-    expect(await wait_see('pacs series', () => { press(root, '.rd-card', 'FLAIR'); })).toEqual(['OPENING FLAIR']);
+    expect(await wait_see('pacs images', () => { press(root, '.rd-card', 'FLAIR'); })).toEqual(['OPENING FLAIR']);
     held = async () => undefined;
   });
 
@@ -243,7 +243,7 @@ describe('the reading screen', () => {
     expect(drawn()).toEqual(['true']);
     let go: () => void = () => undefined;
     const gate: Promise<void> = new Promise((resolve) => { go = resolve; });
-    held = (line) => (line.startsWith('pacs series') && line.includes('/PACS/old') ? gate : Promise.resolve());
+    held = (line) => (line.startsWith('pacs images') && line.includes('/PACS/old') ? gate : Promise.resolve());
     press(root, 'button', 'COMPARE');
     await settle();
     expect(said(root, '.rd-cap')[0]).toContain('2026-06-17');
