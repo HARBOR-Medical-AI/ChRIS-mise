@@ -3,6 +3,7 @@
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { StudyEntry, StudyIndexState } from '@fnndsc/cumin';
+import { errorStack } from '@fnndsc/fond';
 
 const ensureMock = jest.fn<(identity: string) => Promise<{ ok: boolean; value?: StudyIndexState }>>();
 let held: StudyEntry[] = [];
@@ -14,7 +15,6 @@ jest.unstable_mockModule('@fnndsc/cumin', () => ({ studyIndex_ensure: ensureMock
 jest.unstable_mockModule('@fnndsc/cumin/identity-epoch', () => ({ identityName_get: (): string | null => who }));
 jest.unstable_mockModule('../src/core/handlerRun.js', () => ({ exitCode_set: (): void => undefined }));
 jest.unstable_mockModule('../src/core/sink.js', () => ({ sink_dataLine: (line: string): void => { out.push(line); }, sink_errLine: (line: string): void => { err.push(line); } }));
-jest.unstable_mockModule('../src/builtins/net/pacsAccess.js', () => ({ pacsRefusal_is: (): boolean => false, pacsRefusal_hint: (): string => '' }));
 jest.unstable_mockModule('../src/builtins/utils.js', () => ({ error_stripDebugPrefix: (text: string): string => text }));
 
 const { pacsStudies_run } = await import('../src/builtins/net/studies.js');
@@ -63,7 +63,15 @@ describe('pacs studies', () => {
   it('refuses a limit that is no count, and a session with nobody in it', async () => {
     expect((await pacsStudies_run([], 'ten')).status).toBe('error');
     who = null;
-    expect((await pacsStudies_run([], undefined)).status).toBe('error');
-    expect(err.join('\n')).toContain('not connected to ChRIS');
+    expect(await pacsStudies_run([], undefined)).toMatchObject({ status: 'error', renderedErr: expect.stringContaining('not connected to ChRIS') });
+  });
+
+  it('says in its answer that CUBE refused, and which group lets a person in', async () => {
+    ensureMock.mockImplementation(async () => {
+      errorStack.stack_push('error', 'studies: You do not have permission to perform this action.');
+      return { ok: false };
+    });
+    expect((await pacsStudies_run([], undefined)).renderedErr).toContain('pacs_users');
+    expect(err).toEqual([]);
   });
 });

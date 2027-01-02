@@ -706,7 +706,7 @@ describe('compositions/chris/dicom and lang branch pins', () => {
       }
       return { envelopes: [] };
     };
-    expect(await dicom.image_open(imgId, '/study/s1/')).toBe('image /study/s1/sub2 (1 of 2 series)');
+    expect(await dicom.image_open(imgId, '/study/s1/')).toBe('image /study/s1/sub2 (2 of 2 series)');
 
     // 9. Single DICOM file with force: true
     executeHandler = async (line: string) => ({

@@ -6693,16 +6693,16 @@ body[data-connection='lost'] > :not(.connection-lost, .restart-question, .restar
 .studies-accession,
 .studies-series { color: var(--honey); }
 
-.studies-foot {
+.studies-said {
   flex: none;
-  margin: 0.3rem 0 0;
+  margin: 0 0 0.5rem;
   color: var(--honey);
   font-family: var(--face-label);
   font-size: 0.72rem;
   letter-spacing: 0.1em;
 }
 
-.studies-foot:empty { display: none; }
+.studies-said:empty { display: none; }
 
 /* A series card: a modality mark and the series' words, never a thumbnail. */
 .files-card-thumb.thumb-series {

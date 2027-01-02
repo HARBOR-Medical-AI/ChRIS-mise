@@ -33,6 +33,9 @@ export const STUDIES_SHOWN: number = 200;
 /** How often the pane asks again while older studies are still being read. */
 const STUDIES_TICK_MS: number = 10_000;
 
+/** What is said when the question got no answer. */
+export const STUDIES_FAILED: string = 'THE STUDIES COULD NOT BE READ · ASKING AGAIN EVERY TEN SECONDS';
+
 /** What an account that may not read imaging is told. */
 export const STUDIES_DENIED: string = 'THIS ACCOUNT MAY NOT READ IMAGING · A CHRIS ADMINISTRATOR ADDS IT TO THE GROUP pacs_users';
 
@@ -113,7 +116,7 @@ function traits_declare(): ReadonlyArray<ListingTrait<PacsHeldStudy>> {
 export class StudiesPanel {
   private readonly handlers: StudiesPanelHandlers;
   private readonly find: HTMLInputElement;
-  private readonly footnote: HTMLElement;
+  private readonly said: HTMLElement;
   private readonly wait: WaitProgress;
   private readonly listing: Listing<PacsHeldStudy>;
   private readonly tick: ReturnType<typeof setInterval>;
@@ -123,6 +126,8 @@ export class StudiesPanel {
   /** Counts the questions: an answer to an earlier one is dropped. */
   private serial: number = 0;
   private asking: boolean = false;
+  /** Why there are no studies to show; empty when the session answered. */
+  private refusal: string = '';
 
   /**
    * @param mount - The stamped pane element.
@@ -131,7 +136,7 @@ export class StudiesPanel {
   constructor(mount: HTMLElement, handlers: StudiesPanelHandlers) {
     this.handlers = handlers;
     this.find = pane_find(mount, '.studies-find', 'studies pane') as HTMLInputElement;
-    this.footnote = pane_find(mount, '.studies-foot', 'studies pane');
+    this.said = pane_find(mount, '.studies-said', 'studies pane');
     this.wait = new WaitProgress(pane_find(mount, '.studies-body', 'studies pane'));
     const form: HTMLElement = pane_find(mount, '.studies-form', 'studies pane');
     form.addEventListener('submit', (event: Event): void => {
@@ -157,13 +162,13 @@ export class StudiesPanel {
       },
       row: { className: (): string => 'studies-row' },
       state: (parts: ListingStateParts): string => this.stateLine_compose(parts),
-      empty: (): HTMLElement => note_make(this.question === '' ? 'NO STUDIES IN CHRIS YET' : `NO STUDY HOLDS “${this.question}”`),
+      empty: (): HTMLElement => note_make(this.refusal !== '' ? this.refusal : this.question === '' ? 'NO STUDIES IN CHRIS YET' : `NO STUDY HOLDS “${this.question}”`),
       refresh: (): void => { void this.studies_refresh(false); },
     });
-    // Older studies arrive while the list is read; an unattended pane asks nothing.
+    // Older studies arrive while the list is read, and a session that gave no answer may give one later; an unattended pane asks nothing.
     // timer: a question asked again on a beat, not a clock a person reads.
     this.tick = setInterval((): void => {
-      if (this.model?.complete === false && !this.asking && this.handlers.stage_has() && document.visibilityState === 'visible') void this.studies_refresh(true);
+      if ((this.model?.complete === false || this.refusal === STUDIES_FAILED) && !this.asking && this.handlers.stage_has() && document.visibilityState === 'visible') void this.studies_refresh(true);
     }, STUDIES_TICK_MS);
   }
 
@@ -207,7 +212,8 @@ export class StudiesPanel {
    */
   public model_show(model: PacsStudiesModel): void {
     this.model = model;
-    this.footnote.textContent = model.studies.length < model.matched
+    this.refusal = '';
+    this.said.textContent = model.studies.length < model.matched
       ? `THE LATEST ${model.studies.length.toLocaleString('en-US')} OF ${model.matched.toLocaleString('en-US')} · FIND REACHES THE REST`
       : '';
     this.listing.rows_set([{ key: 'studies', rows: model.studies }], { field: `studies ${this.question}` });
@@ -255,9 +261,9 @@ export class StudiesPanel {
     }
     if (quiet) return;
     this.model = null;
-    this.listing.rows_set([], { field: 'studies' });
-    this.footnote.textContent = answer.kind === 'denied' ? STUDIES_DENIED : 'THE STUDIES COULD NOT BE READ · PRESS FIND TO ASK AGAIN';
-    this.listing.state_refresh();
+    this.refusal = answer.kind === 'denied' ? STUDIES_DENIED : STUDIES_FAILED;
+    this.said.textContent = '';
+    this.listing.rows_set([{ key: 'studies', rows: [] }], { field: 'studies' });
   }
 
   /**

@@ -4,12 +4,12 @@
 /**
  * @file The STUDIES pane: it lists without a question, opens a study, says what it leaves out, and says so when the account may not read imaging.
  */
-import { describe, it, expect, beforeEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { PACS_STUDIES_MODEL_KIND, type PacsHeldStudy, type PacsStudiesModel } from '@fnndsc/menu';
 import type { ExecuteOutcome } from '../../src/calypso/client.js';
 import { studiesLine_build } from '../../src/features/studies/answer.js';
-import { StudiesPanel, STUDIES_DENIED } from '../../src/features/studies/panel.js';
+import { StudiesPanel, STUDIES_DENIED, STUDIES_FAILED } from '../../src/features/studies/panel.js';
 
 /** One study. */
 function study_make(uid: string, date: string, description: string): PacsHeldStudy {
@@ -73,7 +73,7 @@ describe('the STUDIES pane', () => {
     const panel: StudiesPanel = panel_make(outcome_make({ matched: 1400, held: 1400, complete: false, since: '2026-10-01T05:00:00Z' }));
     panel.stage_enter();
     await settle();
-    expect(mount.querySelector('.studies-foot')?.textContent).toBe('THE LATEST 2 OF 1,400 · FIND REACHES THE REST');
+    expect(mount.querySelector('.studies-said')?.textContent).toBe('THE LATEST 2 OF 1,400 · FIND REACHES THE REST');
     expect(mount.querySelector('.pane-state')?.textContent).toBe('1,400 STUDIES · STILL READING · BACK TO 2026-10-01');
     panel.dispose();
   });
@@ -93,9 +93,26 @@ describe('the STUDIES pane', () => {
     const panel: StudiesPanel = panel_make(denied);
     panel.stage_enter();
     await settle();
-    expect(mount.querySelector('.studies-foot')?.textContent).toBe(STUDIES_DENIED);
+    expect(mount.querySelector('.studies-panel')?.textContent).toContain(STUDIES_DENIED);
     expect(mount.textContent).not.toContain('NO STUDIES IN CHRIS');
     panel.dispose();
+  });
+
+  it('says so in the field when nothing answered, and lists the studies once something does', async () => {
+    jest.useFakeTimers();
+    let outcome = { envelopes: [] } as unknown as ExecuteOutcome;
+    const panel: StudiesPanel = new StudiesPanel(mount, {
+      line_ask: async (): Promise<ExecuteOutcome> => outcome, study_open: (): void => undefined, files_open: (): void => undefined, stage_has: (): boolean => true,
+    });
+    panel.stage_enter();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mount.querySelector('.studies-panel')?.textContent).toContain(STUDIES_FAILED);
+    outcome = outcome_make({});
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(mount.querySelectorAll('.studies-row')).toHaveLength(2);
+    expect(mount.textContent).not.toContain(STUDIES_FAILED);
+    panel.dispose();
+    jest.useRealTimers();
   });
 
   it('keeps a word from being read as an option', () => {

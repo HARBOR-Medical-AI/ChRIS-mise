@@ -286,7 +286,7 @@ image::images/studies-pane-anatomy.svg[Studies pane anatomy,1180]
 | listing | `.studies-panel` | The listing façade: a READ control, PATIENT, MRN, STUDY DATE, DESCRIPTION, MODALITY, ACCESSION, SERIES. ACCESSION, then SERIES, then MRN stand aside in a narrow pane.
 | frame | `.mode-frame` | FILTER, COLUMNS, REFRESH; a picked row's READ and FILES.
 | bar | `.pane-state` | How many studies answer, and `STILL READING · BACK TO <date>` while older ones are being read.
-| foot | `.studies-foot` | How many are left out, or why there are none to show.
+| said | `.studies-said` | Under the find line: how many are left out.
 |===
 
 === Declaration
@@ -315,10 +315,10 @@ new Listing<PacsHeldStudy>({
 | reading | the field | `READING THE STUDIES IN CHRIS` with a running bar, while a question the person asked is unanswered.
 | listed | the field, the bar | The studies, and how many answer.
 | still reading | the bar | `STILL READING · BACK TO <date>`: older studies are on their way; the pane asks again every ten seconds while it is on stage.
-| left out | the foot | `THE LATEST n OF m · FIND REACHES THE REST`.
+| left out | under the find line | `THE LATEST n OF m · FIND REACHES THE REST`.
 | nothing found | the field | `NO STUDY HOLDS “…”`, or `NO STUDIES IN CHRIS YET`.
-| refused | the foot | The account may not read imaging, and the group that lets it.
-| no answer | the foot | The studies could not be read, and that FIND asks again.
+| refused | the field | The account may not read imaging, and the group that lets it.
+| no answer | the field | The studies could not be read; the pane asks again every ten seconds while it is on stage.
 |===
 
 === Laws
@@ -329,7 +329,7 @@ new Listing<PacsHeldStudy>({
 
 === Stylesheet
 
-`.pane-studies`, `.studies-form`, `.studies-find`, `.studies-body` (the PACS listing's framed field), `.studies-panel`, `.studies-row`, one class a column (`.studies-patient`, `.studies-mrn`, `.studies-date`, `.studies-description`, `.studies-modality`, `.studies-accession`, `.studies-series`), `.studies-foot`.
+`.pane-studies`, `.studies-form`, `.studies-find`, `.studies-body` (the PACS listing's framed field), `.studies-panel`, `.studies-row`, one class a column (`.studies-patient`, `.studies-mrn`, `.studies-date`, `.studies-description`, `.studies-modality`, `.studies-accession`, `.studies-series`), `.studies-said`.
 
 === Do not
 

@@ -121,18 +121,16 @@ export async function pacsStudies_run(question: ReadonlyArray<string>, limitWord
   const wrong: string | null = !Number.isInteger(limit) || limit < 0 ? `--limit takes a whole number, not '${limitWord ?? ''}'`
     : identity === null ? 'not connected to ChRIS' : null;
   if (wrong !== null || identity === null) {
-    sink_errLine(chalk.red(`pacs studies: ${wrong ?? ''}`));
     exitCode_set(1);
-    return envelope_error('');
+    return envelope_error('', undefined, `${chalk.red(`pacs studies: ${wrong ?? ''}`)}\n`);
   }
   const ready: Result<StudyIndexState> = await studyIndex_ensure(identity);
   if (!ready.ok) {
     const problem: string = errorStack.stack_pop()?.message ?? 'the studies could not be read';
     const { error_stripDebugPrefix } = await import('../utils.js');
-    sink_errLine(chalk.red(`pacs ${error_stripDebugPrefix(problem)}`));
-    if (pacsRefusal_is([problem])) sink_errLine(pacsRefusal_hint().trimEnd());
     exitCode_set(1);
-    return envelope_error('');
+    // In the envelope, not on the stream: a pane that asked quietly reads why from it.
+    return envelope_error('', undefined, `${chalk.red(`pacs ${error_stripDebugPrefix(problem)}`)}\n${pacsRefusal_is([problem]) ? pacsRefusal_hint() : ''}`);
   }
   const model: PacsStudiesModel = studiesModel_build(studyIndex_get().studies_all(), ready.value, question, limit);
   studies_print(model);
