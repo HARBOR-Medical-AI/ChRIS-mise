@@ -319,7 +319,7 @@ export class ReadingStage {
     // What the person had done to the one image already on screen stays as the rest arrive.
     if (presented === null) viewport.resetCamera();
     else viewport.setViewPresentation(presented);
-    if (range !== undefined) viewport.setProperties({ voiRange: range });
+    if (range_isSet(range)) viewport.setProperties({ voiRange: range });
     viewport.render();
     view.wait_show(null);
     this.place_note(view);
@@ -864,6 +864,17 @@ export class ReadingStage {
     const [x, y]: readonly [number, number] = placing(at);
     return [line_make([x, 0], [x, view.pixels.clientHeight], 'rd-cross'), line_make([0, y], [view.pixels.clientWidth, y], 'rd-cross')];
   }
+}
+
+/**
+ * Whether the drawing library gave a range. It holds null while an image is
+ * on its way, which its own type does not say.
+ *
+ * @param range - What it gave.
+ * @returns True when there is one.
+ */
+function range_isSet(range: GreyRange | null | undefined): range is GreyRange {
+  return range !== null && range !== undefined;
 }
 
 /**

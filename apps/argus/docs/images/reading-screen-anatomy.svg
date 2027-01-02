@@ -78,23 +78,23 @@
   <text x="616" y="157" font-size="12" fill="#7fdcf7" text-anchor="start">R</text>
   <text x="616" y="230" font-size="11" fill="#7fdcf7" text-anchor="start">W: 2800  L: 1400</text>
   <rect x="366" y="248" width="232" height="20" rx="8" fill="#33619e"/>
-  <rect x="580" y="258" width="18" height="176" rx="8" fill="#33619e"/>
-  <rect x="366" y="268" width="214" height="166" rx="0" fill="#0a0a12"/>
+  <rect x="580" y="258" width="18" height="152" rx="8" fill="#33619e"/>
+  <rect x="366" y="268" width="214" height="142" rx="0" fill="#0a0a12"/>
   <text x="376" y="262" font-size="12" fill="#dff4fd" text-anchor="start">AX FLAIR</text>
   <text x="571" y="262" font-size="12" fill="#dff4fd" text-anchor="end">51 / 100</text>
   <rect x="585" y="338" width="8" height="26" rx="4" fill="#dff4fd"/>
   <text x="471" y="284" font-size="12" fill="#7fdcf7" text-anchor="start">A</text>
   <text x="374" y="353" font-size="12" fill="#7fdcf7" text-anchor="start">R</text>
-  <text x="374" y="426" font-size="11" fill="#7fdcf7" text-anchor="start">W: 2800  L: 1400</text>
+  <text x="374" y="402" font-size="11" fill="#7fdcf7" text-anchor="start">W: 2800  L: 1400</text>
   <rect x="608" y="248" width="232" height="20" rx="8" fill="#33619e"/>
-  <rect x="822" y="258" width="18" height="176" rx="8" fill="#33619e"/>
-  <rect x="608" y="268" width="214" height="166" rx="0" fill="#0a0a12"/>
+  <rect x="822" y="258" width="18" height="152" rx="8" fill="#33619e"/>
+  <rect x="608" y="268" width="214" height="142" rx="0" fill="#0a0a12"/>
   <text x="618" y="262" font-size="12" fill="#dff4fd" text-anchor="start">T1 POST</text>
   <text x="813" y="262" font-size="12" fill="#dff4fd" text-anchor="end">51 / 100</text>
   <rect x="827" y="338" width="8" height="26" rx="4" fill="#dff4fd"/>
   <text x="713" y="284" font-size="12" fill="#7fdcf7" text-anchor="start">A</text>
   <text x="616" y="353" font-size="12" fill="#7fdcf7" text-anchor="start">R</text>
-  <text x="616" y="426" font-size="11" fill="#7fdcf7" text-anchor="start">W: 2800  L: 1400</text>
+  <text x="616" y="402" font-size="11" fill="#7fdcf7" text-anchor="start">W: 2800  L: 1400</text>
   <text x="376" y="122" font-size="11" fill="#7fdcf7" text-anchor="start">.rd-view: cap, image, rail</text>
   <rect x="858" y="52" width="158" height="20" rx="10" fill="#1fbff2"/>
   <text x="870" y="66" font-size="12" fill="#000" text-anchor="start">MEASUREMENTS</text>
@@ -111,8 +111,9 @@
   <text x="896" y="188" font-size="12" fill="#000" text-anchor="middle">SAVE</text>
   <rect x="938" y="172" width="78" height="24" rx="12" fill="#1c7ab8"/>
   <text x="977" y="188" font-size="12" fill="#000" text-anchor="middle">EXPORT</text>
-  <text x="858" y="214" font-size="11" fill="#7fdcf7" text-anchor="start">.rd-measures: while measuring,</text>
-  <text x="858" y="229" font-size="11" fill="#7fdcf7" text-anchor="start">or once something is measured</text>
+  <text x="858" y="214" font-size="11" fill="#7fdcf7" text-anchor="start">.rd-measures: shown</text>
+  <text x="858" y="229" font-size="11" fill="#7fdcf7" text-anchor="start">while measuring, or once</text>
+  <text x="858" y="244" font-size="11" fill="#7fdcf7" text-anchor="start">something is measured</text>
   <rect x="1020" y="20" width="140" height="36" rx="10" fill="#1fbff2"/>
   <text x="1032" y="44" font-size="14" fill="#000" text-anchor="start">TOOLS</text>
   <rect x="1010" y="60" width="150" height="26" rx="6" fill="#dff4fd"/>
@@ -143,6 +144,7 @@
   <text x="164" y="434" font-size="11" fill="#dff4fd" text-anchor="start">.rd-foot</text>
   <rect x="898" y="420" width="118" height="20" rx="0" fill="#33619e"/>
   <text x="908" y="434" font-size="11" fill="#dff4fd" text-anchor="start">9 SERIES</text>
-  <text x="20" y="470" font-size="12" fill="#7fdcf7" text-anchor="start">The patient stands at the left and the tools at the right; nothing of either is drawn over an image. The tool in use is white and slides out of its column.</text>
-  <text x="20" y="490" font-size="12" fill="#7fdcf7" text-anchor="start">The bright view is the one the tools act on. Under 1280 px the measurements stand under the series; under 900 px the patient goes to the top and the series to the foot.</text>
+  <text x="20" y="466" font-size="12" fill="#7fdcf7" text-anchor="start">The patient stands at the left and the tools at the right; nothing of either is drawn over an image. The tool in use is white and slides out of its column.</text>
+  <text x="20" y="486" font-size="12" fill="#7fdcf7" text-anchor="start">The bright view is the one the tools act on.</text>
+  <text x="20" y="506" font-size="12" fill="#7fdcf7" text-anchor="start">Under 1280 px the measurements stand under the series; under 900 px the patient goes to the top and the series to the foot.</text>
 </svg>
