@@ -6,7 +6,7 @@
  */
 import { PathMapper } from '../src/files/pathMapper';
 import { files_listAll } from '../src/files/index';
-import { listCache_get } from '@fnndsc/cumin';
+import { errorStack, listCache_get } from '@fnndsc/cumin';
 
 jest.mock('../src/files/index');
 
@@ -38,6 +38,26 @@ describe('link probe pins', () => {
     const result = await mapper.logicalPath_resolve('/home/user/public/data');
     expect(result).toEqual({ ok: true, value: '/SHARED/data' });
     expect(askedParents()).toEqual(['/', '/home', '/SHARED']);
+  });
+
+  it('asks every folder of a path before any has answered', async () => {
+    const answers: Array<() => void> = [];
+    mockFilesListAll.mockImplementation(() => new Promise((resolve) => { answers.push((): void => resolve({ tableData: [], selectedFields: [] })); }));
+    const walk = mapper.logicalPath_resolve('/a/b/c/d');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(askedParents()).toEqual(['/', '/a', '/a/b', '/a/b/c']);
+    for (const answer of answers.reverse()) answer();
+    expect(await walk).toEqual({ ok: true, value: '/a/b/c/d' });
+  });
+
+  it('drops what was said below a link, a refusal included, and goes on from its target', async () => {
+    mockFilesListAll.mockImplementation(async (_options: unknown, _asset: unknown, folder?: string) => {
+      if (folder === '/a/b') throw new Error('no such folder');
+      return { tableData: folder === '/a' ? [{ fname: '/a/b.chrislink', path: '/REAL' }] : [], selectedFields: [] };
+    });
+    expect(await mapper.logicalPath_resolve('/a/b/c')).toEqual({ ok: true, value: '/REAL/c' });
+    expect(mapper.blindParents_take()).toEqual([]);
+    expect(errorStack.checkpoint_mark()).toBe(0);
   });
 
   it('takes a cached entry that is not a link, or a link with no target, as no link', async () => {
