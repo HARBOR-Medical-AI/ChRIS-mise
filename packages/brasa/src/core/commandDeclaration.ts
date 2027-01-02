@@ -396,6 +396,8 @@ export interface CommandDeclaration<G extends CommandGrammar = CommandGrammar> {
   readonly aliases?: readonly CommandAlias[];
   /** The pieces of the session it changes while it runs; absent, it holds the whole session. */
   readonly holds?: readonly SessionPiece[];
+  /** What a subcommand holds, by its word, where that is less than the command holds (`pacs study` only reads). */
+  readonly subcommandHolds?: Readonly<Record<string, readonly SessionPiece[]>>;
   /**
    * Runs it, given the line parsed and checked. A method, so a record of one
    * grammar stands where any declaration is read.

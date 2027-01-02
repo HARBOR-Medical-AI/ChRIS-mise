@@ -20,7 +20,7 @@ jest.mock('../src/connect/chrisConnection', () => ({
         asks.push(ask);
         const held: string[] = names.filter((name: string): boolean => name.startsWith(ask.fname)).sort().reverse();
         const page: string[] = held.slice(ask.offset, ask.offset + ask.limit);
-        return Promise.resolve({ totalCount: counted ?? held.length, getItems: (): unknown[] => page.map((fname: string): unknown => ({ data: { fname, fsize: 10 } })) });
+        return Promise.resolve({ totalCount: counted ?? held.length, getItems: (): unknown[] => page.map((fname: string): unknown => ({ data: { id: Number(/\d+/.exec(fname.slice(fname.lastIndexOf('/')))?.[0] ?? 1), fname, fsize: 10 } })) });
       },
     } : null),
   },

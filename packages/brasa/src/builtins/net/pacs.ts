@@ -166,6 +166,8 @@ export const pacsCommand = command_declare({
       'pacs status AccessionNumber:22119730   # What has landed in CUBE, what is missing',
     ],
   },
+  // What only reads ChRIS runs beside anything: a screen of images asks for several series at once.
+  subcommandHolds: { studies: [], study: [], series: [] },
   handler: pacs_run,
 });
 

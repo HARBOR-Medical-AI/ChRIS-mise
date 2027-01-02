@@ -90,6 +90,8 @@ const envelopeHandlers: Record<string, EnvelopeHandler> = {};
 const plainHandlers: Record<string, CommandHandler> = {};
 const helpEntries: Record<string, CommandHelp> = {};
 const holdsEntries: Map<string, readonly SessionPiece[]> = new Map();
+/** What a subcommand holds, by its command's name and its own, where that is less than the command. */
+const subcommandHolds: Map<string, readonly SessionPiece[]> = new Map();
 const declarationEntries: Map<string, AnyCommandDeclaration> = new Map();
 /** Each alias of a declared command, to its declaration. */
 const aliasEntries: Map<string, AnyCommandDeclaration> = new Map();
@@ -229,6 +231,7 @@ function declaredName_register(declaration: AnyCommandDeclaration): void {
       ...(declaration.help.examples !== undefined ? { examples: [...declaration.help.examples] } : {}),
     };
   if (declaration.holds !== undefined) holdsEntries.set(declaration.name, declaration.holds);
+  for (const [word, held] of Object.entries(('subcommandHolds' in declaration ? declaration.subcommandHolds : undefined) ?? {})) subcommandHolds.set(`${declaration.name} ${word}`, held);
 }
 
 /**
@@ -264,11 +267,12 @@ export function commandDeclarations_list(): AnyCommandDeclaration[] {
 /**
  * What a command holds of the session while it runs.
  * @param name - The command name.
+ * @param word - The word after it, which may name a subcommand that holds less.
  * @returns The pieces it changes (none for a read), or null when it has
  *   not said, and so holds the whole session.
  */
-export function commandHolds_get(name: string): readonly SessionPiece[] | null {
-  return holdsEntries.get(name) ?? null;
+export function commandHolds_get(name: string, word: string = ''): readonly SessionPiece[] | null {
+  return subcommandHolds.get(`${name} ${word}`) ?? holdsEntries.get(name) ?? null;
 }
 
 /**

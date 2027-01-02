@@ -7,7 +7,7 @@ const mockGetGroup = jest.fn();
 
 jest.mock('../src/files/index', () => ({ files_getGroup: mockGetGroup }));
 
-import { errorStack } from '@fnndsc/cumin';
+import { errorStack, pacsFileId_note } from '@fnndsc/cumin';
 import { fileIds_memoRun, pathFileId_resolve } from '../src/files/fileLookup';
 
 /** A folder listing of the given rows, counted. */
@@ -32,6 +32,13 @@ describe('pathFileId_resolve', () => {
     expect(await pathFileId_resolve('/d/a.dcm')).toEqual({ ok: true, value: 7 });
     expect(await pathFileId_resolve('/d/b.dcm')).toEqual({ ok: true, value: 8 });
     expect(listings).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes an imaging file\'s id from the series listing that named it', async () => {
+    folderWith([]);
+    pacsFileId_note('/SERVICES/PACS/S/p/t/1-x/0001.dcm', 42);
+    expect(await pathFileId_resolve('/SERVICES/PACS/S/p/t/1-x/0001.dcm')).toEqual({ ok: true, value: 42 });
+    expect(listings).not.toHaveBeenCalled();
   });
 
   it('says what is missing: the file, its id, or the folder', async () => {

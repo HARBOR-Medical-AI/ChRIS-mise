@@ -19,7 +19,7 @@
  *
  * @module
  */
-import { seriesFiles_fetch, seriesPeek_fetch, studyIndex_get, studySeries_fetch, type SeriesFile, type SeriesPeek, type StudyEntry, type StudyIndexState, type StudySeries } from '@fnndsc/cumin';
+import { personRead_run, seriesFiles_fetch, seriesPeek_fetch, studyIndex_get, studyIndexState_get, studySeries_fetch, type SeriesFile, type SeriesPeek, type StudyEntry, type StudyIndexState, type StudySeries } from '@fnndsc/cumin';
 import { modality_hasImages, PACS_SERIES_MODEL_KIND, PACS_STUDY_MODEL_KIND, envelope_ok, type CommandEnvelope, type PacsSeriesModel, type PacsStudyModel, type PacsStudySeries } from '@fnndsc/menu';
 import { dicomStack_order } from '@fnndsc/salsa';
 import chalk from 'chalk';
@@ -139,11 +139,23 @@ async function series_ask(study: StudyEntry): Promise<StudySeries[] | Error> {
  * await pacsStudy_run('/SERVICES/PACS/SITE/patient/study', true);
  * ```
  */
-export async function pacsStudy_run(which: string, look: boolean): Promise<CommandEnvelope> {
-  // A study already in the index is asked about while the index is brought up to date, and not after.
+export function pacsStudy_run(which: string, look: boolean): Promise<CommandEnvelope> {
+  return personRead_run((): Promise<CommandEnvelope> => study_answer(which, look));
+}
+
+/**
+ * Answers what a study holds, while the way is kept clear for it.
+ *
+ * @param which - The study.
+ * @param look - Whether each series' images are counted and its middle one named.
+ * @returns The study, printed, and its model.
+ */
+async function study_answer(which: string, look: boolean): Promise<CommandEnvelope> {
+  // A study already in the index is answered from it, and the index is brought up to date behind.
   const known: StudyEntry | null = study_find(studyIndex_get().studies_all(), which);
   const asked: Promise<StudySeries[] | Error> | null = known === null ? null : series_ask(known);
-  const ready: StudyIndexState | CommandEnvelope = await studies_ready('study');
+  const topped: Promise<StudyIndexState | CommandEnvelope> = studies_ready('study');
+  const ready: StudyIndexState | CommandEnvelope = known === null ? await topped : studyIndexState_get();
   if ('status' in ready) return ready;
   const held: StudyEntry[] = studyIndex_get().studies_all();
   const study: StudyEntry | null = study_find(held, which);
@@ -174,7 +186,7 @@ export async function pacsSeries_run(folder: string): Promise<CommandEnvelope> {
   const place: string = folder.replace(/\/+$/, '');
   let files: SeriesFile[];
   try {
-    files = await seriesFiles_fetch(place);
+    files = await personRead_run((): Promise<SeriesFile[]> => seriesFiles_fetch(place));
   } catch (error: unknown) {
     return studies_refuse(`series: ${error instanceof Error ? error.message : String(error)}`);
   }

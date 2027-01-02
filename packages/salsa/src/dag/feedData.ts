@@ -16,7 +16,7 @@
  *
  * @module
  */
-import { pacsSeriesFacts_fetch, procCache_get, status_isTerminal, type ProcCache, type ProcFeedDataFacts, type ProcInstance } from '@fnndsc/cumin';
+import { pacsSeriesFacts_fetch, procCache_get, status_isTerminal, way_give, type ProcCache, type ProcFeedDataFacts, type ProcInstance } from '@fnndsc/cumin';
 import type { Result } from '@fnndsc/cumin';
 import type { VFSItem } from '../vfs/provider.js';
 import { dicomTag_find, type DicomTagSet } from '../dicom/tags.js';
@@ -41,7 +41,7 @@ const UNNAMED_TRIES: number = 3;
 const HEADER_TRIES_MAX: number = 3;
 /** Failed header reads so far, by feed. */
 const headerTries: Map<number, number> = new Map();
-/** Feeds read at once by a sweep: a feed costs a few CUBE round trips, and one at a time took three seconds each. */
+/** Feeds read at once, by a sweep and by loading feeds together: a feed costs a few CUBE round trips, and one at a time took three seconds each. */
 export const DATA_FACTS_IN_FLIGHT: number = 4;
 /**
  * How long one feed may take: a read that never answers (a link to a file
@@ -56,6 +56,10 @@ export const DATA_FACTS_FEED_MS: number = 45_000;
  * 199 of 709 feeds, found by watching the count stop.
  */
 export const DATA_FACTS_ROUND_PAUSE_MS: number = 30_000;
+/** Feeds being read now, whoever asked. */
+let reading: number = 0;
+/** Reads waiting for a place, the first to ask first. */
+const readingNext: Array<() => void> = [];
 /** Whether a sweep is under way: one at a time. */
 let sweeping: boolean = false;
 /** The sweep under way, for whoever must wait for every feed's facts. */
@@ -494,12 +498,44 @@ async function dataFactsRound_run(io: DataFactsIO, cache: ProcCache): Promise<nu
  */
 export async function procDataFacts_feed(feedID: number, io: DataFactsIO, cache: ProcCache = procCache_get()): Promise<boolean> {
   if (dataFacts_current(cache, feedID)) return false;
+  // The sweep and every feed just loaded share the same few places: a load of all feeds once put a read behind each.
+  if (reading >= DATA_FACTS_IN_FLIGHT) await new Promise<void>((resolve: () => void): void => { readingNext.push(resolve); });
+  else reading += 1;
+  try {
+    await way_give();
+    return dataFacts_current(cache, feedID) ? false : await dataFacts_record(feedID, io, cache);
+  } finally {
+    // A place is handed on, not given up, while another read waits for it.
+    const place_hand: (() => void) | undefined = readingNext.shift();
+    if (place_hand === undefined) reading -= 1;
+    else place_hand();
+  }
+}
+
+/**
+ * Reads one feed's data facts within its time, and records them.
+ *
+ * @param feedID - The feed.
+ * @param io - How to read.
+ * @param cache - The index.
+ * @returns Whether facts were recorded.
+ */
+async function dataFacts_record(feedID: number, io: DataFactsIO, cache: ProcCache): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let abandoned: boolean = false;
+  // A read out of time stops at its next step. Left to run, each one went on asking CUBE behind the worker that had moved on.
+  const step_bound = <T>(step: (path: string) => Promise<T>): ((path: string) => Promise<T>) => (path: string): Promise<T> =>
+    abandoned ? Promise.reject(new Error('the read ran out of time')) : step(path);
+  const bounded: DataFactsIO = {
+    ...io,
+    list: step_bound((path: string): Promise<VFSItem[] | null | 'refused'> => io.list(path)),
+    header: step_bound((path: string): Promise<DicomTagSet | null> => io.header(path)),
+  };
   try {
     const late: Promise<null> = new Promise<null>((resolve: (value: null) => void): void => {
-      timer = setTimeout((): void => resolve(null), DATA_FACTS_FEED_MS);
+      timer = setTimeout((): void => { abandoned = true; resolve(null); }, DATA_FACTS_FEED_MS);
     });
-    const facts: ProcFeedDataFacts | null = await Promise.race([feedDataFacts_read(feedID, io, cache), late]);
+    const facts: ProcFeedDataFacts | null = await Promise.race([feedDataFacts_read(feedID, bounded, cache), late]);
     if (facts === null) return false;
     cache.dataFacts_set(feedID, { ...facts, reader: DATA_FACTS_READER });
     return true;

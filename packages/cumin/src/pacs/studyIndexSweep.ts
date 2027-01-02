@@ -28,6 +28,7 @@
 import { studyIndex_get, type SeriesRow, type StudyIndex } from '../cache/studyIndex.js';
 import { studyCheckpoint_restore, studyCheckpoint_save } from '../cache/studyIndexCheckpoint.js';
 import { itemData_get, shape_build, type Client, type Shape } from '../chrisapi/adapter.js';
+import { way_give } from '../chrisapi/giveWay.js';
 import { chrisConnection } from '../connect/chrisConnection.js';
 import { identityChange_listen, identityScope_fork } from '../connect/identityEpoch.js';
 import { errorStack } from '../error/errorStack.js';
@@ -271,6 +272,8 @@ async function windows_walk(identity: string, index: StudyIndex, windows: number
   let width: number = WINDOW_FIRST_MS;
   let sparse: boolean = true;
   for (let read: number = 0; read < windows && !index.complete_is(); read += 1) {
+    // The first window is what the person waits for; the older ones are not.
+    if (read > 0 || index.floor_get() !== null) await way_give();
     const floor: string | null = index.floor_get();
     const until: SeriesWindow = floor === null ? {} : { until: floor };
     // What is left is counted when the last window held little: a walk among many series is not near its end.

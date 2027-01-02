@@ -6,13 +6,16 @@ import type { SeriesPeek, StudyEntry, StudyIndexState, StudySeries } from '@fnnd
 
 let held: StudyEntry[] = [];
 let complete: boolean = true;
+let topUp: Promise<void> = Promise.resolve();
 const seriesMock = jest.fn<(uid: string, pacs: string) => Promise<StudySeries[]>>();
 const peekMock = jest.fn<(folder: string) => Promise<SeriesPeek>>();
 const filesMock = jest.fn<(folder: string) => Promise<Array<{ path: string; size: number }>>>();
 
 jest.unstable_mockModule('@fnndsc/cumin', () => ({
+  personRead_run: (read: () => Promise<unknown>): Promise<unknown> => read(),
+  studyIndexState_get: () => ({ complete, floor: null, seriesHeld: 1, failure: null }),
   chrisConnection: { savedLogin_name: async (): Promise<string | null> => null },
-  studyIndex_ensure: async (): Promise<{ ok: true; value: StudyIndexState }> => ({ ok: true, value: { complete, floor: null, seriesHeld: 1, failure: null } }),
+  studyIndex_ensure: async (): Promise<{ ok: true; value: StudyIndexState }> => { await topUp; return { ok: true, value: { complete, floor: null, seriesHeld: 1, failure: null } }; },
   studyIndex_get: (): unknown => ({ studies_all: (): StudyEntry[] => held }),
   studySeries_fetch: seriesMock, seriesPeek_fetch: peekMock, seriesFiles_fetch: filesMock,
 }));
@@ -70,6 +73,15 @@ describe('pacs study', () => {
     const model = pacsStudyModelSchema.parse((await pacsStudy_run('1', true)).model?.data);
     expect(peekMock).toHaveBeenCalledTimes(2);
     expect(model.series.map((one): unknown => [one.images, one.count])).toEqual([[false, undefined], [true, undefined], [true, 40]]);
+  });
+
+  it('answers a study it knows without waiting for the index to be brought up to date', async () => {
+    topUp = new Promise((): void => undefined);
+    try {
+      expect((await pacsStudy_run('1', false)).status).toBe('ok');
+    } finally {
+      topUp = Promise.resolve();
+    }
   });
 
   it('asks nothing of each series unless told to look', async () => {

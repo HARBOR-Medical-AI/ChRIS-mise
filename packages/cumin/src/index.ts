@@ -27,6 +27,7 @@ export * from "./pacs/chrisPACS";
 export * from "./pacs/queryIndexSweep";
 export * from "./pacs/studyIndexSweep";
 export * from "./pacs/studySeries";
+export { pacsFileId_get, pacsFileId_note, FILE_ID_KEEP_MS, FILE_IDS_MAX } from "./pacs/fileIds";
 export * from "./pacs/dicomPayload";
 export * from "./resources/chrisResources";
 export * from "./resources/chrisResourceGroup";
@@ -67,6 +68,7 @@ export * from "./output/runtimeOutput";
 export { listData_get, itemData_get, items_get, client_adminPluginUpload, authToken_get, apiRoot_parse, INSTANCE_PAGE_TIMEOUT_MS, type PluginAdminSource } from "./chrisapi/adapter";
 // What an answer must look like before it is used as its type: each of the three readers above takes one.
 export { shape_build, shape_object, shape_nullable, rows_check, ShapeError, type Shape, type ShapeField, type FieldKind, type FieldSpec, type RowsOf } from "./chrisapi/shape";
+export { personRead_run, way_give, WAY_LINGER_MS, WAY_WAIT_MAX_MS } from "./chrisapi/giveWay";
 export { pace_get, pace_note, pace_reset, pace_isPageMethod, PACE_WINDOW, type CubePace } from "./chrisapi/pace";
 
 // Typed wire contract over the hot API surfaces (jobs, PACS): downstream

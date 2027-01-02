@@ -7,10 +7,11 @@ import { describe, it, expect, beforeAll } from '@jest/globals';
 import { commands_register } from '../src/core/commandRegistry.js';
 import { lineHolds_get } from '../src/core/holds.js';
 import { coreCommands } from '../src/core/coreCommands.js';
-import { holdsStandIn_make } from './support/declarationStandIns.js';
+import type { AnyCommandDeclaration } from '../src/core/commandDeclaration.js';
+import { holdsStandIn_make, wordsStandIn_make } from './support/declarationStandIns.js';
 
 beforeAll((): void => {
-  commands_register({ declarations: [holdsStandIn_make('look', []), holdsStandIn_make('move', ['cwd']), holdsStandIn_make('collect', ['cohort'])] });
+  commands_register({ declarations: [holdsStandIn_make('look', []), holdsStandIn_make('move', ['cwd']), holdsStandIn_make('collect', ['cohort']), { ...wordsStandIn_make('store', async () => undefined), subcommandHolds: { peek: [] } } as AnyCommandDeclaration] });
 });
 
 describe('what a line holds', () => {
@@ -27,6 +28,12 @@ describe('what a line holds', () => {
   it('a command that has not said holds the whole session, and so does the line', () => {
     expect(lineHolds_get('look; pull pacs')).toBe('all');
     expect(lineHolds_get('look | sortable-host-tool')).toBe('all');
+  });
+
+  it('a subcommand that only reads holds nothing, whatever its command holds', () => {
+    expect(lineHolds_get("store peek '/a b'")).toEqual([]);
+    expect(lineHolds_get('store fill')).toBe('all');
+    expect(lineHolds_get('store')).toBe('all');
   });
 
   it('an assignment holds what its capture holds; a literal holds nothing', () => {

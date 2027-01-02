@@ -62,8 +62,8 @@ function commandLine_holds(command: string): LineHolds {
   if (/\$\(|`/.test(command)) return 'all';
   const pieces: Set<SessionPiece> = new Set();
   for (const segment of pipes_parse(command)) {
-    const name: string = segment.trim().split(/\s+/)[0] ?? '';
-    const held: readonly SessionPiece[] | null = commandHolds_get(name);
+    const [name = '', word = '']: string[] = segment.trim().split(/\s+/);
+    const held: readonly SessionPiece[] | null = commandHolds_get(name, word);
     if (held === null) return 'all';
     for (const piece of held) pieces.add(piece);
   }

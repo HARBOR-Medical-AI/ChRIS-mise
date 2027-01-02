@@ -210,7 +210,7 @@
     "@typescript-eslint/typedef": 1,
     "@typescript-eslint/unbound-method": 4,
     "import/first": 1,
-    "import/order": 72,
+    "import/order": 71,
     "jsdoc/check-param-names": 17,
     "jsdoc/no-multi-asterisks": 1,
     "jsdoc/require-example": 492,
@@ -281,7 +281,7 @@
   "packages/salsa": {
     "@typescript-eslint/naming-convention": 236,
     "@typescript-eslint/no-base-to-string": 15,
-    "@typescript-eslint/no-confusing-void-expression": 2,
+    "@typescript-eslint/no-confusing-void-expression": 1,
     "@typescript-eslint/no-deprecated": 1,
     "@typescript-eslint/no-non-null-assertion": 5,
     "@typescript-eslint/no-unnecessary-condition": 58,

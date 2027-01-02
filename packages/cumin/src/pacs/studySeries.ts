@@ -26,6 +26,7 @@
  */
 import { itemData_get, shape_build, type Client, type Shape } from '../chrisapi/adapter.js';
 import { chrisConnection } from '../connect/chrisConnection.js';
+import { pacsFileId_note } from './fileIds.js';
 
 /** The most series asked for at once; a study with more is refused rather than shown in part. */
 const STUDY_SERIES_MAX: number = 1000;
@@ -38,6 +39,8 @@ const SERIES_PAGES_AT_ONCE: number = 4;
 
 /** A file record of CUBE's. */
 interface FileDetail {
+  /** CUBE's id for it. */
+  ['id']: number;
   /** Its path, unrooted. */
   ['fname']: string;
   /** Its size in bytes. */
@@ -45,7 +48,7 @@ interface FileDetail {
 }
 
 /** What a file record must look like. */
-const FILE_DETAIL_SHAPE: Shape<FileDetail> = shape_build<FileDetail>('a PACS file')(['fname', 'string'], ['fsize', 'number?|null']);
+const FILE_DETAIL_SHAPE: Shape<FileDetail> = shape_build<FileDetail>('a PACS file')(['id', 'number'], ['fname', 'string'], ['fsize', 'number?|null']);
 
 /**
  * One file of a series.
@@ -184,7 +187,10 @@ async function filesPage_fetch(folder: string, offset: number, limit: number): P
   const files: SeriesFile[] = [];
   for (const item of page.getItems() ?? []) {
     const record: FileDetail | null = itemData_get(item, FILE_DETAIL_SHAPE);
-    if (record !== null) files.push({ path: `/${record.fname.replace(/^\/+/, '')}`, size: record.fsize ?? 0 });
+    if (record === null) continue;
+    const path: string = `/${record.fname.replace(/^\/+/, '')}`;
+    pacsFileId_note(path, record.id);
+    files.push({ path, size: record.fsize ?? 0 });
   }
   return { files, total: Math.max(page.totalCount, 0) };
 }
