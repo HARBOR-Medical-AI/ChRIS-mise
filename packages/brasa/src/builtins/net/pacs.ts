@@ -120,6 +120,10 @@ const PACS_GRAMMAR = {
       operands: [{ name: 'words', kind: 'word', optional: true, repeat: true, summary: 'Looked for in the patient, description, accession number, date, modality and PACS' }],
       options: { limit: { long: 'limit', summary: 'How many to show (default 100; 0 for all)', value: { name: 'count', kind: 'word' } } },
     },
+    study: {
+      summary: 'Show one study in ChRIS: its series, and the same patient\'s other studies',
+      operands: [{ name: 'study', kind: 'word', summary: 'Its instance UID, its folder, or a path in it' }],
+    },
     status: {
       summary: 'Per series, what has landed in CUBE and what is missing, with in-CUBE paths',
       operands: [{ name: 'target', kind: 'pacsQuery', glob: true, summary: 'A query id, a /net/pacs/queries/… path, or a Key:Value question' }],
@@ -267,6 +271,9 @@ async function pacs_run(args: CommandArguments<typeof PACS_GRAMMAR>): Promise<Co
     case 'studies':
       // Imported here so that this module keeps its narrow graph.
       return (await import('./studies.js')).pacsStudies_run(args.operands.words, args.options.limit);
+
+    case 'study':
+      return (await import('./study.js')).pacsStudy_run(args.operands.study);
 
     case 'status':
       return pacsStatus_run(args.operands.target);

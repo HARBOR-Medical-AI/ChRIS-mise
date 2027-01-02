@@ -29,6 +29,13 @@ import * as path from 'path';
 import { listCache_get } from '@fnndsc/cumin';
 
 /**
+ * Where CUBE files imaging series. It makes every folder in it itself when a
+ * series is registered, and no link stands there: a path in it is where it
+ * says, and is not asked about.
+ */
+const PACS_ROOT: string = '/SERVICES/PACS/';
+
+/**
  * Cached mapping entry with TTL metadata.
  */
 interface CachedMapping {
@@ -205,6 +212,8 @@ export class PathMapper {
     const normalizedPath: string = logicalPath.startsWith('/')
       ? logicalPath
       : `/${logicalPath}`;
+
+    if (normalizedPath.startsWith(PACS_ROOT)) return Ok(`/${normalizedPath.split('/').filter((name: string): boolean => name !== '').join('/')}`);
 
     // The identity this walk is begun under: what it finds is kept only while that is still who is connected.
     const began: number = identityEpoch_get();

@@ -26,6 +26,7 @@ export * from "./compute/computeResources";
 export * from "./pacs/chrisPACS";
 export * from "./pacs/queryIndexSweep";
 export * from "./pacs/studyIndexSweep";
+export * from "./pacs/studySeries";
 export * from "./pacs/dicomPayload";
 export * from "./resources/chrisResources";
 export * from "./resources/chrisResourceGroup";
