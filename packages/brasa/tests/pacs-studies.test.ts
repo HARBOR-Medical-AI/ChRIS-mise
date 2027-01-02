@@ -8,11 +8,13 @@ import { errorStack } from '@fnndsc/fond';
 const ensureMock = jest.fn<(identity: string) => Promise<{ ok: boolean; value?: StudyIndexState }>>();
 let held: StudyEntry[] = [];
 let who: string | null = 'ann@http://cube/api/v1/';
+let epoch: number = 1;
+let savedLogin: string | null = null;
 let out: string[] = [];
 let err: string[] = [];
 
-jest.unstable_mockModule('@fnndsc/cumin', () => ({ studyIndex_ensure: ensureMock, studyIndex_get: (): unknown => ({ studies_all: (): StudyEntry[] => held }) }));
-jest.unstable_mockModule('@fnndsc/cumin/identity-epoch', () => ({ identityName_get: (): string | null => who }));
+jest.unstable_mockModule('@fnndsc/cumin', () => ({ chrisConnection: { savedLogin_name: async (): Promise<string | null> => savedLogin }, studyIndex_ensure: ensureMock, studyIndex_get: (): unknown => ({ studies_all: (): StudyEntry[] => held }) }));
+jest.unstable_mockModule('@fnndsc/cumin/identity-epoch', () => ({ identityName_get: (): string | null => who, identityEpoch_get: (): number => epoch }));
 jest.unstable_mockModule('../src/core/handlerRun.js', () => ({ exitCode_set: (): void => undefined }));
 jest.unstable_mockModule('../src/core/sink.js', () => ({ sink_dataLine: (line: string): void => { out.push(line); }, sink_errLine: (line: string): void => { err.push(line); } }));
 jest.unstable_mockModule('../src/builtins/utils.js', () => ({ error_stripDebugPrefix: (text: string): string => text }));
@@ -29,7 +31,7 @@ function study_make(uid: string, date: string, more: Partial<StudyEntry> = {}): 
 }
 
 beforeEach((): void => {
-  out = []; err = []; who = 'ann@http://cube/api/v1/';
+  out = []; err = []; who = 'ann@http://cube/api/v1/'; epoch = 1; savedLogin = null;
   held = [study_make('old', '2025-01-01'), study_make('new', '2026-12-01'), study_make('chest', '2026-06-01', { modalities: ['CT'], description: 'CT CHEST' })];
   ensureMock.mockResolvedValue({ ok: true, value: { complete: true, floor: '2020-01-01T00:00:00Z', seriesHeld: 6, failure: null } });
 });
@@ -64,6 +66,17 @@ describe('pacs studies', () => {
     expect((await pacsStudies_run([], 'ten')).status).toBe('error');
     who = null;
     expect(await pacsStudies_run([], undefined)).toMatchObject({ status: 'error', renderedErr: expect.stringContaining('not connected to ChRIS') });
+  });
+
+  it('lists for the saved login in a session begun from one, which has named nobody yet', async () => {
+    epoch = 0; who = null; savedLogin = 'bo@http://cube/api/v1/';
+    expect((await pacsStudies_run([], undefined)).status).toBe('ok');
+    expect(ensureMock).toHaveBeenLastCalledWith('bo@http://cube/api/v1/');
+  });
+
+  it('reads nobody\'s index after a logout, though a login is still on disk', async () => {
+    epoch = 1; who = null; savedLogin = 'bo@http://cube/api/v1/';
+    expect((await pacsStudies_run([], undefined)).status).toBe('error');
   });
 
   it('says in its answer that CUBE refused, and which group lets a person in', async () => {

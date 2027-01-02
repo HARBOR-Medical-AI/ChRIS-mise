@@ -12,7 +12,7 @@
  *
  * Dependencies: the `pacs.studies` model (`@fnndsc/menu`).
  */
-import { PACS_STUDIES_MODEL_KIND, pacsStudiesModelSchema, path_quote, type PacsStudiesModel, type WireEnvelope } from '@fnndsc/menu';
+import { ansi_strip, PACS_STUDIES_MODEL_KIND, pacsStudiesModelSchema, path_quote, type PacsStudiesModel, type WireEnvelope } from '@fnndsc/menu';
 
 import type { ExecuteOutcome } from '../../calypso/client.js';
 
@@ -31,6 +31,8 @@ interface StudiesHeld {
 interface StudiesRefusal {
   /** Why: this account may not read imaging, or the question failed. */
   kind: 'denied' | 'failed';
+  /** What the session said of it; empty when it said nothing. */
+  reason: string;
 }
 
 /**
@@ -90,8 +92,9 @@ export async function studies_ask(ask: (line: string) => Promise<ExecuteOutcome>
     const model: PacsStudiesModel | null = studiesModel_read(outcome.envelopes);
     if (model !== null) return { kind: 'studies', model };
     const said: string = outcome.envelopes.map((envelope: WireEnvelope): string => `${envelope.rendered} ${envelope.renderedErr ?? ''}`).join(' ');
-    return { kind: said.includes('pacs_users') ? 'denied' : 'failed' };
-  } catch {
-    return { kind: 'failed' };
+    const reason: string = ansi_strip(said).trim().split('\n')[0] ?? '';
+    return { kind: said.includes('pacs_users') ? 'denied' : 'failed', reason };
+  } catch (error: unknown) {
+    return { kind: 'failed', reason: error instanceof Error ? error.message : String(error) };
   }
 }

@@ -262,7 +262,7 @@ export class StudiesPanel {
     if (quiet) return;
     this.model = null;
     this.refusal = answer.kind === 'denied' ? STUDIES_DENIED : STUDIES_FAILED;
-    this.said.textContent = '';
+    this.said.textContent = answer.kind === 'failed' ? answer.reason : '';
     this.listing.rows_set([{ key: 'studies', rows: [] }], { field: 'studies' });
   }
 

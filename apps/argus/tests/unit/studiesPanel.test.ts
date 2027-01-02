@@ -100,13 +100,14 @@ describe('the STUDIES pane', () => {
 
   it('says so in the field when nothing answered, and lists the studies once something does', async () => {
     jest.useFakeTimers();
-    let outcome = { envelopes: [] } as unknown as ExecuteOutcome;
+    let outcome = { envelopes: [{ status: 'error', rendered: '', renderedErr: '\u001b[31mpacs studies: CUBE did not answer\u001b[39m\n' }] } as unknown as ExecuteOutcome;
     const panel: StudiesPanel = new StudiesPanel(mount, {
       line_ask: async (): Promise<ExecuteOutcome> => outcome, study_open: (): void => undefined, files_open: (): void => undefined, stage_has: (): boolean => true,
     });
     panel.stage_enter();
     await jest.advanceTimersByTimeAsync(0);
     expect(mount.querySelector('.studies-panel')?.textContent).toContain(STUDIES_FAILED);
+    expect(mount.querySelector('.studies-said')?.textContent).toBe('pacs studies: CUBE did not answer');
     outcome = outcome_make({});
     await jest.advanceTimersByTimeAsync(10_000);
     expect(mount.querySelectorAll('.studies-row')).toHaveLength(2);

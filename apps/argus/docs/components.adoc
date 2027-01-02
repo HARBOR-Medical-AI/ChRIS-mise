@@ -318,7 +318,7 @@ new Listing<PacsHeldStudy>({
 | left out | under the find line | `THE LATEST n OF m · FIND REACHES THE REST`.
 | nothing found | the field | `NO STUDY HOLDS “…”`, or `NO STUDIES IN CHRIS YET`.
 | refused | the field | The account may not read imaging, and the group that lets it.
-| no answer | the field | The studies could not be read; the pane asks again every ten seconds while it is on stage.
+| no answer | the field, and under the find line | The studies could not be read, and the session's own words for why; the pane asks again every ten seconds while it is on stage.
 |===
 
 === Laws

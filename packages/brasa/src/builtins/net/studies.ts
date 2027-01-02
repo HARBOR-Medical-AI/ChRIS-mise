@@ -18,8 +18,8 @@
  *
  * @module
  */
-import { studyIndex_ensure, studyIndex_get, type Result, type StudyEntry, type StudyIndexState } from '@fnndsc/cumin';
-import { identityName_get } from '@fnndsc/cumin/identity-epoch';
+import { chrisConnection, studyIndex_ensure, studyIndex_get, type Result, type StudyEntry, type StudyIndexState } from '@fnndsc/cumin';
+import { identityEpoch_get, identityName_get } from '@fnndsc/cumin/identity-epoch';
 import { errorStack } from '@fnndsc/fond';
 import { PACS_STUDIES_MODEL_KIND, envelope_error, envelope_ok, type CommandEnvelope, type PacsHeldStudy, type PacsStudiesModel } from '@fnndsc/menu';
 import chalk from 'chalk';
@@ -104,6 +104,19 @@ function studies_print(model: PacsStudiesModel): void {
 }
 
 /**
+ * Who is signed in, whose index is read.
+ *
+ * A session begun from a saved login names nobody until the identity
+ * changes: until then it is that login's. Never the selected context, which
+ * outlives a logout.
+ *
+ * @returns `user@url`, or null when nobody is signed in.
+ */
+async function reader_name(): Promise<string | null> {
+  return identityEpoch_get() > 0 ? identityName_get() : chrisConnection.savedLogin_name();
+}
+
+/**
  * Lists the studies ChRIS holds.
  *
  * @param question - The words every study must contain; none for all.
@@ -117,7 +130,7 @@ function studies_print(model: PacsStudiesModel): void {
  */
 export async function pacsStudies_run(question: ReadonlyArray<string>, limitWord: string | undefined): Promise<CommandEnvelope> {
   const limit: number = limitWord === undefined ? STUDIES_LIMIT : Number(limitWord);
-  const identity: string | null = identityName_get();
+  const identity: string | null = await reader_name();
   const wrong: string | null = !Number.isInteger(limit) || limit < 0 ? `--limit takes a whole number, not '${limitWord ?? ''}'`
     : identity === null ? 'not connected to ChRIS' : null;
   if (wrong !== null || identity === null) {
