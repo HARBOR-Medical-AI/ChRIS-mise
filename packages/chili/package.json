@@ -1,6 +1,6 @@
 {
   "name": "@fnndsc/chili",
-  "version": "3.10.6",
+  "version": "3.10.7",
   "description": "ChILI handles Intelligent Line Interactions: A CLI and library for ChRIS, acting as the controller layer for business logic and user presentation.",
   "repository": {
     "type": "git",
@@ -49,10 +49,10 @@
   "author": "FNNDSC <dev@babyMRI.org>",
   "license": "MIT",
   "dependencies": {
-    "@fnndsc/cumin": "^3.33.2",
+    "@fnndsc/cumin": "^3.34.0",
     "@fnndsc/fond": "^0.7.0",
-    "@fnndsc/menu": "^0.47.0",
-    "@fnndsc/salsa": "^4.7.0",
+    "@fnndsc/menu": "^0.48.0",
+    "@fnndsc/salsa": "^4.8.0",
     "@fortawesome/fontawesome-free": "^6.6.0",
     "@fortawesome/fontawesome-svg-core": "^6.6.0",
     "@fortawesome/free-solid-svg-icons": "^6.6.0",

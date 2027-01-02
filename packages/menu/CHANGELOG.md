@@ -1,5 +1,20 @@
 # @fnndsc/menu
 
+## 0.48.0
+
+### Minor Changes
+
+- c07dc35: A feed with a cancelled job no longer reads as finished successfully, and says how many were cancelled and why. ChRIS cancels a job itself when it cannot start it, and a feed that lost some that way read `finishedSuccessfully`. It now reads `cancelled` in `proc feeds`, `feed tree`, `expect`, the runs list and the prompt's notes. `proc stat` and `feed tree` give the count and ChRIS's reason, a waited run names it, and in ARGUS the bar over an open feed and the facts of the job do the same.
+- 48e99b5: See how full the disks of a VM or a cluster are with `df` in a stratus session. A VM shows its system and data disks with what Docker keeps on each; a cluster shows its volume claims and its nodes' own disks. `df -h store` reads one.
+
+  A ChRIS deploy on a VM now ends by removing the images it replaced, berth images included, and the build cache: left behind, they filled a VM's system disk. A new VM keeps Docker's images on its data disk, and Docker there waits for that disk to be mounted.
+
+- 94991ae: Find series by what they are called, across every study in ChRIS, and gather a cohort from the list. IMAGING STUDIES has a SERIES list beside STUDIES: type a word such as `mprage`, press GATHER on the series you want, and READ to see one in its study. On the console, `pacs series mprage` lists them, and `gather add @SER2,5` or `pacs series mprage | grep -i sag | gather add` picks from the list. The files of one series are now listed by `pacs images <folder>`.
+- 491e345: List the imaging studies already in ChRIS, the latest first, without asking a PACS. The command is `pacs studies`; words after it narrow the list (`pacs studies brain mr`), and `--limit` says how many to show. The first use reads the latest studies and goes on to older ones behind the prompt; after that only new arrivals are asked for. The list is kept for each person in a file only they can read.
+- 974946f: An imaging study opens in about two seconds instead of twenty or more, because ChRIS is asked about it once. `pacs study` shows a study's series and the same patient's other studies; `--look` also counts each series' images. `pacs series` lists one series' images in scrolling order. A path that may pass through links is also found faster, since its folders are asked about together, and a path among the imaging series is not asked about at all.
+
+  Reading ahead (the index of jobs, what each feed holds, older studies) now gives way while a study is being opened, and a feed read that runs out of time stops asking ChRIS instead of going on behind. `pacs studies`, `pacs study` and `pacs series` run beside other lines instead of taking turns with them, and an image of a series just listed is fetched without listing its folder again.
+
 ## 0.47.0
 
 ### Minor Changes
