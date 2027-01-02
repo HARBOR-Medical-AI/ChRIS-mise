@@ -79,6 +79,37 @@ export const DAG_LIVE_STATUSES = ['created', 'waiting', 'scheduled', 'started', 
 /** The CUBE job statuses of a job that will not change again. */
 export const DAG_SETTLED_STATUSES = ['finishedSuccessfully', 'finishedWithError', 'cancelled'] as const;
 
+/** What CUBE's error codes say, for those that end a job as cancelled. */
+const JOB_ERRORS: Readonly<Record<string, string>> = {
+  CODE01: 'ChRIS could not start it',
+  CODE02: 'ChRIS lost touch with it',
+  CODE03: 'its output could not be fetched',
+  CODE04: 'its output came back damaged',
+  CODE07: 'its output could not be stored',
+  CODE10: 'its state could not be read',
+  CODE13: 'it ran past the time limit',
+  CODE14: 'its output was incomplete',
+  CODE15: 'its output could not be listed',
+  CODE16: 'its output did not match what was announced',
+};
+
+/**
+ * Why a job was cancelled, in words, with CUBE's own code beside them. CUBE
+ * gives a code only when it cancelled the job itself.
+ *
+ * @param code - CUBE's `error_code`; empty or absent when it gave none.
+ * @returns The reason.
+ *
+ * @example
+ * ```ts
+ * jobCancelled_say('CODE01'); // 'ChRIS could not start it (CODE01)'
+ * ```
+ */
+export function jobCancelled_say(code: string | null | undefined): string {
+  if (code === undefined || code === null || code === '') return 'ChRIS gave no error: someone stopped it, or a job before it did not finish';
+  return `${JOB_ERRORS[code] ?? 'ChRIS gave up on it'} (${code})`;
+}
+
 const LIVE: ReadonlySet<string> = new Set(DAG_LIVE_STATUSES);
 const SETTLED: ReadonlySet<string> = new Set(DAG_SETTLED_STATUSES);
 
@@ -124,6 +155,8 @@ export const dagNodeTallySchema = z.object({
   done: z.number(),
   error: z.number(),
   running: z.number(),
+  /** Cancelled, by a person or by ChRIS; absent from an older daemon, which counts them as `other`. */
+  cancelled: z.number().optional(),
   other: z.number(),
   anomalies: z.array(z.object({ id: z.string(), status: dagNodeStatusSchema })).optional(),
 });
@@ -151,6 +184,8 @@ export const feedDagNodeSchema = dagNodeCoreSchema.extend({
   tally: dagNodeTallySchema.optional(),
   /** Where the job ran; `mixed` for a group whose members ran on different resources. */
   computeResource: z.string().optional(),
+  /** Why the job was cancelled, in words; for a group, the reason of the first of its jobs that has one. */
+  cancelledWhy: z.string().optional(),
 });
 
 /**
@@ -223,6 +258,8 @@ export const feedListEntrySchema = z.object({
    * (`jobsDone - jobsErrored`) rather than run it full in the error hue.
    */
   jobsErrored: z.number().optional(),
+  /** How many of those were cancelled, which a surface says apart from a failure. */
+  jobsCancelled: z.number().optional(),
   /**
    * The user's tags this feed wears, by name: read from the kernel's tags
    * index (one read per tag, never per feed). Absent when the index could

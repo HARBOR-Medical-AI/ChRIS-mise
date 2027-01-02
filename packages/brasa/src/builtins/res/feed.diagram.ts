@@ -20,7 +20,7 @@ import { feedGraphData_ensure, feedGraph_build, FeedGraph } from '@fnndsc/salsa'
 import { procCache_get, type ProcFeedLoadProgress } from '@fnndsc/cumin';
 import { feedDiagramNodes_build, feedTree_render, type FeedTreeRender } from './feed.tree.render.js';
 import { signalflowDoc_build } from './feed.tree.signalflow.js';
-import { DAG_MODEL_KINDS, dagNodeStatusSchema, type FeedDagModel, type FeedIndexingModel, type DagNodeStatus, type CommandEnvelope, envelope_ok, envelope_error } from '@fnndsc/menu';
+import { DAG_MODEL_KINDS, dagNodeStatusSchema, jobCancelled_say, type FeedDagModel, type FeedIndexingModel, type DagNodeStatus, type CommandEnvelope, envelope_ok, envelope_error } from '@fnndsc/menu';
 import type { FeedNode } from '@fnndsc/salsa';
 import { collapse_build, type CollapsedNode } from './feed.tree.collapse.js';
 import { exitCode_set } from '../../core/handlerRun.js';
@@ -153,9 +153,26 @@ function groupStatus_derive(node: CollapsedNode, members: readonly FeedNode[]): 
       ? 'finishedWithError'
       : node.tally.running > 0
         ? 'started'
-        : node.tally.other > 0
-          ? 'unknown'
-          : 'finishedSuccessfully';
+        : node.tally.cancelled > 0
+          ? 'cancelled'
+          : node.tally.other > 0
+            ? 'unknown'
+            : 'finishedSuccessfully';
+}
+
+/**
+ * Why a node's jobs were cancelled: the reason CUBE gave for one of them,
+ * before the lack of a reason for another.
+ *
+ * @param members - The node's instances.
+ * @returns The reason as the model carries it; nothing when none was cancelled or none is known.
+ */
+function cancelledWhy_derive(members: readonly FeedNode[]): { /** The reason, in words. */ cancelledWhy?: string } {
+  const codes: string[] = members
+    .filter((member: FeedNode): boolean => member.status === 'cancelled')
+    .map((member: FeedNode): string | undefined => member.errorCode)
+    .filter((code: string | undefined): code is string => code !== undefined);
+  return codes.length === 0 ? {} : { cancelledWhy: jobCancelled_say(codes.find((code: string): boolean => code !== '') ?? '') };
 }
 
 /** A group's tally, as the model carries it. */
@@ -174,6 +191,7 @@ function groupTally_build(node: CollapsedNode): GroupTally {
     done: node.tally.done,
     error: node.tally.error,
     running: node.tally.running,
+    ...(node.tally.cancelled > 0 ? { cancelled: node.tally.cancelled } : {}),
     other: node.tally.other,
     ...(node.anomalies.length > 0
       ? {
@@ -229,6 +247,7 @@ export function feedDagModel_build(graph: FeedGraph): FeedDagModel {
       vfsPath: `/proc/jobs/feed_${graph.feedID}/${node.pluginName}_${rep}/data`,
       ...(Object.keys(metrics).length > 0 ? { metrics } : {}),
       ...(computeResource !== undefined ? { computeResource } : {}),
+      ...cancelledWhy_derive(members),
       ...(node.count > 1 ? { tally: groupTally_build(node) } : {}),
     });
     for (const child of node.children) emit(child, rep);

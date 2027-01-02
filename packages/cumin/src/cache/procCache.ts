@@ -16,6 +16,7 @@
  *
  * @module
  */
+import { feedStatus_deriveFromCounts } from './feedStatus';
 import { identityChange_listen, identityPartition_make } from '../connect/identityEpoch';
 import { listingsForFeeds_note, listingsForFeeds_drop, listingsForRoster_note, listingInvalidation_reset } from './listingInvalidation';
 
@@ -115,6 +116,8 @@ export interface ProcInstance {
   outputBytes?: number;
   /** The compute resource the job ran on; undefined when unobserved. */
   computeResource?: string;
+  /** CUBE's code for what went wrong with a cancelled job, empty when it gave none; undefined when unobserved. */
+  errorCode?: string;
   /** The pipeline whose run made the job; null when it was run directly, undefined until a row said. */
   pipelineName?: string | null;
   /** The workflow (pipeline run) that made the job; null when run directly, undefined until a row said. */
@@ -211,24 +214,6 @@ export interface RosterFolders {
   own?: string;
   shared?: string;
   public?: string;
-}
-
-/**
- * A feed's status from its job counts: an error anywhere is the feed's
- * error; else anything still moving is the feed moving; else it finished.
- *
- * @param feed - The feed's counts.
- * @returns A DAG status word: `finishedWithError`, `started`, `scheduled`, `created`, `cancelled` or `finishedSuccessfully`.
- */
-export function feedStatus_deriveFromCounts(feed: ProcFeed): string {
-  // The words are a node's own (the DAG status vocabulary), so a feed on
-  // a surface wears the hue its jobs would.
-  if (feed.erroredJobs > 0) return 'finishedWithError';
-  if (feed.startedJobs > 0) return 'started';
-  if (feed.scheduledJobs > 0) return 'scheduled';
-  if (feed.createdJobs > 0) return 'created';
-  if (feed.cancelledJobs > 0 && feed.finishedJobs === 0) return 'cancelled';
-  return 'finishedSuccessfully';
 }
 
 /** How long a roster arrival stays annunciated after it lands. */
@@ -379,7 +364,7 @@ export type ProcCacheListener = (change: ProcCacheChange) => void;
  * @returns A copy safe to checkpoint.
  */
 function procInstance_persistent(inst: ProcInstance): ProcInstance {
-  const { outputPath: _outputPath, ...persistent }: ProcInstance = inst;
+  const { outputPath: unkept, ...persistent }: ProcInstance = inst;
   return {
     ...persistent,
     params: null,
@@ -653,20 +638,27 @@ export class ProcCache {
   /**
    * Merges observed execution metrics onto an instance. Only defined values
    * land, so a refresh that carries no timing never erases what warmup saw.
+   *
+   * @param id - The job; one the cache does not hold is left alone.
+   * @param metrics - What was observed.
+   * @param metrics.startedAt - When it started.
+   * @param metrics.finishedAt - When it ended.
+   * @param metrics.outputBytes - The size of its output.
+   * @param metrics.computeResource - Where it ran.
+   * @param metrics.errorCode - CUBE's code for a cancelled job, empty when it gave none.
+   * @param metrics.pipelineName - The pipeline that made it, or null for none.
+   * @param metrics.workflowID - That pipeline's run, or null for none.
    */
   instanceMetrics_set(
     id: number,
-    metrics: { startedAt?: string; finishedAt?: string; outputBytes?: number; computeResource?: string; pipelineName?: string | null; workflowID?: number | null },
+    metrics: { startedAt?: string; finishedAt?: string; outputBytes?: number; computeResource?: string; /** CUBE's code for a cancelled job. */ errorCode?: string; pipelineName?: string | null; workflowID?: number | null },
   ): void {
     const inst: ProcInstance | undefined = this.instances.get(id);
     if (!inst) return;
-    let changed: boolean = false;
-    if (metrics.startedAt !== undefined && inst.startedAt !== metrics.startedAt) { inst.startedAt = metrics.startedAt; changed = true; }
-    if (metrics.finishedAt !== undefined && inst.finishedAt !== metrics.finishedAt) { inst.finishedAt = metrics.finishedAt; changed = true; }
-    if (metrics.outputBytes !== undefined && inst.outputBytes !== metrics.outputBytes) { inst.outputBytes = metrics.outputBytes; changed = true; }
-    if (metrics.computeResource !== undefined && inst.computeResource !== metrics.computeResource) { inst.computeResource = metrics.computeResource; changed = true; }
-    if (metrics.pipelineName !== undefined && inst.pipelineName !== metrics.pipelineName) { inst.pipelineName = metrics.pipelineName; changed = true; }
-    if (metrics.workflowID !== undefined && inst.workflowID !== metrics.workflowID) { inst.workflowID = metrics.workflowID; changed = true; }
+    const given: Array<[string, unknown]> = Object.entries(metrics);
+    const observed: Record<string, unknown> = Object.fromEntries(given.filter(([, value]): boolean => value !== undefined));
+    const changed: boolean = Object.entries(observed).some(([key, value]): boolean => Reflect.get(inst, key) !== value);
+    Object.assign(inst, observed);
     if (changed) this.change_emit({ scope: 'feed', feedID: inst.feedID });
   }
 

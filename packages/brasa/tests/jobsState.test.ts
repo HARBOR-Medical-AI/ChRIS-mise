@@ -63,10 +63,10 @@ describe('jobsState_derive', () => {
       feed({ id: 3, erroredJobs: 1, finishedJobs: 40 }),
       feed({ id: 4, finishedJobs: 9 }),
     ]);
-    expect(state).toEqual({ running: 4, runningFeeds: 2, scheduled: 3, errored: 6, erroredFeeds: 2 });
+    expect(state).toEqual({ running: 4, runningFeeds: 2, scheduled: 3, errored: 6, erroredFeeds: 2, cancelled: 0, cancelledFeeds: 0 });
   });
   it('a quiet lab is zeros', () => {
-    expect(jobsState_derive([])).toEqual({ running: 0, runningFeeds: 0, scheduled: 0, errored: 0, erroredFeeds: 0 });
+    expect(jobsState_derive([])).toEqual({ running: 0, runningFeeds: 0, scheduled: 0, errored: 0, erroredFeeds: 0, cancelled: 0, cancelledFeeds: 0 });
   });
 });
 

@@ -10,6 +10,7 @@
  */
 import chalk from 'chalk';
 import type { FeedGraph, FeedNode } from '@fnndsc/salsa';
+import { cancelled_lines } from './cancelledJobs.js';
 import { collapse_build, CollapsedNode, StatusTally } from './feed.tree.collapse.js';
 import {
   diagramTopology_nest,
@@ -32,16 +33,17 @@ export function status_paint(status: string | null): string {
   return chalk.cyan(status);
 }
 
-/** Renders a proportional status distribution bar; error always gets at least one cell. */
+/** Renders a proportional status distribution bar; an error and a cancelled job always get at least one cell. */
 export function status_bar(t: StatusTally): string {
   if (t.total === 0) return '';
   const cell = (n: number): number => (n > 0 ? Math.max(1, Math.round((n / t.total) * BAR_WIDTH)) : 0);
   let e: number = cell(t.error);
   let r: number = cell(t.running);
   let o: number = cell(t.other);
-  let d: number = BAR_WIDTH - e - r - o;
-  while (d < 0) { if (o > 0) o--; else if (r > 0) r--; else break; d = BAR_WIDTH - e - r - o; }
-  return chalk.green('█'.repeat(Math.max(0, d))) + chalk.cyan('█'.repeat(r)) + chalk.dim('█'.repeat(o)) + chalk.red('█'.repeat(e));
+  const c: number = cell(t.cancelled);
+  let d: number = BAR_WIDTH - e - r - o - c;
+  while (d < 0) { if (o > 0) o--; else if (r > 0) r--; else break; d = BAR_WIDTH - e - r - o - c; }
+  return chalk.green('█'.repeat(Math.max(0, d))) + chalk.cyan('█'.repeat(r)) + chalk.dim('█'.repeat(o)) + chalk.yellow('█'.repeat(c)) + chalk.red('█'.repeat(e));
 }
 
 /** Compact per-category counts, e.g. `97✓ 2⋯ 1✗`; zero categories omitted. */
@@ -49,6 +51,7 @@ function tally_label(t: StatusTally): string {
   const parts: string[] = [];
   if (t.done > 0) parts.push(chalk.green(`${t.done}✓`));
   if (t.running > 0) parts.push(chalk.cyan(`${t.running}⋯`));
+  if (t.cancelled > 0) parts.push(chalk.yellow(`${t.cancelled} cancelled`));
   if (t.other > 0) parts.push(chalk.dim(`${t.other}·`));
   if (t.error > 0) parts.push(chalk.red(`${t.error}✗`));
   return parts.join(' ');
@@ -168,8 +171,11 @@ export function feedTree_render(
     `${status_paint(graph.feedStatus)} · ${graph.total} nodes${mode}` +
     (walk.truncated ? chalk.yellow(`  (showing ${walk.shown}; --max-nodes 0 for all, --focus <id> to scope)`) : '');
 
+  const cancelled: FeedNode[] = graph.nodes.filter((node: FeedNode): boolean => node.status === 'cancelled');
+  const notes: string = cancelled_lines(cancelled.length, graph.total, cancelled).map((line: string): string => `${chalk.yellow(line)}\n`).join('');
+
   return {
-    rendered: `${header}\n${walk.rendered}\n`,
+    rendered: `${header}\n${notes}${walk.rendered}\n`,
     shown: walk.shown,
     truncated: walk.truncated,
   };

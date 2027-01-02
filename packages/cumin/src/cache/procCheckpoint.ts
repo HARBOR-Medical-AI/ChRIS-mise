@@ -438,6 +438,7 @@ function procInstanceMetrics_check(instance: Partial<ProcInstance>): boolean {
     (instance.finishedAt === undefined || typeof instance.finishedAt === 'string') &&
     (instance.outputBytes === undefined || typeof instance.outputBytes === 'number') &&
     (instance.pipelineName === undefined || instance.pipelineName === null || typeof instance.pipelineName === 'string') &&
+    (instance.errorCode === undefined || typeof instance.errorCode === 'string') &&
     (instance.workflowID === undefined || instance.workflowID === null || typeof instance.workflowID === 'number');
 }
 

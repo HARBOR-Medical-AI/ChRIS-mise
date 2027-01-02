@@ -30,7 +30,7 @@ import { linkLine_build, linkLine_set } from '../../app/link.js';
 import type { ProgressMessage } from '../../calypso/client.js';
 import { ChrisSpace, type PhysicsTerms, type SceneNode } from '../../scene/chrisSpace.js';
 import { feedGraph_build, feedMetric_extract } from '../../scene/feedGraph.js';
-import { feedFacts_render } from '../feed/facts.js';
+import { feedFacts_render, feedTrouble_show } from '../feed/facts.js';
 import { FeedViewFrame, feedShape_same, feedStatuses_patch, type FeedModes, type FeedVerb } from '../feed/view.js';
 import { barState_clear, barState_set } from '../roster/bar.js';
 import { Listing } from '../roster/listing.js';
@@ -594,6 +594,7 @@ export class DagPanel {
     } else {
       this.graph_show(model);
     }
+    feedTrouble_show(this.stateSpan, model.nodes);
     this.watch.watch_open(model.feedId);
     this.feedDag_land(model.feedId);
   }
@@ -701,6 +702,7 @@ export class DagPanel {
     if (this.shownFeedId !== model.feedId || this.canvas.style.display === 'none') return;
     const previous: FeedDagModel | null = this.lastModel;
     this.lastModel = model;
+    feedTrouble_show(this.stateSpan, model.nodes);
     if (previous !== null && feedShape_same(previous, model)) {
       this.statuses_patch(model);
       return;
@@ -1333,6 +1335,7 @@ export class DagPanel {
     this.feedFrame.shown_set(!on);
     // Flex, not block: the frame sits above a scrolling field. Nothing
     // asks this element what it is showing; `rosterShown` is the answer.
+    if (on) feedTrouble_show(this.stateSpan, []);
     this.feedList.style.display = on ? 'flex' : 'none';
     this.feedList.parentElement?.classList.toggle('roster-shown', on);
   }

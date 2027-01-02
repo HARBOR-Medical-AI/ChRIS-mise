@@ -14,8 +14,8 @@ import type { TaskSource } from '../core/backend.js';
 
 /**
  * Where a feed stands, as a task: running while a job runs, queued while one
- * waits, else failed if a job errored, cancelled if it was stopped before
- * any finished, done otherwise.
+ * waits, else failed if a job errored, cancelled if one was cancelled,
+ * done otherwise.
  *
  * @param feed - The feed's job counts.
  * @returns Its state.
@@ -24,7 +24,7 @@ export function feedTask_state(feed: ProcFeed): TaskState {
   if (feed.startedJobs > 0) return 'running';
   if (feed.scheduledJobs + feed.createdJobs > 0) return 'queued';
   if (feed.erroredJobs > 0) return 'failed';
-  if (feed.cancelledJobs > 0 && feed.finishedJobs === 0) return 'cancelled';
+  if (feed.cancelledJobs > 0) return 'cancelled';
   return 'done';
 }
 

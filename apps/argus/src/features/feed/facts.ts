@@ -13,6 +13,7 @@
  */
 import { dagStatus_isSettled, type FeedDagNode } from '@fnndsc/menu';
 import { duration_format, size_format } from '../dag/roster.js';
+import { barState_set } from '../roster/bar.js';
 
 /** What a node's overlay can do about it. */
 export interface FeedFactsVerbs {
@@ -38,7 +39,8 @@ export function feedFacts_rows(payload: FeedDagNode): Array<[string, string]> {
     ['PLUGIN', payload.pluginName],
     [tally ? 'REP. INSTANCE' : 'INSTANCE', String(payload.instanceId)],
     ['STATUS', payload.status],
-    ...(tally ? ([['COUNT', `×${tally.count} — ${tally.done} done, ${tally.error} err, ${tally.running} live, ${tally.other} other`]] as Array<[string, string]>) : []),
+    ...(payload.cancelledWhy !== undefined ? ([['WHY', payload.cancelledWhy]] as Array<[string, string]>) : []),
+    ...(tally ? ([['COUNT', `×${tally.count} — ${tally.done} done, ${tally.error} err, ${tally.running} live, ${(tally.cancelled ?? 0) > 0 ? `${String(tally.cancelled)} cancelled, ` : ''}${tally.other} other`]] as Array<[string, string]>) : []),
     ...(tally?.anomalies !== undefined && tally.anomalies.length > 0
       ? ([['FAULTS', tally.anomalies.map((a): string => a.id).join(' ') + (tally.count > tally.done + tally.anomalies.length ? ' …' : '')]] as Array<[string, string]>)
       : []),
@@ -46,6 +48,56 @@ export function feedFacts_rows(payload: FeedDagNode): Array<[string, string]> {
     ['SIZE', payload.metrics?.dataBytes !== undefined ? size_format(payload.metrics.dataBytes) : pending],
     ['DATA', payload.vfsPath],
   ];
+}
+
+/**
+ * What went wrong in a feed, for the bar of the pane that shows it: how many
+ * of its jobs were cancelled and how many failed.
+ *
+ * @param nodes - The feed's nodes, groups among them.
+ * @returns The words, or null when every job ended well or is still at work.
+ *
+ * @example
+ * ```ts
+ * feedTrouble_say(model.nodes); // '2 OF 6 JOBS CANCELLED'
+ * ```
+ */
+export function feedTrouble_say(nodes: ReadonlyArray<FeedDagNode>): string | null {
+  let total: number = 0;
+  let cancelled: number = 0;
+  let failed: number = 0;
+  for (const node of nodes) {
+    total += node.tally?.count ?? 1;
+    cancelled += node.tally === undefined ? Number(node.status === 'cancelled') : node.tally.cancelled ?? 0;
+    failed += node.tally === undefined ? Number(node.status === 'finishedWithError') : node.tally.error;
+  }
+  const parts: string[] = [];
+  if (cancelled > 0) parts.push(`${String(cancelled)} OF ${String(total)} JOBS CANCELLED`);
+  if (failed > 0) parts.push(cancelled > 0 ? `${String(failed)} FAILED` : `${String(failed)} OF ${String(total)} JOBS FAILED`);
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
+/**
+ * Says on a pane's bar what went wrong in the feed on stage, so that a feed
+ * with jobs missing is not taken for a finished one until a node is pressed.
+ * The words stand beside the bar's state, which goes on saying whether the
+ * feed is watched.
+ *
+ * @param bar - The bar's state, which the words stand after.
+ * @param nodes - The feed's nodes; none when the feed leaves the stage.
+ *
+ * @example
+ * ```ts
+ * feedTrouble_show(this.stateSpan, model.nodes);
+ * ```
+ */
+export function feedTrouble_show(bar: HTMLElement | null, nodes: ReadonlyArray<FeedDagNode>): void {
+  const words: string | null = feedTrouble_say(nodes);
+  const standing: HTMLElement | null = bar?.parentElement?.querySelector<HTMLElement>('.feed-trouble') ?? null;
+  if (words === null || bar === null) { standing?.remove(); return; }
+  const mark: HTMLElement = standing ?? document.createElement('span');
+  if (standing === null) { mark.className = 'pane-state feed-trouble'; bar.after(mark); }
+  barState_set(mark, 'refused', words);
 }
 
 /**

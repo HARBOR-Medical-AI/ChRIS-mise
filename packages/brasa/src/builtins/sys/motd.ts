@@ -116,6 +116,7 @@ export function motd_render(motd: SessionMotd): string {
     facts.push(`${count_say(motd.feeds.total)} feed${motd.feeds.total === 1 ? '' : 's'}`);
     facts.push(motdJobs_word(motd));
     if (motd.failureRate !== null) facts.push(`${rate_say(motd.failureRate)} failed`);
+    if (motd.jobs.cancelled > 0 && motd.index.state !== 'warming') facts.push(`${count_say(motd.jobs.cancelled)} cancelled`);
     if (motd.jobs.running > 0 || motd.jobs.scheduled > 0) {
       facts.push(`${count_say(motd.jobs.running)} running, ${count_say(motd.jobs.scheduled)} scheduled`);
     }

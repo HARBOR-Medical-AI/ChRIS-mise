@@ -700,6 +700,8 @@
   color: var(--pharos-lit);
   opacity: 1;
 }
+/* What went wrong keeps the error hue: it is the word on the bar to be seen. */
+[data-theme='pharos'] .pane-state.state-refused { color: var(--state-error); }
 
 [data-theme='pharos'] body[data-zoom]:not([data-zoom='console']) #drawer {
   border: 0;

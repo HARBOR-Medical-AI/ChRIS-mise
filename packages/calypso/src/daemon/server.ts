@@ -46,7 +46,7 @@ import type { AddressInfo } from 'node:net';
 
 import type { CommandEnvelope } from '@fnndsc/cumin';
 import { CONTRACT_VERSION, clientMessage_parse, attach_parse } from '@fnndsc/menu';
-import type { ServerMessage, ClientMessage, attachedMessageSchema, completeRequestSchema, cancelMessageSchema, ProgressEvent, PromptContext, PromptKind, PromptPath, FileDeliverRequest, Regard, WatchState, AmbientEvent, ClosingCause } from '@fnndsc/menu';
+import type { JobsStateTelemetry, ServerMessage, ClientMessage, attachedMessageSchema, completeRequestSchema, cancelMessageSchema, ProgressEvent, PromptContext, PromptKind, PromptPath, FileDeliverRequest, Regard, WatchState, AmbientEvent, ClosingCause } from '@fnndsc/menu';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import type { z } from 'zod';
 
@@ -130,7 +130,7 @@ export interface TelemetrySnapshot {
   jobs: number;
   feeds: number;
   cube?: { msPerPage: number; samples: number };
-  state?: { running: number; runningFeeds: number; scheduled: number; errored: number; erroredFeeds: number };
+  state?: JobsStateTelemetry;
 }
 
 export interface DaemonOptions {

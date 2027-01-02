@@ -59,6 +59,7 @@ import {
   PluginInstanceHandle,
   InstanceParameterData,
   feedNote_get,
+  feedStatus_deriveFromCounts,
   feedNote_update,
   feed_rename,
   HolderClient,
@@ -83,9 +84,9 @@ export function feedStatus_derive(feed: ProcFeed): string {
   if (feed.erroredJobs > 0) return 'finishedWithError';
   const running: number = feed.startedJobs + feed.scheduledJobs + feed.createdJobs;
   if (running > 0) return 'running';
-  if (feed.cancelledJobs > 0 && feed.finishedJobs === 0) return 'cancelled';
-  if (feed.finishedJobs > 0) return 'finishedSuccessfully';
-  return 'empty';
+  if (running + feed.cancelledJobs + feed.finishedJobs === 0) return 'empty';
+  // How it ended is one rule, for every listing.
+  return feedStatus_deriveFromCounts(feed);
 }
 
 /** Formats instance params as key=value lines. */

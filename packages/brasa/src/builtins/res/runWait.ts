@@ -20,6 +20,7 @@
  * @module
  */
 import chalk from 'chalk';
+import { jobCancelled_say } from '@fnndsc/menu';
 import { jobs_statusBatch } from '@fnndsc/salsa';
 import { sink_get } from '../../core/sink.js';
 import { commandCancellation_enable, commandCancellation_signalGet } from '../../core/cancellation.js';
@@ -46,6 +47,8 @@ export interface RunSettlement {
   failed: number;
   /** How long the wait lasted. */
   elapsedMs: number;
+  /** Why each cancelled run was, in words, where CUBE said. */
+  reasons?: Map<number, string>;
 }
 
 /**
@@ -180,6 +183,20 @@ function batchStatuses_record(
 }
 
 /**
+ * Asks why the cancelled ones among some runs were.
+ *
+ * @param statuses - Status by instance id.
+ * @returns The reason in words, by instance id.
+ */
+async function cancelReasons_read(statuses: ReadonlyMap<number, string>): Promise<Map<number, string>> {
+  const cancelled: number[] = [...statuses].filter(([, status]): boolean => status === 'cancelled').map(([id]): number => id);
+  if (cancelled.length === 0) return new Map();
+  // Reached only when a run was cancelled, so that the wait keeps its narrow graph.
+  const { jobs_errorCodes } = await import('@fnndsc/salsa');
+  return new Map([...await jobs_errorCodes(cancelled)].map(([id, code]): [number, string] => [id, jobCancelled_say(code)]));
+}
+
+/**
  * Waits for every given run to reach a status it does not leave.
  *
  * @param instanceIDs - The plugin instances to wait on.
@@ -217,7 +234,8 @@ export async function runs_awaitSettled(
       misses = 0;
       const { settled, failed } = batchStatuses_record(statuses, read, instanceIDs.length, label);
       if (settled === instanceIDs.length) {
-        return { instanceIDs, statuses, outcome: 'settled', failed, elapsedMs: Date.now() - started };
+        const elapsedMs: number = Date.now() - started;
+        return { instanceIDs, statuses, outcome: 'settled', failed, elapsedMs, reasons: await cancelReasons_read(statuses) };
       }
     }
 
@@ -270,7 +288,10 @@ export function settlement_render(settlement: RunSettlement, label: string): str
   if (settlement.failed > 0) {
     const failedIds: string = [...settlement.statuses.entries()]
       .filter(([, status]: [number, string]): boolean => status !== 'finishedSuccessfully')
-      .map(([id, status]: [number, string]): string => `${id} ${status}`)
+      .map(([id, status]: [number, string]): string => {
+        const why: string | undefined = settlement.reasons?.get(id);
+        return `${id} ${status}${why === undefined ? '' : `: ${why}`}`;
+      })
       .join(', ');
     return chalk.red(`${label}: finished with errors after ${took} — ${failedIds}`);
   }

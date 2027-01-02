@@ -23,7 +23,7 @@ describe('a feed as a task', () => {
     expect(feedTask_state(feed({ createdJobs: 1 }))).toBe('queued');
     expect(feedTask_state(feed({ finishedJobs: 3, erroredJobs: 1 }))).toBe('failed');
     expect(feedTask_state(feed({ cancelledJobs: 2 }))).toBe('cancelled');
-    expect(feedTask_state(feed({ finishedJobs: 2, cancelledJobs: 1 }))).toBe('done');
+    expect(feedTask_state(feed({ finishedJobs: 2, cancelledJobs: 1 }))).toBe('cancelled');
     expect(feedTask_state(feed({ finishedJobs: 4 }))).toBe('done');
   });
 

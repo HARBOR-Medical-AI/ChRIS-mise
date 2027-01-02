@@ -25,7 +25,7 @@ describe('collapse_build', () => {
     expect(group.pluginName).toBe('pl-a');
     expect(group.count).toBe(3);
     expect(group.memberIds).toEqual([10, 11, 12]);
-    expect(group.tally).toEqual({ done: 2, error: 1, running: 0, other: 0, total: 3 });
+    expect(group.tally).toEqual({ done: 2, error: 1, running: 0, cancelled: 0, other: 0, total: 3 });
   });
 
   it('surfaces anomalies error-first, and keeps a singleton as count 1', () => {

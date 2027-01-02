@@ -25,6 +25,7 @@ export function feedProgress_derive(feed: FeedListEntry): ListingProgress | null
     done: feed.jobsDone,
     total: feed.jobsTotal,
     ...(failed ? { failed: true } : {}),
+    ...(feed.jobsCancelled !== undefined ? { cancelled: feed.jobsCancelled } : {}),
     ...(succeeded !== undefined ? { succeeded } : {}),
   };
 }
@@ -118,7 +119,7 @@ export const FEED_TRAITS: ReadonlyArray<ListingTrait<FeedListEntry>> = [
     label: 'STATUS',
     className: 'feedlist-status',
     width: '8em',
-    cell: (feed: FeedListEntry): string => feed.status.toUpperCase(),
+    cell: (feed: FeedListEntry): string => (feed.status === 'cancelled' && feed.jobsCancelled !== undefined ? `CANCELLED ${String(feed.jobsCancelled)}/${String(feed.jobsTotal ?? feed.jobsCancelled)}` : feed.status.toUpperCase()),
     compare: (feed: FeedListEntry): string => feed.status,
   },
   {

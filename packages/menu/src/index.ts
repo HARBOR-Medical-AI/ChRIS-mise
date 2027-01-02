@@ -200,6 +200,7 @@ export {
   DAG_LIVE_STATUSES,
   DAG_SETTLED_STATUSES,
   dagStatus_isLive,
+  jobCancelled_say,
   dagStatus_isSettled,
   dagNodeStatusSchema,
   dagNodeMetricsSchema,

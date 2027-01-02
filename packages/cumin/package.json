@@ -48,6 +48,11 @@
       "types": "./dist/connect/identityEpoch.d.ts",
       "require": "./dist/connect/identityEpoch.js"
     },
+    "./feed-status": {
+      "import": "./dist/cache/feedStatus.js",
+      "types": "./dist/cache/feedStatus.d.ts",
+      "require": "./dist/cache/feedStatus.js"
+    },
     "./package.json": "./package.json",
     "./login-failure": {
       "import": "./dist/connect/loginFailure.js",

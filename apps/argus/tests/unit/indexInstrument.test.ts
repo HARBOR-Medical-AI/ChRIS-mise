@@ -180,6 +180,19 @@ describe('IndexInstrument', () => {
     expect(opened).toBe(1);
   });
 
+  it('counts the cancelled jobs in a row of their own, which opens the runs that have them', () => {
+    const mount: HTMLElement = mount_make();
+    let opened: number = 0;
+    const instrument: IndexInstrument = new IndexInstrument(mount, (): number => 0, { cancelled_open: (): void => { opened += 1; } });
+    const quiet = { running: 0, runningFeeds: 0, scheduled: 0, errored: 0, erroredFeeds: 0 };
+    instrument.state_show({ ...quiet, cancelled: 3, cancelledFeeds: 2 });
+    expect(rows_text(mount).some((row: string): boolean => row.startsWith('CANCELLED3 IN 2 FEEDS'))).toBe(true);
+    (mount.querySelector('.index-verb') as HTMLButtonElement).click();
+    expect(opened).toBe(1);
+    instrument.state_show(quiet);
+    expect(rows_text(mount).some((row: string): boolean => row.startsWith('CANCELLED'))).toBe(false);
+  });
+
   it('arrivals are a row of their own, by name up to three', () => {
     const mount: HTMLElement = mount_make();
     const instrument: IndexInstrument = new IndexInstrument(mount);

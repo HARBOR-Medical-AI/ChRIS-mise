@@ -19,6 +19,8 @@ import { procOnDisk_format, type PromptContext, type JobsStateTelemetry } from '
 export interface IndexInstrumentActs {
   /** The ERRORED figure was pressed: open the runs roster filtered to the feeds it counted. */
   errored_open?: () => void;
+  /** Opens the runs roster on the feeds with cancelled jobs. */
+  cancelled_open?: () => void;
 }
 
 /** The steady-state counts the daemon's telemetry heartbeat carries. */
@@ -181,6 +183,8 @@ export class IndexInstrument {
       });
     }
 
+    rows.push(...this.cancelledRows_compose());
+
     // Every feed's topology walk in flight, earliest first, and the walks
     // that stopped while their failure is remembered.
     for (const row of this.walkRows_compose(warmup)) rows.push(row);
@@ -332,6 +336,26 @@ export class IndexInstrument {
       }
     }
     return rows;
+  }
+
+  /**
+   * The cancelled jobs, when there are any: a cancelled job is work nobody
+   * has, and most are ChRIS giving up on one it could not start.
+   *
+   * @returns The row, or none.
+   */
+  private cancelledRows_compose(): IndexRow[] {
+    const cancelled: number = this.state?.cancelled ?? 0;
+    if (cancelled === 0) return [];
+    const roster_open: (() => void) | undefined = this.acts.cancelled_open;
+    return [{
+      label: 'CANCELLED',
+      bar: null,
+      value: `${count_format(cancelled)} IN ${count_format(this.state?.cancelledFeeds ?? 0)} FEEDS`,
+      title: 'Jobs that were cancelled, by a person or by ChRIS when it could not run them.',
+      degraded: false,
+      verb: roster_open === undefined ? null : { label: 'SHOW', title: 'Open the runs roster filtered to the feeds whose jobs were cancelled.', act: roster_open },
+    }];
   }
 
   /** Draws the rows. */

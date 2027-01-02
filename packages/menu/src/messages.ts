@@ -1046,6 +1046,10 @@ export const telemetryMessageSchema = z.object({
     scheduled: z.number(),
     errored: z.number(),
     erroredFeeds: z.number(),
+    /** Jobs cancelled, by a person or by ChRIS; absent from an older daemon. */
+    cancelled: z.number().optional(),
+    /** Feeds with such a job. */
+    cancelledFeeds: z.number().optional(),
   }).optional(),
 });
 

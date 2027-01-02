@@ -33,6 +33,8 @@ export interface FeedNode {
   outputBytes?: number;
   /** The compute resource the job ran on, when observed. */
   computeResource?: string;
+  /** CUBE's code for why a cancelled job was, empty when it gave none; absent when unknown. */
+  errorCode?: string;
 }
 
 /** A whole feed's DAG skeleton — flat node list plus feed-level metadata. */
@@ -82,6 +84,17 @@ export function signature_compute(cache: ProcCache, id: number, memo: Map<number
 }
 
 /**
+ * What was observed of a job as it ran, leaving out what was not.
+ *
+ * @param inst - The job.
+ * @returns Its times, size, compute resource and CUBE's error code.
+ */
+function nodeObserved_pick(inst: ProcInstance): Pick<FeedNode, 'startedAt' | 'finishedAt' | 'outputBytes' | 'computeResource' | 'errorCode'> {
+  const { startedAt, finishedAt, outputBytes, computeResource, errorCode } = inst;
+  return Object.fromEntries(Object.entries({ startedAt, finishedAt, outputBytes, computeResource, errorCode }).filter(([, value]): boolean => value !== undefined));
+}
+
+/**
  * Projects a feed's cached topology into a {@link FeedGraph}. Returns the full graph
  * (no truncation — that is a caller/surface concern). Pure over the cache; no network.
  *
@@ -105,10 +118,7 @@ export function feedGraph_build(feedID: number): FeedGraph | null {
       signature: signature_compute(cache, id, memo),
       joinParentIDs: cache.joinParents_get(id),
       status: inst?.status ?? null,
-      ...(inst?.startedAt !== undefined ? { startedAt: inst.startedAt } : {}),
-      ...(inst?.finishedAt !== undefined ? { finishedAt: inst.finishedAt } : {}),
-      ...(inst?.outputBytes !== undefined ? { outputBytes: inst.outputBytes } : {}),
-      ...(inst?.computeResource !== undefined ? { computeResource: inst.computeResource } : {}),
+      ...(inst === undefined ? {} : nodeObserved_pick(inst)),
     };
   });
 

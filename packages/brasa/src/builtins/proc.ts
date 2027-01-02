@@ -21,7 +21,7 @@ import { screen, table_render } from '@fnndsc/chili/screen/screen.js';
 import { list_applySort } from '@fnndsc/chili/utils/sort.js';
 import { INSTANCE_PAGE_TIMEOUT_MS, path_extractPluginInstanceID, procCache_get, procCheckpointKeeping_get, feedStatus_deriveFromCounts, procLayout_get, procLayout_set, procLayoutName_check, procLayoutPositions_check, type ProcLayoutRecord, type ProcCacheLifecycle, type ProcFeed, type ProcFeedScopeCounts, type ProcInstance, type ProcWarmupProgress, type SingleContext, feedTags_readByFeed } from '@fnndsc/cumin';
 import { type Result, errorStack } from '@fnndsc/fond';
-import { FEED_LIST_MODEL_KIND, PROC_JUMP_MODEL_KIND, type ProcJumpModel, PROC_LAYOUT_MODEL_KIND, PROC_UNIVERSE_MODEL_KIND, type FeedListModel, type ProcLayoutModel, type ProcUniverseModel, type CommandEnvelope, envelope_ok, envelope_error, feedId_parse, feedRef_parse, feedPath_isData, feedProc_path } from '@fnndsc/menu';
+import { FEED_LIST_MODEL_KIND, PROC_JUMP_MODEL_KIND, type ProcJumpModel, PROC_LAYOUT_MODEL_KIND, PROC_UNIVERSE_MODEL_KIND, type FeedListEntry, type FeedListModel, type ProcLayoutModel, type ProcUniverseModel, type CommandEnvelope, envelope_ok, envelope_error, feedId_parse, feedRef_parse, feedPath_isData, feedProc_path } from '@fnndsc/menu';
 import { context_getSingle, procCache_refresh, procFeed_ensureLoaded, procFeed_probe, procTarget_locate, type ProcLocation, procFeed_refreshStart, type FeedTopologyReadiness, procRoster_sync, procTopologyCatchup_status, procPipelineBackfill_status, procRoster_syncStart, procTopology_await, procTopology_retry, procTopology_status, procTopology_warmup, procTopologyPage_lastMs, jobs_find, type ProcTopologyStatus } from '@fnndsc/salsa';
 import chalk from 'chalk';
 
@@ -31,6 +31,7 @@ import {
   feedStatus_derive, statusColor, jobFields_select,
   procEntries_filterBySearch, procCsv_render,
 } from './proc.helpers.js';
+import { cancelled_lines } from './res/cancelledJobs.js';
 import { procWatch_add, procWatch_remove, procWatch_list, watchSubject_parse, type ProcWatchEntry } from './procWatch.js';
 import { universeLayout_underWay, universeLayouts_warm } from '../chris/universeLayout.js';
 import { command_declare, type CommandArguments, type CommandGrammar, type SubcommandArguments } from '../core/commandDeclaration.js';
@@ -174,6 +175,7 @@ function procJobs_renderLines(page: ProcJobEntry[], selectedFields: string[]): s
       if (f === 'title')  return chalk.cyan(val);
       if (f === 'status') return statusColor(val);
       if (f === 'erroredJobs' && e.erroredJobs > 0) return chalk.red(val);
+      if (f === 'cancelledJobs' && e.cancelledJobs > 0) return chalk.yellow(val);
       return val;
     });
     out += `${cols.join('\t')}\n`;
@@ -558,8 +560,7 @@ async function procFeeds_handle(args: SubcommandArguments<typeof PROC_GRAMMAR, '
   }
 
   for (const feed of matches) {
-    const status: string = feedStatus_derive(feed);
-    rendered += `/proc/jobs/feed_${feed.id}  ${statusColor(status)}  ${chalk.dim(feed.title)}${unseen.has(feed.id) ? `  ${chalk.yellow(`NEW · from ${feed.ownerUsername}`)}` : ''}\n`;
+    rendered += `/proc/jobs/feed_${feed.id}  ${feedStanding_render(feed)}  ${chalk.dim(feed.title)}${unseen.has(feed.id) ? `  ${chalk.yellow(`NEW · from ${feed.ownerUsername}`)}` : ''}\n`;
   }
   const tagsOf: Map<number, string[]> | null = await feedTags_read();
   const model: FeedListModel = {
@@ -576,6 +577,18 @@ async function procFeeds_handle(args: SubcommandArguments<typeof PROC_GRAMMAR, '
     })),
   };
   return envelope_ok(rendered, { kind: FEED_LIST_MODEL_KIND, data: model });
+}
+
+/**
+ * Where a feed stands, for its line in a listing: its status, and how many of its jobs were cancelled when any was.
+ *
+ * @param feed - The feed.
+ * @returns The words, coloured.
+ */
+function feedStanding_render(feed: ProcFeed): string {
+  const status: string = statusColor(feedStatus_derive(feed));
+  if (feed.cancelledJobs === 0) return status;
+  return `${status}  ${chalk.yellow(`${String(feed.cancelledJobs)} of ${String(feedJobs_count(feed).jobsTotal)} jobs cancelled`)}`;
 }
 
 /**
@@ -730,7 +743,7 @@ async function procLayout_handle(args: SubcommandArguments<typeof PROC_GRAMMAR, 
  * @param feed - The cached feed row.
  * @returns Its job counts.
  */
-function feedJobs_count(feed: ProcFeed): { jobsDone: number; jobsTotal: number; jobsErrored: number } {
+function feedJobs_count(feed: ProcFeed): Required<Pick<FeedListEntry, 'jobsDone' | 'jobsTotal' | 'jobsErrored'>> & Pick<FeedListEntry, 'jobsCancelled'> {
   // Settled means it will not change again: finished, errored or cancelled.
   const errored: number = feed.erroredJobs + feed.cancelledJobs;
   const done: number = feed.finishedJobs + errored;
@@ -738,7 +751,7 @@ function feedJobs_count(feed: ProcFeed): { jobsDone: number; jobsTotal: number; 
   // The failed count travels too, so a surface can fill an errored feed's bar
   // to the work that actually succeeded rather than run it full in the error
   // hue: `jobsDone - jobsErrored` is the nodes that finished cleanly.
-  return { jobsDone: done, jobsTotal: total, jobsErrored: errored };
+  return { jobsDone: done, jobsTotal: total, jobsErrored: errored, ...(feed.cancelledJobs > 0 ? { jobsCancelled: feed.cancelledJobs } : {}) };
 }
 
 /**
@@ -861,9 +874,18 @@ async function procStat_handle(feedArg: string | undefined): Promise<CommandEnve
   rendered += `  erroredJobs    : ${chalk[feed.erroredJobs > 0 ? 'red' : 'white'](String(feed.erroredJobs))}\n`;
   rendered += `  startedJobs    : ${feed.startedJobs}\n`;
   rendered += `  scheduledJobs  : ${feed.scheduledJobs}\n`;
-  rendered += `  cancelledJobs  : ${feed.cancelledJobs}\n`;
+  rendered += `  cancelledJobs  : ${feed.cancelledJobs > 0 ? chalk.yellow(String(feed.cancelledJobs)) : '0'}\n`;
   rendered += `  createdJobs    : ${feed.createdJobs}\n`;
   rendered += `  topology       : ${topoLoaded ? chalk.green(`loaded (${instCount} instances)`) : chalk.dim('not loaded')}\n`;
+  if (feed.cancelledJobs > 0) {
+    const { feedCancelReasons_ensure } = await import('@fnndsc/salsa');
+    await feedCancelReasons_ensure(feedID);
+    const cancelled: ProcInstance[] = cache.feedInstanceIDs_get(feedID)
+      .map((id: number): ProcInstance | undefined => cache.instance_get(id))
+      .filter((job: ProcInstance | undefined): job is ProcInstance => job?.status === 'cancelled');
+    const { jobsTotal } = feedJobs_count(feed);
+    for (const line of cancelled_lines(feed.cancelledJobs, jobsTotal, cancelled)) rendered += `  ${chalk.yellow(line)}\n`;
+  }
   return envelope_ok(rendered);
 }
 

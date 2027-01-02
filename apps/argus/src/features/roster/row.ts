@@ -326,6 +326,8 @@ export interface ListingProgress {
    * how far the work got before it died.
    */
   succeeded?: number;
+  /** How many units were cancelled, which the bar's title says apart from an error. */
+  cancelled?: number;
 }
 
 /**
@@ -348,6 +350,19 @@ export function progress_aggregate(parts: ReadonlyArray<ListingProgress>): Listi
     failed = failed || part.failed === true;
   }
   return { done, total, ...(failed ? { failed: true } : {}) };
+}
+
+/**
+ * How the units that did not succeed ended.
+ *
+ * @param progress - The row's progress.
+ * @returns `errored`, `2 cancelled`, or both.
+ */
+function failure_say(progress: ListingProgress): string {
+  const cancelled: number = progress.cancelled ?? 0;
+  if (cancelled === 0) return 'errored';
+  const words: string = `${String(cancelled)} cancelled`;
+  return progress.done - (progress.succeeded ?? 0) > cancelled ? `errored, ${words}` : words;
 }
 
 /**
@@ -381,7 +396,7 @@ export function progressCell_build(progress: ListingProgress | null): HTMLElemen
       : settled ? 'listing-progress-done' : 'listing-progress-running',
   );
   track.title = failed && progress.succeeded !== undefined
-    ? `${progress.succeeded}/${progress.total} succeeded — errored`
+    ? `${progress.succeeded}/${progress.total} succeeded — ${failure_say(progress)}`
     : `${progress.done}/${progress.total}`;
 
   const fill: HTMLSpanElement = document.createElement('span');

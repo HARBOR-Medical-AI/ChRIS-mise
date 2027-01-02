@@ -16,6 +16,7 @@ export interface StatusTally {
   done: number;
   error: number;
   running: number;
+  cancelled: number;
   other: number;
   total: number;
 }
@@ -43,12 +44,13 @@ function status_bucket(status: string | null): keyof Omit<StatusTally, 'total'> 
   if (status === 'finishedSuccessfully') return 'done';
   if (status === 'finishedWithError') return 'error';
   if (dagStatus_isLive(status)) return 'running';
+  if (status === 'cancelled') return 'cancelled';
   return 'other';
 }
 
 /** Tallies statuses across a set of nodes. */
 function tally_count(nodes: FeedNode[]): StatusTally {
-  const t: StatusTally = { done: 0, error: 0, running: 0, other: 0, total: nodes.length };
+  const t: StatusTally = { done: 0, error: 0, running: 0, cancelled: 0, other: 0, total: nodes.length };
   for (const n of nodes) t[status_bucket(n.status)]++;
   return t;
 }

@@ -74,7 +74,7 @@ describe('motd_render', () => {
   it('says where you arrived, the counts, the rate, the pulse, then the fortune', () => {
     expect(motd_render(base)).toBe([
       'Welcome to ARGUS, chris.',
-      '412 feeds · 210,012 jobs run · 1.3 % failed · 480 running, 3 scheduled',
+      '412 feeds · 210,012 jobs run · 1.3 % failed · 12 cancelled · 480 running, 3 scheduled',
       '',
       'A cookie.',
       '',
