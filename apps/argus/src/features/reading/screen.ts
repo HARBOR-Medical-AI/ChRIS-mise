@@ -137,6 +137,8 @@ export class ReadingScreen {
   private disposed: boolean = false;
   /** Counts the studies asked for, so an answer for an earlier one is known as such. */
   private serial: number = 0;
+  /** How many studies are being looked at for their counts and pictures. */
+  private looking: number = 0;
   /** The images of each series that has been listed, by its folder. */
   private readonly images: Map<string, Promise<string[]>> = new Map();
   /** The file and series of each image, by image id. */
@@ -257,7 +259,8 @@ export class ReadingScreen {
    */
   private async study_read(which: string): Promise<PacsStudyModel> {
     const model: PacsStudyModel = await study_ask(this.hooks.line_ask, which, false);
-    void study_ask(this.hooks.line_ask, model.study.folderPath, true).then((looked: PacsStudyModel): void => { this.look_take(looked); }, (error: unknown): void => {
+    this.series.looking_show(++this.looking);
+    void study_ask(this.hooks.line_ask, model.study.folderPath, true).finally((): void => { this.series.looking_show(--this.looking); }).then((looked: PacsStudyModel): void => { this.look_take(looked); }, (error: unknown): void => {
       // The names and the images stand without it; the pictures do not.
       this.hooks.line_note(`study: pictures of the series not made: ${error instanceof Error ? error.message : String(error)}`);
     });
@@ -330,8 +333,13 @@ export class ReadingScreen {
     const serial: number = view.serial;
     view.wait_show(`OPENING ${series_name(shown.series)}`);
     try {
-      const first: Promise<void> = this.middle_show(view);
+      let listed: boolean = false;
+      // The middle image ends the wait for an image; the list of the rest may still be on its way.
+      const first: Promise<void> = this.middle_show(view).then((): void => {
+        if (!listed && view.ids.length > 0 && !this.opening_isOver(view, serial)) view.wait_show(`LISTING ${series_name(shown.series)}`);
+      });
       const ids: string[] = await this.images_get(shown);
+      listed = true;
       await first;
       if (this.opening_isOver(view, serial)) return;
       const middle: number = view.ids.length === 1 ? ids.indexOf(view.ids[0] ?? '') : -1;
@@ -443,10 +451,12 @@ export class ReadingScreen {
     if (this.other === null && this.model?.study.folderPath === study.folderPath) return;
     const serial: number = ++this.serial;
     this.compare_end();
-    this.frame.status_say(`OPENING ${study.date}`, true);
+    this.wait.show(`OPENING ${study.date}`, null);
     try {
       const model: PacsStudyModel = await this.study_read(study.folderPath);
-      if (!this.disposed && serial === this.serial) this.study_show(model, null);
+      if (this.disposed || serial !== this.serial) return;
+      this.wait.hide();
+      this.study_show(model, null);
     } catch (error: unknown) {
       if (serial === this.serial) this.refusal_show(error);
     }
@@ -474,15 +484,17 @@ export class ReadingScreen {
     const { model } = this;
     const serial: number = ++this.serial;
     const now: PacsStudySeries | null = this.stage.active?.shown?.series ?? (model === null ? null : series_pick(model.series));
-    if (model === null || now === null) { this.standing_show(); return; }
-    this.frame.status_say(`OPENING ${study.date}`, true);
+    if (model === null || now === null) { this.wait.hide(); this.standing_show(); return; }
+    this.wait.show(`OPENING ${study.date}`, null);
     this.standing_show();
     try {
       const other: PacsStudyModel = await this.study_read(study.folderPath);
       if (this.disposed || serial !== this.serial) return;
+      this.wait.hide();
       this.pair_show(other, { study: model.study, series: now });
     } catch (error: unknown) {
       if (this.disposed || serial !== this.serial) return;
+      this.wait.hide();
       this.status_show();
       this.frame.status_say(`${study.date} COULD NOT BE OPENED · ${error instanceof Error ? error.message : String(error)}`, false);
     }

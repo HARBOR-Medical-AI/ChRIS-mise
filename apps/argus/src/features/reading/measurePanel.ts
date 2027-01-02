@@ -15,9 +15,9 @@
  *
  * @module
  */
-import { busyWords_make } from './frame.js';
 import type { MeasurementLine } from './measurement.js';
 import { el } from '../takeover/el.js';
+import { WaitProgress } from '../wait/progress.js';
 
 /**
  * What the panel asks of the screen.
@@ -54,6 +54,8 @@ export class MeasurePanel {
   private readonly acts: HTMLElement = el('div', 'rd-measures-acts');
   private readonly save: HTMLButtonElement = el('button', 'rd-act', 'SAVE');
   private readonly said: HTMLElement = el('p', 'rd-measures-said');
+  private readonly saving: HTMLElement = el('div', 'rd-wait');
+  private readonly wait: WaitProgress = new WaitProgress(this.saving);
   private readonly asking: HTMLFormElement = el('form', 'rd-words-ask');
   private readonly field: HTMLInputElement = el('input', 'rd-words-field');
   private answer: ((words: string) => void) | null = null;
@@ -83,7 +85,7 @@ export class MeasurePanel {
     done.type = 'submit';
     this.asking.append(label, done);
     this.asking.hidden = true;
-    this.root.append(head, this.list, this.asking, this.acts, this.said);
+    this.root.append(head, this.list, this.asking, this.acts, this.saving, this.said);
     this.root.hidden = true;
     table.addEventListener('click', (): void => { this.hooks.lines_export(); });
     this.save.addEventListener('click', (): void => { void this.save_run(); });
@@ -152,10 +154,14 @@ export class MeasurePanel {
   /** Saves, and says how it went. */
   private async save_run(): Promise<void> {
     this.save.disabled = true;
-    this.said.replaceChildren(busyWords_make('SAVING'));
-    const said: string = await this.hooks.lines_save();
-    this.save.disabled = false;
-    this.said.textContent = said;
+    this.said.textContent = '';
+    this.wait.show('SAVING', null);
+    try {
+      this.said.textContent = await this.hooks.lines_save();
+    } finally {
+      this.wait.hide();
+      this.save.disabled = false;
+    }
   }
 
   /**

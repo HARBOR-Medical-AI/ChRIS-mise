@@ -94,9 +94,13 @@ before.others = [now.study];
 const counts: Record<string, number> = { LOCALIZER: 3, T1: 20, FLAIR: 20, cine: 1 };
 const asked: string[] = [];
 
+/** Holds an answer back, for a test that looks at the wait. */
+let held: (line: string) => Promise<void> = async (): Promise<void> => undefined;
+
 /** The session: studies and series from the table, a refusal for any other. */
 async function ask(line: string): Promise<never> {
   asked.push(line);
+  await held(line);
   const path: string = /(\/PACS\/[^'" ]+)/.exec(line)?.[1] ?? '';
   const answer = (kind: string, data: unknown): never => ({ envelopes: [{ rendered: '', renderedErr: '', model: { kind, data } }] }) as never;
   if (line.startsWith('pacs series')) {
@@ -199,6 +203,58 @@ describe('the reading screen', () => {
     root.querySelector<HTMLElement>('.rd-measure button:last-child')?.click();
     await settle();
     expect(annotations).toEqual([]);
+  });
+
+  it('runs a bar over every wait on the session: another study, one beside it, the pictures of its series', async () => {
+    const root = await screen_open('/PACS/new');
+    const waits = (): string[] => said(root, '.wait-progress');
+    expect(waits()).toEqual([]);
+    /** Holds back the answers that name some words, until let go. */
+    const answers_hold = (words: string): (() => void) => {
+      let go: () => void = () => undefined;
+      const gate: Promise<void> = new Promise((resolve) => { go = resolve; });
+      held = (line) => (line.includes(words) ? gate : Promise.resolve());
+      return go;
+    };
+    /** Makes a press whose answer is held back: what the bars say meanwhile, and that none is left after. */
+    const wait_see = async (words: string, act: () => void): Promise<string[]> => {
+      const go = answers_hold(words);
+      act();
+      await settle();
+      const seen: string[] = waits();
+      go();
+      await settle();
+      expect(waits()).toEqual([]);
+      return seen;
+    };
+
+    expect(await wait_see('/PACS/old', () => { press(root, 'button', 'COMPARE'); })).toContain('OPENING 2026-06-17');
+    press(root, 'button', 'END COMPARE');
+    await settle();
+    expect(await wait_see('/PACS/old', () => { press(root, '.rd-study', '2026-06-17'); })).toContain('OPENING 2026-06-17');
+    expect(await wait_see('--look', () => { press(root, '.rd-study', '2026-12-29'); })).toEqual(['FINDING PICTURES']);
+    expect(await wait_see('pacs series', () => { press(root, '.rd-card', 'FLAIR'); })).toEqual(['OPENING FLAIR']);
+    held = async () => undefined;
+  });
+
+  it('never shows one study under another\'s name: the picture is away until the named series has one', async () => {
+    const root = await screen_open('/PACS/new');
+    const drawn = (): Array<string | undefined> => [...root.querySelectorAll<HTMLElement>('.rd-view')].map((view) => view.dataset['drawn']);
+    expect(drawn()).toEqual(['true']);
+    let go: () => void = () => undefined;
+    const gate: Promise<void> = new Promise((resolve) => { go = resolve; });
+    held = (line) => (line.startsWith('pacs series') && line.includes('/PACS/old') ? gate : Promise.resolve());
+    press(root, 'button', 'COMPARE');
+    await settle();
+    expect(said(root, '.rd-cap')[0]).toContain('2026-06-17');
+    expect(drawn()).toEqual(['false', 'true']);
+    // Drawing again what the library still holds does not bring it back.
+    root.querySelector('.rd-view .rd-pixels')?.dispatchEvent(new CustomEvent('IMAGE_RENDERED'));
+    expect(drawn()[0]).toBe('false');
+    go();
+    await settle();
+    expect(drawn()).toEqual(['true', 'true']);
+    held = async () => undefined;
   });
 
   it('says in words what it cannot open', async () => {

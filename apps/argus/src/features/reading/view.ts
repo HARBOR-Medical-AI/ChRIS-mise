@@ -96,6 +96,8 @@ export class ReadingView {
   public readonly planes: Map<number, SlicePlane> = new Map();
   /** Counts what was put on this view, so an answer for an earlier series is known as such. */
   public serial: number = 0;
+  /** Whether an image of the series has reached the drawing library since the series was named. */
+  public landed: boolean = false;
   private count: number = 0;
   private readonly name: HTMLElement = el('span', 'rd-cap-name');
   private readonly number: HTMLElement = el('span', 'rd-cap-number');
@@ -165,6 +167,8 @@ export class ReadingView {
     this.window_say('');
     this.edges_say({ top: '', left: '' });
     this.marks.replaceChildren();
+    this.landed = false;
+    this.picture_show(false);
     this.name_show(dated);
     this.slice_show();
   }
@@ -183,6 +187,35 @@ export class ReadingView {
     const shown: ShownSeries | null = this.shown;
     this.name.textContent = shown === null ? '' : `${dated ? `${shown.study.date}  ` : ''}${series_name(shown.series)}`;
     this.rail.setAttribute('aria-label', `Images of ${this.name.textContent === '' ? 'this view' : this.name.textContent}`);
+  }
+
+  /**
+   * Shows the picture, or hides it: until an image of the named series is drawn, what the drawing library still holds
+   * is of the series before, and must not stand under this one's name.
+   *
+   * @param drawn - Whether the picture is of the series the view names.
+   *
+   * @example
+   * ```ts
+   * view.picture_show(true);
+   * ```
+   */
+  public picture_show(drawn: boolean): void {
+    this.root.dataset['drawn'] = String(drawn);
+  }
+
+  /**
+   * Whether the picture is of the series the view names.
+   *
+   * @returns True once an image of it has been drawn.
+   *
+   * @example
+   * ```ts
+   * if (!view.picture_isShown()) return null;
+   * ```
+   */
+  public picture_isShown(): boolean {
+    return this.root.dataset['drawn'] === 'true';
   }
 
   /**

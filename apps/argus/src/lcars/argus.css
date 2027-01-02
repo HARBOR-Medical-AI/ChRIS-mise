@@ -2165,7 +2165,7 @@ main {
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
-  background: var(--pumpkin-pie);
+  background: var(--daybreak);
   border-radius: 0.2rem;
   transition: width 0.15s linear;
 }

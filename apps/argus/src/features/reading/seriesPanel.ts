@@ -20,6 +20,7 @@ import type { PacsStudyModel, PacsStudySeries } from '@fnndsc/menu';
 import { series_name } from './hang.js';
 import type { ShownSeries } from './view.js';
 import { el } from '../takeover/el.js';
+import { WaitProgress } from '../wait/progress.js';
 
 /** How many pictures are made at once. */
 const PICTURES_AT_ONCE: number = 3;
@@ -67,6 +68,8 @@ export class SeriesPanel {
   public readonly root: HTMLElement = el('section', 'rd-series');
   private readonly list: HTMLElement = el('div', 'rd-series-list');
   private readonly count: HTMLElement = el('span', 'rd-head-note');
+  private readonly looking: HTMLElement = el('div', 'rd-wait');
+  private readonly wait: WaitProgress = new WaitProgress(this.looking);
   private readonly cards: Map<string, HTMLButtonElement> = new Map();
   private readonly pictures: Map<string, HTMLCanvasElement> = new Map();
   private waiting: PictureWanted[] = [];
@@ -82,7 +85,7 @@ export class SeriesPanel {
     this.root.setAttribute('aria-label', 'Series');
     const head: HTMLElement = el('div', 'rd-head');
     head.append(el('span', '', 'SERIES'), this.count);
-    this.root.append(head, this.list);
+    this.root.append(head, this.looking, this.list);
     // A picture costs one image: only those in sight are made.
     this.seen = new IntersectionObserver((entries: IntersectionObserverEntry[]): void => {
       for (const entry of entries) {
@@ -120,6 +123,21 @@ export class SeriesPanel {
     this.list.replaceChildren(...parts);
     this.count.textContent = String(models.reduce((sum: number, model: PacsStudyModel): number => sum + model.series.length, 0));
     this.shown_mark(shown);
+  }
+
+  /**
+   * Shows that the series are still being counted and their pictures found, or that they no longer are.
+   *
+   * @param studies - How many studies are being looked at.
+   *
+   * @example
+   * ```ts
+   * panel.looking_show(1);
+   * ```
+   */
+  public looking_show(studies: number): void {
+    if (studies > 0) this.wait.show('FINDING PICTURES', null);
+    else this.wait.hide();
   }
 
   /**

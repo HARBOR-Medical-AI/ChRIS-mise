@@ -101,6 +101,9 @@ body[data-takeover='study'] { overflow: hidden; }
 .rd-cap-number { flex: none; }
 .rd-image { position: relative; min-width: 0; min-height: 0; background: #000; overflow: hidden; }
 .rd-pixels { touch-action: none; }
+/* What is drawn is still the series before: not under this one's name, and nothing to measure on. */
+.rd-view[data-drawn='false'] .rd-pixels { opacity: 0; pointer-events: none; }
+.rd-grid .wait-progress { min-width: min(18rem, calc(100% - 2rem)); }
 .rd-grid[data-tool='cross'] .rd-pixels { cursor: crosshair; }
 .rd-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .rd-line { stroke: #35e26b; stroke-width: 1.5; stroke-dasharray: 8 5; }
@@ -135,6 +138,10 @@ body[data-takeover='study'] { overflow: hidden; }
 .rd-act { flex: 1; height: 30px; padding: 0 14px; background: var(--harvestgold); color: #000; font-size: 14px; font-weight: 700; text-align: right; border-radius: 15px 0 0 15px; }
 .rd-act:last-child { background: var(--orange); border-radius: 0 15px 15px 0; }
 .rd-measures-said { margin: 0; color: var(--honey); font-size: 13.5px; line-height: 1.35; }
+/* A wait inside a side panel: the shared readout in the panel's own flow, at the panel's width. */
+.rd-wait { flex: none; }
+.rd-wait:not(:has(.wait-progress:not([hidden]))) { display: none; }
+.rd-wait .wait-progress { position: static; min-width: 0; max-width: none; }
 .rd-words-ask { display: flex; flex-direction: column; gap: 6px; }
 .rd-words-label { font-size: 13.5px; }
 .rd-words-field { display: block; width: 100%; height: 34px; margin-top: 4px; padding: 0 10px; border: 1px solid var(--harvestgold); border-radius: 8px; background: #06182d; color: var(--butter); font: 400 16px var(--face-label); }

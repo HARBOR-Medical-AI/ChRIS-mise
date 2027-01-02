@@ -49,10 +49,10 @@ export interface FrameHooks {
  *
  * @example
  * ```ts
- * said.replaceChildren(busyWords_make('SAVING'));
+ * status.replaceChildren(busyWords_make('READING 40 OF 261 IMAGES'));
  * ```
  */
-export function busyWords_make(words: string): HTMLElement {
+function busyWords_make(words: string): HTMLElement {
   const now: number = Date.now();
   return aliveText_make(activity_derive({ ...ACTIVITY_IDLE, state: 'running', what: words, heardAt: now, followed: true }, now, { running: words }));
 }

@@ -465,7 +465,7 @@ export class ReadingStage {
   public async picture_take(): Promise<Blob | null> {
     const view: ReadingView | null = this.active;
     const viewport: StackViewport | null = view === null ? null : this.viewport_get(view);
-    if (view === null || viewport === null || view.ids.length === 0) return null;
+    if (view === null || viewport === null || !view.picture_isShown()) return null;
     const drawn: HTMLCanvasElement = viewport.getCanvas();
     const canvas: HTMLCanvasElement = document.createElement('canvas');
     canvas.width = drawn.width;
@@ -655,6 +655,7 @@ export class ReadingStage {
       const { imageId }: NewImage = (event as CustomEvent<NewImage>).detail;
       const index: number = view.ids.indexOf(imageId);
       if (index < 0) return;
+      view.landed = true;
       view.index = index;
       this.filler.landed_note(imageId);
       this.plane_read(view, index);
@@ -668,7 +669,10 @@ export class ReadingStage {
       const window = core.utilities.windowLevel.toWindowLevel(range.lower, range.upper);
       view.window_say(`W: ${String(Math.round(window.windowWidth))}  L: ${String(Math.round(window.windowCenter))}`);
     });
-    view.pixels.addEventListener(events.IMAGE_RENDERED, (): void => { this.marks_draw(view); });
+    view.pixels.addEventListener(events.IMAGE_RENDERED, (): void => {
+      if (view.landed) view.picture_show(true);
+      this.marks_draw(view);
+    });
     const cross_take = (event: PointerEvent): void => {
       if (this.tool !== 'cross' || (event.type === 'pointermove' && (event.buttons & 1) === 0) || (event.type === 'pointerdown' && event.button !== 0)) return;
       const box: DOMRect = view.pixels.getBoundingClientRect();
