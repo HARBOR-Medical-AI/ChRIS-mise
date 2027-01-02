@@ -18,7 +18,7 @@
  */
 export type PaneKind =
   | 'files' | 'catalogue' | 'dag' | 'pacs' | 'image' | 'tags' | 'gather' | 'view' | 'empty'
-  | 'universe' | 'help' | 'panes' | 'launcher' | 'edit' | 'games' | 'notes' | 'capacity';
+  | 'universe' | 'studies' | 'help' | 'panes' | 'launcher' | 'edit' | 'games' | 'notes' | 'capacity';
 
 /**
  * The primaries: the domain panes that never go dormant and are not cards in
@@ -133,11 +133,19 @@ export function paneInstance_dispose(id: string): void {
  * kind.
  */
 export interface PanelKinds {
+  /** A file browser or a catalogue. */
   files: import('../features/files/panel.js').FilesPanel;
+  /** RUNS: a feed's graph. */
   dag: import('../features/dag/panel.js').DagPanel;
+  /** Every feed, drawn as a space. */
   universe: import('../features/universe/panel.js').UniversePanel;
+  /** The imaging studies in ChRIS. */
+  studies: import('../features/studies/panel.js').StudiesPanel;
+  /** A cohort being gathered. */
   gather: import('../features/gather/panel.js').GatherPanel;
+  /** A DICOM series or a volume. */
   image: import('../features/image/panel.js').ImagePanel;
+  /** A DICOM file's tags. */
   tags: import('../features/tags/panel.js').TagsPanel;
   view: import('../features/view/panel.js').ViewerPanel;
   help: import('../features/help/panel.js').HelpPanel;

@@ -31,7 +31,7 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The calls that run a line. */
-const RUNNERS = ['line_run', 'line_execute', 'verbLine_run', 'command_run', 'command_show', 'verb_send', 'session_run', 'lineVisible_run', 'ask'];
+const RUNNERS = ['line_run', 'line_execute', 'verbLine_run', 'command_run', 'command_show', 'verb_send', 'session_run', 'lineVisible_run', 'ask', 'line_ask'];
 
 /** The functions that write a value into a line. */
 const WRITERS = ['arg_quote', 'word_write', 'path_quote', 'path_write', 'home_path', 'scriptWord_write'];

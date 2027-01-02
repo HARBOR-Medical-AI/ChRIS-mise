@@ -320,6 +320,8 @@ export interface SurfaceState {
   runs_show: (filter?: string) => void;
   /** The UNIVERSE takes the stage: its own preset, its one primary pane, */
   universe_show: () => void;
+  /** Raises the STUDIES stage and brings its list up to date. */
+  studies_show: () => void;
   /** ------------------------------------------------------------ the language */
   paneKind_get: (id: string) => PaneKind | null;
   /** The console language's host (app/consoleHost.ts): what a typed sentence */

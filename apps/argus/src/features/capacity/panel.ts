@@ -39,7 +39,7 @@ export interface CapacityPaneRow {
 /** The pane's hooks: a line to the session, quietly. */
 export interface CapacityPanelHooks {
   /** Asks the session `capacity [<family>]` and answers its model, or null. */
-  ask: (line: string) => Promise<CapacityModel | null>;
+  line_ask: (line: string) => Promise<CapacityModel | null>;
 }
 
 /**
@@ -129,7 +129,7 @@ export class CapacityPanel {
 
   /** Asks the session again, for one family or for every one it offers, and shows the answer. */
   public async family_ask(family: string): Promise<void> {
-    const model: CapacityModel | null = await this.hooks.ask(family === '' ? 'capacity' : `capacity ${word_write(family)}`);
+    const model: CapacityModel | null = await this.hooks.line_ask(family === '' ? 'capacity' : `capacity ${word_write(family)}`);
     if (model !== null) this.model_show(model);
   }
 

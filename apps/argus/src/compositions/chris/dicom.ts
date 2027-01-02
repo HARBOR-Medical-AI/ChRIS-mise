@@ -358,12 +358,47 @@ function openedSeries_finish(
   }
   const startAt: number = isFile ? Math.max(1, series.files.indexOf(path) + 1) : 1;
   void panel.series_show(series, { siblings, startAt, ...(force ? { force: true } : {}) });
-  return `image ${series.path}${siblings.length > 1 ? ` (1 of ${siblings.length} series)` : ''}`;
+  const place: number = siblings.findIndex((sibling: SeriesChoice): boolean => sibling.path === series.path) + 1;
+  return `image ${series.path}${siblings.length > 1 ? ` (${String(Math.max(1, place))} of ${String(siblings.length)} series)` : ''}`;
+}
+
+/** The DICOM modalities that hold no image: reports, presentation states, key notes, plans, registrations, sound and waveforms. */
+const IMAGELESS_MODALITIES: ReadonlySet<string> = new Set([
+  'AU', 'DOC', 'ECG', 'EPS', 'FID', 'HD', 'KO', 'PLAN', 'PR', 'REG', 'RTPLAN', 'RTRECORD', 'RTSTRUCT', 'RWV', 'SR',
+]);
+
+/** What a look through a study's series found. */
+interface StudySeries {
+  /** The first series with images, or null. */
+  series: DicomSeriesModel | null;
+  /** Whether some series was read and had none. */
+  imageless: boolean;
+}
+
+/**
+ * The first series of a study that has images. A scanner files its dose
+ * report and its markings as series too, and often ahead of the images.
+ *
+ * @param ctx - What the panes reach.
+ * @param folders - The study's series folders.
+ * @param signal - Aborted when the person stops the open.
+ * @returns The series, and whether only imageless ones were met.
+ */
+async function studySeries_find(ctx: ChrisDicomContext, folders: readonly string[], signal: AbortSignal): Promise<StudySeries> {
+  let imageless: boolean = false;
+  for (const folder of folders) {
+    if (signal.aborted) break;
+    const found: DicomSeriesModel | null = await series_ask(ctx, folder, signal);
+    if (found === null) continue;
+    if (!IMAGELESS_MODALITIES.has(found.modality.toUpperCase())) return { series: found, imageless };
+    imageless = true;
+  }
+  return { series: null, imageless };
 }
 
 /**
  * Opens a path as an image: a series folder, a study folder (its first
- * series, the rest offered to `image series <n>`), one DICOM file (its
+ * series with images, the rest offered to `image series <n>`), one DICOM file (its
  * series, starting at that slice), or a NIfTI/MGZ volume. Never a blank
  * field: what could not open is said by name.
  *
@@ -393,16 +428,14 @@ async function image_open(ctx: ChrisDicomContext, fromId: string | null, path: s
   if (asking.signal.aborted) return `image: ${path}: stopped`;
   let siblings: SeriesChoice[] = [];
   if (series === null && !isFile) {
-    // A study folder: hang its first series, list the rest.
+    // A study folder: hang its first series with images, list the rest.
     const folders: string[] = (await subfolders_ask(ctx, folder, asking.signal)).slice(0, 32);
-    for (const candidate of folders) {
-      if (asking.signal.aborted) break;
-      const found: DicomSeriesModel | null = await series_ask(ctx, candidate, asking.signal);
-      if (found !== null) {
-        siblings = studySiblings_build(folders);
-        series = found;
-        break;
-      }
+    const held: StudySeries = await studySeries_find(ctx, folders, asking.signal);
+    series = held.series;
+    if (series !== null) siblings = studySiblings_build(folders);
+    else if (held.imageless && !asking.signal.aborted && panel.opening_checkIsLatest(serial)) {
+      panel.opening_fail(path, 'NO IMAGES IN THIS STUDY · IT HOLDS ONLY REPORTS OR MARKINGS');
+      return `image: ${path}: no images in this study, only reports or markings`;
     }
   }
   return openedSeries_finish(panel, path, isFile, serial, asking.signal.aborted, series, siblings, options.force === true);

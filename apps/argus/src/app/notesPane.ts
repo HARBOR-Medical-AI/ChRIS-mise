@@ -19,7 +19,7 @@ import { NotesPanel } from '../features/notes/panel.js';
 /** What the NOTES pane asks of the host beyond the HELP pane's set. */
 export interface NotesPaneHooks extends HelpPaneHooks {
   /** Asks the session a line, quietly. */
-  ask: (line: string) => Promise<ExecuteOutcome>;
+  line_ask: (line: string) => Promise<ExecuteOutcome>;
 }
 
 /** The NOTES pane verbs a wired host has. */
@@ -76,15 +76,15 @@ export function quietPane_adopt<K extends 'notes' | 'capacity'>(context: Pick<Ho
  */
 export function notesPane_wire(context: Pick<HostContext, 'layout' | 'panels' | 'subjects'>, hooks: NotesPaneHooks): NotesPaneModule {
   const { layout, panels } = context;
-  const ask = async (line: string): Promise<SessionNotes | null> => notesModel_extract(await hooks.ask(line));
+  const line_ask = async (line: string): Promise<SessionNotes | null> => notesModel_extract(await hooks.line_ask(line));
 
   const instance_build = (id: string): PaneInstance => {
     const mount: HTMLElement = hooks.template_stamp('tpl-pane-notes');
-    return quietPane_adopt(context, 'notes', id, mount, new NotesPanel(mount, { ask }));
+    return quietPane_adopt(context, 'notes', id, mount, new NotesPanel(mount, { line_ask: (line: string): Promise<SessionNotes | null> => line_ask(line) }));
   };
 
   const fill = (id: string): void => {
-    void ask('notes').then((model: SessionNotes | null): void => {
+    void line_ask('notes').then((model: SessionNotes | null): void => {
       if (model !== null) panels.get('notes', id)?.model_show(model);
     });
   };
@@ -112,5 +112,5 @@ export function notesPane_wire(context: Pick<HostContext, 'layout' | 'panels' | 
     return 'notes: what the installed releases changed, as a pane (notes in the console prints it)';
   };
 
-  return { instance_build, open, latest: (): Promise<SessionNotes | null> => ask('notes') };
+  return { instance_build, open, latest: (): Promise<SessionNotes | null> => line_ask('notes') };
 }

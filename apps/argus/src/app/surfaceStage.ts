@@ -62,7 +62,7 @@ import { element_require, template_stamp, pane_find } from '../frame/dom.js';
  * surfacePanes_wire(surface);
  * ```
  */
-export function surfacePanes_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'binEntry_show' | 'chris' | 'chrisPanes' | 'client' | 'context' | 'dagPanel' | 'dag_summon' | 'feedVerbs' | 'fileText_fetch' | 'filesBody_stamp' | 'filesInstance_build' | 'filesPrimary' | 'gatherInstance_build' | 'imageInstance_build' | 'image_open' | 'nodeOverlay' | 'nodeOverlay_close' | 'nodeOverlay_open' | 'panels' | 'previewProvider' | 'process_open' | 'promptUser' | 'rootedListing_show' | 'rowVerbs_build' | 'runs_show' | 'stage' | 'staged' | 'subjects' | 'tagsInstance_build' | 'terminal' | 'vfsUrl_build'>): void {
+export function surfacePanes_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'binEntry_show' | 'chris' | 'chrisPanes' | 'client' | 'context' | 'dagPanel' | 'dag_summon' | 'dir_open' | 'feedVerbs' | 'fileText_fetch' | 'filesBody_stamp' | 'filesInstance_build' | 'filesPrimary' | 'gatherInstance_build' | 'imageInstance_build' | 'image_open' | 'layout' | 'nodeOverlay' | 'nodeOverlay_close' | 'nodeOverlay_open' | 'panels' | 'previewProvider' | 'process_open' | 'promptUser' | 'rootedListing_show' | 'rowVerbs_build' | 'runs_show' | 'stage' | 'staged' | 'subjects' | 'tagsInstance_build' | 'terminal' | 'vfsUrl_build'>): void {
 
   /**
    * Inside a node: the rooted browser over the canvas once the camera has
@@ -100,6 +100,9 @@ export function surfacePanes_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'bin
     promptUser: (): string | null => s.promptUser,
     runs_show: (): void => s.runs_show(),
     dag_primary: (): DagPanel => s.dagPanel,
+    study_open: (folderPath: string): void => { void s.image_open('studies', folderPath).then((line: string): void => { s.terminal.line_note(line); }); },
+    dir_open: (folderPath: string): void => { s.dir_open(folderPath); },
+    pane_isShown: (id: string): boolean => s.layout.panes_shown().includes(id),
     binEntry_show: (paneId: string, panel: FilesPanel, path: string, kind: 'plugin' | 'pipeline'): void => s.binEntry_show(paneId, panel, path, kind),
     dag_summon: (): void => s.dag_summon(),
   });
@@ -519,7 +522,7 @@ export function surfaceLanding_wire(s: Pick<SurfaceState, 'consoleClosedSet' | '
  * surfaceLauncher_wire(surface);
  * ```
  */
-export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacityPane' | 'chris' | 'client' | 'clusterNames_seen' | 'daemonStale' | 'dagShown' | 'domain_enter' | 'dormant' | 'group_restore' | 'help_open' | 'home_apply' | 'landing_leave' | 'launcherMount' | 'launcherPanel' | 'launcherTiles_build' | 'layout' | 'notesPane' | 'pacsPanel' | 'panels' | 'panesMount' | 'panesPanel' | 'runs_show' | 'scriptScreen' | 'tdController' | 'terminal' | 'universe_show' | 'vmController' | 'vmNames_seen'>): void {
+export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacityPane' | 'chris' | 'client' | 'clusterNames_seen' | 'daemonStale' | 'dagShown' | 'domain_enter' | 'dormant' | 'group_restore' | 'help_open' | 'home_apply' | 'image_open' | 'landing_leave' | 'launcherMount' | 'launcherPanel' | 'launcherTiles_build' | 'layout' | 'notesPane' | 'pacsPanel' | 'panels' | 'panesMount' | 'panesPanel' | 'runs_show' | 'scriptScreen' | 'studies_show' | 'tdController' | 'terminal' | 'universe_show' | 'vmController' | 'vmNames_seen'>): void {
   // A window too narrow for the screen: the line that reads the same thing runs in the console, which answers in text.
   const takeover_open = (line: string, open: () => Promise<string>): void => {
     if (window.innerWidth >= CONTROLLER_MIN_WIDTH) { void open(); return; }
@@ -527,7 +530,7 @@ export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacity
     s.terminal.line_run(line);
   };
   s.launcherTiles_build = dashboardTiles_build({
-    ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true, observe: false }),
+    line_ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true, observe: false }),
     home_open: (): void => { s.dagShown = false; s.home_apply(); s.layout.focus_set('files'); },
     home_cd: (path: string): void => { s.dagShown = false; s.home_apply(); s.terminal.line_run(`cd ${path_quote(path)}`); },
     desktops: (): GroupSnapshot[] => s.dormant.list(),
@@ -540,8 +543,11 @@ export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacity
     console_open: (): void => element_require('gutter-console').click(),
     // ANALYSES, PACS and the UNIVERSE: the composition's tiles (compositions/chris/tiles.ts).
     ...(!s.chris ? {} : { contribution: chrisTiles_make({
-      ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true, observe: false }),
+      line_ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true, observe: false }),
       universe_show: (): void => s.universe_show(),
+      studies_show: (): void => { s.studies_show(); },
+      study_open: (folderPath: string): void => { s.studies_show(); void s.image_open('studies', folderPath).then((line: string): void => { s.terminal.line_note(line); }); },
+      tiles_repaint: (): void => { s.launcherPanel.render(); },
       runs_show: (filter?: string): void => s.runs_show(filter),
       feed_enter: (feedId: number): void => { s.runs_show(); s.panels.get('dag', 'dag')?.feed_enter(feedId); },
       line_offer: (line: string): void => s.terminal.line_offer(line),
@@ -552,7 +558,7 @@ export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacity
     }) }),
     // TRUSTED DOMAINS and SCRIPTS before FILES, CAPACITY after: the stratus composition's tiles (compositions/stratus/tiles.ts).
     ...(s.backend !== 'stratus' ? {} : { contribution: stratusTiles_make({
-      ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true, observe: false }),
+      line_ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true, observe: false }),
       cluster_open: (name: string): void => { void s.tdController.open(name); },
       script_open: (path: string): void => { takeover_open(path === '' ? 'scripts' : `play ${path_write(path)} --status`, (): Promise<string> => s.scriptScreen.open(path)); },
       vm_open: (name: string): void => { takeover_open(name === '' ? 'vm' : `vm ${path_write(name)}`, (): Promise<string> => s.vmController.open(name)); },
@@ -606,7 +612,7 @@ export function surfaceSpawn_wire(s: Pick<SurfaceState, 'browser' | 'chordKeys_f
     // A preset that owns the whole workspace is the operator's own choice,
     // and the launcher owns it as PACS and RUNS do: a feed coming into view
     // must not paint a graph over the screen they are reading.
-    if (preset === 'pacs' || preset === 'dag' || preset === 'launcher') {
+    if (preset === 'pacs' || preset === 'dag' || preset === 'studies' || preset === 'launcher') {
       // A full-workspace preset is the operator's choice; the summon only
       // notes that home should include the DAG when they return to it.
       s.dagShown = true;

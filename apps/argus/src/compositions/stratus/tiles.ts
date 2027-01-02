@@ -28,7 +28,7 @@ import { counts_words, lines_build, runningStep_find, scriptName_derive, states_
 /** What the stratus tiles reach. */
 export interface StratusTileHooks {
   /** Asks the session a line, quietly. */
-  ask: (line: string) => Promise<ExecuteOutcome>;
+  line_ask: (line: string) => Promise<ExecuteOutcome>;
   /** Opens the TD controller on a cluster: the line `cluster <name>`. */
   cluster_open: (name: string) => void;
   /** Opens the script screen on the library (`''`) or a script: the lines `scripts` and `scripts open <path>`. */
@@ -408,7 +408,7 @@ export function stratusTiles_make(hooks: StratusTileHooks): () => Promise<TileCo
   let repaintOwed: boolean = false;
   const capacity_ask = (): Promise<ExecuteOutcome> => {
     if (capacityPending !== null) return capacityPending;
-    const asked: Promise<ExecuteOutcome> = hooks.ask('capacity');
+    const asked: Promise<ExecuteOutcome> = hooks.line_ask('capacity');
     capacityPending = asked;
     const settled = (): void => {
       if (capacityPending === asked) capacityPending = null;
@@ -421,10 +421,10 @@ export function stratusTiles_make(hooks: StratusTileHooks): () => Promise<TileCo
   };
   return async (): Promise<TileContribution> => {
     const [clustersAnswer, capacityAnswer, scripts, vms]: [ExecuteOutcome, ExecuteOutcome | null, ScriptSeen[], VmSeen[]] = await Promise.all([
-      hooks.ask('cluster status'),
+      hooks.line_ask('cluster status'),
       answer_awaitFor(capacity_ask(), hooks.capacityGraceMs ?? CAPACITY_GRACE_MS),
-      scripts_read(hooks.ask),
-      vms_read(hooks.ask),
+      scripts_read(hooks.line_ask),
+      vms_read(hooks.line_ask),
     ]);
     const capacityReading: boolean = capacityAnswer === null;
     if (capacityReading) repaintOwed = true;

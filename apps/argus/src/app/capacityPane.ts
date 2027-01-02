@@ -39,11 +39,11 @@ export function capacityModel_extract(outcome: ExecuteOutcome): CapacityModel | 
  */
 export function capacityPane_wire(context: Pick<HostContext, 'layout' | 'panels' | 'subjects'>, hooks: NotesPaneHooks): CapacityPaneModule {
   const { layout, panels } = context;
-  const ask = async (line: string): Promise<CapacityModel | null> => capacityModel_extract(await hooks.ask(line));
-
   const instance_build = (id: string): PaneInstance => {
     const mount: HTMLElement = hooks.template_stamp('tpl-pane-capacity');
-    return quietPane_adopt(context, 'capacity', id, mount, new CapacityPanel(mount, { ask }));
+    return quietPane_adopt(context, 'capacity', id, mount, new CapacityPanel(mount, {
+      line_ask: async (line: string): Promise<CapacityModel | null> => capacityModel_extract(await hooks.line_ask(line)),
+    }));
   };
 
   const fill = (id: string, family: string): void => {

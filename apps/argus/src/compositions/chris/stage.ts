@@ -41,18 +41,22 @@ export function chrisStage_make(parts: {
       // pane the layout raises whole. Split beside a browser it read as a
       // fragment of a workspace, and the browser had to be closed to see the space.
       parts.panes.universe_build('universe'),
+      // STUDIES is a stage of its own too: what ChRIS holds to read, as PACS is what it can fetch.
+      parts.panes.studies_build('studies'),
       { id: 'pacs', kind: 'pacs', mount: parts.pacsMount },
     ],
-    domains: ['dag', 'pacs'],
+    domains: ['dag', 'pacs', 'studies'],
     presets: [
       // PACS-03, RUNS-02 and the UNIVERSE each own the whole workspace, not a split variation.
       ['pacs', (): LayoutNode => ({ pane: 'pacs' })],
       ['dag', (): LayoutNode => ({ pane: 'dag' })],
       ['universe', (): LayoutNode => ({ pane: 'universe' })],
+      ['studies', (): LayoutNode => ({ pane: 'studies' })],
     ],
     factories: [
       ['dag', (id: string): PaneInstance => parts.panes.dag_build(id, false)],
       ['universe', parts.panes.universe_build],
+      ['studies', (id: string): PaneInstance => parts.panes.studies_build(id)],
       ['image', parts.dicom.imageInstance_build],
       ['tags', parts.dicom.tagsInstance_build],
       ['gather', parts.gather_build],

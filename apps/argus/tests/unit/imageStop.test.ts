@@ -783,3 +783,42 @@ describe('image stop, the block\'s line', () => {
     expect(engine.fills).toBe(2);
   });
 });
+
+describe('a study folder opened as an image', () => {
+  /** Opens a made-up study whose series have these modalities. */
+  async function study_open(modalities: readonly string[]): Promise<{ line: string; stage: Stage }> {
+    const stage: Stage = stage_make();
+    const panels = new PanelRoster();
+    panels.set('image', 'image-1', stage.panel);
+    const outcome_make = (kind: string, data: unknown): ExecuteOutcome =>
+      ({ envelopes: [{ status: 'ok', rendered: '', model: { kind, data } }], liveChannels: new Set() } as unknown as ExecuteOutcome);
+    const ctx = {
+      client: () => ({
+        line_execute: async (line: string): Promise<ExecuteOutcome> => {
+          if (line.startsWith('ls ')) return outcome_make('fs.listing', [{ path: '/study', items: modalities.map((_, at: number) => ({ name: `s${at}`, type: 'dir' })) }]);
+          const at: number = modalities.findIndex((_, place: number): boolean => line.includes(`/study/s${place}'`));
+          return at < 0 ? { envelopes: [], liveChannels: new Set() } as unknown as ExecuteOutcome
+            : outcome_make('dicom.series', { ...series_make(4), path: `/study/s${at}`, modality: modalities[at] });
+        },
+      }),
+      panels: () => panels,
+      launcher_yield: (): void => undefined,
+      vfsUrl_build: (file: string): string => file,
+    } as unknown as ChrisDicomContext;
+    const line: string = await chrisDicom_make(ctx).image_open('image-1', '/study');
+    await settle();
+    return { line, stage };
+  }
+
+  it('hangs the first series with images, past the report and the markings filed ahead of it', async () => {
+    expect((await study_open(['SR', 'PR', 'DX'])).line).toBe('image /study/s2 (3 of 3 series)');
+    expect(FakeEngine.last?.series.modality).toBe('DX');
+  });
+
+  it('says so when it holds only reports, and builds no viewer for them', async () => {
+    const { line, stage } = await study_open(['SR']);
+    expect(line).toContain('no images in this study');
+    expect(stage.state.textContent).toBe('NO IMAGES IN THIS STUDY · IT HOLDS ONLY REPORTS OR MARKINGS');
+    expect(FakeEngine.made).toBe(0);
+  });
+});

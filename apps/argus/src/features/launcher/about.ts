@@ -49,6 +49,9 @@ export const TILE_ABOUT: Readonly<Record<string, TileAbout>> = {
   files: {
     text: 'Your home: the files this session holds.',
   },
+  studies: {
+    text: 'The scans already in ChRIS, newest first. Open one to read it.',
+  },
   pacs: {
     text: 'Find studies in the hospital PACS and pull the series you need into ChRIS.',
   },
