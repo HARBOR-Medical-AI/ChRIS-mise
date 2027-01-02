@@ -71,7 +71,7 @@ export function procFeed_create(feed: FeedData): ProcFeed {
  * cache.instanceMetrics_set(id, instanceMetrics_extract(row));
  */
 export function instanceMetrics_extract(inst: PluginInstanceData): {
-  startedAt?: string; finishedAt?: string; outputBytes?: number; computeResource?: string; pipelineName: string | null; workflowID: number | null;
+  startedAt?: string; finishedAt?: string; outputBytes?: number; computeResource?: string; /** CUBE's code for a cancelled job, empty when it gave none. */ errorCode?: string; pipelineName: string | null; workflowID: number | null;
 } {
   // Which pipeline run made the job: null is a direct run. The client drops
   // a row's null fields, so a run made by no pipeline arrives without them.
@@ -85,6 +85,8 @@ export function instanceMetrics_extract(inst: PluginInstanceData): {
     ...(typeof inst.end_date === 'string' ? { finishedAt: inst.end_date } : {}),
     ...(typeof inst.size === 'number' ? { outputBytes: inst.size } : {}),
     ...(typeof inst.compute_resource_name === 'string' && inst.compute_resource_name !== '' ? { computeResource: inst.compute_resource_name } : {}),
+    // A cancelled job's row says why, or says nothing, which is an answer too.
+    ...(inst.status === 'cancelled' ? { errorCode: inst.error_code ?? '' } : {}),
   };
 }
 

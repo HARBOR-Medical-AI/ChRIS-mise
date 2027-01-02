@@ -371,6 +371,8 @@ export interface PluginInstanceData {
   size?: number | null;
   /** The compute resource the instance ran on, as CUBE reports it. */
   compute_resource_name?: string | null;
+  /** CUBE's code for what went wrong, empty when nothing did (`CODE01`). */
+  error_code?: string | null;
   raw?: string | null;
   [key: string]: unknown;
 }
@@ -464,7 +466,7 @@ const FEED_DATA_SHAPE: Shape<FeedData> = shape_build<FeedData>('a feed')(['id', 
  */
 const PLUGIN_INSTANCE_ROW_SHAPE: Shape<PluginInstanceData> = shape_build<PluginInstanceData>('a plugin instance')(
   ['id', 'number'], ['feed_id', 'number'], ['plugin_name', 'string'], ['previous_id', 'number?|null'],
-  ['plugin_type', 'string?|null'], ['status', 'string?|null'], ['output_path', 'string?|null'], ['start_date', 'string?|null'], ['end_date', 'string?|null'], ['size', 'number?|null'], ['compute_resource_name', 'string?|null'], ['raw', 'string?|null'],
+  ['plugin_type', 'string?|null'], ['status', 'string?|null'], ['output_path', 'string?|null'], ['start_date', 'string?|null'], ['end_date', 'string?|null'], ['size', 'number?|null'], ['compute_resource_name', 'string?|null'], ['error_code', 'string?|null'], ['raw', 'string?|null'],
 );
 
 /** A parameter set on a plugin instance: its name and value are read through checks of their own. */

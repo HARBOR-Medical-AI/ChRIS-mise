@@ -6,8 +6,9 @@
  *
  * @module
  */
-import chalk from 'chalk';
 import type { ProcFeed } from '@fnndsc/cumin';
+import { feedStatus_deriveFromCounts } from '@fnndsc/cumin/feed-status';
+import chalk from 'chalk';
 
 /**
  * Flat record representing one feed entry for resource-group-style listing.
@@ -38,7 +39,7 @@ export const ALL_JOB_FIELDS: ReadonlyArray<string> = [
 
 /** Default columns shown for `proc jobs` listing. */
 export const DEFAULT_JOB_FIELDS: ReadonlyArray<string> = [
-  'id', 'title', 'status', 'finishedJobs', 'erroredJobs',
+  'id', 'title', 'status', 'finishedJobs', 'erroredJobs', 'cancelledJobs',
 ];
 
 /**
@@ -50,9 +51,9 @@ export const DEFAULT_JOB_FIELDS: ReadonlyArray<string> = [
 export function feedStatus_derive(feed: ProcFeed): string {
   if (feed.erroredJobs > 0) return 'finishedWithError';
   if (feed.startedJobs + feed.scheduledJobs + feed.createdJobs > 0) return 'running';
-  if (feed.cancelledJobs > 0 && feed.finishedJobs === 0) return 'cancelled';
-  if (feed.finishedJobs > 0) return 'finishedSuccessfully';
-  return 'empty';
+  if (feed.cancelledJobs + feed.finishedJobs === 0) return 'empty';
+  // How it ended is one rule, for every listing.
+  return feedStatus_deriveFromCounts(feed);
 }
 
 /**
@@ -65,7 +66,7 @@ export function statusColor(status: string): string {
   if (status === 'finishedSuccessfully') return chalk.green(status);
   if (status === 'finishedWithError')    return chalk.red(status);
   if (status === 'running')              return chalk.yellow(status);
-  if (status === 'cancelled')            return chalk.dim(status);
+  if (status === 'cancelled')            return chalk.yellow(status);
   return chalk.gray(status);
 }
 

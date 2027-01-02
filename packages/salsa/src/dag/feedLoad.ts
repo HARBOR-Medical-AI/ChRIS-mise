@@ -14,7 +14,8 @@
  *
  * @module
  */
-import { procCache_get, ProcCache } from '@fnndsc/cumin';
+import { procCache_get, ProcCache, type ProcInstance } from '@fnndsc/cumin';
+import { jobs_errorCodes } from '../jobs/index.js';
 import { feedMeta_ensure } from '../vfs/providers/proc/feedIndex.js';
 import { feedInstances_ensureStarted, type FeedTopologyReadiness } from '../vfs/providers/proc/feedTopology.js';
 import { feedVisit_sync } from '../vfs/providers/proc/roster.js';
@@ -39,5 +40,28 @@ export async function feedGraphData_ensure(feedID: number): Promise<FeedTopology
   // the length of its re-check window.
   if (wasWarm) await feedVisit_sync(feedID);
   await feedJoins_ensure(feedID);
+  await feedCancelReasons_ensure(feedID);
   return 'ready';
+}
+
+/**
+ * Ensures the cache knows why a feed's cancelled jobs were cancelled. A row
+ * says so as it arrives; only jobs kept from before rows were read for it
+ * are asked about, once.
+ *
+ * @param feedID - The feed.
+ *
+ * @example
+ * ```ts
+ * await feedCancelReasons_ensure(7);
+ * ```
+ */
+export async function feedCancelReasons_ensure(feedID: number): Promise<void> {
+  const cache: ProcCache = procCache_get();
+  if ((cache.feed_get(feedID)?.cancelledJobs ?? 0) === 0) return;
+  const unknown: number[] = cache.feedInstanceIDs_get(feedID).filter((id: number): boolean => {
+    const job: ProcInstance | undefined = cache.instance_get(id);
+    return job?.status === 'cancelled' && job.errorCode === undefined;
+  });
+  for (const [id, errorCode] of await jobs_errorCodes(unknown)) cache.instanceMetrics_set(id, { errorCode });
 }

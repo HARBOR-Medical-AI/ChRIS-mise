@@ -15,6 +15,7 @@ describe('feedStatus_derive', () => {
   it('errored wins', () => expect(feedStatus_derive(feed({ erroredJobs: 1, finishedJobs: 9 }))).toBe('finishedWithError'));
   it('running when work in flight', () => expect(feedStatus_derive(feed({ scheduledJobs: 2 }))).toBe('running'));
   it('cancelled when cancelled and none finished', () => expect(feedStatus_derive(feed({ cancelledJobs: 1 }))).toBe('cancelled'));
+  it('cancelled when some finished and one was cancelled', () => expect(feedStatus_derive(feed({ cancelledJobs: 1, finishedJobs: 5 }))).toBe('cancelled'));
   it('finishedSuccessfully when only finished', () => expect(feedStatus_derive(feed({ finishedJobs: 3 }))).toBe('finishedSuccessfully'));
   it('empty otherwise', () => expect(feedStatus_derive(feed({}))).toBe('empty'));
 });

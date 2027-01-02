@@ -272,6 +272,35 @@ export async function jobs_statusBatch(ids: number[]): Promise<Map<number, strin
   return result;
 }
 
+/** How many cancelled jobs are asked why: enough to say what happened, and never one request a job over a feed of thousands. */
+const CANCEL_REASONS_MAX: number = 20;
+
+/**
+ * Asks CUBE why jobs were cancelled.
+ *
+ * @param ids - The cancelled jobs; the first twenty are asked about.
+ * @returns CUBE's error code by job, empty when it gave none; a job that did not answer is absent.
+ *
+ * @example
+ * ```typescript
+ * (await jobs_errorCodes([456])).get(456); // 'CODE01'
+ * ```
+ */
+export async function jobs_errorCodes(ids: ReadonlyArray<number>): Promise<Map<number, string>> {
+  const codes: Map<number, string> = new Map();
+  const client = ids.length === 0 ? null : await chrisConnection.client_get();
+  if (!client) return codes;
+  await Promise.all(ids.slice(0, CANCEL_REASONS_MAX).map(async (id: number): Promise<void> => {
+    try {
+      const handle: PluginInstanceHandle | null = await pluginInstance_get(client, id);
+      if (handle?.data) codes.set(id, handle.data.error_code ?? '');
+    } catch {
+      // The reason is beside the fact, which stands without it: the job is still told as cancelled.
+    }
+  }));
+  return codes;
+}
+
 /**
  * Finds plugin instances by numeric ID or plugin name substring.
  * After warm-up completes uses pure in-memory cache; otherwise falls back to API.

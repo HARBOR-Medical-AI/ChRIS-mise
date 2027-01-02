@@ -44,6 +44,7 @@ export function chrisSignals_make(mount: HTMLElement, ctx: ChrisSignalContext): 
     // The ERRORED figure is a control: it opens the runs roster filtered to
     // the feeds it counted. The pane it acts on is put on stage first.
     errored_open: (): void => ctx.runs_show('status:error'),
+    cancelled_open: (): void => { ctx.runs_show('status:cancelled'); },
   });
   return {
     promptContext_take: (context: PromptContext): void => {

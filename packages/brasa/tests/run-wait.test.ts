@@ -19,6 +19,7 @@ jest.unstable_mockModule('@fnndsc/salsa', () => ({
     asked += 1;
     return answer;
   },
+  jobs_errorCodes: async (ids: number[]): Promise<Map<number, string>> => new Map(ids.map((id): [number, string] => [id, 'CODE01'])),
 }));
 
 const progressed: unknown[] = [];
@@ -66,6 +67,13 @@ describe('runs_awaitSettled', () => {
     expect(settlement.outcome).toBe('settled');
     expect(settlement.failed).toBe(1);
     expect(settlement_render(settlement, 'a pipeline')).toContain('8 finishedWithError');
+  });
+
+  it('says why ChRIS cancelled a run', async () => {
+    answers = [answer({ 7: 'finishedSuccessfully', 8: 'cancelled' })];
+    const settlement = await runs_awaitSettled([7, 8], 'a pipeline', { pollMs: 1 });
+    expect(settlement.failed).toBe(1);
+    expect(settlement_render(settlement, 'a pipeline')).toContain('8 cancelled: ChRIS could not start it (CODE01)');
   });
 
   it('DETACHES on cancellation, keeping the handle', async () => {
