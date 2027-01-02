@@ -1,5 +1,18 @@
 # @fnndsc/chili
 
+## 3.10.7
+
+### Patch Changes
+
+- Updated dependencies [c07dc35]
+- Updated dependencies [48e99b5]
+- Updated dependencies [94991ae]
+- Updated dependencies [491e345]
+- Updated dependencies [974946f]
+  - @fnndsc/cumin@3.34.0
+  - @fnndsc/menu@0.48.0
+  - @fnndsc/salsa@4.8.0
+
 ## 3.10.6
 
 ### Patch Changes

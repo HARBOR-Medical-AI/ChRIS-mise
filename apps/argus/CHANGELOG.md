@@ -1,5 +1,23 @@
 # @fnndsc/argus
 
+## 0.64.0
+
+### Minor Changes
+
+- c07dc35: A feed with a cancelled job no longer reads as finished successfully, and says how many were cancelled and why. ChRIS cancels a job itself when it cannot start it, and a feed that lost some that way read `finishedSuccessfully`. It now reads `cancelled` in `proc feeds`, `feed tree`, `expect`, the runs list and the prompt's notes. `proc stat` and `feed tree` give the count and ChRIS's reason, a waited run names it, and in ARGUS the bar over an open feed and the facts of the job do the same.
+- c5d9ad9: An imaging study opens on a screen of its own, with every series in view and the tools beside the images. Show one, two or four series at once, or COMPARE two of a patient's studies, the older on the left, scrolling together. Measure lengths, angles, ovals, areas and Cobb angles, and mark with arrows; SAVE keeps them with your files and they return with the series. READ in IMAGING STUDIES opens it, and so does `study <folder>`. Two faults of the image pane are mended: a file holding many images no longer loses its last one, and a length on an image with no scale is no longer saved as millimetres. Whatever it waits for shows a moving bar: a study, the one beside it, a series, the pictures of the series, a save.
+- 94991ae: Find series by what they are called, across every study in ChRIS, and gather a cohort from the list. IMAGING STUDIES has a SERIES list beside STUDIES: type a word such as `mprage`, press GATHER on the series you want, and READ to see one in its study. On the console, `pacs series mprage` lists them, and `gather add @SER2,5` or `pacs series mprage | grep -i sag | gather add` picks from the list. The files of one series are now listed by `pacs images <folder>`.
+- ecc69a2: The dashboard has an IMAGING STUDIES tile: every scan already in ChRIS, the latest first, one press from being read. The tile opens a list of all of them without a PACS query; type a patient, date, modality or description to narrow it, and press READ on a row. An account that may not read imaging is told so. A study opens on its first series with images, past any report or markings filed ahead of it, and one that holds only those says so.
+
+### Patch Changes
+
+- Updated dependencies [c07dc35]
+- Updated dependencies [48e99b5]
+- Updated dependencies [94991ae]
+- Updated dependencies [491e345]
+- Updated dependencies [974946f]
+  - @fnndsc/menu@0.48.0
+
 ## 0.63.0
 
 ### Minor Changes

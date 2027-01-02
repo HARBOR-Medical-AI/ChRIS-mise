@@ -1,5 +1,23 @@
 # @fnndsc/calypso
 
+## 0.32.0
+
+### Minor Changes
+
+- c07dc35: A feed with a cancelled job no longer reads as finished successfully, and says how many were cancelled and why. ChRIS cancels a job itself when it cannot start it, and a feed that lost some that way read `finishedSuccessfully`. It now reads `cancelled` in `proc feeds`, `feed tree`, `expect`, the runs list and the prompt's notes. `proc stat` and `feed tree` give the count and ChRIS's reason, a waited run names it, and in ARGUS the bar over an open feed and the facts of the job do the same.
+
+### Patch Changes
+
+- Updated dependencies [c07dc35]
+- Updated dependencies [48e99b5]
+- Updated dependencies [94991ae]
+- Updated dependencies [ecc69a2]
+- Updated dependencies [491e345]
+- Updated dependencies [974946f]
+  - @fnndsc/brasa@0.61.0
+  - @fnndsc/cumin@3.34.0
+  - @fnndsc/menu@0.48.0
+
 ## 0.31.3
 
 ### Patch Changes
