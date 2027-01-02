@@ -8,6 +8,7 @@ import type { CommandEnvelope } from '@fnndsc/menu';
 import { capacityCommand_make, type CapacityCommandContext } from '../../src/commands/capacity.js';
 import { chrisCommand_make, type ChrisCommandContext } from '../../src/commands/chris.js';
 import { clusterCommand_make, type ClusterCommandContext } from '../../src/commands/cluster.js';
+import { dfCommand_make, type DfCommandContext } from '../../src/commands/df.js';
 import { hostCommand_make, type HostCommandContext } from '../../src/commands/host.js';
 import { netCommand_make, type NetCommandContext } from '../../src/commands/net.js';
 import { scriptsCommand_make, type ScriptsCommandContext } from '../../src/commands/scripts.js';
@@ -37,6 +38,11 @@ export function chris_run(context: ChrisCommandContext, args: ReadonlyArray<stri
 /** `capacity` over words. */
 export function capacity_run(context: CapacityCommandContext, args: ReadonlyArray<string>): Promise<CommandEnvelope> {
   return declaredCommand_run(capacityCommand_make(context), [...args]);
+}
+
+/** `df` over words. */
+export function df_run(context: DfCommandContext, args: ReadonlyArray<string>): Promise<CommandEnvelope> {
+  return declaredCommand_run(dfCommand_make(context), [...args]);
 }
 
 /** `scripts` over words. */

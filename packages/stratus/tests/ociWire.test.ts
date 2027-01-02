@@ -99,6 +99,7 @@ jest.unstable_mockModule('oci-identity', () => sdk_standIn('oci-identity', ['Ide
 jest.unstable_mockModule('oci-limits', () => sdk_standIn('oci-limits', ['LimitsClient']));
 jest.unstable_mockModule('oci-core', () => sdk_standIn('oci-core', ['ComputeClient', 'VirtualNetworkClient', 'BlockstorageClient']));
 jest.unstable_mockModule('oci-dns', () => sdk_standIn('oci-dns', ['DnsClient']));
+jest.unstable_mockModule('oci-filestorage', () => sdk_standIn('oci-filestorage', ['FileStorageClient']));
 jest.unstable_mockModule('oci-loadbalancer', () => sdk_standIn('oci-loadbalancer', ['LoadBalancerClient']));
 jest.unstable_mockModule('oci-objectstorage', () => sdk_standIn('oci-objectstorage', ['ObjectStorageClient']));
 jest.unstable_mockModule('oci-resourcesearch', () => sdk_standIn('oci-resourcesearch', ['ResourceSearchClient']));
@@ -514,6 +515,12 @@ describe('ociApi_make: the resource calls', () => {
       { name: 'ResourceSearchClient', region: 'r1', endpoint: undefined },
       { name: 'ObjectStorageClient', region: 'r2', endpoint: undefined },
     ]);
+  });
+
+  it('fileSystemBytes_read: what File Storage last counted', async () => {
+    answers_set({ getFileSystem: resolved({ fileSystem: { meteredBytes: 24_576 } }) });
+    expect(await api.fileSystemBytes_read('r1', 'fs')).toBe(24_576);
+    expect(seen_take()).toStrictEqual([made('FileStorageClient', base + 8), asked(base + 8, 'getFileSystem', { fileSystemId: 'fs' })]);
   });
 });
 

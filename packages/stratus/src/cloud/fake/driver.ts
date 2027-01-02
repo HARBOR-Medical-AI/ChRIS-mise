@@ -257,6 +257,18 @@ export class FakeDriver implements CloudDriver {
     return data === null || data.applied['dataBackup'] !== 'daily' ? null : { policy: `${data.owner}-daily`, daily: true };
   }
 
+  /**
+   * What every file system in the fake tenancy holds.
+   *
+   * @returns The bytes.
+   *
+   * @example
+   * await new FakeDriver(fakeCloud_sample()).fileSystemBytes_read(); // 227633266688
+   */
+  fileSystemBytes_read(): Promise<number> {
+    return Promise.resolve(212 * 2 ** 30);
+  }
+
   async volumes_list(containerId: string, region: string): Promise<CloudVolume[]> {
     const listed: CloudVolume[] = this.resources_list<CloudVolume>('volumes', containerId, region);
     // What the fake builder applied: a machine's boot volume and a VM's data volume, at the sizes they were built at.

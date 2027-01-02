@@ -268,7 +268,7 @@
     "jsdoc/require-jsdoc": 266,
     "jsdoc/require-param": 30,
     "jsdoc/require-returns": 16,
-    "local/file-overview-sections": 81
+    "local/file-overview-sections": 79
   },
   "packages/orrery": {
     "@typescript-eslint/explicit-function-return-type": 1,
@@ -335,13 +335,13 @@
     "import/order": 123,
     "jsdoc/check-param-names": 62,
     "jsdoc/check-tag-names": 99,
-    "jsdoc/require-example": 536,
+    "jsdoc/require-example": 535,
     "jsdoc/require-jsdoc": 1470,
     "jsdoc/require-param": 207,
     "jsdoc/require-returns": 81,
     "jsdoc/require-throws": 1,
     "jsdoc/require-throws-type": 28,
-    "local/file-overview-sections": 252
+    "local/file-overview-sections": 250
   },
   "packages/trek": {
     "@typescript-eslint/naming-convention": 233,
