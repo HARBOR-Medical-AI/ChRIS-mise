@@ -50,6 +50,7 @@
   "oci-common": "reader",
   "oci-core": "reader",
   "oci-dns": "reader",
+  "oci-filestorage": "reader",
   "oci-identity": "reader",
   "oci-keymanagement": "reader",
   "oci-limits": "reader",

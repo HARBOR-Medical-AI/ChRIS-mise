@@ -8,6 +8,7 @@
  */
 import { EXIT_CHELL_OLD, EXIT_NO_PORTER, EXIT_NO_TOKEN, PLUGIN_MARK, PLUGIN_SYNC_LINE, TOKEN_MARK, type PluginSyncAsk } from '../../chris/plugins.js';
 import { CUBE_PYTHON_LINE } from '../../chris/users.js';
+import { VM_DISKS_LINE } from '../../disks/vmDisks.js';
 import type { RemoteAnswer, VmRemote } from '../../vm/remote.js';
 
 /** One descriptor in the fake plugin index. */
@@ -50,6 +51,16 @@ export interface FakeHoldings {
   /** The PACS files it owns. */
   pacs: number;
 }
+
+/** What the fake VM says of its disks: a system disk, and a data disk with ChRIS's files and database on it. */
+const FAKE_DISKS: string = [
+  'Mounted on     1B-blocks         Used        Avail',
+  '/            53687091200  33285996544  20401094656',
+  '/srv/data   719407022080 227633266688 491773755392',
+  'on\timages\t/', 'on\tvolumes\t/srv/data',
+  'part\tImages\t18.4GB', 'part\tContainers\t212MB', 'part\tLocal Volumes\t208GB', 'part\tBuild Cache\t0B',
+  'part\tchris_files\t201GB', 'part\tchris_db\t6.9GB', 'part\tchris_porter\t41.2MB', '',
+].join('\n');
 
 /** CUBE's admin group in the fake, as CUBE's settings default it. */
 const FAKE_ADMIN_GROUP: string = 'chris_admin';
@@ -151,6 +162,7 @@ export class FakeChrisVm implements VmRemote {
     if (line.startsWith('docker inspect -f ')) return { code: 0, stdout: `${this.launcherHealth}\n`, stderr: '' };
     if (line.startsWith('docker logs --tail 5 ')) return { code: 0, stdout: 'listening failed\nEACCES docker.sock\n', stderr: '' };
     if (line.includes('docker compose up')) return this.composeUp_answer();
+    if (line === VM_DISKS_LINE) return { code: 0, stdout: FAKE_DISKS, stderr: '' };
     return null;
   }
 

@@ -9,6 +9,17 @@
  * The kernel flags identifying tags and never strips them: redaction is
  * the surface's choice, and the flag is how it chooses.
  *
+ * Key components:
+ * - dicomTagsModelSchema: what `dcm tags` answers.
+ * - dicomSeriesModelSchema: what `dcm series` answers.
+ *
+ * Typical usage:
+ * ```ts
+ * const series: DicomSeriesModel = dicomSeriesModelSchema.parse(envelope.model?.data);
+ * ```
+ *
+ * Dependencies: zod.
+ *
  * @module
  */
 import { z } from 'zod';

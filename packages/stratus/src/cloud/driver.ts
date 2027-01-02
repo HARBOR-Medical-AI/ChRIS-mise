@@ -337,6 +337,8 @@ export interface CloudDriver {
   ingress_list(groupId: string, region: string): Promise<CloudIngress[]>;
   /** The backups a volume is assigned, or null when it has none. */
   backups_read(volumeId: string, region: string): Promise<CloudBackups | null>;
+  /** The bytes a file system that grows as it fills holds, as the cloud last counted them (it counts every hour or so). */
+  fileSystemBytes_read(fileSystemId: string, region: string): Promise<number>;
   /** The block and boot volumes in a container, in a region. */
   volumes_list(containerId: string, region: string): Promise<CloudVolume[]>;
   /** The buckets in a container, in a region. */
