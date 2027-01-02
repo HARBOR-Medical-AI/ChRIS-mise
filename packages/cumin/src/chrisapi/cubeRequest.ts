@@ -116,8 +116,8 @@ export interface CubeAsk {
   /** The token, sent as `Authorization: Token …`; none for a login. */
   readonly token?: string;
   /** The HTTP method; GET when not given. */
-  readonly method?: 'GET' | 'POST' | 'DELETE';
-  /** The body, for a POST. */
+  readonly method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  /** The body, for a POST or a PUT. */
   readonly body?: BodyInit;
   /** Headers beside the token and `Accept`. */
   readonly headers?: Record<string, string>;

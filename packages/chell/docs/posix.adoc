@@ -248,20 +248,18 @@ These operations require the permissions enforced by CUBE, ordinarily an adminis
 
 `sudo <command> [arguments...]` is an explicit, CUBE-scoped elevation wrapper rather than Unix UID elevation. It asks the active interactive surface for an administrator username and hidden password, uses the returned CUBE token only while running its nested command, and discards it afterward. The normal session token and saved identity are never replaced. A headless or browser-only surface that cannot securely collect hidden input fails clearly instead of attempting elevation.
 
-=== CUBE-local accounts
+=== CUBE accounts
 
-`user` manages only accounts created locally in this CUBE; identities supplied by an external provider (such as Authentik through LDAP) are read-only here. A local account has a CUBE password and begins in `all_users` only. PACS access remains an explicit group assignment.
+`user` lists, shows and makes the accounts of this CUBE, and changes a password or an email. Identities supplied by an external provider (such as Authentik through LDAP) are changed there. CUBE puts each account it makes in `all_users` and `pacs_users`.
 
 [source,bash]
 ----
-sudo user add jack.bivowac
-sudo group adduser pacs_users jack.bivowac
-sudo user disable jack.bivowac
-sudo user enable jack.bivowac
-sudo user remove jack.bivowac
+user add jack.bivowac
+sudo user passwd jack.bivowac   # signed in to sudo as chris
+sudo group removeuser pacs_users jack.bivowac
 ----
 
-`disable` is reversible and revokes CUBE tokens while retaining data. `remove` is irreversible for the local login: it disables the account and makes its password unusable, but retains the CUBE user record, files, feeds, and provenance.
+`user disable`, `user enable` and `user remove` say that CUBE has no call for them, and exit 69. The script reference lists every such command and what to do meanwhile.
 
 === Resolution and cache lifetime
 

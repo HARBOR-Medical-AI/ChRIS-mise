@@ -4,12 +4,13 @@ import { words_run } from './support/words.js';
 
 // Satisfy builtins/utils' heavy imports so the real commandArgs_process loads.
 const mockErrorPop = jest.fn();
-jest.unstable_mockModule('@fnndsc/salsa', () => ({ context_getSingle: jest.fn() }));
+jest.unstable_mockModule('@fnndsc/salsa', () => ({ context_getSingle: jest.fn(), CUBE_OWN_GROUPS: ['all_users', 'pacs_users'], group_create: jest.fn(), group_delete: jest.fn(), groupMembers_getAll: jest.fn(), groupReference_resolve: jest.fn(), computeResource_create: jest.fn(), computeResource_delete: jest.fn() }));
 jest.unstable_mockModule('../src/core/elevation.js', () => ({
   authorizationFailure_is: (message: string): boolean => message.includes('403'),
   sudoHint_build: (command: string, args: string[]): string => `Try: sudo ${[command, ...args].join(' ')}\n`,
 }));
 cuminMock_install(() => ({
+  computeResources_getAll: jest.fn(),
   errorStack: { stack_pop: mockErrorPop },
   envelope_ok: (rendered: string) => ({ status: 'ok', rendered }),
   envelope_error: (rendered: string, _errors?: unknown, renderedErr?: string) => (renderedErr !== undefined ? { status: 'error', rendered, renderedErr } : { status: 'error', rendered }),}));

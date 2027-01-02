@@ -10,12 +10,12 @@ import { cuminMock_install } from './support/cuminMock.js';
 
 // The parse alone is under test: nothing here reaches CUBE or the disk.
 cuminMock_install(() => Object.fromEntries([
-  'listCache_get', 'seriesStorage_resolveMany', 'procLayout_get', 'procLayout_set', 'procCache_get', 'feedStatus_deriveFromCounts', 'feedTags_readByFeed', 'path_extractFeedID', 'path_extractPluginInstanceID', 'path_isInFeed', 'procLayoutName_check', 'procLayoutPositions_check', 'procCheckpointKeeping_get', 'INSTANCE_PAGE_TIMEOUT_MS',
+  'listCache_get', 'seriesStorage_resolveMany', 'procLayout_get', 'procLayout_set', 'procCache_get', 'feedStatus_deriveFromCounts', 'feedTags_readByFeed', 'path_extractFeedID', 'path_extractPluginInstanceID', 'path_isInFeed', 'procLayoutName_check', 'procLayoutPositions_check', 'procCheckpointKeeping_get', 'currentUser_get', 'adminCall_send', 'INSTANCE_PAGE_TIMEOUT_MS',
 ].map((name: string): [string, unknown] => [name, jest.fn()])));
 jest.unstable_mockModule('@fnndsc/chili/commands/fs/touch.js', () => ({ files_touch: jest.fn() }));
 jest.unstable_mockModule('@fnndsc/chili/commands/fs/mkdir.js', () => ({ files_mkdir: jest.fn() }));
 
-const { commandLine_parse } = await import('../src/core/commandParse.js');
+const { commandLine_parse, declaredLine_check } = await import('../src/core/commandParse.js');
 const { commandUsage_render } = await import('../src/core/commandUsage.js');
 const { commandTools_derive } = await import('../src/core/commandSchema.js');
 const { CORE_KIND_NAMES } = await import('../src/core/argumentKinds.js');
@@ -138,8 +138,8 @@ describe('each parses its line as it did', () => {
   });
 
   it('user: one operation on one account', async () => {
-    expect(await line_read(userCommand, 'disable jack.bivowac')).toEqual({ subcommand: 'disable', operands: { username: 'jack.bivowac' }, options: {} });
-    expect(await line_read(userCommand, '')).toContain('user: missing subcommand (add, inspect, disable, enable, remove)');
+    expect(await line_read(userCommand, 'disable jack.bivowac')).toEqual({ subcommand: 'disable', operands: { user: 'jack.bivowac' }, options: {} });
+    expect(await line_read(userCommand, '')).toContain('user: missing subcommand (list, inspect, add, passwd, email, disable, enable, remove)');
     expect(await line_read(userCommand, 'add')).toContain('user: add: missing operand <username>');
     expect(await line_read(userCommand, 'add a b')).toContain("unexpected operand 'b'");
   });
@@ -184,5 +184,23 @@ describe('the registry answers them as their records say', () => {
     expect(await declaredWord_complete(procCommand, ['feeds'], '--f')).toEqual(expect.arrayContaining(['--fresh', '--force']));
     expect(await declaredWord_complete(gatherCommand, ['process', 'pl-x'], '--d')).toEqual(['--detach']);
     expect(await declaredWord_complete(recordCommand, [], 's')).toEqual(expect.arrayContaining(['start', 'stop', 'status']));
+  });
+});
+
+describe('a line checked before it runs', () => {
+  it('refuses a bad one with 1, one that cannot be had with 69, and lets the rest by', () => {
+    process.exitCode = 0;
+    expect(declaredLine_check(userCommand, ['nosuch'])?.renderedErr).toContain("unknown subcommand 'nosuch'");
+    expect(process.exitCode).toBe(1);
+    expect(declaredLine_check(userCommand, ['disable', 'ada'])?.renderedErr).toContain('not available');
+    expect(process.exitCode).toBe(69);
+    process.exitCode = 0;
+    expect(declaredLine_check(userCommand, ['passwd', 'ada'])).toBeNull();
+    expect(process.exitCode).toBe(0);
+  });
+  it('offers an assistant only what can be had', () => {
+    const names: string[] = commandTools_derive(userCommand).map((tool): string => tool.name);
+    expect(names).toContain('user_passwd');
+    expect(names).not.toContain('user_disable');
   });
 });

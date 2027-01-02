@@ -144,6 +144,8 @@ export function commandTools_derive(declaration: CommandDeclaration): CommandToo
     tools.push(tool_make(declaration.name, description, { operands: grammar.operands ?? [], options: { ...own, ...(grammar.bare?.options ?? {}) } }));
   }
   for (const [word, sub] of Object.entries(grammar.subcommands ?? {}) as Array<[string, SubcommandGrammar]>) {
+    // Nothing is gained by offering an assistant what it cannot have.
+    if (sub.unavailable !== undefined) continue;
     tools.push(tool_make(`${declaration.name}_${word}`, sub.summary, { operands: sub.operands ?? [], options: { ...own, ...(sub.options ?? {}) } }));
   }
   return tools;

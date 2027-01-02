@@ -42,6 +42,7 @@ import type {
 } from './commandDeclaration.js';
 import { commandUsage_render } from './commandUsage.js';
 import { exitCode_set } from './handlerRun.js';
+import { unavailable_answer, type Unavailable } from './unavailable.js';
 import { yesAnswer_run } from './yesAnswer.js';
 
 /** A word that reads as a negative number. */
@@ -526,6 +527,35 @@ function optionValues_check(entries: readonly OptionEntry[], given: Map<string, 
 }
 
 /**
+ * The operands a line of this shape takes: its subcommand's, or the
+ * command's. One that stands only without an option is gone when the option
+ * is given.
+ *
+ * @param grammar - The command's grammar.
+ * @param shape - The line's shape.
+ * @returns The operands, in order.
+ */
+function operandsInReach_list(grammar: CommandGrammar, shape: LineShape): readonly OperandGrammar[] {
+  const scope: SubcommandGrammar | null = shape.subcommand === null ? null : (grammar.subcommands?.[shape.subcommand] ?? null);
+  return (scope !== null ? (scope.operands ?? []) : (grammar.operands ?? []))
+    .filter((operand: OperandGrammar): boolean => operand.unless === undefined || !shape.options.has(operand.unless));
+}
+
+/**
+ * Says what is wrong with a line, and how it is used.
+ *
+ * @param declaration - The command.
+ * @param words - The line's words, which an option may withhold.
+ * @param error - What the parse refused.
+ * @returns The refusal (`ls: unrecognized option '--x'; usage: …`).
+ */
+function refusal_say(declaration: CommandDeclaration, words: readonly ShellWord[], error: LineRefusal): string {
+  const where: string = error.subcommand === null ? declaration.name : `${declaration.name}: ${error.subcommand}`;
+  const said: string = lineWithholds_find(declaration.grammar, words) ?? error.message;
+  return `${where}: ${said}; usage: ${commandUsage_render(declaration, error.subcommand)}`;
+}
+
+/**
  * Parses a declared command's line into the object its handler reads.
  *
  * @param declaration - The command.
@@ -543,9 +573,7 @@ export async function commandLine_parse(declaration: CommandDeclaration, words: 
   try {
     const shape: LineShape = lineShape_parse(grammar, words);
     const scope: SubcommandGrammar | null = shape.subcommand === null ? null : (grammar.subcommands?.[shape.subcommand] ?? null);
-    // An operand that stands only without an option is gone when the option is given.
-    const operandGrammars: readonly OperandGrammar[] = (scope !== null ? (scope.operands ?? []) : (grammar.operands ?? []))
-      .filter((operand: OperandGrammar): boolean => operand.unless === undefined || !shape.options.has(operand.unless));
+    const operandGrammars: readonly OperandGrammar[] = operandsInReach_list(grammar, shape);
     const assigned: Map<string, ShellWord[]> = operandWords_assign(operandGrammars, shape.operands, shape.subcommand);
     const operands: Record<string, unknown> = {};
     const expanded: Record<string, boolean> = {};
@@ -559,9 +587,7 @@ export async function commandLine_parse(declaration: CommandDeclaration, words: 
     return { ok: true, args: { subcommand: shape.subcommand, operands, options, expanded } };
   } catch (error: unknown) {
     if (!(error instanceof LineRefusal)) throw error;
-    const where: string = error.subcommand === null ? declaration.name : `${declaration.name}: ${error.subcommand}`;
-    const said: string = lineWithholds_find(grammar, words) ?? error.message;
-    return { ok: false, refusal: `${where}: ${said}; usage: ${commandUsage_render(declaration, error.subcommand)}` };
+    return { ok: false, refusal: refusal_say(declaration, words, error) };
   }
 }
 
@@ -607,10 +633,7 @@ export function commandOperands_place(declaration: CommandDeclaration, words: re
   const grammar: CommandGrammar = declaration.grammar;
   try {
     const shape: LineShape = lineShape_parse(grammar, words);
-    const scope: SubcommandGrammar | null = shape.subcommand === null ? null : (grammar.subcommands?.[shape.subcommand] ?? null);
-    const operandGrammars: readonly OperandGrammar[] = (scope !== null ? (scope.operands ?? []) : (grammar.operands ?? []))
-      .filter((operand: OperandGrammar): boolean => operand.unless === undefined || !shape.options.has(operand.unless));
-    return operandWords_assign(operandGrammars, shape.operands, shape.subcommand);
+    return operandWords_assign(operandsInReach_list(grammar, shape), shape.operands, shape.subcommand);
   } catch (error: unknown) {
     if (!(error instanceof LineRefusal)) throw error;
     return null;
@@ -657,6 +680,57 @@ export async function declaredLine_parse<G extends CommandGrammar>(declaration: 
 }
 
 /**
+ * The answer to a line its declaration refuses.
+ *
+ * @param refusal - What is wrong with it, and the usage.
+ * @returns The refusal; the line exits 1.
+ */
+function lineRefusal_answer(refusal: string): CommandEnvelope {
+  exitCode_set(1);
+  return envelope_error('', undefined, `${chalk.red(refusal)}\n`);
+}
+
+/**
+ * The answer to a line whose subcommand has a name and cannot be had here.
+ *
+ * @param declaration - The command.
+ * @param subcommand - The subcommand the line chose.
+ * @returns The refusal, which exits 69; null for a subcommand that runs.
+ */
+function lineUnavailable_answer(declaration: CommandDeclaration, subcommand: string | null): CommandEnvelope | null {
+  if (subcommand === null) return null;
+  const why: Unavailable | undefined = declaration.grammar.subcommands?.[subcommand]?.unavailable;
+  return why === undefined ? null : unavailable_answer(`${declaration.name} ${subcommand}`, why);
+}
+
+/**
+ * Checks the shape of a line without running it, for a caller about to ask
+ * something first (`sudo`, for a password). Nothing is expanded and no value
+ * is checked against the session: what those find may depend on who asks.
+ *
+ * @param declaration - The command.
+ * @param args - The words after the command.
+ * @returns The refusal, or null for a line whose shape stands.
+ * @throws {unknown} For a fault that is not the line's.
+ *
+ * @example
+ * ```ts
+ * const refused = declaredLine_check(groupCommand, ['nosuch']); // renderedErr: "group: unknown subcommand 'nosuch' …"
+ * ```
+ */
+export function declaredLine_check(declaration: CommandDeclaration, args: readonly string[]): CommandEnvelope | null {
+  const words: ShellWord[] = lineWords_read(args);
+  try {
+    const shape: LineShape = lineShape_parse(declaration.grammar, words);
+    operandWords_assign(operandsInReach_list(declaration.grammar, shape), shape.operands, shape.subcommand);
+    return lineUnavailable_answer(declaration, shape.subcommand);
+  } catch (error: unknown) {
+    if (!(error instanceof LineRefusal)) throw error;
+    return lineRefusal_answer(refusal_say(declaration, words, error));
+  }
+}
+
+/**
  * Parses a line against its declaration and runs the handler on it; a bad
  * line is refused on the error channel, the handler never called.
  *
@@ -671,10 +745,9 @@ export async function declaredLine_parse<G extends CommandGrammar>(declaration: 
  */
 export async function declaredCommand_run(declaration: CommandDeclaration, args: readonly string[]): Promise<CommandEnvelope> {
   const parsed: LineParse = await commandLine_parse(declaration, lineWords_read(args));
-  if (!parsed.ok) {
-    exitCode_set(1);
-    return envelope_error('', undefined, `${chalk.red(parsed.refusal)}\n`);
-  }
+  if (!parsed.ok) return lineRefusal_answer(parsed.refusal);
+  const unavailable: CommandEnvelope | null = lineUnavailable_answer(declaration, parsed.args.subcommand);
+  if (unavailable !== null) return unavailable;
   // The grammar's types are put on the object here, the one place the
   // parse meets them: the parse built it from that same grammar.
   const line = parsed.args as CommandArguments<CommandGrammar>;

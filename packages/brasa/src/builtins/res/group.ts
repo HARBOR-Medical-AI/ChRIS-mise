@@ -30,6 +30,8 @@ import { authorizationFailure_is, sudoHint_build } from '../../core/elevation.js
 import { CommandEnvelope, envelope_ok, envelope_error } from '@fnndsc/menu';
 import { exitCode_set } from '../../core/handlerRun.js';
 import { command_declare, type CommandArguments, type CommandGrammar } from '../../core/commandDeclaration.js';
+import { YES_OPTION } from '../../core/yesAnswer.js';
+import { groupAdd_run, groupRemove_run } from './groupAdmin.js';
 import { RESOURCE_LIST_OPTIONS_GRAMMAR, resourceListBag_build } from './resourceList.js';
 
 /**
@@ -313,6 +315,13 @@ const GROUP_GRAMMAR = {
     },
     inspect: { summary: "One group's name and id, or, with none named, the fields a group has", operands: [{ name: 'group', kind: 'word', optional: true, summary: "The group's name or id" }] },
     members: { summary: 'List the users in a group', operands: [{ name: 'group', kind: 'word', summary: "The group's name or id" }] },
+    add: { summary: 'Make a group (an administrator: sudo group add …)', operands: [{ name: 'name', kind: 'word', summary: 'Its name' }] },
+    remove: { summary: 'Remove a group, after saying what goes with it (an administrator: sudo group remove …)', operands: [{ name: 'group', kind: 'word', summary: "The group's name or id" }], options: { yes: YES_OPTION } },
+    rename: {
+      summary: 'Rename a group (not available: CUBE has no call for it)',
+      unavailable: { missing: 'CUBE has no call to rename a group', meanwhile: "Rename it on CUBE's admin page; or make one with the new name (group add), put the members in it, and share with it again." },
+      operands: [{ name: 'group', kind: 'word', summary: "The group's name or id" }, { name: 'name', kind: 'word', summary: 'The new name' }],
+    },
     adduser: { summary: 'Add users to a group (an administrator: sudo group adduser …)', operands: [{ name: 'group', kind: 'word', summary: "The group's name or id" }, { name: 'users', kind: 'word', repeat: true, summary: 'The usernames' }] },
     removeuser: { summary: 'Remove users from a group (an administrator: sudo group removeuser …)', operands: [{ name: 'group', kind: 'word', summary: "The group's name or id" }, { name: 'users', kind: 'word', repeat: true, summary: 'The usernames' }] },
   },
@@ -334,13 +343,15 @@ async function group_run(args: CommandArguments<typeof GROUP_GRAMMAR>): Promise<
     }
     case 'inspect': return groupInspect_render(args.operands.group);
     case 'members': return groupMembers_render(args.operands.group);
+    case 'add': return groupAdd_run(args.operands.name);
+    case 'remove': return groupRemove_run(args.operands.group);
     case 'adduser': return groupMembership_change(args.operands.group, args.operands.users, 'add');
     case 'removeuser': return groupMembership_change(args.operands.group, args.operands.users, 'remove');
   }
 }
 
 /**
- * `group [list | search <term> | inspect [group] | members <group> | adduser|removeuser <group> <user…>]`: the declaration.
+ * `group [list | search <term> | inspect [group] | members <group> | add <name> | remove <group> | rename <group> <name> | adduser|removeuser <group> <user…>]`: the declaration.
  *
  * @example
  * ```ts
@@ -352,10 +363,10 @@ export const groupCommand = command_declare({
   aliases: [{ name: 'groups', holds: [] }],
   grammar: GROUP_GRAMMAR,
   help: {
-    summary: "CUBE's groups: list them, search them, list and change their members",
-    description: "List the groups in CUBE, a page at a time or every page, filtered by a search (field:value, or part of a name) and in the columns asked for; inspect names one group's id, or the fields a group has. members lists a group's users; adduser and removeuser change them, each user in turn, and need an administrator (sudo group adduser …). Where CUBE takes its groups from a directory (Authentik, LDAP), a membership added here is undone at the user's next login. group and groups are one command.",
+    summary: "CUBE's groups: list them, search them, make and remove them, list and change their members",
+    description: "List the groups in CUBE, a page at a time or every page, filtered by a search (field:value, or part of a name) and in the columns asked for; inspect names one group's id, or the fields a group has. add makes a group and remove takes one away, both for an administrator. members lists a group's users; adduser and removeuser change them, each user in turn, and need an administrator (sudo group adduser …). Where CUBE takes its groups from a directory (Authentik, LDAP), a membership added here is undone at the user's next login. group and groups are one command.",
     category: 'Resources',
-    examples: ['groups list', 'groups search pacs', 'group inspect pacs_users', 'group members pacs_users', 'sudo group adduser pacs_users peter.hong joe.schmo', 'sudo group removeuser pacs_users joe.schmo'],
+    examples: ['groups list', 'groups search pacs', 'group inspect pacs_users', 'group members pacs_users', 'sudo group add readers', 'sudo group remove readers', 'sudo group adduser pacs_users peter.hong joe.schmo', 'sudo group removeuser pacs_users joe.schmo'],
   },
   handler: group_run,
 });
