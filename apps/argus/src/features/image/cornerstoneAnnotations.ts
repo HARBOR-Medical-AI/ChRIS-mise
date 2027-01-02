@@ -14,6 +14,7 @@
  * @module
  */
 import type { EngineFace } from './cornerstoneFace.js';
+import { frameNumber_get } from './cornerstoneMetadata.js';
 
 /** A measurement annotation metadata block decoded by the SR adapter. */
 interface DecodedAnnotationMetadata {
@@ -21,16 +22,101 @@ interface DecodedAnnotationMetadata {
   referencedImageId?: string;
 }
 
+/**
+ * What an annotation measured.
+ *
+ * @example
+ * ```ts
+ * const data: MeasuredData = { cachedStats: {} };
+ * ```
+ */
+interface MeasuredData {
+  /** The figures, by image. */
+  cachedStats?: Record<string, Record<string, unknown>>;
+}
+
+/**
+ * Which tool drew an annotation, and where.
+ *
+ * @example
+ * ```ts
+ * const { toolName }: DrawnMetadata = drawn.metadata;
+ * ```
+ */
+interface DrawnMetadata {
+  /** The image it is on. */
+  referencedImageId?: string;
+  /** The tool. */
+  toolName: string;
+}
+
+/**
+ * What one tool drew on one image, as the report's writer wants it.
+ *
+ * @example
+ * ```ts
+ * const drawn: ToolDrawings = { data: [] };
+ * ```
+ */
+interface ToolDrawings {
+  /** The annotations. */
+  data: unknown[];
+}
+
+/**
+ * An annotation drawn on an image.
+ *
+ * @example
+ * ```ts
+ * const drawn: DrawnAnnotation[] = tools.annotation.state.getAllAnnotations();
+ * ```
+ */
+interface DrawnAnnotation {
+  /** The tool and the image. */
+  metadata: DrawnMetadata;
+  /** What it measured. */
+  data?: MeasuredData;
+}
+
 /** A measurement annotation decoded by the SR adapter. */
 interface DecodedAnnotation {
   /** The annotation's slice metadata. */
   metadata: DecodedAnnotationMetadata;
+  /** What was measured, by image. */
+  data?: MeasuredData;
+  /** True has the tool measure again when it next draws it. */
+  invalidated?: boolean;
 }
 
 /** A measurement entry in a decoded SR tool-state group. */
 interface DecodedMeasurement {
   /** The measurement annotation. */
   annotation: DecodedAnnotation;
+}
+
+/**
+ * Whether a measurement is in pixels: its image gives no scale. The report's writer calls every length millimetres, so
+ * such a one written there would be a false measurement.
+ *
+ * @param stats - What was measured, by image.
+ * @returns True when it is.
+ */
+function measured_isInPixels(stats: Record<string, Record<string, unknown>> | undefined): boolean {
+  return Object.values(stats ?? {}).some((found: Record<string, unknown>): boolean =>
+    [found['unit'], found['areaUnit']].some((unit: unknown): boolean => typeof unit === 'string' && unit.startsWith('px')));
+}
+
+/**
+ * Gives an area read from a report its unit, which the reader drops, and has the tool measure it again when it is drawn.
+ *
+ * @param annotation - The measurement, changed in place.
+ */
+function areaUnit_restore(annotation: DecodedAnnotation): void {
+  for (const found of Object.values(annotation.data?.cachedStats ?? {})) {
+    if (typeof found['area'] !== 'number' || typeof found['areaUnit'] === 'string') continue;
+    found['areaUnit'] = 'mm²';
+    annotation.invalidated = true;
+  }
 }
 
 /**
@@ -49,6 +135,9 @@ export class CornerstoneAnnotations {
    */
   constructor(private readonly face: EngineFace) {}
 
+  /** How many measurements the last report left out, for being in pixels. */
+  public leftOut: number = 0;
+
   public async annotations_export(): Promise<Blob | null> {
     if (this.face.libraries === null) return null;
     const { tools, core } = this.face.libraries;
@@ -57,13 +146,19 @@ export class CornerstoneAnnotations {
     // The adapter wants annotations grouped by image id, then by tool, each
     // tool's list under `data`; a group in any other shape is dropped
     // without a word, which is how an empty report once went to disk.
-    const toolState: Record<string, Record<string, { data: unknown[] }>> = {};
-    for (const entry of annotations as Array<{ metadata: { referencedImageId?: string; toolName: string } }>) {
+    const toolState: Record<string, Record<string, ToolDrawings>> = {};
+    this.leftOut = 0;
+    for (const entry of annotations as DrawnAnnotation[]) {
       const imageId: string = entry.metadata.referencedImageId ?? '';
       if (!this.face.pathByImageId.has(imageId)) continue;
-      const byTool: Record<string, { data: unknown[] }> = (toolState[imageId] ??= {});
+      if (measured_isInPixels(entry.data?.cachedStats)) {
+        this.leftOut++;
+        continue;
+      }
+      const byTool: Record<string, ToolDrawings> = (toolState[imageId] ??= {});
       (byTool[entry.metadata.toolName] ??= { data: [] }).data.push(entry);
     }
+    if (this.leftOut > 0) this.face.host.note(`image: ${String(this.leftOut)} measured in pixels, left out of the report: the image gives no scale, and a report holds millimetres`);
     if (Object.keys(toolState).length === 0) return null;
     const { adaptersSR } = await import('@cornerstonejs/adapters');
     const report = adaptersSR.Cornerstone3D.MeasurementReport.generateReport(toolState, core.metaData, {}) as { dataset: Record<string, unknown> };
@@ -94,8 +189,10 @@ export class CornerstoneAnnotations {
     }
     if (node === null || typeof node !== 'object') return;
     const record: Record<string, unknown> = node as Record<string, unknown>;
-    const sop: unknown = (record['ReferencedSOPSequence'] as Record<string, unknown> | undefined)?.['ReferencedSOPInstanceUID'];
-    const mapped: string | undefined = typeof sop === 'string' && Object.hasOwn(imageIdBySop, `${sop}:1`) ? imageIdBySop[`${sop}:1`] : undefined;
+    const named: Record<string, unknown> | undefined = record['ReferencedSOPSequence'] as Record<string, unknown> | undefined;
+    const sop: unknown = named?.['ReferencedSOPInstanceUID'];
+    const key: string = `${String(sop)}:${String(Number(named?.['ReferencedFrameNumber'] ?? 1))}`;
+    const mapped: string | undefined = typeof sop === 'string' && Object.hasOwn(imageIdBySop, key) ? imageIdBySop[key] : undefined;
     if (mapped !== undefined) referenced.add(mapped);
     for (const value of Object.values(record)) {
       if (typeof value === 'object') this.referencedImages_collect(value, imageIdBySop, referenced);
@@ -126,6 +223,7 @@ export class CornerstoneAnnotations {
           continue;
         }
         if (element !== undefined) {
+          areaUnit_restore(measurement.annotation);
           tools.annotation.state.addAnnotation(measurement.annotation as never, element);
           onPlaced();
           placed++;
@@ -167,8 +265,9 @@ export class CornerstoneAnnotations {
     // The adapter finds images by `<SOPInstanceUID>:<frame>`; mise names them.
     const imageIdBySop: Record<string, string> = {};
     for (const [imageId, sop] of this.face.metadata.sopByImageId) {
-      imageIdBySop[`${sop}:1`] = imageId;
-      imageIdBySop[`${sop}:undefined`] = imageId;
+      const frame: number = frameNumber_get(imageId);
+      imageIdBySop[`${sop}:${String(frame)}`] = imageId;
+      if (frame === 1) imageIdBySop[`${sop}:undefined`] = imageId;
     }
     const referenced: Set<string> = new Set<string>();
     this.referencedImages_collect(dataset['ContentSequence'], imageIdBySop, referenced);

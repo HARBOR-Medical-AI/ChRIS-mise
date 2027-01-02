@@ -64,6 +64,12 @@ describe('PathMapper', () => {
       }
     });
 
+    it('asks nothing about a path among the imaging series, where no link stands', async () => {
+      const result = await mapper.logicalPath_resolve('/SERVICES/PACS/SITE/patient/study//series/');
+      expect(result.ok && result.value).toBe('/SERVICES/PACS/SITE/patient/study/series');
+      expect(mockFilesListAll).not.toHaveBeenCalled();
+    });
+
     it('should resolve simple path with no links', async () => {
       // Mock: no links found
       mockFilesListAll.mockResolvedValue({
@@ -155,43 +161,15 @@ describe('PathMapper', () => {
       // 2. Check /users/alice/public (parent: /users/alice) → HAS LINK to /SHARED
       // 3. Check /SHARED/data (parent: /SHARED) → no links
 
-      // Mock: Fetch links from / (checking /home) - HAS LINK
-      mockFilesListAll.mockResolvedValueOnce({
-        tableData: [
-          {
-            fname: '/home.chrislink',
-            path: '/HOME'
-          }
-        ],
-        selectedFields: []
-      });
-
-      // Mock: Fetch links from /HOME (checking /HOME/user)
-      mockFilesListAll.mockResolvedValueOnce({
-        tableData: [
-          {
-            fname: '/HOME/user.chrislink',
-            path: '/users/alice'
-          }
-        ],
-        selectedFields: []
-      });
-
-      // Mock: Fetch links from /users/alice (checking /users/alice/public) - HAS LINK
-      mockFilesListAll.mockResolvedValueOnce({
-        tableData: [
-          {
-            fname: '/users/alice/public.chrislink',
-            path: '/SHARED'
-          }
-        ],
-        selectedFields: []
-      });
-
-      // Mock: Fetch links from /SHARED (checking /SHARED/data)
-      mockFilesListAll.mockResolvedValueOnce({
-        tableData: [],
-        selectedFields: []
+      // By the folder asked: the folders are asked together, in no order that matters.
+      const links: Record<string, { fname: string; path: string }> = {
+        '/': { fname: '/home.chrislink', path: '/HOME' },
+        '/HOME': { fname: '/HOME/user.chrislink', path: '/users/alice' },
+        '/users/alice': { fname: '/users/alice/public.chrislink', path: '/SHARED' },
+      };
+      mockFilesListAll.mockImplementation(async (_options: unknown, _asset: unknown, folder?: string) => {
+        const link = links[folder ?? ''];
+        return { tableData: link === undefined ? [] : [link], selectedFields: [] };
       });
 
       const result = await mapper.logicalPath_resolve('/home/user/public/data');

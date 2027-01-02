@@ -26,6 +26,7 @@ import { keys_wire } from './keys.js';
 import { landing_isLauncher } from './landingStore.js';
 import { notesPane_wire } from './notesPane.js';
 import { paneFactory_register, paneInstance_dispose, paneInstance_get, type PaneInstance, type PaneKind } from './panes.js';
+import { readingHost_wire } from './readingHost.js';
 import { scriptScreen_wire } from './scriptScreen.js';
 import { sound_play } from './sounds.js';
 import { stalePage_watch } from './stalePage.js';
@@ -287,7 +288,7 @@ export function surfaceRoutes_wire(s: Pick<SurfaceState, 'argusHost' | 'asks' | 
  * surfaceModules_wire(surface);
  * ```
  */
-export function surfaceModules_wire(s: Pick<SurfaceState, 'birth_record' | 'capacityPane' | 'client' | 'clusterNames_seen' | 'context' | 'desktop' | 'editorModule' | 'errandHost_find' | 'filesInstance_build' | 'gamesPane' | 'helpPane' | 'help_open' | 'instance_spawn' | 'launcher_yield' | 'layout' | 'notesPane' | 'paneHooks' | 'pane_claim' | 'panels' | 'router' | 'scriptScreen' | 'staged' | 'tdController' | 'trekBridge' | 'viewInstance_build' | 'vmController' | 'vmNames_seen'>): void {
+export function surfaceModules_wire(s: Pick<SurfaceState, 'birth_record' | 'capacityPane' | 'client' | 'clusterNames_seen' | 'context' | 'desktop' | 'editorModule' | 'errandHost_find' | 'filesInstance_build' | 'gamesPane' | 'helpPane' | 'help_open' | 'image_open' | 'instance_spawn' | 'launcher_yield' | 'layout' | 'notesPane' | 'paneHooks' | 'pane_claim' | 'panels' | 'process_open' | 'promptHome' | 'reading' | 'router' | 'scriptScreen' | 'staged' | 'studies_show' | 'tdController' | 'terminal' | 'trekBridge' | 'vfsUrl_build' | 'viewInstance_build' | 'vmController' | 'vmNames_seen'>): void {
 
   // The HELP pane and the editor: modules of their own (app/helpPane.ts, app/editor.ts).
   s.paneHooks = { instance_spawn: s.instance_spawn, birth_record: s.birth_record, launcher_yield: s.launcher_yield, launcher_active: (): boolean => s.layout.activePreset_get() === 'launcher', template_stamp };
@@ -296,6 +297,14 @@ export function surfaceModules_wire(s: Pick<SurfaceState, 'birth_record' | 'capa
   s.gamesPane = gamesPane_wire(s.context, s.paneHooks);
   // trek takes the screen: a program over ARGUS, given back when the game ends.
   s.trekBridge = trekBridge_wire(s.context);
+  // A study takes the screen to be read, and gives it back to the study list.
+  s.reading = readingHost_wire(s.context, {
+    url_resolve: (path: string): string => s.vfsUrl_build(path),
+    home_get: (): string | null => s.promptHome,
+    studies_show: (): void => { s.studies_show(); },
+    image_open: (folder: string): void => { void s.image_open('studies', folder).then((line: string): void => { s.terminal.line_note(line); }); },
+    process_open: (folder: string): void => { s.process_open('studies', { input: folder, feed: null, node: null }); },
+  });
   s.tdController = tdController_wire(s.context, (names: string[]): void => s.clusterNames_seen(names));
   // `scripts` in a stratus session takes the screen as the script screen, over the library or one script (app/scriptScreen.ts, D17).
   s.scriptScreen = scriptScreen_wire(s.context);
@@ -477,7 +486,7 @@ export function surfaceGutterDomains_wire(s: Pick<SurfaceState, 'consoleFocused_
  * surfaceHost_wire(surface);
  * ```
  */
-export function surfaceHost_wire(s: Pick<SurfaceState, 'argusHost' | 'browser' | 'capacityPane' | 'context' | 'dagPanel' | 'drawers_close' | 'elevate_ask' | 'help_open' | 'image_open' | 'langPill' | 'launcher_enter' | 'manageTier' | 'notesPane' | 'palette' | 'paletteInput' | 'paletteResult' | 'palette_close' | 'palette_open' | 'paneKind_get' | 'pane_flip' | 'pane_move' | 'pane_resize' | 'panels' | 'promptIdentity' | 'rootedListing_show' | 'series_ask' | 'stageDesktop_capture' | 'tagsPane_open' | 'trekBridge'>): void {
+export function surfaceHost_wire(s: Pick<SurfaceState, 'argusHost' | 'browser' | 'capacityPane' | 'context' | 'dagPanel' | 'drawers_close' | 'elevate_ask' | 'help_open' | 'image_open' | 'langPill' | 'launcher_enter' | 'manageTier' | 'notesPane' | 'palette' | 'paletteInput' | 'paletteResult' | 'palette_close' | 'palette_open' | 'paneKind_get' | 'pane_flip' | 'pane_move' | 'pane_resize' | 'panels' | 'promptIdentity' | 'reading' | 'rootedListing_show' | 'series_ask' | 'stageDesktop_capture' | 'tagsPane_open' | 'trekBridge'>): void {
 
   // ------------------------------------------------------------ the language
   // Every gesture as a sentence (docs/aegis.adoc: the argus language). The
@@ -501,6 +510,7 @@ export function surfaceHost_wire(s: Pick<SurfaceState, 'argusHost' | 'browser' |
       void s.trekBridge.open(line);
       return 'trek: the bridge takes the screen (Esc or LEAVE BRIDGE gives it back)';
     },
+    study_open: (folder: string): string => s.reading.study_open(folder),
     identity_get: (): string | null => s.promptIdentity,
     consoleZoom_toggle,
     feed_enter: (feedId: number): void => s.dagPanel.feed_enter(feedId),
@@ -551,7 +561,7 @@ export function surfaceHost_wire(s: Pick<SurfaceState, 'argusHost' | 'browser' |
  * surfacePaletteKeys_wire(surface);
  * ```
  */
-export function surfacePaletteKeys_wire(s: Pick<SurfaceState, 'argusHost' | 'launcherPanel' | 'layout' | 'paletteInput' | 'paletteResult' | 'palette_close' | 'scriptScreen' | 'tdController' | 'terminal' | 'trekBridge' | 'vmController'>): void {
+export function surfacePaletteKeys_wire(s: Pick<SurfaceState, 'argusHost' | 'launcherPanel' | 'layout' | 'paletteInput' | 'paletteResult' | 'palette_close' | 'reading' | 'scriptScreen' | 'tdController' | 'terminal' | 'trekBridge' | 'vmController'>): void {
   s.paletteInput.addEventListener('keydown', (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
       event.stopPropagation();
@@ -577,7 +587,7 @@ export function surfacePaletteKeys_wire(s: Pick<SurfaceState, 'argusHost' | 'lau
       const line: string = s.paletteInput.value.trim();
       if (line.length === 0) { s.palette_close(); return; }
       void argusLine_run(s.argusHost, line).then((result: string | null): void => {
-        if (result !== null && (s.trekBridge.active_is() || s.tdController.active_is() || s.scriptScreen.active_is() || s.vmController.active_is())) {
+        if (result !== null && (s.trekBridge.active_is() || s.reading.active_is() || s.tdController.active_is() || s.scriptScreen.active_is() || s.vmController.active_is())) {
           // The sentence gave the screen to a program (trek's bridge): the command line
           // stands down, or its Esc would take the one meant for the bridge.
           s.terminal.output_write('data', `: ${line}\n${result}\n`);

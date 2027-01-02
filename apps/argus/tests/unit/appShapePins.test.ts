@@ -301,6 +301,7 @@ describe('app/consoleHost imageVerb_answer and dress branch pins', () => {
       capacity_open: () => '',
       launcher_enter: () => undefined,
       trek_open: () => '',
+      study_open: () => '',
       manage_is: () => false,
       elevate_ask: async () => false,
       identity_get: () => null,

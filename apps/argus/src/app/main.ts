@@ -31,6 +31,7 @@ import { doorPill_wire } from './door.js';
 import '../lcars/argus.css';
 import '../lcars/pharos.css';
 import '../lcars/takeover.css';
+import '../lcars/reading.css';
 import '../lcars/alive.css';
 import '../features/trek/trek.css';
 import '../features/controller/controller.css';

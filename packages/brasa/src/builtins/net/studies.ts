@@ -47,6 +47,41 @@ function study_matches(study: StudyEntry, words: ReadonlyArray<string>): boolean
 }
 
 /**
+ * A study of the index as a surface is told of it.
+ *
+ * @param study - The study.
+ * @returns Its facts.
+ *
+ * @example
+ * ```ts
+ * heldStudy_build(entry).folderPath;
+ * ```
+ */
+export function heldStudy_build(study: StudyEntry): PacsHeldStudy {
+  return {
+    studyUID: study.studyUID, server: study.pacs, patientId: study.patientId, patientName: study.patientName,
+    birthDate: study.birthDate, sex: study.sex, date: study.date, description: study.description, accession: study.accession,
+    modalities: study.modalities, seriesCount: study.seriesIds.length, folderPath: study.folder, registeredAt: study.registeredAt,
+  };
+}
+
+/**
+ * Which of two studies comes first: the later, then the one ChRIS got later.
+ *
+ * @param a - A study.
+ * @param b - Another.
+ * @returns Below zero when `a` comes first.
+ *
+ * @example
+ * ```ts
+ * studies.sort(studies_compare);
+ * ```
+ */
+export function studies_compare(a: StudyEntry, b: StudyEntry): number {
+  return b.date.localeCompare(a.date) || b.registeredAt.localeCompare(a.registeredAt) || a.studyUID.localeCompare(b.studyUID);
+}
+
+/**
  * The studies that answer a question, the latest first, and how much of
  * ChRIS they were looked for in.
  *
@@ -65,14 +100,10 @@ export function studiesModel_build(studies: ReadonlyArray<StudyEntry>, state: St
   const words: string[] = question.map((word: string): string => word.toLowerCase());
   const matched: StudyEntry[] = studies
     .filter((study: StudyEntry): boolean => study_matches(study, words))
-    .sort((a: StudyEntry, b: StudyEntry): number => b.date.localeCompare(a.date) || b.registeredAt.localeCompare(a.registeredAt) || a.studyUID.localeCompare(b.studyUID));
+    .sort(studies_compare);
   const shown: StudyEntry[] = limit === 0 ? matched : matched.slice(0, limit);
   return {
-    studies: shown.map((study: StudyEntry): PacsHeldStudy => ({
-      studyUID: study.studyUID, server: study.pacs, patientId: study.patientId, patientName: study.patientName,
-      birthDate: study.birthDate, sex: study.sex, date: study.date, description: study.description, accession: study.accession,
-      modalities: study.modalities, seriesCount: study.seriesIds.length, folderPath: study.folder, registeredAt: study.registeredAt,
-    })),
+    studies: shown.map(heldStudy_build),
     matched: matched.length,
     held: studies.length,
     complete: state.complete,
@@ -117,6 +148,45 @@ async function reader_name(): Promise<string | null> {
 }
 
 /**
+ * A refusal, in the envelope and not on the stream: a pane that asked
+ * quietly reads why from it.
+ *
+ * @param problem - What is wrong, after the name of the verb.
+ * @returns The refusal; one about permission says which group lets a person in.
+ *
+ * @example
+ * ```ts
+ * return studies_refuse('study: no such study');
+ * ```
+ */
+export function studies_refuse(problem: string): CommandEnvelope {
+  exitCode_set(1);
+  return envelope_error('', undefined, `${chalk.red(`pacs ${problem}`)}\n${pacsRefusal_is([problem]) ? pacsRefusal_hint() : ''}`);
+}
+
+/**
+ * Makes the signed-in person's index ready to read from.
+ *
+ * @param verb - The verb that asks, for its refusal.
+ * @returns How much the index holds, or the refusal to answer with.
+ *
+ * @example
+ * ```ts
+ * const ready: StudyIndexState | CommandEnvelope = await studies_ready('study');
+ * if ('status' in ready) return ready;
+ * ```
+ */
+export async function studies_ready(verb: string): Promise<StudyIndexState | CommandEnvelope> {
+  const identity: string | null = await reader_name();
+  if (identity === null) return studies_refuse(`${verb}: not connected to ChRIS`);
+  const ready: Result<StudyIndexState> = await studyIndex_ensure(identity);
+  if (ready.ok) return ready.value;
+  const problem: string = errorStack.stack_pop()?.message ?? 'studies: the studies could not be read';
+  const { error_stripDebugPrefix } = await import('../utils.js');
+  return studies_refuse(error_stripDebugPrefix(problem));
+}
+
+/**
  * Lists the studies ChRIS holds.
  *
  * @param question - The words every study must contain; none for all.
@@ -130,22 +200,10 @@ async function reader_name(): Promise<string | null> {
  */
 export async function pacsStudies_run(question: ReadonlyArray<string>, limitWord: string | undefined): Promise<CommandEnvelope> {
   const limit: number = limitWord === undefined ? STUDIES_LIMIT : Number(limitWord);
-  const identity: string | null = await reader_name();
-  const wrong: string | null = !Number.isInteger(limit) || limit < 0 ? `--limit takes a whole number, not '${limitWord ?? ''}'`
-    : identity === null ? 'not connected to ChRIS' : null;
-  if (wrong !== null || identity === null) {
-    exitCode_set(1);
-    return envelope_error('', undefined, `${chalk.red(`pacs studies: ${wrong ?? ''}`)}\n`);
-  }
-  const ready: Result<StudyIndexState> = await studyIndex_ensure(identity);
-  if (!ready.ok) {
-    const problem: string = errorStack.stack_pop()?.message ?? 'the studies could not be read';
-    const { error_stripDebugPrefix } = await import('../utils.js');
-    exitCode_set(1);
-    // In the envelope, not on the stream: a pane that asked quietly reads why from it.
-    return envelope_error('', undefined, `${chalk.red(`pacs ${error_stripDebugPrefix(problem)}`)}\n${pacsRefusal_is([problem]) ? pacsRefusal_hint() : ''}`);
-  }
-  const model: PacsStudiesModel = studiesModel_build(studyIndex_get().studies_all(), ready.value, question, limit);
+  if (!Number.isInteger(limit) || limit < 0) return studies_refuse(`studies: --limit takes a whole number, not '${limitWord ?? ''}'`);
+  const ready: StudyIndexState | CommandEnvelope = await studies_ready('studies');
+  if ('status' in ready) return ready;
+  const model: PacsStudiesModel = studiesModel_build(studyIndex_get().studies_all(), ready, question, limit);
   studies_print(model);
   return envelope_ok('', { kind: PACS_STUDIES_MODEL_KIND, data: model });
 }

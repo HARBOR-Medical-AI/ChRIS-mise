@@ -1,7 +1,7 @@
 /**
  * @file The ChRIS composition's words in the ARGUS language: RUNS (`runs`,
  * `dag`, `node`), the UNIVERSE, PACS's listing, and the DICOM panes' verbs
- * (`image`, `tags`); the views and claims it adds; chords 2 and 3.
+ * (`image`, `tags`), the reading screen (`study`); the views and claims it adds; chords 2 and 3.
  *
  * @module
  */
@@ -15,6 +15,8 @@ import {
 
 /** The ChRIS verbs the surface's host answers, beside the frame's. */
 export interface ChrisHostVerbs {
+  /** Opens the reading screen on a study's folder; answers what happened. */
+  study_open(folder: string): string;
   /** Enters a feed on the primary DAG pane (pin + fetch). */
   feed_enter(id: number): void;
   /** Dives into the node the pane currently regards; false when none. */
@@ -181,7 +183,7 @@ function node_run(host: ChrisLangHost, paneId: string, verb: string): string {
 export function chrisLanguage(host: () => ChrisLangHost): LanguageExtension {
   return {
     subjects: {
-      runs: null, node: null, dag: null, universe: null,
+      runs: null, node: null, dag: null, universe: null, study: null,
       pacs: new Set(['sort', 'filter']),
       // `tags` is the kernel's tag resource; the surface claims only the two
       // verbs its tags pane has and the session lacks.
@@ -202,6 +204,7 @@ export function chrisLanguage(host: () => ChrisLangHost): LanguageExtension {
       { after: 'view', line: 'node enter · immerse · back · clear (the indicated node)' },
       { after: 'view', line: 'dag [@id] layout ranked|molecule · projection 2d|3d · scale time|size · hue status|compute · draw spheres|stars · pulse [on|off] · census [on|off] · gravity [on|off] · select <feed or job> · enter <job> · physics charge|link|collide|gravity on|off · physics reset · refresh' },
       { after: 'file', line: 'pacs sort <col> [asc|desc] · filter <text>|off   (the results listing; every other pacs verb is the session\'s)' },
+      { after: 'file', line: 'study <folder>              (the reading screen: one imaging study over the whole display; Esc gives it back)' },
       { after: 'file', line: 'image [@id] [--force] <path> · layout single|mpr|3d|slab · slice <n> · series <n> · wl <lo> <hi> · wl preset <name> · colormap gray|hot|jet|cool · save · tags · load · stop · guard <bytes>|off · ghost <0..1>|off · state' },
       { after: 'file', line: 'tags [@id] redact on|off · filter <text>|off   (the pane that follows an image pane\'s slice)' },
     ],
@@ -219,6 +222,8 @@ export function chrisLanguage(host: () => ChrisLangHost): LanguageExtension {
         }
         return `runs: unknown verb '${verb}' (enter)`;
       }
+      // A folder's name keeps its case, and may hold spaces: the words as typed.
+      if (subject === 'study') return surface.study_open(words.join(' ').replace(/^(['"])(.*)\1$/, '$2'));
       if (!['dag', 'image', 'tags', 'universe', 'node'].includes(subject)) return undefined;
       // Everything below acts on a pane.
       const paneId: string | null = pane();

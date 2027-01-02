@@ -43,6 +43,7 @@ import {
   procCache_get,
   type ProcCache,
   type ProcFeed,
+  way_give,
 } from '@fnndsc/cumin';
 
 import { book_get, SWEEP_FEEDS_IN_FLIGHT, type ProcTopologyRetry, type ProcTopologyRun, type ProcTopologySweepState } from './book.js';
@@ -261,6 +262,7 @@ async function feedQueue_walk(queue: number[], state: ProcTopologySweepState, ru
   const cache: ProcCache = procCache_get();
   for (;;) {
     if (run.pause !== null) await run.pause;
+    await way_give();
     if (!run_isLive(run)) return;
     const feedID: number | undefined = queue.shift();
     if (feedID === undefined) return;

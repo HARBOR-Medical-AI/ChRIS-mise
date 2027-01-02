@@ -272,7 +272,7 @@ Source: `apps/argus/src/features/studies/panel.ts` (the pane) over `answer.ts` (
 
 === Purpose
 
-The STUDIES pane lists the imaging studies ChRIS holds, the latest first, for someone who came to read one. It asks the session `pacs studies`, never a PACS, and opens a study in the image pane. It is a stage of its own, raised by the IMAGING STUDIES tile, or by `pacs studies` typed on an empty pane.
+The STUDIES pane lists the imaging studies ChRIS holds, the latest first, for someone who came to read one. It asks the session `pacs studies`, never a PACS, and opens a study on the reading screen. It is a stage of its own, raised by the IMAGING STUDIES tile, or by `pacs studies` typed on an empty pane.
 
 === Anatomy
 
@@ -336,6 +336,85 @@ new Listing<PacsHeldStudy>({
 * Do not show an empty list to an account CUBE refuses: say it may not read imaging, and who can change that.
 * Do not redraw the rows under a picked one when older studies arrive: the count moves, the rows wait.
 * Do not name a patient on the dashboard's tile.
+
+== Reading screen
+
+Source: `apps/argus/src/features/reading/screen.ts` (what is on show and what a press does), over `stage.ts` (the images, the tools and the links between views), `view.ts` (one view), `frame.ts`, `toolRail.ts`, `seriesPanel.ts` and `measurePanel.ts` (the parts around them), and `answer.ts` (the session's answers). Its host is `app/readingHost.ts`.
+
+=== Purpose
+
+The reading screen shows one imaging study over the whole display, for someone who came to read it. It asks the session `pacs study` and `pacs series`, and draws with Cornerstone3D. It opens from READ in the STUDIES pane, from a study on the dashboard's tile, and from `study <folder>`. STUDIES or Esc gives the display back.
+
+=== Anatomy
+
+image::images/reading-screen-anatomy.svg[Reading screen anatomy,1180]
+
+[cols="1,1,3"]
+|===
+| Part | Class | Holds
+
+| patient | `.rd-side` | STUDIES, each study ChRIS holds of the patient, COMPARE when there is another, and PROCESS.
+| top bar | `.rd-top` | The patient's identifier and sex, the study's description, and how many views there are and whether they scroll together.
+| SERIES | `.rd-series` | A card for each series: its middle image, name, number and count. Those on show have a white edge.
+| view | `.rd-view` | A cap with the series' name and the image's number; the image with the letters of the way it faces and its window; and a rail that scrolls. The active one is bright.
+| tools | `.rd-tools` | W/L, ZOOM, PAN, ROTATE; MEASURE, CROSSHAIR; LAYOUT, LINK; CAPTURE, RESET, MORE.
+| MEASUREMENTS | `.rd-measures` | A row for each thing drawn, which goes back to its image when pressed; SAVE and EXPORT. It stands only while a measuring tool is in hand or something has been measured.
+| foot | `.rd-foot` | How many series, and what is being opened.
+|===
+
+=== Declaration
+
+[source,ts]
+----
+const screen: ReadingScreen = new ReadingScreen({
+  ask: (line) => client.line_execute(line, { silent: true, observe: false }),  // the session
+  url_resolve, home, file_put,                                                 // a file's address, and where SAVE writes
+  leave, pane_open, process_open,                                              // STUDIES, 3 PLANES AND 3D, PROCESS
+  note, pressed,                                                               // the console's line, the sound
+});
+document.body.append(screen.root);
+await screen.open(folder);                                                     // a study's folder, or a path in it
+----
+
+=== States
+
+[cols="1,2,3",options="header"]
+|===
+| State | Where | Meaning
+
+| opening | the images | `OPENING THE STUDY`, then each view `OPENING <series>` until its first image stands.
+| filling | the rail | How much of the series is here. Scrolling works at once: the image asked for is fetched next.
+| refused | the images | `THE STUDY COULD NOT BE OPENED` with the session's own words, or `NO IMAGES IN THIS STUDY` for one that holds only reports or markings.
+| a series refused | its view | `COULD NOT OPEN THIS SERIES` and why; the other views stand.
+| saved | under SAVE | `SAVED WITH YOUR FILES`, and how many measurements in pixels were left out.
+|===
+
+=== How views follow each other
+
+* *The same scan session* (one frame of reference): a linked view goes to the same place in the patient.
+* *Two sessions*: each view moves as far, in millimetres, as the active one has moved since they were linked. Scroll one alone first to line them up, with LINK off.
+* *No position in the file*: by image number.
+* Views whose slices lie another way do not scroll; they show where the active slice crosses them.
+
+=== Measurements
+
+SAVE writes one DICOM report for each series measured, to `~/annotations/<SeriesInstanceUID>/measurements.dcm`, the image pane's own place for them, and it is read back when the series is next opened. They belong to the person who drew them. EXPORT hands over the list as CSV.
+
+=== Laws
+
+* `an-image-claims-only-what-its-file-says`
+* `a-reader-s-frame-has-two-uprights`
+* `a-program-may-take-the-screen`, `a-busy-thing-shows-it-is-alive`
+
+=== Stylesheet
+
+`lcars/reading.css`: `.rd-screen` and the `.rd-*` parts above. `data-tools='folded'` on the screen folds the tools; `data-views` on `.rd-grid` is how many views stand. It takes the medical palette whatever the theme.
+
+=== Do not
+
+* Do not put a tool, a name or a control over an image: it stands in the frame.
+* Do not draw a place, a letter or a unit the file did not give.
+* Do not hold a series back until all its images are here.
 
 == Image pane
 

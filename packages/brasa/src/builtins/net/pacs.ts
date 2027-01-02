@@ -120,6 +120,15 @@ const PACS_GRAMMAR = {
       operands: [{ name: 'words', kind: 'word', optional: true, repeat: true, summary: 'Looked for in the patient, description, accession number, date, modality and PACS' }],
       options: { limit: { long: 'limit', summary: 'How many to show (default 100; 0 for all)', value: { name: 'count', kind: 'word' } } },
     },
+    study: {
+      summary: 'Show one study in ChRIS: its series, and the same patient\'s other studies',
+      operands: [{ name: 'study', kind: 'word', summary: 'Its instance UID, its folder, or a path in it' }],
+      options: { look: { long: 'look', summary: 'Also count each series\' images and name its middle one' } },
+    },
+    series: {
+      summary: 'List the image files of one series in ChRIS, in the order they are scrolled through',
+      operands: [{ name: 'folder', kind: 'word', summary: 'The series\' folder, as pacs study names it' }],
+    },
     status: {
       summary: 'Per series, what has landed in CUBE and what is missing, with in-CUBE paths',
       operands: [{ name: 'target', kind: 'pacsQuery', glob: true, summary: 'A query id, a /net/pacs/queries/… path, or a Key:Value question' }],
@@ -153,9 +162,12 @@ export const pacsCommand = command_declare({
       'pacs query PatientID:1234         # Query PACS',
       'pacs pull /net/pacs/queries/42_AccessionNumber:12345678',
       'pacs studies brain mr             # Studies in ChRIS whose details contain both words',
+      'pacs study 1.2.840.1 --look       # One study: its series, with a count of images each',
       'pacs status AccessionNumber:22119730   # What has landed in CUBE, what is missing',
     ],
   },
+  // What only reads ChRIS runs beside anything: a screen of images asks for several series at once.
+  subcommandHolds: { studies: [], study: [], series: [] },
   handler: pacs_run,
 });
 
@@ -267,6 +279,12 @@ async function pacs_run(args: CommandArguments<typeof PACS_GRAMMAR>): Promise<Co
     case 'studies':
       // Imported here so that this module keeps its narrow graph.
       return (await import('./studies.js')).pacsStudies_run(args.operands.words, args.options.limit);
+
+    case 'study':
+      return (await import('./study.js')).pacsStudy_run(args.operands.study, args.options.look);
+
+    case 'series':
+      return (await import('./study.js')).pacsSeries_run(args.operands.folder);
 
     case 'status':
       return pacsStatus_run(args.operands.target);

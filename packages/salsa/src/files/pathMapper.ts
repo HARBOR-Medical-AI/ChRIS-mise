@@ -29,6 +29,13 @@ import * as path from 'path';
 import { listCache_get } from '@fnndsc/cumin';
 
 /**
+ * Where CUBE files imaging series. It makes every folder in it itself when a
+ * series is registered, and no link stands there: a path in it is where it
+ * says, and is not asked about.
+ */
+const PACS_ROOT: string = '/SERVICES/PACS/';
+
+/**
  * Cached mapping entry with TTL metadata.
  */
 interface CachedMapping {
@@ -110,6 +117,75 @@ function linkRow_resolve(linkRaw: Record<string, unknown>, normalizedCandidate: 
   const logicalPath: string = normalizedLinkFname.slice(0, -10);
   if (logicalPath !== normalizedCandidate) return null;
   return linkPath.startsWith('/') ? linkPath : `/${linkPath}`;
+}
+
+/** What asking a folder for its links came to. */
+interface LinkProbe {
+  /** Whether the folder's links could not be read. */
+  refused: boolean;
+  /** Its links, as CUBE lists them. */
+  links: ReadonlyArray<Record<string, unknown>>;
+}
+
+/**
+ * Joins a name to a rooted path.
+ *
+ * @param base - The path.
+ * @param name - The name under it.
+ * @returns The joined path.
+ */
+function child_join(base: string, name: string): string {
+  return base === '/' ? `/${name}` : `${base}/${name}`;
+}
+
+/**
+ * Asks CUBE for the links in a folder. Never rejects.
+ *
+ * The probe is a side question: a folder this identity may not read (a
+ * shared feed's owner's home, walked on the way to the feed) says so on the
+ * error stack, and that refusal would mark the command it serves an error
+ * though its answer came. It runs on a stack of its own, so that probes side
+ * by side do not take each other's refusals, and the refusal is its answer.
+ *
+ * @param folder - The folder's physical path.
+ * @returns Its links, or that they could not be read.
+ */
+function links_probe(folder: string): Promise<LinkProbe> {
+  return errorStack.scope_run(async (): Promise<LinkProbe> => {
+    const mark: number = errorStack.checkpoint_mark();
+    try {
+      const listed: Awaited<ReturnType<typeof files_listAll>> = await files_listAll({ limit: 1000, offset: 0 }, 'links', folder);
+      const said: StackMessage[] = errorStack.checkpoint_drain(mark);
+      const refused: boolean = listed === null && said.some((message: StackMessage): boolean => message.type === 'error');
+      return { refused, links: listed?.tableData ?? [] };
+    } catch {
+      return { refused: true, links: [] };
+    }
+  });
+}
+
+/**
+ * Asks the folders of a path for their links, all at once. Most paths hold
+ * no link, and then every answer is used; below a link the answers are of
+ * folders the path does not lead through, and are dropped.
+ *
+ * A name the session's own listings answer for is not asked about, and a
+ * link they hold is followed.
+ *
+ * @param physical - Where the walk stands, physically.
+ * @param logical - Where it stands, logically.
+ * @param parts - The names still to walk.
+ * @param probes - The probes under way, by the folder asked; those begun here are added.
+ */
+function linksAhead_probe(physical: string, logical: string, parts: readonly string[], probes: Map<string, Promise<LinkProbe>>): void {
+  let folder: string = physical;
+  let named: string = logical;
+  for (const part of parts) {
+    named = child_join(named, part);
+    const known: string | null | undefined = cachedLink_find(named);
+    if (known === undefined && !probes.has(folder)) probes.set(folder, links_probe(folder));
+    folder = known ?? child_join(folder, part);
+  }
 }
 
 /**
@@ -206,6 +282,8 @@ export class PathMapper {
       ? logicalPath
       : `/${logicalPath}`;
 
+    if (normalizedPath.startsWith(PACS_ROOT)) return Ok(`/${normalizedPath.split('/').filter((name: string): boolean => name !== '').join('/')}`);
+
     // The identity this walk is begun under: what it finds is kept only while that is still who is connected.
     const began: number = identityEpoch_get();
 
@@ -297,6 +375,8 @@ export class PathMapper {
    * Resolves a path suffix by checking each component for links.
    *
    * Walks the suffix path, checking each component to see if it's a link.
+   * The folders are asked together and their answers read in order; a link
+   * moves the walk, and the folders past it are asked again from there.
    * Caches intermediate mappings along the way for future prefix reuse.
    *
    * @param suffix - The path suffix to resolve (e.g., 'feed_4/files').
@@ -318,25 +398,23 @@ export class PathMapper {
     const parts: string[] = suffix.split('/').filter((p: string) => p.length > 0);
     let physicalCurrent: string = physicalBase;
     let logicalCurrent: string = logicalBase;
+    const probes: Map<string, Promise<LinkProbe>> = new Map();
+    linksAhead_probe(physicalCurrent, logicalCurrent, parts, probes);
 
     for (let i: number = 0; i < parts.length; i++) {
       const part: string = parts[i];
 
-      const candidatePhysical: string = physicalCurrent === '/'
-        ? `/${part}`
-        : `${physicalCurrent}/${part}`;
-
-      const candidateLogical: string = logicalCurrent === '/'
-        ? `/${part}`
-        : `${logicalCurrent}/${part}`;
+      const candidatePhysical: string = child_join(physicalCurrent, part);
+      const candidateLogical: string = child_join(logicalCurrent, part);
 
       try {
-        const linkTarget: string | null = await this.link_checkAndResolve(candidatePhysical, candidateLogical, began);
+        const linkTarget: string | null = await this.link_checkAndResolve(candidatePhysical, candidateLogical, began, probes);
 
         if (linkTarget) {
           // It's a link! Jump to target
           physicalCurrent = linkTarget;
           logicalCurrent = candidateLogical;
+          linksAhead_probe(physicalCurrent, logicalCurrent, parts.slice(i + 1), probes);
 
           // Cache this intermediate mapping
           this.cache_set(candidateLogical, linkTarget, began);
@@ -375,9 +453,12 @@ export class PathMapper {
    * @param candidatePhysical - The physical path to check.
    * @param candidateLogical - The logical path (used for cache lookup).
    * @param began - The identity epoch the resolution was begun under.
+   * @param probes - The folders already being asked.
    * @returns The link target if it's a link, null otherwise.
    */
-  private async link_checkAndResolve(candidatePhysical: string, candidateLogical: string, began: number): Promise<string | null> {
+  private async link_checkAndResolve(
+    candidatePhysical: string, candidateLogical: string, began: number, probes: ReadonlyMap<string, Promise<LinkProbe>>
+  ): Promise<string | null> {
     // 1. Fast Path: Check ListCache using logical path
     const fromCache: string | null | undefined = cachedLink_find(candidateLogical);
     if (fromCache !== undefined) return fromCache;
@@ -391,35 +472,20 @@ export class PathMapper {
       ? candidatePhysical
       : `/${candidatePhysical}`;
 
-    // The probe is a side question: a parent this identity may not read (a
-    // shared feed's owner's home, walked on the way to the feed) says so on
-    // the error stack, and that refusal would mark the command it serves an
-    // error though its answer came. The refusal is kept here instead: the
-    // walk goes on as written, and a command whose answer then fails can say
+    // A refusal is kept here: the walk goes on as written, and a command whose answer then fails can say
     // which parent's links went unchecked (blindParents_take).
-    const probeMark: number = errorStack.checkpoint_mark();
-    const fetchOpts: Record<string, string | number> = { limit: 1000, offset: 0 };
-    let linksResult: Awaited<ReturnType<typeof files_listAll>> = null;
-    let refused: boolean = false;
-    try {
-      linksResult = await files_listAll(fetchOpts, 'links', parentDir);
-    } catch {
-      refused = true;
-    }
-    const said: StackMessage[] = errorStack.checkpoint_drain(probeMark);
+    const probe: LinkProbe = await (probes.get(parentDir) ?? links_probe(parentDir));
     // What a probe could not read is the session's identity's diagnosis only when the walk is its current work.
     const noted: boolean = this.walk_current(began);
-    if (refused || (linksResult === null && said.some((message: StackMessage): boolean => message.type === 'error'))) {
+    if (probe.refused) {
       if (noted) this.blind.set(candidateLogical, parentDir);
       return null;
     }
     if (noted) this.blind.delete(candidateLogical);
 
-    if (linksResult && linksResult.tableData) {
-      for (const linkRaw of linksResult.tableData) {
-        const target: string | null = linkRow_resolve(linkRaw, normalizedCandidate);
-        if (target !== null) return target;
-      }
+    for (const linkRaw of probe.links) {
+      const target: string | null = linkRow_resolve(linkRaw, normalizedCandidate);
+      if (target !== null) return target;
     }
 
     return null;

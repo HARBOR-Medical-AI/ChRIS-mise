@@ -34,6 +34,7 @@ import {
   Ok,
   Err,
   errorStack,
+  pacsFileId_get,
 } from '@fnndsc/cumin';
 import { files_getGroup } from './index.js';
 
@@ -113,12 +114,15 @@ async function folderIds_get(dir: string): Promise<FolderIds> {
  *
  * Lists the parent directory and matches on basename, tolerating the `? <name>`
  * placeholder form the API sometimes returns. Inside {@link fileIds_memoRun}
- * the listing is the transfer's, made once per folder.
+ * the listing is the transfer's, made once per folder. An imaging file a
+ * series listing named lately is not looked for again.
  *
  * @param filePath - Absolute ChRIS file path.
  * @returns Ok(fileId), or Err (with a message pushed to errorStack) on failure.
  */
 export async function pathFileId_resolve(filePath: string): Promise<Result<number>> {
+  const kept: number | null = pacsFileId_get(filePath);
+  if (kept !== null) return Ok(kept);
   const dir: string = path.posix.dirname(filePath);
   const name: string = path.posix.basename(filePath);
 

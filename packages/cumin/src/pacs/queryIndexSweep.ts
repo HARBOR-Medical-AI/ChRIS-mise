@@ -14,17 +14,18 @@
  *
  * @module
  */
-import { errorStack } from "../error/errorStack.js";
-import { Result, Ok, Err } from "../utils/result.js";
+import { listCache_get } from "../cache/listCache.js";
 import {
   queryIndex_get,
   queryCriteria_parse,
   type QueryIndex,
   type QueryIndexEntry,
 } from "../cache/queryIndex.js";
-import { pacsQueries_list, type PACSQueryListOptions } from "./chrisPACS.js";
-import { listCache_get } from "../cache/listCache.js";
+import { way_give } from "../chrisapi/giveWay.js";
+import { errorStack } from "../error/errorStack.js";
 import type { FilteredResourceData } from "../resources/chrisResources.js";
+import { Result, Ok, Err } from "../utils/result.js";
+import { pacsQueries_list, type PACSQueryListOptions } from "./chrisPACS.js";
 
 /**
  * How many records a sweep asks for at a time.
@@ -170,6 +171,7 @@ export async function queryIndex_sweep(
   const tally: SweepTally = { indexed: 0, oldest: null };
 
   while (pages < QUERY_SWEEP_PAGE_MAX) {
+    await way_give();
     const page: Result<FilteredResourceData | null> = await pacsQueries_list({
       ...resume,
       ...options,

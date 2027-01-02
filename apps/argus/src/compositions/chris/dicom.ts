@@ -7,7 +7,7 @@
  *
  * @module
  */
-import { DICOM_MODEL_KINDS, dicomSeriesModelSchema, dicomTagsModelSchema, type DicomSeriesModel, type DicomTagsModel, path_quote } from '@fnndsc/menu';
+import { DICOM_MODEL_KINDS, dicomSeriesModelSchema, dicomTagsModelSchema, type DicomSeriesModel, type DicomTagsModel, modality_hasImages, path_quote } from '@fnndsc/menu';
 import { element_require, template_stamp, pane_find } from '../../frame/dom.js';
 import type { ArgusClient, ExecuteOutcome } from '../../calypso/client.js';
 import { paneInstance_dispose, type PaneInstance, type PaneKind, type PanelRoster } from '../../app/panes.js';
@@ -362,11 +362,6 @@ function openedSeries_finish(
   return `image ${series.path}${siblings.length > 1 ? ` (${String(Math.max(1, place))} of ${String(siblings.length)} series)` : ''}`;
 }
 
-/** The DICOM modalities that hold no image: reports, presentation states, key notes, plans, registrations, sound and waveforms. */
-const IMAGELESS_MODALITIES: ReadonlySet<string> = new Set([
-  'AU', 'DOC', 'ECG', 'EPS', 'FID', 'HD', 'KO', 'PLAN', 'PR', 'REG', 'RTPLAN', 'RTRECORD', 'RTSTRUCT', 'RWV', 'SR',
-]);
-
 /** What a look through a study's series found. */
 interface StudySeries {
   /** The first series with images, or null. */
@@ -390,7 +385,7 @@ async function studySeries_find(ctx: ChrisDicomContext, folders: readonly string
     if (signal.aborted) break;
     const found: DicomSeriesModel | null = await series_ask(ctx, folder, signal);
     if (found === null) continue;
-    if (!IMAGELESS_MODALITIES.has(found.modality.toUpperCase())) return { series: found, imageless };
+    if (modality_hasImages(found.modality)) return { series: found, imageless };
     imageless = true;
   }
   return { series: null, imageless };

@@ -509,3 +509,7 @@ export {
   type BoundOptions,
 } from './lineGrammar.js';
 export { SECRET_LONG_OPTIONS, PASSWORD_VERBS, secretOptions_list } from './secrets.js';
+export {
+  modality_hasImages, pacsSeriesModelSchema, pacsStudyModelSchema, pacsStudySeriesSchema, PACS_SERIES_MODEL_KIND, PACS_STUDY_MODEL_KIND,
+  type PacsSeriesModel, type PacsStudyModel, type PacsStudySeries,
+} from './study.js';

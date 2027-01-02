@@ -39,6 +39,8 @@ export interface ConsoleHostHooks {
   launcher_enter: () => void;
   /** Opens the trek bridge with a `trek` line; answers what happened. */
   trek_open: (line: string) => string;
+  /** Opens the reading screen on a study's folder; answers what happened. */
+  study_open: (folder: string) => string;
   /** The cloud door's answer for this session (D14): MANAGE, READ, or null with no door. */
   manage_is: () => boolean | null;
   /** Raises a READ session with the person's password, for a line that would act. */
@@ -478,6 +480,7 @@ export function argusHost_build(context: Pick<HostContext, 'layout' | 'panels' |
     consoleZoom_toggle: hooks.consoleZoom_toggle,
     launcher_enter: hooks.launcher_enter,
     trek_open: hooks.trek_open,
+    study_open: hooks.study_open,
     manage_is: hooks.manage_is,
     elevate_ask: hooks.elevate_ask,
     // The door's, not the session's: the page asks the porter it came through.
