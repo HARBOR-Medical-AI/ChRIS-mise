@@ -34,6 +34,7 @@ const LINES: string[] = [
   "dag [@id] layout ranked|molecule · projection 2d|3d · scale time|size · hue status|compute · draw spheres|stars · pulse [on|off] · census [on|off] · gravity [on|off] · select <feed or job> · enter <job> · physics charge|link|collide|gravity on|off · physics reset · refresh",
   "file [@id] home|back|download|delete · follow · root · list|cards|preview · sort <col> [asc|desc] · filter <text>|off",
   "pacs sort <col> [asc|desc] · filter <text>|off   (the results listing; every other pacs verb is the session's)",
+  "study <folder>              (the reading screen: one imaging study over the whole display; Esc gives it back)",
   "image [@id] [--force] <path> · layout single|mpr|3d|slab · slice <n> · series <n> · wl <lo> <hi> · wl preset <name> · colormap gray|hot|jet|cool · save · tags · load · stop · guard <bytes>|off · ghost <0..1>|off · state",
   "tags [@id] redact on|off · filter <text>|off   (the pane that follows an image pane's slice)",
   "header stats|dag|away|restore",

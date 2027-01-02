@@ -21,6 +21,8 @@
  * ```
  *
  * Dependencies: the connected CUBE client.
+ *
+ * @module
  */
 import { itemData_get, shape_build, type Client, type Shape } from '../chrisapi/adapter.js';
 import { chrisConnection } from '../connect/chrisConnection.js';

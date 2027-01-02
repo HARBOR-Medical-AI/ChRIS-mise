@@ -149,6 +149,8 @@ export default tseslint.config(
       // Documentation. Every file, function, class, method, type and field has
       // a comment, private ones included, as in Python; @param, @returns and
       // @throws on every function; @example on everything exported.
+      // The guide has every file carry `@module`, and local/file-overview-sections asks for it; the plugin's typed mode calls that tag redundant.
+      'jsdoc/check-tag-names': ['error', { typed: false }],
       'jsdoc/require-file-overview': ['error', { tags: { file: { mustExist: true } } }],
       'local/file-overview-sections': 'error',
       'jsdoc/require-jsdoc': [

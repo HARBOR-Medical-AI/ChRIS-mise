@@ -109,6 +109,10 @@ export function cornerstone_load(): Promise<Loaded> {
         tools.ProbeTool,
         tools.CrosshairsTool,
         tools.TrackballRotateTool,
+        tools.EllipticalROITool,
+        tools.PlanarFreehandROITool,
+        tools.ArrowAnnotateTool,
+        tools.CobbAngleTool,
       ]) {
         tools.addTool(tool);
       }

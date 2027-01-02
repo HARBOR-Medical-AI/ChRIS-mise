@@ -16,6 +16,8 @@
  * ```
  *
  * Dependencies: cumin's study index and series request; `studies.ts`.
+ *
+ * @module
  */
 import { seriesFiles_fetch, seriesPeek_fetch, studyIndex_get, studySeries_fetch, type SeriesFile, type SeriesPeek, type StudyEntry, type StudyIndexState, type StudySeries } from '@fnndsc/cumin';
 import { modality_hasImages, PACS_SERIES_MODEL_KIND, PACS_STUDY_MODEL_KIND, envelope_ok, type CommandEnvelope, type PacsSeriesModel, type PacsStudyModel, type PacsStudySeries } from '@fnndsc/menu';
@@ -95,10 +97,10 @@ function study_print(model: PacsStudyModel): void {
  */
 async function series_look(series: ReadonlyArray<PacsStudySeries>): Promise<PacsStudySeries[]> {
   const looked: PacsStudySeries[] = [...series];
-  const waiting: number[] = series.flatMap((one: PacsStudySeries, at: number): number[] => (one.images ? [at] : []));
-  const looker = async (): Promise<void> => {
-    for (let at: number | undefined = waiting.shift(); at !== undefined; at = waiting.shift()) {
-      const one: PacsStudySeries = looked[at] as PacsStudySeries;
+  const waiting: Array<[number, PacsStudySeries]> = [...series.entries()].filter(([, one]: [number, PacsStudySeries]): boolean => one.images);
+  const series_take = async (): Promise<void> => {
+    for (let next: [number, PacsStudySeries] | undefined = waiting.shift(); next !== undefined; next = waiting.shift()) {
+      const [at, one]: [number, PacsStudySeries] = next;
       try {
         const peek: SeriesPeek = await seriesPeek_fetch(one.folderPath);
         looked[at] = { ...one, count: peek.count, middle: peek.middle };
@@ -107,7 +109,7 @@ async function series_look(series: ReadonlyArray<PacsStudySeries>): Promise<Pacs
       }
     }
   };
-  await Promise.all(Array.from({ length: LOOKS_AT_ONCE }, looker));
+  await Promise.all(Array.from({ length: LOOKS_AT_ONCE }, series_take));
   return looked;
 }
 

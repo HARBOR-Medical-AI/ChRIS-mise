@@ -17,6 +17,36 @@ import type { DicomSeriesModel } from '@fnndsc/menu';
 
 import type { EngineFace } from './cornerstoneFace.js';
 
+/** The kind of image a report says its measurements are on, by the series' modality. */
+const IMAGE_CLASSES: Readonly<Record<string, string>> = {
+  MR: '1.2.840.10008.5.1.4.1.1.4',
+  CT: '1.2.840.10008.5.1.4.1.1.2',
+  CR: '1.2.840.10008.5.1.4.1.1.1',
+  DX: '1.2.840.10008.5.1.4.1.1.1.1',
+  MG: '1.2.840.10008.5.1.4.1.1.1.2',
+  US: '1.2.840.10008.5.1.4.1.1.6.1',
+  PT: '1.2.840.10008.5.1.4.1.1.128',
+  NM: '1.2.840.10008.5.1.4.1.1.20',
+};
+
+/** The kind for a series of any other modality. */
+const SECONDARY_CAPTURE_CLASS: string = '1.2.840.10008.5.1.4.1.1.7';
+
+/**
+ * Which image of its file an image id names.
+ *
+ * @param imageId - The id.
+ * @returns The frame, counted from 1; 1 for a file of one image.
+ *
+ * @example
+ * ```ts
+ * frameNumber_get('wadouri:http://host/a.dcm&frame=7'); // 7
+ * ```
+ */
+export function frameNumber_get(imageId: string): number {
+  return Number(/&frame=(\d+)$/.exec(imageId)?.[1] ?? 1);
+}
+
 /**
  * The image pane's metadata for Cornerstone: each slice's SOP instance and the series' facts, provided by image id.
  *
@@ -73,28 +103,33 @@ export class CornerstoneMetadata {
       const fromName: string | undefined = /^\d+-(.+)\.dcm$/i.exec(name)?.[1];
       sopByImageId.set(imageId, fromName ?? `${series.seriesInstanceUID ?? '0'}.${sopByImageId.size + 1}`);
     }
-    const sopClass: string = '1.2.840.10008.5.1.4.1.1.4';
+    const sopClass: string = IMAGE_CLASSES[series.modality] ?? SECONDARY_CAPTURE_CLASS;
+    // One file's frames share its SOP instance; the report then has to name the frame.
+    const frames: Map<string, number> = new Map<string, number>();
+    for (const sop of sopByImageId.values()) frames.set(sop, (frames.get(sop) ?? 0) + 1);
     const metadata_provide = (type: string, imageId: unknown): unknown => {
       if (typeof imageId !== 'string') return undefined;
       const sop: string | undefined = sopByImageId.get(imageId);
       if (sop === undefined) return undefined;
       if (type === 'sopCommonModule') return { sopInstanceUID: sop, sopClassUID: sopClass };
+      if (type === 'frameNumber') return frameNumber_get(imageId);
       if (type === 'instance') {
-        return {
-          SOPInstanceUID: sop,
-          SOPClassUID: sopClass,
-          SeriesInstanceUID: series.seriesInstanceUID ?? '',
-          StudyInstanceUID: series.studyInstanceUID ?? '',
-          Modality: series.modality,
-          SeriesDescription: series.seriesDescription,
-          SeriesNumber: series.seriesNumber ?? 0,
-          PatientID: '',
-          PatientName: '',
-          StudyDate: '',
-          StudyTime: '',
-          AccessionNumber: '',
-          StudyID: '',
-        };
+        return Object.fromEntries<unknown>([
+          ['NumberOfFrames', frames.get(sop) ?? 1],
+          ['SOPInstanceUID', sop],
+          ['SOPClassUID', sopClass],
+          ['SeriesInstanceUID', series.seriesInstanceUID ?? ''],
+          ['StudyInstanceUID', series.studyInstanceUID ?? ''],
+          ['Modality', series.modality],
+          ['SeriesDescription', series.seriesDescription],
+          ['SeriesNumber', series.seriesNumber ?? 0],
+          ['PatientID', ''],
+          ['PatientName', ''],
+          ['StudyDate', ''],
+          ['StudyTime', ''],
+          ['AccessionNumber', ''],
+          ['StudyID', ''],
+        ]);
       }
       return undefined;
     };

@@ -162,6 +162,34 @@ export function dicomHeaderCache_clear(): void {
 identityChange_listen((): void => { headerCache.clear(); });
 
 /**
+ * A file of a folder.
+ *
+ * @example
+ * ```ts
+ * const file: NamedFile = { name: '1-a.dcm' };
+ * ```
+ */
+export interface NamedFile {
+  /** Its name. */
+  name: string;
+}
+
+/**
+ * A folder's DICOM files in stack order.
+ *
+ * @example
+ * ```ts
+ * const stack: DicomStack<VFSItem> = dicomStack_order(items);
+ * ```
+ */
+export interface DicomStack<Item> {
+  /** The files, ordered. */
+  items: Item[];
+  /** What the order is. */
+  order: DicomSeriesOrder;
+}
+
+/**
  * Puts the DICOM files among a folder's files in stack order, and leaves out the rest.
  *
  * Order is `filename` when every file starts with a number and a dash
@@ -176,7 +204,7 @@ identityChange_listen((): void => { headerCache.clear(); });
  * dicomStack_order([{ name: '2-b.dcm' }, { name: '1-a.dcm' }]).items[0]?.name; // '1-a.dcm'
  * ```
  */
-export function dicomStack_order<Item extends { name: string }>(items: ReadonlyArray<Item>): { items: Item[]; order: DicomSeriesOrder } {
+export function dicomStack_order<Item extends NamedFile>(items: ReadonlyArray<Item>): DicomStack<Item> {
   const entries: Item[] = items.filter((item: Item): boolean => /\.dcm$/i.test(item.name));
   const numbered: boolean = entries.length > 0 && entries.every((item: Item): boolean => /^\d+-/.test(item.name));
   entries.sort((a: Item, b: Item): number =>
@@ -195,7 +223,7 @@ export async function dicomFolder_list(folder: string, io: DicomFolderIO = dicom
   const listing: Result<VFSItem[]> = await io.list(folder);
   if (!listing.ok) return Err();
   const base: string = folder.endsWith('/') ? folder.slice(0, -1) : folder;
-  const stack: { items: VFSItem[]; order: DicomSeriesOrder } = dicomStack_order(listing.value.filter((item: VFSItem): boolean => item.type === 'file'));
+  const stack: DicomStack<VFSItem> = dicomStack_order(listing.value.filter((item: VFSItem): boolean => item.type === 'file'));
   return Ok({
     files: stack.items.map((item: VFSItem): { path: string; size: number } => ({ path: `${base}/${item.name}`, size: item.size })),
     order: stack.order,

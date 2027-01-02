@@ -38,6 +38,7 @@ import type { LinkLanding } from './link.js';
 import type { FileText, NodeOverlay } from './nodeOverlay.js';
 import type { NotesPaneModule } from './notesPane.js';
 import { PanelRoster, type PaneInstance, type PaneKind } from './panes.js';
+import type { ReadingHostModule } from './readingHost.js';
 import type { RestartControl } from './restart.js';
 import type { ScriptScreenModule } from './scriptScreen.js';
 import type { Side } from './sides.js';
@@ -296,6 +297,8 @@ export interface SurfaceState {
   gamesPane: GamesPaneModule;
   /** trek takes the screen: a program over ARGUS, given back when the game ends. */
   trekBridge: TrekBridgeModule;
+  /** The reading screen: one imaging study over the page, given back on STUDIES (app/readingHost.ts). */
+  reading: ReadingHostModule;
   /** `cluster` in a stratus session takes the screen as the controller, given back on LEAVE (app/tdController.ts). */
   clusterNames_seen: (names: string[]) => void;
   /** The surface's tdController. */

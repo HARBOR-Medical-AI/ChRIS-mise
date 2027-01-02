@@ -9,7 +9,7 @@
 
 The reading room is where a person reads imaging studies in ARGUS: a list of patients and their studies with no query typed, a study opened with all its series, and two studies side by side. It reads from CUBE through mise. Studies from other sites arrive over HTTPS at porter, which hands them to oxidicom inside the foundation, and oxidicom registers each series in CUBE. Orthanc and OHIF take no part in either direction.
 
-Settled with the operator on 2027-01-01: studies are read in ARGUS from CUBE, without Orthanc or OHIF; they come in by an HTTPS upload at porter with a login for each site, and go on to oxidicom; and the order of work (<<order>>). The rest is proposed here, and <<open>> lists what is still to be decided. Nothing is built yet.
+Settled with the operator on 2027-01-01: studies are read in ARGUS from CUBE, without Orthanc or OHIF; they come in by an HTTPS upload at porter with a login for each site, and go on to oxidicom; the order of work (<<order>>); the look of the reading screen; and that porter may keep an incoming study on its own disk until CUBE has it. The rest of <<way-in>> is proposed, and <<open>> lists what is still to be decided.
 
 [[why]]
 == Why neither Orthanc nor OHIF
@@ -33,22 +33,22 @@ ARGUS reads the files of a series through mise from CUBE's file API, not through
 
 | 2
 | Signs in and sees patients as folders with their studies inside, no query typed.
-| The PACS pane needs a query; the file tree shows `SERVICES/PACS` as raw folders.
+| The IMAGING STUDIES tile and the STUDIES pane, over mise's index (`pacs studies`).
 
 | 3
 | Opens a study and sees all its series, with thumbnails, and images up.
-| One series in a pane; no thumbnails.
+| The reading screen (`study <folder>`): every series by its middle image, one, two or four views.
 
 | 4
 | Scrolls, sets window and level, zooms, measures, turns to MPR or 3D.
-| All of it, for length, angle and probe. No area, arrow or Cobb angle tool.
+| All of it on the reading screen: window and level, zoom, pan, rotate, length, angle, oval, area, arrow, Cobb angle. MPR and 3D open in the image pane, from MORE.
 
 | 5
-| Ticks two studies and reads them side by side, scrolling together.
-| Panes tile, and are not linked.
+| Presses COMPARE and reads two studies of a patient side by side, scrolling together.
+| The reading screen, the older study on the left.
 |===
 
-*The model is OHIF* (settled 2027-01-01, with the operator: "we want to start with effectively an ohif adjacent clone"). A reader who knows OHIF finds the same things in ARGUS: a list of studies, then a study with its series as thumbnails down the side, one large view with a series in it, a grid of more views when asked for, the tools along the top and the measurements in a list. Where a choice of behaviour is open, OHIF's default is taken. The look is ARGUS's own.
+*The model is OHIF* (settled 2027-01-01, with the operator: "we want to start with effectively an ohif adjacent clone"). A reader who knows OHIF finds the same things in ARGUS: a list of studies, then a study with its series as thumbnails down the side, one large view with a series in it, a grid of more views when asked for, the tools and the measurements in a list. It is not a copy: the look is ARGUS's own, so the tools stand in the right frame and the patient in the left. Where a choice of behaviour is open, OHIF's default is taken. `apps/argus/docs/components.adoc` describes the screen.
 
 [[list]]
 == The list of studies
@@ -121,7 +121,6 @@ Each is shown on a running ChRIS before the next begins.
 . Whether every reader may see every site's studies. This is a choice about the sites' data, not a convenience. The alternative is a group for each site's studies, which HARBOR-planning #561 proposes in CUBE.
 . Whether Orthanc stays in the `complete` profile. PFDCM has nothing to query on a cluster without it, and the deploy's own image test goes through it. Without it a site also has no DICOMweb server until CUBE's serves pixels.
 . Whether the Orthanc viewers, Explorer 2 and OHIF, still get a route in porter for an operator's use. Reading does not need one.
-. Whether studies may wait on a disk of porter's, and for how long at most.
-. How scrolling is linked between two studies: by slice number, or by position in the body, which needs the two to share a frame of reference or be lined up by hand.
+. For how long a study may wait on porter's disk, and how that disk is encrypted.
 . Whether a reader must be able to open a study from a link.
-. Whether measurements are kept with the study for everyone, or belong to the person who drew them.
+. Whether measurements are to be shared. They are kept with the files of the person who drew them, and nobody else sees them.

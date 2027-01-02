@@ -15,6 +15,8 @@
  * ```
  *
  * Dependencies: zod; the held study's schema (`pacs.ts`).
+ *
+ * @module
  */
 import { z } from 'zod';
 

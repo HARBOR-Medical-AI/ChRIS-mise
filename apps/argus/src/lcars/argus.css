@@ -4825,7 +4825,8 @@ body[data-zoom] #header-restore {
 /* Sickbay wears the BCH flag: the ramp is anchored on the two colors of
  * bch-logo.svg — navy #164989 (frame, elbows) and cyan #1EBEF0 (primary
  * bars) — with the rest interpolated between them. */
-:root[data-theme='medical'] {
+:root[data-theme='medical'],
+.rd-screen {
   --butter: #dff5fd;
   --daybreak: #7edcf7;
   --harvestgold: #1ebef0;

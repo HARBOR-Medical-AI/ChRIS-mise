@@ -85,6 +85,7 @@ function host_make(overrides: Partial<ChrisLangHost> = {}): {
     consoleZoom_toggle: (): void => { calls.push('consoleZoom_toggle'); },
     launcher_enter: (): void => { calls.push('launcher_enter'); },
     trek_open: (line: string): string => `trek:${line}`,
+    study_open: (line: string): string => `study:${line}`,
     manage_is: (): boolean | null => false,
     elevate_ask: async (line: string): Promise<boolean> => {
       calls.push(`elevate_ask:${line}`);

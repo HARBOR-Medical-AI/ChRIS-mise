@@ -62,7 +62,7 @@ import { element_require, template_stamp, pane_find } from '../frame/dom.js';
  * surfacePanes_wire(surface);
  * ```
  */
-export function surfacePanes_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'binEntry_show' | 'chris' | 'chrisPanes' | 'client' | 'context' | 'dagPanel' | 'dag_summon' | 'dir_open' | 'feedVerbs' | 'fileText_fetch' | 'filesBody_stamp' | 'filesInstance_build' | 'filesPrimary' | 'gatherInstance_build' | 'imageInstance_build' | 'image_open' | 'layout' | 'nodeOverlay' | 'nodeOverlay_close' | 'nodeOverlay_open' | 'panels' | 'previewProvider' | 'process_open' | 'promptUser' | 'rootedListing_show' | 'rowVerbs_build' | 'runs_show' | 'stage' | 'staged' | 'subjects' | 'tagsInstance_build' | 'terminal' | 'vfsUrl_build'>): void {
+export function surfacePanes_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'binEntry_show' | 'chris' | 'chrisPanes' | 'client' | 'context' | 'dagPanel' | 'dag_summon' | 'dir_open' | 'feedVerbs' | 'fileText_fetch' | 'filesBody_stamp' | 'filesInstance_build' | 'filesPrimary' | 'gatherInstance_build' | 'imageInstance_build' | 'image_open' | 'layout' | 'nodeOverlay' | 'nodeOverlay_close' | 'nodeOverlay_open' | 'panels' | 'previewProvider' | 'process_open' | 'promptUser' | 'reading' | 'rootedListing_show' | 'rowVerbs_build' | 'runs_show' | 'stage' | 'staged' | 'subjects' | 'tagsInstance_build' | 'terminal' | 'vfsUrl_build'>): void {
 
   /**
    * Inside a node: the rooted browser over the canvas once the camera has
@@ -100,7 +100,7 @@ export function surfacePanes_wire(s: Pick<SurfaceState, 'askOnPane_await' | 'bin
     promptUser: (): string | null => s.promptUser,
     runs_show: (): void => s.runs_show(),
     dag_primary: (): DagPanel => s.dagPanel,
-    study_open: (folderPath: string): void => { void s.image_open('studies', folderPath).then((line: string): void => { s.terminal.line_note(line); }); },
+    study_open: (folderPath: string): void => { s.reading.study_open(folderPath); },
     dir_open: (folderPath: string): void => { s.dir_open(folderPath); },
     pane_isShown: (id: string): boolean => s.layout.panes_shown().includes(id),
     binEntry_show: (paneId: string, panel: FilesPanel, path: string, kind: 'plugin' | 'pipeline'): void => s.binEntry_show(paneId, panel, path, kind),
@@ -522,7 +522,7 @@ export function surfaceLanding_wire(s: Pick<SurfaceState, 'consoleClosedSet' | '
  * surfaceLauncher_wire(surface);
  * ```
  */
-export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacityPane' | 'chris' | 'client' | 'clusterNames_seen' | 'daemonStale' | 'dagShown' | 'domain_enter' | 'dormant' | 'group_restore' | 'help_open' | 'home_apply' | 'image_open' | 'landing_leave' | 'launcherMount' | 'launcherPanel' | 'launcherTiles_build' | 'layout' | 'notesPane' | 'pacsPanel' | 'panels' | 'panesMount' | 'panesPanel' | 'runs_show' | 'scriptScreen' | 'studies_show' | 'tdController' | 'terminal' | 'universe_show' | 'vmController' | 'vmNames_seen'>): void {
+export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacityPane' | 'chris' | 'client' | 'clusterNames_seen' | 'daemonStale' | 'dagShown' | 'domain_enter' | 'dormant' | 'group_restore' | 'help_open' | 'home_apply' | 'image_open' | 'landing_leave' | 'launcherMount' | 'launcherPanel' | 'launcherTiles_build' | 'layout' | 'notesPane' | 'pacsPanel' | 'panels' | 'panesMount' | 'panesPanel' | 'reading' | 'runs_show' | 'scriptScreen' | 'studies_show' | 'tdController' | 'terminal' | 'universe_show' | 'vmController' | 'vmNames_seen'>): void {
   // A window too narrow for the screen: the line that reads the same thing runs in the console, which answers in text.
   const takeover_open = (line: string, open: () => Promise<string>): void => {
     if (window.innerWidth >= CONTROLLER_MIN_WIDTH) { void open(); return; }
@@ -546,7 +546,7 @@ export function surfaceLauncher_wire(s: Pick<SurfaceState, 'backend' | 'capacity
       line_ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true, observe: false }),
       universe_show: (): void => s.universe_show(),
       studies_show: (): void => { s.studies_show(); },
-      study_open: (folderPath: string): void => { s.studies_show(); void s.image_open('studies', folderPath).then((line: string): void => { s.terminal.line_note(line); }); },
+      study_open: (folderPath: string): void => { s.studies_show(); s.reading.study_open(folderPath); },
       tiles_repaint: (): void => { s.launcherPanel.render(); },
       runs_show: (filter?: string): void => s.runs_show(filter),
       feed_enter: (feedId: number): void => { s.runs_show(); s.panels.get('dag', 'dag')?.feed_enter(feedId); },
