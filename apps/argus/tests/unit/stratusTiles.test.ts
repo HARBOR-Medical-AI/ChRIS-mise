@@ -31,7 +31,7 @@ const CAPACITY = {
 /** The hooks, answering each line with a model or an error, and recording what was asked and opened. */
 function hooks_make(answers: Record<string, unknown>, seen: string[], named: string[][] = []): StratusTileHooks {
   return {
-    ask: async (line: string): Promise<ExecuteOutcome> => {
+    line_ask: async (line: string): Promise<ExecuteOutcome> => {
       const kind: string = line.startsWith('cluster') ? 'stratus.clusters' : line.startsWith('ls') ? 'fs.listing' : line.startsWith('play') ? 'manifest.status' : line === 'vm status' ? 'stratus.vm.status' : line === 'vm cost' ? 'stratus.vm.cost' : 'stratus.capacity';
       const data: unknown = answers[line];
       return (data === undefined
@@ -211,7 +211,7 @@ describe('the stratus tiles', () => {
     const base: StratusTileHooks = hooks_make({ 'cluster status': CLUSTERS, capacity: CAPACITY }, seen);
     const hooks: StratusTileHooks = {
       ...base,
-      ask: (line: string): Promise<ExecuteOutcome> => { asked.push(line); return line === 'capacity' ? slow : base.ask(line); },
+      line_ask: (line: string): Promise<ExecuteOutcome> => { asked.push(line); return line === 'capacity' ? slow : base.line_ask(line); },
       repaint: (): void => { seen.push('repaint'); },
       capacityGraceMs: 20,
     };
@@ -223,7 +223,7 @@ describe('the stratus tiles', () => {
     // A second paint while the first capacity is on its way asks for no second one.
     await source();
     expect(asked.filter((line: string): boolean => line === 'capacity')).toHaveLength(1);
-    capacity_answer(await base.ask('capacity'));
+    capacity_answer(await base.line_ask('capacity'));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(seen).toEqual(['repaint']);
     // The repaint's ask answers at once, and the tile reads the region.

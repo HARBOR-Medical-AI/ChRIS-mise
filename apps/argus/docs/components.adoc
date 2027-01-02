@@ -266,6 +266,77 @@ A theme may set the field's background and the tip's face. It may not put a cont
 * Do not unfold a feed past the kernel's own collapse: a fan stays one `×N` sphere inside; the facts carry the true count.
 * Do not invent a verb inside a feed: a node offers what the DAG pane's node offers.
 
+== Studies pane
+
+Source: `apps/argus/src/features/studies/panel.ts` (the pane) over `answer.ts` (the session's answer, which the dashboard's tile reads too).
+
+=== Purpose
+
+The STUDIES pane lists the imaging studies ChRIS holds, the latest first, for someone who came to read one. It asks the session `pacs studies`, never a PACS, and opens a study in the image pane. It is a stage of its own, raised by the IMAGING STUDIES tile, or by `pacs studies` typed on an empty pane.
+
+=== Anatomy
+
+image::images/studies-pane-anatomy.svg[Studies pane anatomy,1180]
+
+[cols="1,1,3"]
+|===
+| Part | Class | Holds
+
+| find line | `.studies-form` | Words a study must all hold: patient, MRN, date, modality, description, accession number. Empty lists them all.
+| listing | `.studies-panel` | The listing façade: a READ control, PATIENT, MRN, STUDY DATE, DESCRIPTION, MODALITY, ACCESSION, SERIES. ACCESSION, then SERIES, then MRN stand aside in a narrow pane.
+| frame | `.mode-frame` | FILTER, COLUMNS, REFRESH; a picked row's READ and FILES.
+| bar | `.pane-state` | How many studies answer, and `STILL READING · BACK TO <date>` while older ones are being read.
+| foot | `.studies-foot` | How many are left out, or why there are none to show.
+|===
+
+=== Declaration
+
+[source,ts]
+----
+new Listing<PacsHeldStudy>({
+  mount: panel,                                  // .studies-panel
+  traits: traits_declare(),                      // PATIENT and DESCRIPTION share the expanse
+  key: (study) => study.studyUID,
+  chrome: { root: mount, prefix: 'studies' },    // binds .pane-state, .studies-filter, .studies-columns, .studies-refresh
+  caps: 'root',
+  defaultSort: { key: 'date', dir: 'desc' },
+  control: { width: '4.6em', face: 'word', text_read: () => 'READ' },
+  activate: (study) => this.study_read(study),
+  actions: { of: () => [READ, FILES] },          // on the frame, for the row picked
+});
+----
+
+=== States
+
+[cols="1,2,3",options="header"]
+|===
+| State | Where | Meaning
+
+| reading | the field | `READING THE STUDIES IN CHRIS` with a running bar, while a question the person asked is unanswered.
+| listed | the field, the bar | The studies, and how many answer.
+| still reading | the bar | `STILL READING · BACK TO <date>`: older studies are on their way; the pane asks again every ten seconds while it is on stage.
+| left out | the foot | `THE LATEST n OF m · FIND REACHES THE REST`.
+| nothing found | the field | `NO STUDY HOLDS “…”`, or `NO STUDIES IN CHRIS YET`.
+| refused | the foot | The account may not read imaging, and the group that lets it.
+| no answer | the foot | The studies could not be read, and that FIND asks again.
+|===
+
+=== Laws
+
+* `a-wait-over-two-seconds-shows-progress` — the running bar over the field.
+* `honest-wait` — the bar says how far back the list goes while it grows.
+* `a-row-s-verbs-live-in-the-frame` — READ and FILES come out on the frame for the row picked.
+
+=== Stylesheet
+
+`.pane-studies`, `.studies-form`, `.studies-find`, `.studies-body` (the PACS listing's framed field), `.studies-panel`, `.studies-row`, one class a column (`.studies-patient`, `.studies-mrn`, `.studies-date`, `.studies-description`, `.studies-modality`, `.studies-accession`, `.studies-series`), `.studies-foot`.
+
+=== Do not
+
+* Do not show an empty list to an account CUBE refuses: say it may not read imaging, and who can change that.
+* Do not redraw the rows under a picked one when older studies arrive: the count moves, the rows wait.
+* Do not name a patient on the dashboard's tile.
+
 == Image pane
 
 Source: `apps/argus/src/features/image/panel.ts` (the pane), over `engine.ts` (the seam), `cornerstoneEngine.ts` (DICOM series on Cornerstone3D) and `niivueEngine.ts` (NIfTI and MGZ on niivue).

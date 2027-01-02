@@ -12,6 +12,7 @@
 import { DAG_MODEL_KINDS, feedData_path, feedDagModelSchema, feedId_parse, type FeedDagModel, path_quote } from '@fnndsc/menu';
 import type { ArgusClient, ExecuteOutcome } from '../../calypso/client.js';
 import { DagPanel } from '../../features/dag/panel.js';
+import { StudiesPanel } from '../../features/studies/panel.js';
 import type { UniversePanelHandlers } from '../../features/universe/face.js';
 import { UniversePanel } from '../../features/universe/panel.js';
 import type { FilesPanel } from '../../features/files/panel.js';
@@ -48,12 +49,20 @@ export interface ChrisPaneContext {
   binEntry_show(paneId: string, panel: FilesPanel, path: string, kind: 'plugin' | 'pipeline'): void;
   /** Raises RUNS when the primary RUNS pane shows a feed. */
   dag_summon(): void;
+  /** Opens a study's folder in an image pane. */
+  study_open(folderPath: string): void;
+  /** Opens a folder in a file browser. */
+  dir_open(folderPath: string): void;
+  /** Whether a pane is on stage. */
+  pane_isShown(id: string): boolean;
 }
 
 /** The ChRIS panes' builders. */
 export interface ChrisPanes {
   /** A UNIVERSE pane. */
   universe_build(id: string): PaneInstance;
+  /** A STUDIES pane. */
+  studies_build(id: string): PaneInstance;
   /** A RUNS pane; the primary one summons RUNS when it shows a feed. */
   dag_build(id: string, primary: boolean): PaneInstance;
 }
@@ -203,6 +212,34 @@ function universe_build(ctx: ChrisPaneContext, id: string): PaneInstance {
   }
 
 /**
+ * Builds a STUDIES pane.
+ *
+ * @param ctx - What it reaches.
+ * @param id - The pane's id.
+ * @returns The pane.
+ */
+function studies_build(ctx: ChrisPaneContext, id: string): PaneInstance {
+  const mount: HTMLElement = template_stamp('tpl-pane-studies');
+  const panel: StudiesPanel = new StudiesPanel(mount, {
+    line_ask: (line: string): Promise<ExecuteOutcome> => ctx.client().line_execute(line, { silent: true, observe: false }),
+    study_open: (folderPath: string): void => { ctx.study_open(folderPath); },
+    files_open: (folderPath: string): void => { ctx.dir_open(folderPath); },
+    stage_has: (): boolean => ctx.pane_isShown(id),
+  });
+  ctx.panels().set('studies', id, panel);
+  return {
+    id,
+    kind: 'studies',
+    mount,
+    dispose: (): void => {
+      ctx.panels().delete(id);
+      ctx.subjects().pane_leave(id);
+      panel.dispose();
+    },
+  };
+}
+
+/**
  * Builds a RUNS pane; the primary one summons RUNS when it shows a feed.
  *
  * @param ctx - What it reaches.
@@ -284,6 +321,7 @@ function dag_build(ctx: ChrisPaneContext, id: string, primary: boolean): PaneIns
 export function chrisPanes_make(ctx: ChrisPaneContext): ChrisPanes {
   return {
     universe_build: (id: string): PaneInstance => universe_build(ctx, id),
+    studies_build: (id: string): PaneInstance => studies_build(ctx, id),
     dag_build: (id: string, primary: boolean): PaneInstance => dag_build(ctx, id, primary),
   };
 }

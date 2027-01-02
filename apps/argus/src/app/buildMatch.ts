@@ -112,9 +112,9 @@ export interface PageNews {
  */
 export async function pageNews_read(fetcher?: typeof fetch): Promise<PageNews | null> {
   try {
-    const ask: typeof fetch | undefined = fetcher ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : undefined);
-    if (ask === undefined) return null;
-    const response: Response = await ask('notes.json', { cache: 'no-store' });
+    const notes_fetch: typeof fetch | undefined = fetcher ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : undefined);
+    if (notes_fetch === undefined) return null;
+    const response: Response = await notes_fetch('notes.json', { cache: 'no-store' });
     if (!response.ok) return null;
     const notes = await response.json() as { version?: unknown; releases?: Array<{ version?: unknown; changes?: Array<{ headline?: unknown; internal?: unknown }> }> };
     const release = notes.releases?.[0];

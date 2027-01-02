@@ -44,7 +44,7 @@ export interface NotesAskAgain {
 /** The pane's hooks: a line to the session, quietly. */
 export interface NotesPanelHooks {
   /** Re-asks the kernel (`notes --since N [--all]`) and answers its model, or null. */
-  ask: (line: string) => Promise<SessionNotes | null>;
+  line_ask: (line: string) => Promise<SessionNotes | null>;
 }
 
 /** The release title the kernel also prints: the day and every package that moved. */
@@ -153,7 +153,7 @@ export class NotesPanel {
 
   private async ask_again(ask: NotesAskAgain): Promise<void> {
     const since: string = ask.since === 'all' ? '9999' : String(ask.since);
-    const model: SessionNotes | null = await this.hooks.ask(`notes --since ${since}${ask.all ? ' --all' : ''}`);
+    const model: SessionNotes | null = await this.hooks.line_ask(`notes --since ${since}${ask.all ? ' --all' : ''}`);
     if (model === null) return;
     this.ask = ask;
     this.model_show(model);

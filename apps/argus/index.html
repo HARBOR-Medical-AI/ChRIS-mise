@@ -668,6 +668,55 @@
                 </div>
               </div>
             </template>
+            <!-- The STUDIES pane: every imaging study in ChRIS, listed without
+                 a question; a row opens in the image pane. -->
+            <template id="tpl-pane-studies">
+              <div class="workspace-pane pane-studies">
+                <div class="lcars-terminal-header-bar files-header-bar pane-handle" title="pane controls">
+                  <div class="lcars-bar-horizontal">
+                    <span class="lcars-title pane-title">STUDIES</span>
+                    <span class="pane-mode"></span>
+                    <span class="pane-state"></span>
+                  </div>
+                  <div class="lcars-bar-end bar-punctuation"></div>
+                </div>
+                <div class="pane-drawer" hidden>
+                  <span class="drawer-group drawer-structure">
+                    <button class="pacs-capsule drawer-mode drawer-mode-selected" data-mode="split" title="the direction capsules open a new pane">SPLIT</button>
+                    <button class="pacs-capsule drawer-mode" data-mode="move" title="the direction capsules move this pane (one press)">MOVE</button>
+                    <button class="pacs-capsule drawer-split" data-split="col" data-place="before" title="new pane opens left">LEFT</button>
+                    <button class="pacs-capsule drawer-split" data-split="col" data-place="after" title="new pane opens right">RIGHT</button>
+                    <button class="pacs-capsule drawer-split" data-split="row" data-place="before" title="new pane opens above">ABOVE</button>
+                    <button class="pacs-capsule drawer-split" data-split="row" data-place="after" title="new pane opens below">BELOW</button>
+                    <button class="pacs-capsule drawer-zoom" data-pane="" title="zoom (Esc restores)">ZOOM</button>
+                    <button class="pacs-capsule drawer-close" title="close pane">CLOSE</button>
+                  </span>
+                  <span class="drawer-group drawer-binding" role="radiogroup" title="what the next split creates">
+                    <button class="pacs-capsule drawer-bind drawer-bind-selected" data-bind="unlinked">UNLINKED</button>
+                    <button class="pacs-capsule drawer-bind" data-bind="fs">LINKED FS</button>
+                    <button class="pacs-capsule drawer-bind" data-bind="viewer">LINKED VIEWER</button>
+                  </span>
+                  <span class="drawer-group drawer-children"></span>
+                </div>
+                <form class="studies-form">
+                  <input class="studies-find" type="search" spellcheck="false" autocomplete="off" aria-label="Find studies" placeholder="PATIENT, MRN, DATE, MODALITY OR DESCRIPTION" />
+                  <button class="pacs-capsule" type="submit" title="list the studies that hold every word; empty lists them all">FIND</button>
+                </form>
+                <div class="pacs-listing studies-body">
+                  <span class="field-rule"></span>
+                  <button class="mode-strip" title="list modes" aria-label="list modes"></button>
+                  <span class="mode-elbow"></span>
+                  <aside class="mode-frame">
+                    <button class="strategy-pill studies-filter rail-off" title="filter the studies listed (the bar reads FILTERED n/m)">FILTER OFF</button>
+                    <button class="strategy-pill studies-columns rail-off" title="drag a cap's edge to size its column; press here to give them all back">COLUMNS</button>
+                    <button class="strategy-pill studies-refresh" title="ask ChRIS for the studies that arrived since">REFRESH</button>
+                    <span class="mode-fill"></span>
+                  </aside>
+                  <section class="tags-panel studies-panel" aria-label="Studies"></section>
+                </div>
+                <p class="studies-foot"></p>
+              </div>
+            </template>
             <!-- The HELP pane: the keys and the verbs, as a listing (one table,
                  the console language's; the dashboard and `help` open it). -->
             <template id="tpl-pane-help">

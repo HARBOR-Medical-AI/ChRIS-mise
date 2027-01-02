@@ -526,7 +526,7 @@ describe('app/dashboardTiles, desktop, keys, laneInstrument, layout and status b
 
     let homePathVal = '/home/rudolph/';
     const build = dashboardTiles_build({
-      ask: async () => ({
+      line_ask: async () => ({
         envelopes: [{
           command: 'ls ~',
           status: 'ok',

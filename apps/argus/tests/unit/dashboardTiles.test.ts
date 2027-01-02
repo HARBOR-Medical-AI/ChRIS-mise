@@ -17,7 +17,7 @@ const home = (entries: number): ExecuteOutcome => ({
 
 /** The hooks, with a composition's tiles or none. */
 const hooks = (entries: number, contribution?: () => Promise<TileContribution>): DashboardHooks => ({
-  ask: async () => home(entries),
+  line_ask: async () => home(entries),
   home_open: () => undefined, home_cd: () => undefined, desktops: () => [], desktop_restore: () => undefined,
   panes_open: () => undefined, keys_open: () => undefined, notes_open: () => undefined,
   notes_latest: async () => null, daemon_stale: () => false, console_open: () => undefined,
@@ -44,7 +44,7 @@ describe('the dashboard tiles', () => {
 
   it('reads home by shape: a malformed entry is left out, a model of the wrong shape is no listing, never a throw', async () => {
     const answer = (data: unknown) => async (): Promise<ExecuteOutcome> => ({ envelopes: [{ status: 'ok', rendered: '', model: { kind: 'fs.listing', data } }] } as unknown as ExecuteOutcome);
-    const figure = async (data: unknown): Promise<string | undefined> => (await dashboardTiles_build({ ...hooks(0), ask: answer(data) })()).find((t) => t.key === 'files')?.figures[0]?.text;
+    const figure = async (data: unknown): Promise<string | undefined> => (await dashboardTiles_build({ ...hooks(0), line_ask: answer(data) })()).find((t) => t.key === 'files')?.figures[0]?.text;
     expect(await figure([{ path: '/home/u', items: [{ name: 'a', type: 'dir' }, { name: 7, type: 'dir' }, { name: 'b', type: 'file' }] }])).toBe('2 ENTRIES');
     expect(await figure(null)).toBe('0 ENTRIES');
     expect(await figure([{ path: '/home/u', items: 'nonsense' }])).toBe('0 ENTRIES');

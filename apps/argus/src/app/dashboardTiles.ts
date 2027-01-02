@@ -18,7 +18,7 @@ import type { LauncherRow, LauncherTile } from '../features/launcher/panel.js';
 /** What the dashboard asks of the host. */
 export interface DashboardHooks {
   /** Asks the session a line, quietly. */
-  ask: (line: string) => Promise<ExecuteOutcome>;
+  line_ask: (line: string) => Promise<ExecuteOutcome>;
   /** Opens home. */
   home_open: () => void;
   /** Opens home and moves the session into a folder. */
@@ -117,7 +117,7 @@ function whatsNewTile_make(hooks: DashboardHooks, notes: SessionNotes | null): L
 export function dashboardTiles_build(hooks: DashboardHooks): () => Promise<ReadonlyArray<LauncherTile>> {
   return async (): Promise<ReadonlyArray<LauncherTile>> => {
     const [home, notes, contribution]: [ExecuteOutcome, SessionNotes | null, TileContribution] = await Promise.all([
-      hooks.ask('ls ~'),
+      hooks.line_ask('ls ~'),
       hooks.notes_latest(),
       hooks.contribution?.() ?? Promise.resolve({ afterFiles: [], afterPanes: [] }),
     ]);

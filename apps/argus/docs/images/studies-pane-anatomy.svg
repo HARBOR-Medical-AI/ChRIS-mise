@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="430" viewBox="0 0 1180 430" font-family="Antonio, 'Share Tech Mono', monospace">
+  <title>Studies pane anatomy</title>
+  <rect width="1180" height="430" fill="#000"/>
+  <rect x="20" y="20" width="1140" height="34" rx="17" fill="#55aaff"/>
+  <text x="44" y="43" font-size="18" fill="#000">STUDIES</text>
+  <text x="820" y="43" font-size="13" fill="#000">1,400 STUDIES · STILL READING · BACK TO 2026-10-01</text>
+  <text x="44" y="74" font-size="12" fill="#ffcc99">.pane-handle · .pane-state: how many answer, and how far back the list goes</text>
+  <rect x="20" y="86" width="900" height="28" rx="6" fill="none" stroke="#ff9966"/>
+  <text x="34" y="105" font-size="12" fill="#999">PATIENT, MRN, DATE, MODALITY OR DESCRIPTION</text>
+  <rect x="930" y="86" width="70" height="28" rx="14" fill="#ff9966"/>
+  <text x="950" y="105" font-size="12" fill="#000">FIND</text>
+  <text x="1012" y="105" font-size="12" fill="#ffcc99">.studies-form</text>
+  <rect x="20" y="126" width="1140" height="6" rx="0" fill="#55aaff"/>
+  <rect x="1120" y="126" width="40" height="240" rx="0" fill="#55aaff"/>
+  <text x="1126" y="160" font-size="11" fill="#000">spine</text>
+  <rect x="100" y="142" width="170" height="22" rx="0" fill="#cc99cc"/>
+  <text x="108" y="158" font-size="12" fill="#000">PATIENT</text>
+  <rect x="273" y="142" width="90" height="22" rx="0" fill="#cc99cc"/>
+  <text x="281" y="158" font-size="12" fill="#000">MRN</text>
+  <rect x="366" y="142" width="110" height="22" rx="0" fill="#cc99cc"/>
+  <text x="374" y="158" font-size="12" fill="#000">STUDY DATE</text>
+  <rect x="479" y="142" width="330" height="22" rx="0" fill="#cc99cc"/>
+  <text x="487" y="158" font-size="12" fill="#000">DESCRIPTION</text>
+  <rect x="812" y="142" width="90" height="22" rx="0" fill="#cc99cc"/>
+  <text x="820" y="158" font-size="12" fill="#000">MODALITY</text>
+  <rect x="905" y="142" width="110" height="22" rx="0" fill="#cc99cc"/>
+  <text x="913" y="158" font-size="12" fill="#000">ACCESSION</text>
+  <rect x="1018" y="142" width="80" height="22" rx="0" fill="#cc99cc"/>
+  <text x="1026" y="158" font-size="12" fill="#000">SERIES</text>
+  <rect x="28" y="177" width="60" height="21" rx="10" fill="#995533"/>
+  <text x="42" y="192" font-size="11" fill="#000">READ</text>
+  <text x="108" y="192" font-size="13" fill="#ffff99">ANON 412</text>
+  <text x="281" y="192" font-size="13" fill="#ffff99">0412</text>
+  <text x="374" y="192" font-size="13" fill="#ffff99">2026-12-29</text>
+  <text x="487" y="192" font-size="13" fill="#ffff99">MRI BRAIN WITH CONTRAST</text>
+  <text x="820" y="192" font-size="13" fill="#ffff99">MR</text>
+  <text x="913" y="192" font-size="13" fill="#ffff99">A9000</text>
+  <text x="1026" y="192" font-size="13" fill="#ffff99">6</text>
+  <rect x="28" y="207" width="60" height="21" rx="10" fill="#995533"/>
+  <text x="42" y="222" font-size="11" fill="#000">READ</text>
+  <text x="108" y="222" font-size="13" fill="#ffff99">ANON 398</text>
+  <text x="281" y="222" font-size="13" fill="#ffff99">0398</text>
+  <text x="374" y="222" font-size="13" fill="#ffff99">2026-12-28</text>
+  <text x="487" y="222" font-size="13" fill="#ffff99">CT HEAD WITHOUT CONTRAST</text>
+  <text x="820" y="222" font-size="13" fill="#ffff99">CT</text>
+  <text x="913" y="222" font-size="13" fill="#ffff99">A9001</text>
+  <text x="1026" y="222" font-size="13" fill="#ffff99">5</text>
+  <rect x="28" y="237" width="60" height="21" rx="10" fill="#995533"/>
+  <text x="42" y="252" font-size="11" fill="#000">READ</text>
+  <text x="108" y="252" font-size="13" fill="#ffff99">ANON 377</text>
+  <text x="281" y="252" font-size="13" fill="#ffff99">0377</text>
+  <text x="374" y="252" font-size="13" fill="#ffff99">2026-12-27</text>
+  <text x="487" y="252" font-size="13" fill="#ffff99">MRI SPINE LUMBAR</text>
+  <text x="820" y="252" font-size="13" fill="#ffff99">MR</text>
+  <text x="913" y="252" font-size="13" fill="#ffff99">A9002</text>
+  <text x="1026" y="252" font-size="13" fill="#ffff99">4</text>
+  <text x="28" y="290" font-size="12" fill="#ffcc99">The READ control opens the study in an image pane. A press anywhere else on a row picks it: READ and FILES then stand on the frame (.mode-frame).</text>
+  <text x="28" y="392" font-size="13" fill="#ffcc66">THE LATEST 200 OF 1,400 · FIND REACHES THE REST</text>
+  <text x="480" y="392" font-size="12" fill="#ffcc99">.studies-foot: what is left out, or why there is nothing to show</text>
+</svg>

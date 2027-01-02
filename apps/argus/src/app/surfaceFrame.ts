@@ -13,7 +13,7 @@
  *
  * @module
  */
-import type { WireEnvelope } from '@fnndsc/menu';
+import type { PacsStudiesModel, WireEnvelope } from '@fnndsc/menu';
 
 import { capacityPane_wire } from './capacityPane.js';
 import { consoleZoom_toggle } from './consoleDrawer.js';
@@ -197,7 +197,7 @@ export function surfaceFocus_wire(s: Pick<SurfaceState, 'consoleFocused' | 'cons
  * surfaceRoutes_wire(surface);
  * ```
  */
-export function surfaceRoutes_wire(s: Pick<SurfaceState, 'argusHost' | 'asks' | 'binView' | 'chris' | 'cohortModule' | 'consoleFocused' | 'consoleFocused_set' | 'context' | 'dagPanel' | 'drawers_close' | 'image_open' | 'instance_spawn' | 'layout' | 'modeFrames_close' | 'nodeOverlay' | 'orphans_dispose' | 'pacsPanel' | 'palette' | 'palette_close' | 'palette_open' | 'paneBar_note' | 'pane_claim' | 'pane_flip' | 'pane_replace' | 'pane_resize' | 'panels' | 'router' | 'stageDesktop_capture' | 'terminal'>): void {
+export function surfaceRoutes_wire(s: Pick<SurfaceState, 'argusHost' | 'asks' | 'binView' | 'chris' | 'cohortModule' | 'consoleFocused' | 'consoleFocused_set' | 'context' | 'dagPanel' | 'domain_enter' | 'drawers_close' | 'image_open' | 'instance_spawn' | 'layout' | 'modeFrames_close' | 'nodeOverlay' | 'orphans_dispose' | 'pacsPanel' | 'palette' | 'palette_close' | 'palette_open' | 'paneBar_note' | 'pane_claim' | 'pane_flip' | 'pane_replace' | 'pane_resize' | 'panels' | 'router' | 'stageDesktop_capture' | 'terminal'>): void {
   /**
    * The keys the stage answers (app/keys.ts): Esc one level a press, the
    * prefix chords, the prefix itself. The command line, the errand, the
@@ -246,6 +246,7 @@ export function surfaceRoutes_wire(s: Pick<SurfaceState, 'argusHost' | 'asks' | 
     },
     dags: (): DagPanel[] => [s.dagPanel, ...s.panels.values('dag')],
     universes: (): UniversePanel[] => s.panels.values('universe'),
+    studies_present: (model: PacsStudiesModel): void => { s.domain_enter('studies'); s.panels.get('studies', 'studies')?.model_show(model); s.layout.focus_set('studies'); },
     pacs: (): PacsPanel => s.pacsPanel,
     pacs_present: (): void => {
       s.layout.preset_apply('pacs');
@@ -299,9 +300,9 @@ export function surfaceModules_wire(s: Pick<SurfaceState, 'birth_record' | 'capa
   // `scripts` in a stratus session takes the screen as the script screen, over the library or one script (app/scriptScreen.ts, D17).
   s.scriptScreen = scriptScreen_wire(s.context);
   s.vmController = vmController_wire(s.context, (names: string[]): void => s.vmNames_seen(names), (name: string, onNew: boolean): void => { void s.tdController.open(name, onNew); });
-  s.notesPane = notesPane_wire(s.context, { ...s.paneHooks, ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true }) });
+  s.notesPane = notesPane_wire(s.context, { ...s.paneHooks, line_ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true }) });
   // CAPACITY: what the region has free, as a pane (app/capacityPane.ts, #1284).
-  s.capacityPane = capacityPane_wire(s.context, { ...s.paneHooks, ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true }) });
+  s.capacityPane = capacityPane_wire(s.context, { ...s.paneHooks, line_ask: (line: string): Promise<ExecuteOutcome> => s.client.line_execute(line, { silent: true }) });
   s.editorModule = editor_wire(s.context, { ...s.paneHooks, replayPlace_get: s.desktop.replayPlace_get, errandHost_find: s.errandHost_find, saved: (): void => { for (const dag of s.panels.values('dag')) dag.marks_refresh(); } });
   paneFactory_register('files', (id: string): PaneInstance => s.filesInstance_build(id, false));
   paneFactory_register('catalogue', (id: string): PaneInstance => s.filesInstance_build(id, false, true));
@@ -411,7 +412,7 @@ export function surfaceGutter_wire(s: Pick<SurfaceState, 'consoleFocused_set' | 
  * surfaceGutterDomains_wire(surface);
  * ```
  */
-export function surfaceGutterDomains_wire(s: Pick<SurfaceState, 'consoleFocused_set' | 'domainPress' | 'domain_enter' | 'launcher_enter' | 'layout' | 'panels' | 'panesPanel' | 'runs_show' | 'terminal' | 'universe_show'>): void {
+export function surfaceGutterDomains_wire(s: Pick<SurfaceState, 'consoleFocused_set' | 'domainPress' | 'domain_enter' | 'launcher_enter' | 'layout' | 'panels' | 'panesPanel' | 'runs_show' | 'studies_show' | 'terminal' | 'universe_show'>): void {
   // The UNIVERSE takes the stage: its own preset, its one primary pane,
   // raised whole and asked for the space. Never the RUNS pane: that stays
   // a feed viewer.
@@ -421,6 +422,12 @@ export function surfaceGutterDomains_wire(s: Pick<SurfaceState, 'consoleFocused_
     if (panel !== undefined && !panel.shown_get()) panel.request();
     panel?.stage_returned(); // inside a feed, the device's memory again (a-feed-has-one-view)
     s.layout.focus_set('universe');
+    s.consoleFocused_set(false);
+  };
+  s.studies_show = (): void => {
+    s.domain_enter('studies');
+    s.panels.get('studies', 'studies')?.stage_enter();
+    s.layout.focus_set('studies');
     s.consoleFocused_set(false);
   };
   element_require('gutter-runs').addEventListener('click', (): void => s.domainPress('dag', (): void => s.runs_show()));

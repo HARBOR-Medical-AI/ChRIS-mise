@@ -15,6 +15,8 @@ import {
   dicomTagsModelSchema,
   feedDagModelSchema,
   imageViewModelSchema,
+  PACS_STUDIES_MODEL_KIND,
+  type PacsStudiesModel,
   type WireEnvelope,
   type WatchState,
 } from '@fnndsc/menu';
@@ -23,6 +25,7 @@ import type { DagPanel } from '../../features/dag/panel.js';
 import type { UniversePanel } from '../../features/universe/panel.js';
 import type { PacsPanel } from '../../features/pacs/panel.js';
 import type { ImagePanel } from '../../features/image/panel.js';
+import { studiesModel_read } from '../../features/studies/answer.js';
 import type { TagsPanel } from '../../features/tags/panel.js';
 
 /** What the ChRIS routes reach in the running surface. */
@@ -33,6 +36,8 @@ export interface ChrisRouteContext {
   dags(): Iterable<DagPanel>;
   /** Every universe pane. */
   universes(): Iterable<UniversePanel>;
+  /** Raises the STUDIES stage showing an answer. */
+  studies_present(model: PacsStudiesModel): void;
   /** The PACS workspace. */
   pacs(): PacsPanel;
   /** Gives PACS the whole region (its preset), as a claim does. */
@@ -103,6 +108,11 @@ export function chrisRoutes_install(router: ModelRouter, context: ChrisRouteCont
   router.claim_add('pacs.query', 'pacs', (_emptyId: string, envelopes: WireEnvelope[]): void => {
     context.pacs_present();
     for (const envelope of envelopes) context.pacs().envelope_observe(envelope);
+  });
+  // `pacs studies` asked from an empty pane raises the STUDIES stage, as a query raises PACS.
+  router.claim_add(PACS_STUDIES_MODEL_KIND, 'studies', (_emptyId: string, envelopes: WireEnvelope[]): void => {
+    const model: PacsStudiesModel | null = studiesModel_read(envelopes);
+    if (model !== null) context.studies_present(model);
   });
   router.claim_add(DICOM_MODEL_KINDS.series, 'image', (emptyId: string, envelopes: WireEnvelope[]): void => {
     const image: ImagePanel | undefined = context.image_get(context.pane_replace(emptyId, 'image'));

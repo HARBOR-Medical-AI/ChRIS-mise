@@ -22,7 +22,7 @@ describe('asking for a family', () => {
   /** What the pane asks the session for a family, read as the kernel reads a line. */
   async function asked_read(family: string): Promise<string[]> {
     const lines: string[] = [];
-    const pane = { hooks: { ask: async (line: string): Promise<null> => { lines.push(line); return null; } }, model_show: (): void => undefined };
+    const pane = { hooks: { line_ask: async (line: string): Promise<null> => { lines.push(line); return null; } }, model_show: (): void => undefined };
     await CapacityPanel.prototype.family_ask.call(pane as unknown as CapacityPanel, family);
     return [...args_tokenize(lines[0] ?? '')];
   }
