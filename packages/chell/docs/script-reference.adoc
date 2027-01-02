@@ -129,16 +129,32 @@ Do not rely on an automatic retry after a permission failure: use the copyable
 
 === user
 
-`user` manages CUBE-local accounts only. It cannot create, disable, or remove a federated identity. Account creation prompts for email and a hidden password twice; new local accounts are not automatically PACS users.
+`user` lists, shows and makes accounts, and changes a password or an email. Accounts from a directory (Authentik, LDAP) are changed in the directory.
 
 [source,bash]
 ----
-sudo user add jack.bivowac
-sudo user inspect jack.bivowac
-sudo user disable jack.bivowac
-sudo user enable jack.bivowac
-sudo user remove jack.bivowac
+user list                                  # the members of all_users: CUBE lists no accounts
+user inspect jack.bivowac                  # id, name, email, administrator or not
+user add jack.bivowac                      # asks for an email, then a hidden password twice
+user passwd jack.bivowac                   # your own account
+sudo user passwd jack.bivowac              # another's: sign in to sudo as chris
+user email jack.bivowac jack@example.org   # CUBE sets a password in the same call, so it is asked for
 ----
+
+CUBE takes a change to another person's account only from the account named `chris`, not from any administrator. `user add` works where the CUBE allows accounts to be made through its API, and refuses before it asks anything where it does not.
+
+=== What CUBE has no call for
+
+Some administration can be done only on CUBE's admin page. Those commands exist, say what is missing and what to do meanwhile, and exit 69; a command that was tried and failed exits 1. `sudo` checks the line first, so none of them asks for a password.
+
+[cols="1,2",options="header"]
+|===
+| Command | Meanwhile
+| `user disable`, `user enable` | CUBE's admin page
+| `user remove` | CUBE's admin page, or `chris user rm` on a ChRIS that stratus deployed
+| `group rename` | CUBE's admin page, or a new group with the same members
+| `compute set` | CUBE's admin page, or remove the resource and add it again
+|===
 
 == System Introspection
 
@@ -669,7 +685,11 @@ jobs list --search status:started
 ----
 compute list
 compute inspect <id>
+compute add <name> <url> [--user <user>] [--description <text>] [--max-seconds <n>]   # [admin]
+compute remove <name|id> [--yes]                                                      # [admin]
 ----
+
+`compute add` asks for the password of the pfcon at `<url>` and never takes it on the line. CUBE signs in to that pfcon before it registers it, so the address is the one CUBE reaches it at. `compute remove` asks first, and CUBE refuses it while a plugin is registered on that resource alone.
 
 === pipelines / pipeline
 
@@ -707,9 +727,13 @@ tag inspect <id>
 groups list [--all]
 group inspect [<group>]
 group members <group>
+group add <name>                   # [admin]
+group remove <group> [--yes]       # [admin]
 group adduser <group> <user...>    # [admin]
 group removeuser <group> <user...> # [admin]
 ----
+
+`group remove` asks first. It refuses `all_users` and `pacs_users`, which CUBE puts every new account in.
 
 Membership changes operate on an existing CUBE user and require an
 administrator token. Use an exact group name in ordinary work; numeric CUBE

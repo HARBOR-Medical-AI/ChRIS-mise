@@ -22,6 +22,8 @@ import { CommandEnvelope, envelope_ok, envelope_error } from '@fnndsc/menu';
 import type { ComputeResource } from '@fnndsc/cumin';
 import { exitCode_set } from '../../core/handlerRun.js';
 import { command_declare, type CommandArguments, type CommandGrammar } from '../../core/commandDeclaration.js';
+import { YES_OPTION } from '../../core/yesAnswer.js';
+import { computeAdd_run, computeRemove_run } from './computeAdmin.js';
 import { RESOURCE_ID_OPERANDS, resourceRecord_render, type ResourceRecordSource } from './resourceRecord.js';
 
 /** How a listing is drawn. */
@@ -120,6 +122,21 @@ const COMPUTE_GRAMMAR = {
       options: COMPUTE_SHAPE_OPTIONS,
     },
     inspect: { summary: 'One compute resource, every field with its value; with no id, the fields a compute resource has', operands: RESOURCE_ID_OPERANDS },
+    add: {
+      summary: 'Register a compute resource; asks for the password of its pfcon (an administrator: sudo compute add …)',
+      operands: [{ name: 'name', kind: 'word', summary: 'Its name' }, { name: 'url', kind: 'word', summary: "Its pfcon's API address, as CUBE reaches it (http://192.0.2.7:30005/api/v1/)" }],
+      options: {
+        user: { long: 'user', summary: 'The account CUBE signs in to that pfcon with; without it, you are asked', value: { name: 'name', kind: 'word' } },
+        description: { long: 'description', summary: 'What it is, in words', value: { name: 'text', kind: 'word' } },
+        maxSeconds: { long: 'max-seconds', summary: 'The longest a job may run there (default: no limit)', value: { name: 'n', kind: 'int', min: 1 } },
+      },
+    },
+    remove: { summary: 'Remove a compute resource, after saying what goes with it (an administrator: sudo compute remove …)', operands: [{ name: 'compute', kind: 'compute', summary: 'Its name or id' }], options: { yes: YES_OPTION } },
+    set: {
+      summary: 'Change a compute resource (not available: CUBE has no call for it)',
+      unavailable: { missing: 'CUBE has no call to change a compute resource', meanwhile: "Change it on CUBE's admin page; or, if no plugin runs only there, remove it and add it again." },
+      operands: [{ name: 'compute', kind: 'compute', summary: 'Its name or id' }],
+    },
   },
 } as const satisfies CommandGrammar;
 
@@ -135,11 +152,13 @@ async function compute_run(args: CommandArguments<typeof COMPUTE_GRAMMAR>): Prom
     case 'list': return computeList_answer(args.options);
     case 'search': return computeList_answer(args.options, args.operands.term);
     case 'inspect': return args.operands.id === undefined ? computeFields_render() : resourceRecord_render(COMPUTE_RECORD, args.operands.id);
+    case 'add': return computeAdd_run({ ...args.operands, ...args.options });
+    case 'remove': return computeRemove_run(args.operands.compute);
   }
 }
 
 /**
- * `compute [[--table] [--csv] | list [--table] [--csv] | search <term> [--table] [--csv] | inspect [id]]`: the declaration.
+ * `compute [[--table] [--csv] | list [--table] [--csv] | search <term> [--table] [--csv] | inspect [id] | add <name> <url> | remove <compute> | set <compute>]`: the declaration.
  *
  * @example
  * ```ts
@@ -152,9 +171,9 @@ export const computeCommand = command_declare({
   grammar: COMPUTE_GRAMMAR,
   help: {
     summary: 'The compute resources registered with CUBE, where jobs run',
-    description: 'List the compute resources registered with CUBE, every one in a single read, as a table or CSV when asked; search keeps those a field:value, or part of a name, matches; inspect <id> shows the fields and values of one compute resource, and inspect alone names the fields a compute resource has. compute and computes are one command. A plugin or pipeline run takes one with --compute <name>.',
+    description: 'List the compute resources registered with CUBE, every one in a single read, as a table or CSV when asked; search keeps those a field:value, or part of a name, matches; inspect <id> shows the fields and values of one compute resource, and inspect alone names the fields a compute resource has. add registers one and remove takes one away, both for an administrator. compute and computes are one command. A plugin or pipeline run takes one with --compute <name>.',
     category: 'Resources',
-    examples: ['compute list', 'compute list --table', 'compute search moc', 'compute list --csv', 'compute inspect', 'compute inspect 1'],
+    examples: ['compute list', 'compute list --table', 'compute search moc', 'compute list --csv', 'compute inspect', 'compute inspect 1', 'sudo compute add cluster http://192.0.2.7:30005/api/v1/ --user pfcon', 'sudo compute remove cluster'],
   },
   handler: compute_run,
 });

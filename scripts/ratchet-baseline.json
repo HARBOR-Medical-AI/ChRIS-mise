@@ -8,15 +8,15 @@
     "apps/argus": 42834,
     "apps/porter": 6735,
     "apps/tug": 2,
-    "packages/brasa": 31842,
+    "packages/brasa": 32050,
     "packages/calypso": 4273,
     "packages/chell": 6283,
-    "packages/chili": 6121,
-    "packages/cumin": 11680,
+    "packages/chili": 6099,
+    "packages/cumin": 11668,
     "packages/fond": 2459,
     "packages/menu": 4742,
     "packages/orrery": 5917,
-    "packages/salsa": 10743,
+    "packages/salsa": 10789,
     "packages/stratus": 21732,
     "packages/trek": 4373
   },
@@ -34,7 +34,7 @@
   },
   "chili": {
     "files": 33,
-    "sites": 81
+    "sites": 80
   },
   "ceilings": {
     "core-dependency": 0,

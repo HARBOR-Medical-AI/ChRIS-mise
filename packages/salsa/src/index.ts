@@ -22,6 +22,7 @@ export * from './dicom/index.js';
 export * from './retrieve/watch.js';
 export * from './vfs/index.js';
 export * from './tags/index.js';
+export * from './admin/index.js';
 export * from './groups/index.js';
 export * from './pluginmetas/index.js';
 export * from './plugininstances/index.js';

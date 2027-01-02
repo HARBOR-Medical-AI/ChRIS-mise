@@ -218,6 +218,18 @@ describe('command_dispatchEnvelope: dispatch by word', () => {
     expect(envelope).toEqual({ status: 'ok', rendered: 'elevated\n' });
   });
 
+  it('refuses a bad line before sudo asks for a password', async () => {
+    const { sink_get } = await import('../src/core/sink.js');
+    const errWrite = jest.spyOn(sink_get(), 'err_write').mockImplementation(() => undefined);
+    mockSudoCommandRun.mockClear();
+    try {
+      expect((await command_dispatchEnvelope('sudo', ['download', '--nosuch'])).renderedErr).toContain("unrecognized option '--nosuch'");
+      expect(mockSudoCommandRun).not.toHaveBeenCalled();
+    } finally {
+      errWrite.mockRestore();
+    }
+  });
+
   it('says sudo\'s own refusal (bare sudo\'s usage), and the nested command\'s output only once', async () => {
     const { sink_get } = await import('../src/core/sink.js');
     const errWrite = jest.spyOn(sink_get(), 'err_write').mockImplementation(() => undefined);

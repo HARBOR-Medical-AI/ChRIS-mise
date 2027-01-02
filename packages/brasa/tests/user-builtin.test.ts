@@ -1,76 +1,99 @@
+/**
+ * @file The `user` command: what it asks of CUBE, what it refuses before it
+ * asks a person anything, and what it says it cannot do.
+ */
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 import { cuminMock_install } from './support/cuminMock.js';
 import { words_run } from './support/words.js';
 
-const mockCreate = jest.fn();
-const mockFind = jest.fn();
-const mockAction = jest.fn();
-const mockAdminAccess = jest.fn();
-const mockErrorPop = jest.fn(() => undefined);
-jest.unstable_mockModule('@fnndsc/chili/commands/users/local.js', () => ({
-  localAccount_adminAccessEnsure: mockAdminAccess,
-  localAccount_create: mockCreate,
-  localAccount_find: mockFind,
-  localAccount_action: mockAction,
-}));
+const account_list = jest.fn<() => Promise<unknown>>();
+const account_find = jest.fn<(reference: string) => Promise<unknown>>();
+const account_create = jest.fn<(...given: unknown[]) => Promise<unknown>>();
+const account_credentialsSet = jest.fn<(...given: unknown[]) => Promise<unknown>>();
+const accountCreation_isOpen = jest.fn<() => Promise<unknown>>();
+const currentUser_get = jest.fn<() => Promise<unknown>>();
+jest.unstable_mockModule('@fnndsc/salsa', () => ({ account_list, account_find, account_create, account_credentialsSet, accountCreation_isOpen }));
 cuminMock_install(() => ({
-  errorStack: { stack_pop: mockErrorPop },
+  currentUser_get,
+  errorStack: { stack_pop: (): undefined => undefined },
   envelope_ok: (rendered: string) => ({ status: 'ok', rendered }),
   envelope_error: (rendered: string, _errors?: unknown, renderedErr?: string) => ({ status: 'error', rendered, renderedErr }),
 }));
 
 const { userCommand } = await import('../src/builtins/res/user.js');
-const user_words = words_run(userCommand);
 const { surface_set } = await import('../src/core/surface.js');
+const user_words = words_run(userCommand);
 
-const account = { id: 9, username: 'jack.bivowac', email: 'jack@example.com', is_active: true, disabled_at: null, removed_at: null };
+const jack = { id: 9, username: 'jack.bivowac', email: 'jack@example.com', is_staff: false };
+/** What was asked of the person, in order, and what each question is answered. */
+let asked: string[] = [];
+let answers: (question: string) => string = (): string => 'secret-pass';
 
 beforeEach(() => {
   jest.clearAllMocks();
   process.exitCode = 0;
-  mockErrorPop.mockReturnValue(undefined);
-  mockAdminAccess.mockResolvedValue({ ok: true, value: undefined });
+  asked = [];
+  answers = (question: string): string => (question.startsWith('Email') ? jack.email : 'secret-pass');
+  currentUser_get.mockResolvedValue({ ok: true, value: { id: 1, username: 'chris', email: 'chris@example.com', is_staff: true } });
+  account_find.mockResolvedValue({ ok: true, fields: jack, text: '' });
+  account_credentialsSet.mockResolvedValue({ ok: true, fields: jack, text: '' });
   surface_set({
     capabilities: { hiddenInput: true, localEdit: false, tty: false, pipeSegments: false, shellCommands: false },
-    prompt: jest.fn(async ({ message }: { message: string }) => message.includes('Email') ? account.email : 'secret-pass'),
+    prompt: async ({ message }: { message: string }): Promise<string> => { asked.push(message); return answers(message); },
     pipeSegment: async (_command: string, input: Buffer) => input,
     shellCommand: async () => 1,
     localEdit: async () => ({ content: '', changed: false }),
   });
 });
 
-describe('user builtin', () => {
-  it('prompts for a local account password and creates only through the local seam', async () => {
-    mockCreate.mockResolvedValue({ ok: true, value: account });
-    await expect(user_words(['add', account.username])).resolves.toMatchObject({ status: 'ok' });
-    expect(mockCreate).toHaveBeenCalledWith(account.username, account.email, 'secret-pass');
+describe('user', () => {
+  it('lists the accounts in all_users and says what that leaves out', async () => {
+    account_list.mockResolvedValue({ ok: true, value: [{ id: 9, username: 'jack.bivowac' }] });
+    const listed = await user_words(['list']);
+    expect(listed.rendered).toContain('jack.bivowac');
+    expect(listed.rendered).toContain('CUBE lists no accounts');
   });
 
-  it('finds a local account for inspect and lifecycle commands', async () => {
-    mockFind.mockResolvedValue({ ok: true, value: account });
-    mockAction.mockResolvedValue({ ok: true, value: { ...account, is_active: false } });
-    await expect(user_words(['disable', account.username])).resolves.toMatchObject({ status: 'ok' });
-    expect(mockAction).toHaveBeenCalledWith(account.id, 'disable');
+  it('makes an account where the CUBE allows it', async () => {
+    accountCreation_isOpen.mockResolvedValue(true);
+    account_create.mockResolvedValue({ ok: true, fields: jack, text: '' });
+    await expect(user_words(['add', 'jack.bivowac'])).resolves.toMatchObject({ status: 'ok' });
+    expect(account_create).toHaveBeenCalledWith('jack.bivowac', 'jack@example.com', 'secret-pass');
   });
 
-  it('rejects mismatched account passwords', async () => {
-    surface_set({
-      capabilities: { hiddenInput: true, localEdit: false, tty: false, pipeSegments: false, shellCommands: false },
-      prompt: jest.fn(async ({ message }: { message: string }) => message.includes('Email') ? account.email : message.includes('Retype') ? 'other' : 'secret-pass'),
-      pipeSegment: async (_command: string, input: Buffer) => input,
-      shellCommand: async () => 1,
-      localEdit: async () => ({ content: '', changed: false }),
-    });
-    await expect(user_words(['add', account.username])).resolves.toMatchObject({ status: 'error' });
-    expect(mockCreate).not.toHaveBeenCalled();
+  it('refuses before asking anything where account creation is off, and exits 69', async () => {
+    accountCreation_isOpen.mockResolvedValue(false);
+    const refused = await user_words(['add', 'jack.bivowac']);
+    expect(refused.renderedErr).toContain('user add: not available: this CUBE has account creation switched off');
+    expect(process.exitCode).toBe(69);
+    expect(asked).toEqual([]);
   });
 
-  it('suggests sudo before any account operation when the current identity is not an administrator', async () => {
-    mockAdminAccess.mockResolvedValue({ ok: false });
-    mockErrorPop.mockReturnValue({ message: 'Administrator privileges are required.' });
-    const result = await user_words(['disable', account.username]);
-    expect(result).toMatchObject({ status: 'error', renderedErr: expect.stringContaining('sudo user disable') });
-    expect(mockCreate).not.toHaveBeenCalled();
-    expect(mockFind).not.toHaveBeenCalled();
+  it('sets a password with the email the account has', async () => {
+    await expect(user_words(['passwd', 'jack.bivowac'])).resolves.toMatchObject({ status: 'ok' });
+    expect(account_credentialsSet).toHaveBeenCalledWith(9, 'jack@example.com', 'secret-pass');
+  });
+
+  it('changes nothing when the two passwords differ', async () => {
+    answers = (question: string): string => (question.startsWith('The same') ? 'other' : 'secret-pass');
+    await expect(user_words(['passwd', 'jack.bivowac'])).resolves.toMatchObject({ status: 'error' });
+    expect(account_credentialsSet).not.toHaveBeenCalled();
+  });
+
+  it('refuses another account to anyone but chris, before asking for a password', async () => {
+    currentUser_get.mockResolvedValue({ ok: true, value: { id: 4, username: 'ada', email: 'ada@example.com', is_staff: true } });
+    const refused = await user_words(['passwd', 'jack.bivowac']);
+    expect(refused.renderedErr).toContain('sudo user passwd jack.bivowac');
+    expect(process.exitCode).toBe(1);
+    expect(asked).toEqual([]);
+    await expect(user_words(['passwd', 'ada'])).resolves.toMatchObject({ status: 'ok' });
+    expect(account_credentialsSet).toHaveBeenCalledWith(4, 'ada@example.com', 'secret-pass');
+  });
+
+  it.each(['disable', 'enable', 'remove'])('has no %s to give, says so and exits 69', async (verb: string) => {
+    const refused = await user_words([verb, 'jack.bivowac']);
+    expect(refused.renderedErr).toContain(`user ${verb}: not available: CUBE has no call`);
+    expect(process.exitCode).toBe(69);
+    expect(account_find).not.toHaveBeenCalled();
   });
 });

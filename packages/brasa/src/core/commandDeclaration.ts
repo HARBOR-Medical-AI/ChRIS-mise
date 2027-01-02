@@ -46,6 +46,7 @@
 import type { CommandEnvelope } from '@fnndsc/menu';
 
 import type { SessionPiece } from './commandRegistry.js';
+import type { Unavailable } from './unavailable.js';
 
 /**
  * What an argument is: the kind that checks and completes it, and that
@@ -205,6 +206,8 @@ export interface SubcommandGrammar {
   readonly operands?: readonly OperandGrammar[];
   /** Its options. */
   readonly options?: OptionsGrammar;
+  /** It has a name and cannot be had: the line is answered with why, and its handler is never called. */
+  readonly unavailable?: Unavailable;
 }
 
 /**
@@ -337,9 +340,15 @@ type BareLine<G> = G extends { readonly subcommands: object }
   ? G extends { readonly bare: object } ? { readonly subcommand: null } & BareParsedLine<G> : never
   : { readonly subcommand: null } & BareParsedLine<G>;
 
-/** Each subcommand's line. */
+/** A subcommand that has a name and cannot be had. */
+interface NotToBeHad {
+  /** Why, and what to do meanwhile. */
+  readonly unavailable: Unavailable;
+}
+
+/** Each subcommand's line; one that cannot be had never reaches the handler. */
 type SubcommandLine<G> = G extends { readonly subcommands: infer S }
-  ? { [K in keyof S & string]: { readonly subcommand: K } & ParsedLine<S[K], G> }[keyof S & string]
+  ? { [K in keyof S & string]: S[K] extends NotToBeHad ? never : { readonly subcommand: K } & ParsedLine<S[K], G> }[keyof S & string]
   : never;
 
 /**

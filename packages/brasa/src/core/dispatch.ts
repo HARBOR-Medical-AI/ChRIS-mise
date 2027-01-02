@@ -13,7 +13,9 @@
  * @module
  */
 import { commandCancellation_enable, commandCancellation_signalGet } from './cancellation.js';
-import { commands_register, commandOrder_set, envelopeHandler_get, plainHandler_get, builtinCommand_has, type CommandHandler, type EnvelopeHandler } from './commandRegistry.js';
+import { declaration_isParsed, type AnyCommandDeclaration } from './commandDeclaration.js';
+import { declaredLine_check } from './commandParse.js';
+import { commandDeclaration_get, commands_register, commandOrder_set, envelopeHandler_get, plainHandler_get, builtinCommand_has, type CommandHandler, type EnvelopeHandler } from './commandRegistry.js';
 import { coreCommands } from './coreCommands.js';
 import { hostDisk_refusal } from './hostGate.js';
 import { ENVELOPE_ORDER, PLAIN_ORDER, HELP_ORDER } from './commandOrder.js';
@@ -42,6 +44,7 @@ import { envelopeHandler_wrap, envelope_deliver, sink_get, PipeCaptureSink, sink
 import { reference_refusal, reference_resolve, unresolvedStands_get, verbInHand_set } from './expansion.js';
 import { answer_note, answerConsulted_take, answerRows_derive, type SessionAnswer } from '../session/answer.js';
 import {
+  shellArguments_slice,
   shellWords_referencesExpand,
   shellWords_tokenize,
   shellWords_values,
@@ -134,6 +137,17 @@ export async function command_dispatchEnvelope(command: string, args: string[]):
 }
 
 /**
+ * Checks the line below a `sudo` before the administrator is asked for.
+ *
+ * @param args - The nested command and its words.
+ * @returns The refusal, or null for a line that may run.
+ */
+function sudoLine_check(args: string[]): CommandEnvelope | null {
+  const declaration: AnyCommandDeclaration | undefined = commandDeclaration_get(args[0] ?? '');
+  return declaration !== undefined && declaration_isParsed(declaration) ? declaredLine_check(declaration, shellArguments_slice(args, 1)) : null;
+}
+
+/**
  * Runs the dispatch itself (without the error drain). Expands environment
  * references in the arguments, then checks the registry's envelope handlers,
  * then its plain handlers, then /bin plugin/pipeline names, then falls
@@ -155,6 +169,12 @@ async function commandDispatchEnvelope_run(command: string, args: string[]): Pro
   if (command === 'sudo') {
     // The nested command delivers its own envelope; sudo's own refusals
     // (usage, nesting, no administrator, credentials) are delivered here.
+    // A line that would be refused anyway is refused before a password is asked for it.
+    const refused: CommandEnvelope | null = sudoLine_check(args);
+    if (refused !== null) {
+      envelope_deliver(refused);
+      return refused;
+    }
     let nestedRan: boolean = false;
     const envelope: CommandEnvelope = await sudoCommand_run(args, async (nested: string, nestedArgs: string[]): Promise<CommandEnvelope> => {
       nestedRan = true;
